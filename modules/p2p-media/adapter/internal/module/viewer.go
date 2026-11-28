@@ -57,35 +57,38 @@ type Viewer struct {
 	// Playback is deliberately not inferred from upstreamReady. Encoded RTP
 	// receipt, decoder readiness and an actually presented video frame are
 	// separate observations.
-	signalingConnected  bool
-	transportConnected  bool
-	decoderReady        bool
-	firstFramePresented bool
-	playbackInterrupted bool
-	iceServers          []protocol.IceServer
-	survey              []string
-	natEnabled          bool
-	profile             nativecapture.VideoProfile
-	quality             qualityState
-	policy              CapabilityPolicy
-	decision            CapabilityDecision
-	lastSent            capabilityReport
-	lastAck             capabilityReport
-	capabilitySent      bool
-	capabilityAck       bool
-	capabilityTry       int
-	capabilityNext      time.Time
-	capabilitySend      func(protocol.SetRelayVolunteerMessage) error
-	edges               map[string]*viewerEdge
-	firstFrameAt        time.Time
-	lastPacketAt        time.Time
-	lastError           string
-	presentation        *presentationServer
-	candidates          map[string][]*webrtc.ICECandidateInit
-	offers              map[string]protocol.SessionDescription
-	offerPunched        map[string]bool
-	authenticated       chan struct{}
-	closed              bool
+	signalingConnected   bool
+	transportConnected   bool
+	decoderReady         bool
+	firstFramePresented  bool
+	playbackInterrupted  bool
+	iceServers           []protocol.IceServer
+	survey               []string
+	natEnabled           bool
+	profile              nativecapture.VideoProfile
+	quality              qualityState
+	policy               CapabilityPolicy
+	decision             CapabilityDecision
+	lastSent             capabilityReport
+	lastAck              capabilityReport
+	capabilitySent       bool
+	capabilityAck        bool
+	capabilityTry        int
+	capabilityNext       time.Time
+	capabilitySend       func(protocol.SetRelayVolunteerMessage) error
+	edges                map[string]*viewerEdge
+	firstFrameAt         time.Time
+	lastPacketAt         time.Time
+	lastError            string
+	presentation         *presentationServer
+	presentationConn     string
+	presentationUpstream string
+	presentationRevision int64
+	candidates           map[string][]*webrtc.ICECandidateInit
+	offers               map[string]protocol.SessionDescription
+	offerPunched         map[string]bool
+	authenticated        chan struct{}
+	closed               bool
 }
 
 func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Viewer, error) {

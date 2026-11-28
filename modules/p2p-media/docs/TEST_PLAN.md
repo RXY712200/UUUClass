@@ -26,7 +26,7 @@ The tests distinguish four evidence classes:
 - TypeScript typecheck and module contract tests;
 - NDJSON contract test;
 - one-viewer and three-viewer real media (encoded receipt, not decoded playback);
-- actual relay process failure and subtree repair;
+- actual relay process failure diagnostic; the latest run still fails subtree recovery and is non-gating only in reporting, not treated as passed;
 - per-participant authorization, leaf removal, duplicate removal, capacity
   reuse, revoked-token denial and legitimate re-authorization;
 - viewer join/leave cycles and teacher stop/restart;
@@ -45,6 +45,8 @@ The tests distinguish four evidence classes:
 | Stale preference | `TestStalePreferenceIsIgnored` |
 | Cycle prevention | upstream route tests and graph assertion |
 | Relay disconnection/subtree | `evidence/media/relay-failure.json` |
+| One authorized session per participant | `evidence/media/authorization.json` duplicate-session step |
+| Stale presentation callbacks | `presentation_isolation_test.go` |
 | Repeated join/leave, teacher restart | `evidence/media/lifecycle.json` |
 | Invalid capability reports | `internal/server/protocol/capability_test.go` |
 | Unauthorized connection requests | upstream signal authorization tests |

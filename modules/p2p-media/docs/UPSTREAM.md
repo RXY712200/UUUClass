@@ -24,7 +24,7 @@
 | `internal/server/signal/relay_volunteer.go` | apply and acknowledge capability fields | signaling bridge |
 | `internal/server/signal/router.go` | endpoint settings fields | retain policy per session |
 | `internal/server/protocol/client.go` | optional paired `participantId`/`participantToken` | per-participant admission without changing the room grant |
-| `internal/server/signal/server.go` | `AuthorizeViewer` hook, participant identity and `RemoveViewer` | host-owned individual authorization and removal |
+| `internal/server/signal/server.go` | `AuthorizeViewer` hook, one-session-per-participant rejection, participant identity and all-session `RemoveViewer` | host-owned individual authorization and removal |
 | `internal/server/app/app.go` | expose authorization hook and `RemoveViewer` | adapter access to existing disconnect/reconciliation machinery |
 | `internal/server/config/config_test.go`, `local_test.go` | 120 default expectations | limit audit |
 | `internal/app/mediaedge/receiver.go` | `FirstVideoPacket` callback | encoded-media readiness evidence |

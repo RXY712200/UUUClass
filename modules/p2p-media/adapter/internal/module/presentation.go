@@ -221,11 +221,20 @@ func (s *presentationServer) serveWebSocket(writer http.ResponseWriter, request 
 				}
 			}
 		case "frame":
+			s.mu.Lock()
+			current := s.current == connectionID
+			s.mu.Unlock()
+			if !current {
+				continue
+			}
 			s.logger.Slog().Info("presentation first frame", "connection", connectionID,
 				"width", message.Width, "height", message.Height)
 			s.media.PresentationFirstFrame(connectionID, message.Width, message.Height)
 		case "state":
-			if message.State != "" {
+			s.mu.Lock()
+			current := s.current == connectionID
+			s.mu.Unlock()
+			if current && message.State != "" {
 				s.media.PresentationState(connectionID, message.State)
 			}
 		}

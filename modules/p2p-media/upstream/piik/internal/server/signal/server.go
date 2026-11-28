@@ -833,6 +833,12 @@ func (s *Server) authenticate(sess *session, request authRequest) {
 			s.finishAuthenticating(sess)
 			return
 		}
+		if existing := s.activeParticipantSession(request.participantID); existing != nil && existing != sess {
+			s.sendError(sess, "SESSION_IN_USE", "participant already has an active media session")
+			sess.close(websocket.StatusCode(protocol.SignalCloseAuthenticationFailed), "Participant session already active")
+			s.finishAuthenticating(sess)
+			return
+		}
 	}
 	if request.role == protocol.RoleViewer && request.viewerGrant == "" && request.viewerPassword != "" {
 		go s.authenticateWithPassword(sess, request)
@@ -854,16 +860,29 @@ func (s *Server) authenticate(sess *session, request authRequest) {
 	s.finishAuthenticating(sess)
 }
 
-// RemoveViewer retires the current session for one host-authorized participant
-// and reconciles the route graph. The caller owns participant identity and
-// authorization revocation; this method only reuses the existing disconnect,
-// departure and edge-invalidation machinery.
+func (s *Server) activeParticipantSession(participantID string) *session {
+	for sess := range s.sessions.All() {
+		authenticated := sess.authenticated
+		if authenticated == nil || authenticated.role != protocol.RoleViewer ||
+			authenticated.participantID != participantID || sess.revoked || !sess.open() {
+			continue
+		}
+		return sess
+	}
+	return nil
+}
+
+// RemoveViewer retires every current session for one host-authorized
+// participant and reconciles the route graph. The caller owns participant
+// identity and authorization revocation; this method only reuses the existing
+// disconnect, forced-departure and edge-invalidation machinery.
 func (s *Server) RemoveViewer(participantID, reason string) bool {
 	if participantID == "" {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	removed := false
 	for sess := range s.sessions.All() {
 		authenticated := sess.authenticated
 		if authenticated == nil || authenticated.role != protocol.RoleViewer ||
@@ -880,13 +899,14 @@ func (s *Server) RemoveViewer(participantID, reason string) bool {
 		s.router.removeViewer(roomID, peerID)
 		s.store.RemoveDisconnectedViewer(roomID, peerID)
 		s.sendViewerPresence(roomID)
-		if reason == "" {
-			reason = "Participant removed"
+		closeReason := reason
+		if closeReason == "" {
+			closeReason = "Participant removed"
 		}
-		sess.close(websocket.StatusCode(protocol.SignalCloseAuthenticationFailed), reason)
-		return true
+		sess.close(websocket.StatusCode(protocol.SignalCloseAuthenticationFailed), closeReason)
+		removed = true
 	}
-	return false
+	return removed
 }
 
 // finishAuthenticating is the `.finally` of `void this.authenticate(...)`.

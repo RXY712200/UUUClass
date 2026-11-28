@@ -1,8 +1,9 @@
 # Evidence Summary
 
-Raw files are under [`evidence/`](../evidence/). The consolidated passing run is
-[`evidence/tests/test-20261128T173533Z.log`](../evidence/tests/test-20261128T173533Z.log)
-with summary [`summary-20261128T173533Z.json`](../evidence/tests/summary-20261128T173533Z.json).
+Raw files are under [`evidence/`](../evidence/). The latest consolidated run is
+[`evidence/tests/test-20261128T175859Z.log` (the run failed only
+`relay failure subtree repair`; see the raw summary)](../evidence/tests/test-20261128T175859Z.log)
+with summary [`summary-20261128T175859Z.json`](../evidence/tests/summary-20261128T175859Z.json).
 
 ## Build
 
@@ -50,16 +51,22 @@ processes. Teacher fanout was 2; viewers 2 and 3 attached to viewer 1 and all
 three headless receivers reported encoded media. Join RPC took about 80–120 ms; first encoded media took
 about 1.28–1.32 s including the deliberate 2.5 s capability settling between joins.
 
-`evidence/media/relay-failure.json` — the actual relay process was killed; the
-remaining viewers recovered in about 3.0 s and reported encoded media.
+`evidence/media/relay-failure.json` — the actual relay process was killed. The
+current run did **not** recover: remaining viewers reached `route exhausted`.
+Ordinary multi-viewer media passes; this remains an unresolved P-F11 defect.
 
 `evidence/media/lifecycle.json` — two viewer join/leave cycles and a teacher
 stop/restart with a fresh room and media.
 
-`evidence/media/authorization.json` — per-participant authorization, leaf removal,
-duplicate removal, capacity reclamation, revoked-credential denial and
-legitimate re-authorization. Forced relay removal is attempted; its downstream
-repair boundary is recorded in the same file and in [LIMITATIONS.md](LIMITATIONS.md).
+`evidence/media/authorization.json` — per-participant authorization, duplicate
+simultaneous-session rejection, leaf removal, duplicate removal, capacity
+reclamation, revoked-credential denial and legitimate re-authorization. Forced
+relay removal is attempted; its downstream repair boundary is recorded in the
+same file and in [LIMITATIONS.md](LIMITATIONS.md).
+
+Presentation generation isolation is unit-tested: callbacks from a retired
+presentation connection, an old upstream connection or a stale route revision
+are ignored before they can set decoder or first-frame state.
 
 `evidence/media/presentation-640x360.png` — isolated local presentation with
 `videoReady=4`, `videoWidth=640`, `videoHeight=360`, `hasStream=true` and Chinese

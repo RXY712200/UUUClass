@@ -41,8 +41,20 @@ func (v *Viewer) PreparePresentation(sourceConnectionID, connectionID, offerID s
 	if sourceConnectionID != "" {
 		source = sourceConnectionID
 	}
+	v.presentationConn = connectionID
+	v.presentationUpstream = source
+	v.presentationRevision = v.upstreamRev
 	v.mu.Unlock()
 	return v.native.PrepareLocalEdge(source, connectionID, offerID, false)
+}
+
+func (v *Viewer) presentationCallbackCurrent(connectionID string) bool {
+	return connectionID != "" &&
+		connectionID == v.presentationConn &&
+		v.presentationUpstream != "" &&
+		v.presentationUpstream == v.upstreamConn &&
+		v.presentationRevision == v.upstreamRev &&
+		v.upstreamReady
 }
 
 func (v *Viewer) AcceptPresentationAnswer(connectionID string, answer webrtc.SessionDescription, offerID string) error {
@@ -57,6 +69,10 @@ func (v *Viewer) ClosePresentation(connectionID string) { v.native.CloseEdge(con
 
 func (v *Viewer) PresentationFirstFrame(connectionID string, width, height int) {
 	v.mu.Lock()
+	if !v.presentationCallbackCurrent(connectionID) {
+		v.mu.Unlock()
+		return
+	}
 	v.firstFrameAt = time.Now().UTC()
 	v.firstFramePresented = true
 	v.decoderReady = true
@@ -77,6 +93,10 @@ func (v *Viewer) PresentationFirstFrame(connectionID string, width, height int) 
 
 func (v *Viewer) PresentationState(connectionID, state string) {
 	v.mu.Lock()
+	if !v.presentationCallbackCurrent(connectionID) {
+		v.mu.Unlock()
+		return
+	}
 	switch state {
 	case "decoder-ready":
 		v.decoderReady = true

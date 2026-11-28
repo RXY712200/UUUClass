@@ -26,7 +26,10 @@ def wait_encoded(viewer: ModuleProcess, timeout: float) -> bool:
 
 def status(viewer: ModuleProcess) -> dict:
     viewer.send("status", "media.getStatus", {})
-    return viewer.wait("status", 10)
+    response = viewer.wait("status", 10)
+    if not response.get("ok"):
+        return {"ok": False, "error": response.get("error")}
+    return response.get("result", {})
 
 
 def main() -> int:
@@ -45,7 +48,7 @@ def main() -> int:
             "classroomId": "authorization-classroom", "synthetic": True,
             "requireParticipantAuthorization": True,
             "bind": {"address": "127.0.0.1", "port": 0},
-            "relay": {"enabled": True, "capacity": 3, "class": "preferred"},
+            "relay": {"enabled": True, "capacity": 2, "class": "preferred"},
             "nat": {"localStun": False}, "presentation": False,
         })
         started = host.wait("host", args.timeout)
@@ -80,6 +83,21 @@ def main() -> int:
                 return 1
             time.sleep(5.0)
         print(json.dumps({"step": "joined", "participants": participants}, ensure_ascii=False))
+
+        # A second simultaneous use of the same participant credential must not
+        # create a second media session.
+        duplicate = ModuleProcess(executable, capture, dist / "authorization-duplicate.log")
+        duplicate.send("dup", "viewer.join", {
+            "classroomId": "authorization-classroom", "endpoint": join["endpoint"],
+            "roomId": join["roomId"], "viewerGrant": join["viewerGrant"],
+            "participantId": participants[0], "participantToken": tokens[participants[0]],
+            "relay": {"enabled": True, "capacity": 2}, "presentation": False,
+        })
+        duplicate_result = duplicate.wait("dup", args.timeout)
+        duplicate.close()
+        print(json.dumps({"step": "duplicate-session", "result": duplicate_result}, ensure_ascii=False))
+        if duplicate_result.get("ok"):
+            return 1
 
         # Leaf removal and idempotency.
         host.send("remove-leaf", "host.removeViewer", {

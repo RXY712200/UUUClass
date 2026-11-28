@@ -55,6 +55,7 @@ not consume IDs.
 | `SIGNALING_FAILED` | A valid signaling operation was rejected |
 | `SIGNALING_TIMEOUT` | Authentication did not complete in time |
 | `INVALID_AUTHORIZATION` | Per-participant authorization is disabled or malformed |
+| `SESSION_IN_USE` | That participant already has an active authorized media session |
 | `INVALID_INVITE` | Invitation/endpoint/room/grant is incomplete |
 | `INVALID_ENDPOINT` | Endpoint is not an HTTP(S) origin |
 | `MEDIA_ENGINE_UNAVAILABLE` | Native viewer engine or profile could not start |
@@ -180,14 +181,16 @@ Params: `{"participantId":"opaque-classroom-scoped-id"}`. The host generates a
 new random participant credential and returns
 `{"participantId":"...","participantToken":"..."}`. Re-authorizing the same ID
 clears an earlier revocation. This method requires `requireParticipantAuthorization`
-and is only available while this process owns the host session.
+and is only available while this process owns the host session. A participant
+may have at most one active signaling/media session; a second concurrent token
+use is rejected with `SESSION_IN_USE`.
 
 ### `host.removeViewer`
 
 Params: `{"participantId":"opaque-classroom-scoped-id","reason":"teacher removed"}`.
 The operation is host-authorized and idempotent. Result:
 `{"participantId":"...","removed":true,"alreadyRemoved":false}`. Removal revokes
-the participant credential, closes the current signaling session, disconnects
+the participant credential, closes every matching signaling session, disconnects
 and confirms departure, invalidates affected edges and releases the removed
 participant's capacity. The existing route controller reconciles downstream
 viewers within its normal bounded capacity; a forced relay removal can remain

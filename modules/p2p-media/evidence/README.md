@@ -46,6 +46,7 @@ a substitute for a physical classroom trial.
 
 ## Acceptance statement
 
-All **listed automated tests passed**. The full physical classroom capacity and
+The latest consolidated run failed only `relay failure subtree repair`; all
+other listed automated tests passed. The full physical classroom capacity and
 campus-NAT success rate are **not** established by these files, and no such
 claim is made.
