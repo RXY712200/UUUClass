@@ -2,7 +2,7 @@
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–25 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务；第 19 节为首个正式版范围与全项目开源复用原则；第 20 节为 S.1 研究验收及 S.2 单应用实验任务；第 21 节为 P 整合候选封存与 A 接续；第 22 节为 S.2 离线交付审查与首次真实实验门禁；第 23 节为 S.2 单应用实验验收及 S.3 中继任务；第 24 节为 S.3 离线候选审查及 VPS 接续门禁；第 25 节为双分支最新进度及 Codex 暂停状态。**
+**接续入口：先读本文件全篇，尤其第 8–26 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务；第 19 节为首个正式版范围与全项目开源复用原则；第 20 节为 S.1 研究验收及 S.2 单应用实验任务；第 21 节为 P 整合候选封存与 A 接续；第 22 节为 S.2 离线交付审查与首次真实实验门禁；第 23 节为 S.2 单应用实验验收及 S.3 中继任务；第 24 节为 S.3 离线候选审查及 VPS 接续门禁；第 25 节为双分支最新进度及 Codex 暂停状态；第 26 节为 VPS 原生验证、动态执行者分配及 S.3 接续。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -592,3 +592,15 @@ Owner supplied an Alibaba Cloud Simple Application Server console screenshot: Be
 ### 25.4 当前保留候选
 
 C.1 PR #3 f1277e2 仍为待集成候选，P PR #6 4aedcaf延期开发，原PR #2/#4保留。S.2 9dde336单应用双客户端实证PASS范围不变。首版A/B/C.1/安全课堂准入/S/D整体未完成。
+
+## 26. VPS 原生验证与动态执行者分配（2026-11-29）
+
+所有者明确修正§25执行者分配：Codex额度不足仅暂停Codex执行，不暂停A工作，也不禁止Harness接手。Harness优先完成自身服务器专项S.3–S.6所需的可执行工作；完成或遇到真实外部阻塞后，可由架构负责人按首版关键路径安排接续A/C.1/B/D，继续现有分支/源码/证据，不重启、不让两执行者同时改同一分支。具体任务逐项安排，Codex额度恢复后按可用性重新分配。A仍须独立审查和解决已记录CI失败，不因执行者变更而验收或自动合并。
+
+### 26.1 S.3 native preflight
+
+[PR #5](https://github.com/RXY712200/UUUClass/pull/5) head `3743bd16c9efcdbe56aba6dc3a1574896d068fdb`，相对beda0b8仅5个server-media文件，draft/unmerged。审阅s3-vps-preflight.txt、S3.md、build-s3-linux.sh及relay关键源码。已由实施者在授权VPS严格known-hosts认证登录，Ubuntu24.04.2 x86-64、2vCPU、894MiB RAM，约25–26GiB空闲（报告与记录略不同）；安装libssl-dev/pkg-config/unzip，apt重启ssh服务后重新连接成功，报告未改SSH配置。Linux Server SDK3.60.107.700、g++13.3/OpenSSL3.0.13实际链接，ldd无缺失，loader --check约14.7MiB RSS；原生wire/queue及60AU/4IDR/56inter fixture测试通过，实际Linux offline-ingest走SSH tunnel接收验证67帧/5IDR，无RTC engine/room。未独立重跑；加载RSS不是RTC运行RSS。已复制实验程序/依赖/测试证书到VPS并执行预检，不是未接触VPS；没有持久服务、公开ingest监听、防火墙变更或RTC live join。S.3未PASS。S3.md旧gate/limit段落有过时表述。preflight证据误记录公开仓库不需要的公网地址/账号/主机指纹，应在下次提交中最小化/脱敏当前文档；不声称清除历史，不重写历史，不将密码或私钥视为已泄露。
+
+### 26.2 Next S.3 live gate
+
+First prove RTC publication through the already working SSH tunnel without adding a public inbound rule: support explicitly loopback-bound live ingest, keep mTLS and certificate identity verification, never bind live mode to all interfaces for this test. Distinguish tunnel proof from public direct-ingest validation and performance; later direct test needs its own approved source restriction and fresh live budget. Use existing verified SSH identity and owner-controlled local S.2 credentials, transfer only the publisher's needed values via authenticated SSH into a mode-0600 non-repository VPS config, preserve subscriber token locally, never print secret values. No AppKey/private CA or teacher private key transfer. Before running confirm token validity and available free package and owner approval for one S.3 attempt within four participant-minutes/60 seconds per process, no paid purchase, no second AppId, no retry. Coordinate startup/cleanup, enforce actual hard deadline including termination grace, verify ingress/push payload hashes, RTC room success, actual decoded remote frames and CPU/RSS/network measurements; record limitations, distinguish SDK delivery and provider internals. Correct failure propagation in native ingest (positive prior count alone cannot turn malformed/truncated stream into success), retain explicit mode gating and no public listener; do not restart offline investigation. Preserve actual prior evidence, redact unnecessary connection identifiers in current docs, no history rewriting. Keep PR draft and return English report. No next task for Codex until available.
