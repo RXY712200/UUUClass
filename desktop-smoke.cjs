@@ -8,6 +8,7 @@ const fs = require("node:fs"),
   let app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
   try {
     const teacher = await app.firstWindow();
+    await teacher.setViewportSize({ width: 1440, height: 900 });
     await teacher.context().setOffline(true);
     await teacher.waitForFunction(
       () => typeof classroom !== "undefined" && typeof h !== "undefined",
@@ -31,6 +32,7 @@ const fs = require("node:fs"),
     }
     const student = windows[1];
     await student.waitForLoadState();
+    await student.setViewportSize({ width: 1440, height: 900 });
     await student.locator("#studentId").fill("001");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
@@ -94,6 +96,7 @@ const fs = require("node:fs"),
       "undefined",
     );
     assert.equal(await teacher.evaluate(() => window.hacked), undefined);
+    await teacher.evaluate(() => window.scrollTo(0, 0));
     await teacher.screenshot({ path: "workbench-evidence.png" });
     await teacher.locator("#gallery").scrollIntoViewIfNeeded();
     await teacher.waitForTimeout(500);
