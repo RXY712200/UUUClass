@@ -212,8 +212,12 @@ bool build_access_units(const std::vector<uint8_t>& data, std::vector<AccessUnit
 
 class EngineEvents final : public bytertc::IRTCEngineEventHandler {
 public:
-    void onError(int code) override { std::cerr << "engine error code=" << code << "\n"; }
+    void onError(int code) override {
+        last_error.store(code);
+        std::cerr << "engine error code=" << code << "\n";
+    }
     void onWarning(int code) override { std::cerr << "engine warning code=" << code << "\n"; }
+    std::atomic<int> last_error{0};
 };
 
 class EncoderEvents final : public bytertc::IExternalVideoEncoderEventHandler {
@@ -376,11 +380,13 @@ int run_publisher(const Config& config, const std::string& fixture, std::chrono:
     }
 
     const auto start_deadline = std::min(deadline, std::chrono::steady_clock::now() + std::chrono::seconds(10));
-    while (!encoder_events.started.load() && std::chrono::steady_clock::now() < start_deadline) {
+    while (!encoder_events.started.load() && std::chrono::steady_clock::now() < start_deadline &&
+           room_state.load() > -2 && engine_events.last_error.load() == 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     if (!encoder_events.started.load()) {
-        std::cerr << "publisher: onStart not received within the startup budget\n";
+        std::cerr << "publisher: onStart not received; room_state=" << room_state.load()
+                  << " engine_error=" << engine_events.last_error.load() << "\n";
         room->publishStreamVideo(false);
         room->leaveRoom();
         engine->destroyRTCEngine();
@@ -396,7 +402,8 @@ int run_publisher(const Config& config, const std::string& fixture, std::chrono:
     size_t cursor = idr_indices.empty() ? 0 : idr_indices.front();
     size_t pushed = 0;
     bool failed = false;
-    while (std::chrono::steady_clock::now() < deadline && encoder_events.started.load()) {
+    while (std::chrono::steady_clock::now() < deadline && encoder_events.started.load() &&
+           room_state.load() > -2 && engine_events.last_error.load() == 0) {
         if (encoder_events.key_frame_requested.exchange(false)) {
             bool found = false;
             for (size_t i = 0; i < units.size(); ++i) {
@@ -447,6 +454,11 @@ int run_publisher(const Config& config, const std::string& fixture, std::chrono:
         ++pushed;
         cursor = (cursor + 1) % units.size();
         std::this_thread::sleep_for(frame_interval);
+    }
+    if (room_state.load() < -1 || engine_events.last_error.load() != 0) {
+        std::cerr << "publisher: stopped on room_state=" << room_state.load()
+                  << " engine_error=" << engine_events.last_error.load() << "\n";
+        failed = true;
     }
     const int unpublish_status = room->publishStreamVideo(false);
     if (unpublish_status != 0) {
@@ -512,8 +524,14 @@ int run_receiver(const Config& config, const std::string& output_path, std::chro
         engine->destroyRTCEngine();
         return 6;
     }
-    while (std::chrono::steady_clock::now() < deadline) {
+    while (std::chrono::steady_clock::now() < deadline &&
+           room_state.load() > -2 && engine_events.last_error.load() == 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (room_state.load() < -1 || engine_events.last_error.load() != 0) {
+        std::cerr << "receiver: stopped on room_state=" << room_state.load()
+                  << " engine_error=" << engine_events.last_error.load() << "\n";
+        setup_failed.store(true);
     }
     room->leaveRoom();
     engine->registerRemoteEncodedVideoFrameObserver(nullptr);
