@@ -90,7 +90,7 @@ function button(parent, label, fn) {
 const ctl = $("controls");
 if (teacher) {
   ctl.innerHTML =
-    '<input id="title" placeholder="课堂名称 / 练习要求">练习时长（分钟）<input id="minutes" type="number" min="1" max="240" value="3"><textarea id="roster" placeholder="学号列表：用换行或逗号分隔"></textarea><input id="file" type="file" accept=".txt,.csv">起始学号<input id="first" value="001">结束学号<input id="last" value="106">';
+    '<input id="title" placeholder="课堂名称 / 练习要求"><input id="minutes" type="number" min="1" max="240" value="3"><textarea id="roster" placeholder="学号列表：用换行或逗号分隔"></textarea><input id="file" type="file" accept=".txt,.csv"><input id="first" value="001"><input id="last" value="106">';
   $("file").onchange = async () => {
     $("roster").value = await $("file").files[0].text();
   };
@@ -406,4 +406,21 @@ if (teacher) {
   );
   roster.append(...rosterButtons);
   ctl.append(roster);
+}
+
+if (teacher) {
+  for (const [key, label] of [
+    ["minutes", "练习时长（分钟）"],
+    ["first", "起始学号"],
+    ["last", "结束学号"],
+  ]) {
+    const field = $(key);
+    field.setAttribute("aria-label", label);
+    const text = document.createElement("label");
+    text.htmlFor = key;
+    text.textContent = label;
+    text.style.display = "block";
+    text.style.fontSize = "12px";
+    field.before(text);
+  }
 }

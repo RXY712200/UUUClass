@@ -81,6 +81,7 @@ const fs = require("node:fs"),
       "undefined",
     );
     assert.equal(await teacher.evaluate(() => window.hacked), undefined);
+    await teacher.screenshot({ path: "workbench-evidence.png" });
     await teacher.locator("#gallery").scrollIntoViewIfNeeded();
     await teacher.waitForTimeout(500);
     await teacher.screenshot({ path: "desktop-evidence.png", fullPage: false });
