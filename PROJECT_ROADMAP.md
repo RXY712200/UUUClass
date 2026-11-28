@@ -2,7 +2,7 @@
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–16 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为最新服务器资源与视频目标，覆盖冲突的旧服务器限制及帧率建议。**
+**接续入口：先读本文件全篇，尤其第 8–17 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为最新主备路线优先级和 C.1 候选收尾状态。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -411,3 +411,25 @@ S.5 资源与费用保护：限额、计量、失败恢复、实际账单核对�
 S.6 产品集成：统一媒体接口、身份/撤销/状态、采集与编码共享的适配边界（不同SDK编解码兼容性尚待验证），三路线可独立运行，不使教学业务依赖媒体成功。
 
 保持 A/B/C/D/P 原有计划与P集成任务，S并行实验不代替真实校园网调查、C.1/C.2业务通信或P验收。不将临时云服务锁定为永久架构。优先安排真实资源验证，但当前尚未登录VPS、运行RTC或消耗新额度。资源专项窗口负责进一步政策/资源验证，中央架构窗口负责选型、任务指令及验收。
+
+## 17. 主备路线优先级与 C.1 独立模块收尾（2026-11-29 北京时间）
+
+### 17.1 所有者最新优先级（覆盖此前平行主路线安排）
+
+- **服务器中转为主力媒体路线；校园网直接分发为本地备用；P2P/打洞为分布式备用。** 已取得 §16 所述国内VPS与RTC资源，因此将研发重心转向服务器；不是已经证明服务器性能、费用或长期可用性，也不是删除另两路线。
+- 先完成已下达的有限任务（Codex §15.4 P集成、Harness C.1收尾），然后优先 S.1—S.6；不以全部P生产级验收或校园网研究结束作为服务器专项前置条件。C.2/C.3等备用相关施工让位于主路线，保留原计划。真实校园网络调查继续独立收集证据。
+- Codex 最近报告 §15.4 已创建独立本地集成工作树/分支，基于972ff57，TLS辅助函数未提交、未接入host/viewer，未开集成PR，尚未完成；已指示继续原任务，不重启、不扩范围。原PR #2/#4 保留。
+- 服务器主力仍必须有可用的课堂业务传输：若校园网客户端隔离或教师端不可直达，须研究经可信服务器建立的双向轻量业务连接/转发与认证，不能假定RTC媒体成功就能完成C.1业务连接；教师权威与持久化语义不变，云端仅承担经明确设计的传输角色。此为架构待验证项，不是已授权新生产部署。
+- 统一视频目标仍为1080p、理想15 FPS、可接受10–15 FPS，教师一次编码/服务器不转码；保持§16费用安全门禁、凭据安全、单AppId优先、合规确认后再多AppId。S.1优先核实SDK、许可证、无头运行、外部编码输入及可执行实验条件。1个月VPS试用期优先利用，不盲目安装或购买服务。未授权实际云消费；不公开凭据。此前§16.4仍为研究规划。
+
+### 17.2 C.1 最新固定候选与验收边界
+
+[PR #3](https://github.com/RXY712200/UUUClass/pull/3) 当前固定 head [f1277e2cb5b5657870621f017cd02c36febb8d5a](https://github.com/RXY712200/UUUClass/tree/f1277e2cb5b5657870621f017cd02c36febb8d5a/modules/classroom-transport)，未合并、无CI。第三轮0b1f3a84e3fdd366a938d28452bd92ea1036c860 的20项测试报告及第四轮 f1277e2 的25项具名测试记录已独立读源码与日志核实，未独立执行。第四轮相对0b1f3a8修改4文件。已确认的改进：resumeAndSync 将ready移到reconcilePending之后；join/resync和旧socket事件增加部分代际校验；同课堂重复join调用syncSession验证并保留恢复凭据；pending逻辑载荷比较排除requestId；confirm/draft/submit强制durableCommit；new URL解析、HTTPS/显式loopback HTTP以及顶层rejectUnauthorized限制。真实Socket.IO fixture的120连接/121拒绝/释放重入、丢提交ACK跨客户端恢复仅一次mutation等证据保留。
+
+**决定：结束重复的独立fixture整改循环，固定为C.1待集成候选；基础功能阶段收尾，不是完整安全/可靠性PASS，不批准合并或发布。** 剩余缺陷/证据缺口必须在真实教学权威接入及最终集成验收中处理，不能因本次转移优先级被视为关闭：
+1. Server同课堂重复join虽调用syncSession，但未比对全部请求身份/claims；不同课堂已admitted时没有无条件拒绝的server guard，现有切换测试依赖fixture的凭据绑定。并发join仅比较课堂和admissionId；admissionId应在首次请求前安全生成并持久保存，按秘密恢复凭据保护；fixture的admissionId查找直接返回resumeCredential，必须验证授权、冲突及失效。断开期间releaseSession为可选best-effort，不能误释放已被另一连接恢复的会话；生产按权威所有权原子校验，不删除历史记录。
+2. connectionGeneration仅在显式connect()增加；同Socket.IO对象自动重连、disconnect、revoke、close的完整代际未建立。resumeAndSync在await reconcilePending后不复查当前连接/身份，仍可能断线后ready=true；resync不比对最终sessionId/generation及snapshot revision，join直接赋值revision。必须验证真实自动重连及迟到事件、断线/撤销中恢复，保证ready与有效会话绑定。
+3. pending以冒号拼接key并split，未约束分隔符；args仍可变引用，重试实际发送旧requestId，不能宣称完整immutable/fresh attempt correlation；并发相同操作的异步完成可能复活已清除项。应使用结构化键、持久化不可变逻辑载荷、当前attempt ID、确定与未知结果及跨代际回执验证。恢复不得把不明确的授权失败直接当作确定未提交。读取操作不要挤占长期mutation队列。
+4. TLS顶层rejectUnauthorized:false已拒绝，生产还需防止嵌套transportOptions、checkServerIdentity等覆写安全策略；统一可信证书bootstrap。IPv6 loopback URL hostname处理、Engine.IO层未准入连接/超时/响应大小等仍需集成验证；schema未同步修正全部真实消息。
+5. 新增5项测试确实包含durableCommit误标、端点、重复请求、切换及ready顺序，但ready测试pending为空，旧pending测试仍在close后clear，未证明同对象自动恢复及跨课堂对抗性隔离。丢join ACK测试同连接重试、未覆盖首ACK丢失后断线换连接；丢mutation ACK测试验证mutationCount=1但未断言pending已清空与返回回执，暂不宣称完整。fixture的临时文件序列化并非生产原子持久化。
+6. A F13–F20、真实120学生容量、权威原子commit+receipt、名单及数据隐私、撤销、信任分发、云业务路径均未验收。整合时使用唯一生产权威，不继续把fixture扩展成第二套教学应用。保存本候选作为复用底座。下一阶段优先服务器S研究；不自动开展C.2或C.3大范围备用模式开发。
