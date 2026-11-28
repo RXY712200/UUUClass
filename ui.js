@@ -36,7 +36,9 @@ const errorMessages = {
 const $ = (id) => document.getElementById(id),
   teacher = new URLSearchParams(location.search).get("role") !== "student";
 $("role").textContent = teacher ? "教师端" : "学生端";
-let submitRequested = false;
+let submitRequested = false,
+  updateRequest = 0,
+  appliedRequest = 0;
 let revision = 0,
   saving = false,
   correctionSource;
@@ -195,7 +197,11 @@ async function save(op) {
   }
 }
 async function update() {
-  state = await classroom.act("state");
+  const request = ++updateRequest;
+  const result = await classroom.act("state");
+  if (request < appliedRequest) return;
+  appliedRequest = request;
+  state = result;
   c = state.classes.at(-1);
   e = c?.exercises.at(-1);
   $("status").textContent = c
