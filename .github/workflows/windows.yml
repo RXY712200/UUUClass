@@ -19,4 +19,7 @@ jobs:
         if: always()
         with:
           name: desktop-evidence
-          path: desktop-evidence.png
+          path: |
+            desktop-evidence.png
+            gallery-106-evidence.png
+            gallery-measurements.json
