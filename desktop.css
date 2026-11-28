@@ -379,3 +379,9 @@ body.teacher #answer::before {
   width: 100%;
   max-width: 100%;
 }
+#rosterNames {
+  max-height: 96px;
+  overflow: auto;
+  color: var(--muted);
+  line-height: 1.7;
+}

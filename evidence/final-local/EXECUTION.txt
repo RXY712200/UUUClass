@@ -1,10 +1,12 @@
-Executed locally on Windows against 53c38ae with subsequent evidence-only changes pending:
-node desktop-smoke.cjs
-PASS: actual Electron teacher/student, attendance, publish, immutable submission, denied student teacher action, gallery, correction and classroom end
-node build-demo.cjs
-Built demo/UUUCLASS with bundled Electron runtime and CodeMirror.
-node portable-smoke.cjs
-PASS: portable Windows demo launches bundled Chinese teacher UI
+Windows local execution evidence — 2026-11-29
 
-Eleven domain/gateway tests also pass (TEST-RESULTS.txt).
-Playwright and playwright-core local package extraction was repaired using npm-pack registry tarballs before this successful local execution. Earlier local MODULE_NOT_FOUND attempts were failures, not passes. Electron's legitimate runtime installation eventually completed; Windows CI also independently installed and executed it.
+Desktop workflow executed against 692fb745375b4a0bdc4e55240c454b188006eaf9 with actual Electron and Playwright. Includes headerless Excel import, long-ID generation, known ID/name association, independent unmatched entrant attendance/submission, preview security checks, correction, 106 raster thumbnails and restart.
+Desktop stdout: DESKTOP-RESULTS.txt
+
+The portable bundle was refreshed with main.cjs/ui.js from 970e793565ec32c2508b3e253503efbbac92493e (import/classroom context guard), then portable-smoke.cjs successfully launched the bundled executable and imported a real generated XLSX into it.
+Portable stdout: PORTABLE-RESULTS.txt
+
+Nineteen domain/gateway/Excel tests pass; TEST-RESULTS.txt records the local execution.
+Runtime installation eventually completed legitimately. Incomplete Playwright package extraction was repaired using npm registry tarballs. Earlier failed download/module-load attempts were not passes.
+
+Screenshots use a 1440x900 viewport. Gallery resource snapshots are single-workload measurements, not a physical-memory or network-capacity guarantee.

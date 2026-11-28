@@ -105,3 +105,5 @@ Final owner-policy clarification: name/ID matching is record association, not an
 | A.4 | Real 16:9 PNG thumbnails, serialized rendering, source/full preview, correction provenance | 106 loaded-image desktop assertion and resource snapshots; no grading |
 | A.5 | Headerless ID/name Excel import, unknown participants, attendance, sessions, persistence and readable history | Excel and identity regression tests; later manual unknown-record reconciliation/merging is deferred |
 | A.6 | Chinese local teacher/student interfaces, Windows CI, bundled-runtime portable demo | Desktop and portable launch/import tests, screenshots, recorded limitations; no network/device-capacity claim or independent acceptance |
+
+Latest local execution against 692fb74 and portable import verification with 970e793 both passed; evidence/final-local records scope and stdout. The named and unmatched workflows were exercised in actual windows, not only domain simulations. The latest dependency audit reports zero vulnerabilities with the pinned UUID override. The teacher roster preview has a bounded scrolling height so a 106-name import does not push teaching controls out of reach.
