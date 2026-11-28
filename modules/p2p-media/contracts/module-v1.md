@@ -54,6 +54,7 @@ not consume IDs.
 | `SIGNALING_UNAVAILABLE` | Teacher-hosted signaling or WebSocket connection failed |
 | `SIGNALING_FAILED` | A valid signaling operation was rejected |
 | `SIGNALING_TIMEOUT` | Authentication did not complete in time |
+| `INVALID_AUTHORIZATION` | Per-participant authorization is disabled or malformed |
 | `INVALID_INVITE` | Invitation/endpoint/room/grant is incomplete |
 | `INVALID_ENDPOINT` | Endpoint is not an HTTP(S) origin |
 | `MEDIA_ENGINE_UNAVAILABLE` | Native viewer engine or profile could not start |
@@ -85,7 +86,7 @@ Result:
     "capture": true, "audio": false, "microphone": false, "camera": false,
     "remoteInput": false, "screenCapture": true, "singlePublisher": true,
     "peerForwarding": true, "sfu": false, "externalMediaService": false,
-    "natPrediction": "optional-survey-configured", "maxViewers": 106,
+    "natPrediction": "optional-survey-configured", "maxViewers": 120, "participantAuthorization": true,
     "maxEndpointFanout": 3, "presentation": "loopback-webrtc"
   },
   "profiles": [{"width":1920,"height":1080,"framerate":10,"bitrate":800000}],
@@ -124,6 +125,7 @@ Params:
   "relay": {"enabled":true,"capacity":3,"class":"preferred","preferredParentPeerIds":[]},
   "nat": {"localStun":true,"localStunPort":3478,"stunSurveyUrls":[],"portMapping":false},
   "presentation": true,
+  "requireParticipantAuthorization": true,
   "synthetic": false
 }
 ```
@@ -140,6 +142,9 @@ Params:
   three are supplied, they are the optional NAT-prediction survey and must be
   reachable beyond the endpoint's NAT; the teacher-local STUN listener is then
   not advertised as the survey base.
+- `requireParticipantAuthorization` enables the per-participant admission token.
+  It is independent of the shared viewer grant and is required for authoritative
+  individual removal.
 - `synthetic` is verification-only. It selects an in-process 640×360 VP8 fixture and
   must never be used for a production classroom claim.
 
@@ -152,7 +157,7 @@ Result:
   "inviteUrl":"http://192.0.2.10:8787/r/1234#v=...",
   "shareGeneration":"...", "codec":"h264",
   "profile":{"width":1920,"height":1080,"framerate":10,"bitrate":1000000,"codec":"h264","degradationPreference":"maintain-resolution"},
-  "natPrediction":false, "children":[],
+  "natPrediction":false, "children":[], "authorizationRequired":true,
   "presentationUrl":"http://127.0.0.1:.../?token=...",
   "join":{"classroomId":"...","roomId":"1234","endpoint":"http://192.0.2.10:8787","viewerGrant":"...","inviteUrl":"..."},
   "nat":{"predictionEnabled":false,"localStun":true}
@@ -169,6 +174,25 @@ Params: `{}`. Result: `{"stopped":true}`. Idempotent. Closes all child edges,
 the room share, the signaling socket, presentation service and capture
 generation.
 
+### `host.authorizeViewer`
+
+Params: `{"participantId":"opaque-classroom-scoped-id"}`. The host generates a
+new random participant credential and returns
+`{"participantId":"...","participantToken":"..."}`. Re-authorizing the same ID
+clears an earlier revocation. This method requires `requireParticipantAuthorization`
+and is only available while this process owns the host session.
+
+### `host.removeViewer`
+
+Params: `{"participantId":"opaque-classroom-scoped-id","reason":"teacher removed"}`.
+The operation is host-authorized and idempotent. Result:
+`{"participantId":"...","removed":true,"alreadyRemoved":false}`. Removal revokes
+the participant credential, closes the current signaling session, disconnects
+and confirms departure, invalidates affected edges and releases the removed
+participant's capacity. The existing route controller reconciles downstream
+viewers within its normal bounded capacity; a forced relay removal can remain
+waiting when no eligible parent capacity exists.
+
 ### `viewer.join`
 
 Params:
@@ -180,6 +204,8 @@ Params:
   "roomId": "1234",
   "viewerGrant": "...",
   "displayName": "student-1",
+  "participantId": "opaque-classroom-scoped-id",
+  "participantToken": "host-issued-per-participant-token",
   "relay": {"enabled":true,"capacity":3,"class":"fallback","preferredParentPeerIds":[]},
   "presentation": true
 }
@@ -217,13 +243,14 @@ Result for a host:
 Result for a viewer:
 
 ```json
-{"role":"viewer","state":"playing","viewer":{"peerId":"...","parentPeerId":"...","connectionId":"...","upstreamReady":true,"class":"fallback","classReason":"quality-unknown","downstreamCount":0,"capacity":3,"quality":{...}}}
+{"role":"viewer","state":"media-received","viewer":{"peerId":"...","parentPeerId":"...","connectionId":"...","signalingConnected":true,"transportConnected":true,"encodedMediaReceived":true,"decoderReady":false,"firstFramePresented":false,"playbackState":"media-received","upstreamReady":true,"class":"fallback","classReason":"quality-unknown","downstreamCount":0,"capacity":3,"quality":{...}}}
 ```
 
-`state` is `idle`, `publishing`, `waiting` or `playing`. `media.getStatus` reports
-actual connection and encoded-media readiness; it does not claim decoded
-playback. Decoded playback is reported by `media.firstFrame` from the isolated
-presentation page.
+Viewer `state` is one of `waiting`, `signaling-connected`,
+`transport-connected`, `media-received`, `decoder-ready`, `playing` or
+`interrupted`. `playing` requires a video frame actually presented by the
+isolated Browser view; encoded RTP receipt alone never reports it. `upstreamReady`
+and `encodedMediaReceived` remain route-control facts.
 
 ### `relay.getStatus`
 
@@ -272,12 +299,13 @@ is processed.
 | --- | --- |
 | `host.ready` | Host status snapshot after capture and signaling are ready |
 | `host.stopped` | `{"reason":"room-closed"|"sharing-stopped"}` |
-| `viewer.state` | `{"state":"joining|media-received|transport-connected|closed","peerId"?, "connectionId"?, "reason"?}` |
+| `host.viewerRemoved` | `{"participantId","reason","removed"}` |
+| `viewer.state` | `{"state":"joining|signaling-connected|transport-connected|media-received|interrupted|closed","peerId"?, "connectionId"?, "reason"?}` |
 | `media.firstFrame` | `{"connectionId","width","height","role","revision"?}` from the decoded presentation view |
 | `media.state` | `{"connectionId","state","role"}` |
 | `media.interrupted` | `{"connectionId"?,"reason"?}` |
 | `media.recovered` | `{"connectionId","revision"}` after media resumes on a repaired route |
-| `relay.capability` | `{"class","reason","capacity","used"}` |
+| `relay.capability` | `{"class","reason","capacity","used","acceptingNewChildren"}` |
 | `relay.quality` | `{"connectionId","fps","bitrateKbps","width","height","state"}` |
 | `route.changed` | `{"connectionId","state"?, "path"?, "localType"?, "remoteType"?}` |
 | `module.error` | `{"code","message",...}` |

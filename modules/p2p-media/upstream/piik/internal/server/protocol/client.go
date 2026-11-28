@@ -31,16 +31,18 @@ type AuthenticateHostMessage struct {
 
 // AuthenticateViewerMessage is the viewer member of authenticateMessageSchema.
 type AuthenticateViewerMessage struct {
-	Type            string                 `json:"type"`
-	Protocol        string                 `json:"protocol"`
-	RoomID          string                 `json:"roomId"`
-	Role            Role                   `json:"role"`
-	ClientID        string                 `json:"clientId"`
-	ViewerGrant     string                 `json:"viewerGrant,omitempty"`
-	ViewerPassword  string                 `json:"viewerPassword,omitempty"`
-	DisplayName     *DisplayName           `json:"displayName,omitempty"`
-	ViewerPresence  bool                   `json:"viewerPresence,omitempty"`
-	RoutePreference *ViewerRoutePreference `json:"routePreference,omitempty"`
+	Type             string                 `json:"type"`
+	Protocol         string                 `json:"protocol"`
+	RoomID           string                 `json:"roomId"`
+	Role             Role                   `json:"role"`
+	ClientID         string                 `json:"clientId"`
+	ViewerGrant      string                 `json:"viewerGrant,omitempty"`
+	ViewerPassword   string                 `json:"viewerPassword,omitempty"`
+	DisplayName      *DisplayName           `json:"displayName,omitempty"`
+	ViewerPresence   bool                   `json:"viewerPresence,omitempty"`
+	RoutePreference  *ViewerRoutePreference `json:"routePreference,omitempty"`
+	ParticipantID    string                 `json:"participantId,omitempty"`
+	ParticipantToken string                 `json:"participantToken,omitempty"`
 }
 
 // SignalingChallengeMessage is { type: "signaling-challenge", sequence }.
@@ -381,7 +383,8 @@ func decodeAuthenticate(data []byte) (ClientMessage, error) {
 			return nil, err
 		}
 		if err := present.optional(
-			"viewerGrant", "viewerPassword", "displayName", "viewerPresence", "routePreference"); err != nil {
+			"viewerGrant", "viewerPassword", "displayName", "viewerPresence", "routePreference",
+			"participantId", "participantToken"); err != nil {
 			return nil, err
 		}
 		if message.Protocol != SignalingProtocol {
@@ -398,6 +401,15 @@ func decodeAuthenticate(data []byte) (ClientMessage, error) {
 		}
 		if present.has("viewerPassword") && !ValidViewerPassword(message.ViewerPassword) {
 			return nil, errors.New("viewerPassword is malformed")
+		}
+		if present.has("participantId") && !ValidOpaqueID(message.ParticipantID) {
+			return nil, errors.New("participantId is not an opaque id")
+		}
+		if present.has("participantToken") && !ValidToken(message.ParticipantToken) {
+			return nil, errors.New("participantToken is malformed")
+		}
+		if present.has("participantId") != present.has("participantToken") {
+			return nil, errors.New("participant authorization requires both fields")
 		}
 		if present.has("viewerPresence") && !message.ViewerPresence {
 			return nil, errors.New("viewerPresence must be true when present")

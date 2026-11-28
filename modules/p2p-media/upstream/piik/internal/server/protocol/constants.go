@@ -15,17 +15,17 @@ const (
 
 // Limits and identifiers in the Piik wire contract.
 const (
-	MaxViewersPerRoomLimit      = 106
+	MaxViewersPerRoomLimit      = 120
 	MaxParticipantsPerRoomLimit = MaxViewersPerRoomLimit + 1
 	// MaxRelayCapacity bounds one endpoint's voluntary forwarding fanout. It is
-	// deliberately independent from room population: a 106-viewer room does not
-	// grant 106 outbound copies to any endpoint.
-	MaxRelayCapacity = 20
-	MaxSignalBytes              = 64 * 1024
-	SignalingProtocol           = "piik-v24"
-	RoomCodeLength              = 4
-	MaxMediaRouteRevision       = MaxSafeInteger
-	MaxIceServerURLs            = 8
+	// deliberately independent from room population: a 120-viewer room does not
+	// grant 120 outbound copies to any endpoint.
+	MaxRelayCapacity      = 20
+	MaxSignalBytes        = 64 * 1024
+	SignalingProtocol     = "piik-v24"
+	RoomCodeLength        = 4
+	MaxMediaRouteRevision = MaxSafeInteger
+	MaxIceServerURLs      = 8
 
 	MaxNatPredictionAuxiliaryStunURLs = 2
 

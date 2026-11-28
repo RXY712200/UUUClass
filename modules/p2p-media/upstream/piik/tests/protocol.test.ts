@@ -478,6 +478,42 @@ describe("client signaling protocol", () => {
     ).toBe(false);
   });
 
+  it("requires paired per-participant authentication fields", () => {
+    const participantToken = "a".repeat(64);
+    expect(
+      clientMessageSchema.safeParse({
+        type: "authenticate",
+        protocol: SIGNALING_PROTOCOL,
+        roomId,
+        role: "viewer",
+        clientId: "client_12345678",
+        participantId: "student_12345678",
+        participantToken,
+      }).success,
+    ).toBe(true);
+    expect(
+      clientMessageSchema.safeParse({
+        type: "authenticate",
+        protocol: SIGNALING_PROTOCOL,
+        roomId,
+        role: "viewer",
+        clientId: "client_12345678",
+        participantId: "student_12345678",
+      }).success,
+    ).toBe(false);
+    expect(
+      clientMessageSchema.safeParse({
+        type: "authenticate",
+        protocol: SIGNALING_PROTOCOL,
+        roomId,
+        role: "viewer",
+        clientId: "client_12345678",
+        participantId: "student_12345678",
+        participantToken: "short",
+      }).success,
+    ).toBe(false);
+  });
+
   it("normalizes display names and rejects misleading Unicode boundaries", () => {
     expect(normalizeDisplayName("  Cafe\u0301\u00a0朋友  ")).toBe("Café 朋友");
     expect(normalizeDisplayName("玩家 👩‍💻")).toBe("玩家 👩‍💻");
@@ -1459,7 +1495,7 @@ describe("server signaling protocol", () => {
   });
 
   it("accepts dynamic viewer limits within the protocol boundary", () => {
-    expect(MAX_VIEWERS_PER_ROOM_LIMIT).toBe(106);
+    expect(MAX_VIEWERS_PER_ROOM_LIMIT).toBe(120);
     expect(serverMessageSchema.safeParse(authenticatedMessage(1)).success).toBe(
       true,
     );

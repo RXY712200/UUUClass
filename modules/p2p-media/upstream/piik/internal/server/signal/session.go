@@ -19,6 +19,7 @@ type authenticatedSession struct {
 	roomID          string
 	role            protocol.Role
 	peerID          string
+	participantID   string
 	shareGeneration string
 	displayName     *string
 	viewerPresence  bool

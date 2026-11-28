@@ -28,7 +28,8 @@
         "method": {
           "enum": [
             "module.info", "module.shutdown", "capture.listSources",
-            "host.start", "host.stop", "viewer.join", "viewer.leave",
+            "host.start", "host.stop", "host.authorizeViewer", "host.removeViewer",
+            "viewer.join", "viewer.leave",
             "media.getStatus", "relay.getStatus", "relay.setPolicy",
             "diagnostics.getSnapshot"
           ]
@@ -44,6 +45,14 @@
         {
           "if": { "properties": { "method": { "const": "host.start" } } },
           "then": { "properties": { "params": { "$ref": "#/$defs/hostStartParams" } } }
+        },
+        {
+          "if": { "properties": { "method": { "const": "host.authorizeViewer" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/hostAuthorizeViewerParams" } } }
+        },
+        {
+          "if": { "properties": { "method": { "const": "host.removeViewer" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/hostRemoveViewerParams" } } }
         },
         {
           "if": { "properties": { "method": { "const": "viewer.join" } } },
@@ -78,7 +87,7 @@
         "version": { "const": 1 },
         "event": {
           "enum": [
-            "host.ready", "host.stopped", "viewer.state", "media.firstFrame",
+            "host.ready", "host.stopped", "host.viewerRemoved", "viewer.state", "media.firstFrame",
             "media.state", "media.interrupted", "media.recovered",
             "relay.capability", "relay.quality", "route.changed", "module.error"
           ]
@@ -112,6 +121,7 @@
         "relay": { "$ref": "#/$defs/relayPolicy" },
         "nat": { "$ref": "#/$defs/natParams" },
         "presentation": { "type": "boolean" },
+        "requireParticipantAuthorization": { "type": "boolean" },
         "synthetic": { "type": "boolean", "description": "Verification-only; never a production claim" }
       },
       "additionalProperties": false
@@ -130,8 +140,31 @@
         "viewerGrant": { "type": "string" },
         "inviteUrl": { "type": "string" },
         "displayName": { "type": "string", "maxLength": 256 },
+        "participantId": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "participantToken": { "type": "string", "minLength": 32, "maxLength": 128 },
         "relay": { "$ref": "#/$defs/relayPolicy" },
         "presentation": { "type": "boolean" }
+      },
+      "dependentRequired": {
+        "participantId": ["participantToken"],
+        "participantToken": ["participantId"]
+      },
+      "additionalProperties": false
+    },
+    "hostAuthorizeViewerParams": {
+      "type": "object",
+      "required": ["participantId"],
+      "properties": {
+        "participantId": { "type": "string", "minLength": 8, "maxLength": 128 }
+      },
+      "additionalProperties": false
+    },
+    "hostRemoveViewerParams": {
+      "type": "object",
+      "required": ["participantId"],
+      "properties": {
+        "participantId": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "reason": { "type": "string", "maxLength": 256 }
       },
       "additionalProperties": false
     },
@@ -206,6 +239,8 @@
     "capture.listSources": "captureListSourcesResult",
     "host.start": "hostStartResult",
     "host.stop": "stoppedResult",
+    "host.authorizeViewer": "hostAuthorizeViewerResult",
+    "host.removeViewer": "hostRemoveViewerResult",
     "viewer.join": "viewerJoinResult",
     "viewer.leave": "leftResult",
     "media.getStatus": "mediaStatusResult",

@@ -1,8 +1,8 @@
 {
   "constants": {
     "signalingProtocol": "piik-v24",
-    "maxViewersPerRoomLimit": 106,
-    "maxParticipantsPerRoomLimit": 107,
+    "maxViewersPerRoomLimit": 120,
+    "maxParticipantsPerRoomLimit": 121,
     "maxSignalBytes": 65536,
     "roomCodeLength": 4,
     "maxMediaRouteRevision": 9007199254740991,

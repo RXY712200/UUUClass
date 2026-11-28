@@ -90,15 +90,15 @@ These are deliberately separate:
 
 | Limit | Owner | Current value |
 | --- | --- | --- |
-| Room viewers | `protocol.MaxViewersPerRoomLimit` | 106 |
-| Total participants | `protocol.MaxParticipantsPerRoomLimit` | 107 |
+| Room viewers | `protocol.MaxViewersPerRoomLimit` | 120 |
+| Total participants | `protocol.MaxParticipantsPerRoomLimit` | 121 |
 | One endpoint's steady forwarding fanout | `protocol.MaxRelayCapacity` | 20 max; native module test path 2–3 |
 | One native capture source's physical copies | `mediaedge.PhysicalSourceCapacity` | fanout + one transition slot |
 | Signaling message | `protocol.MaxSignalBytes` | 64 KiB |
 | Native encoded packet window | `internal/media/encoded` | unchanged |
 
 Raising the room population did not raise the per-endpoint forwarding copy
-limit. The 106-viewer route simulation uses fanout 2 and 3.
+limit. The 120-viewer route simulation uses fanout 2 and 3.
 
 ## Presentation
 

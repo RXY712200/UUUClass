@@ -1,0 +1,4 @@
+=== RUN   TestAdmits120ViewersAndRejectsThe121st
+--- PASS: TestAdmits120ViewersAndRejectsThe121st (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/internal/server/room	0.013s

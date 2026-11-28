@@ -124,8 +124,10 @@ def main() -> int:
         if not relay_used:
             print("no student relay was used", file=sys.stderr)
             return 1
-        if not all(item["state"] == "playing" for item in viewer_status):
-            print("not every viewer is playing", file=sys.stderr)
+        if not all(item.get("viewer", {}).get("encodedMediaReceived") and
+                   item.get("state") in ("media-received", "playing")
+                   for item in viewer_status):
+            print("not every headless viewer received encoded media", file=sys.stderr)
             return 1
         if args.hold > 0:
             time.sleep(args.hold)

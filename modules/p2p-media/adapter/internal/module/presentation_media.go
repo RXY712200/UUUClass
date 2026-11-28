@@ -58,6 +58,9 @@ func (v *Viewer) ClosePresentation(connectionID string) { v.native.CloseEdge(con
 func (v *Viewer) PresentationFirstFrame(connectionID string, width, height int) {
 	v.mu.Lock()
 	v.firstFrameAt = time.Now().UTC()
+	v.firstFramePresented = true
+	v.decoderReady = true
+	v.playbackInterrupted = false
 	revision := v.upstreamRev
 	presentation := v.presentation
 	v.mu.Unlock()
@@ -73,6 +76,18 @@ func (v *Viewer) PresentationFirstFrame(connectionID string, width, height int) 
 }
 
 func (v *Viewer) PresentationState(connectionID, state string) {
+	v.mu.Lock()
+	switch state {
+	case "decoder-ready":
+		v.decoderReady = true
+	case "interrupted", "failed":
+		v.playbackInterrupted = true
+		v.firstFramePresented = false
+		v.decoderReady = false
+	case "recovered":
+		v.playbackInterrupted = false
+	}
+	v.mu.Unlock()
 	v.emit("media.state", map[string]any{"connectionId": connectionID, "state": state, "role": "viewer"})
 	if state == "interrupted" {
 		v.emit("media.interrupted", map[string]any{"connectionId": connectionID})

@@ -10,7 +10,7 @@ attendance, exercises or submissions.
 
 ## Scope
 
-- One teacher publisher, up to 106 student viewers, teacher-hosted operation.
+- One teacher publisher, up to 120 student viewers, teacher-hosted operation.
 - Windows native screen/window capture through Piik's WGC + Media Foundation /
   libvpx pipeline.
 - H.264 or VP8, 1920×1080, 10/15 FPS, 0.8/1/1.5/2 Mbps test profiles.
@@ -75,8 +75,9 @@ or `--log-file`.
 ```
 
 Public methods: `module.info`, `module.shutdown`, `capture.listSources`,
-`host.start`, `host.stop`, `viewer.join`, `viewer.leave`, `media.getStatus`,
-`relay.getStatus`, `relay.setPolicy`, `diagnostics.getSnapshot`.
+`host.start`, `host.stop`, `host.authorizeViewer`, `host.removeViewer`,
+`viewer.join`, `viewer.leave`, `media.getStatus`, `relay.getStatus`,
+`relay.setPolicy`, `diagnostics.getSnapshot`.
 
 The full contract is in [contracts/module-v1.md](contracts/module-v1.md) and
 [contracts/module-v1.schema.json](contracts/module-v1.schema.json).

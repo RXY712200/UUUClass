@@ -73,6 +73,9 @@ type Options struct {
 	AfterFunc func(time.Duration, func()) func() bool
 	// RoomStore replaces the store this package would build from Config.
 	RoomStore *room.Store
+	// AuthorizeViewer is the UUUCLASS per-participant admission hook. Nil
+	// preserves the upstream shared-grant behavior.
+	AuthorizeViewer func(participantID, participantToken string) bool
 }
 
 // Server owns one shared HTTP, room-authority and media service lifecycle.
@@ -160,6 +163,7 @@ func New(options Options) (*Server, error) {
 		// The prediction capability is separate from the wire-shaped ICE settings.
 		NATPredictionEnabled: configuration.NATPredictionEnabled,
 		AllowedOrigins:       configuration.AllowedOrigins,
+		AuthorizeViewer:      options.AuthorizeViewer,
 		SiteAccessAtUpgrade: func(request *http.Request) bool {
 			return server.siteAccessForRequest(request).isAuthenticated(cookieHeader(request))
 		},
@@ -207,6 +211,16 @@ func newRoomStore(options Options) (*room.Store, error) {
 		Database:          database,
 		Now:               options.Now,
 	})
+}
+
+// RemoveViewer retires one participant by the host-owned opaque participant
+// identifier. It is idempotent: false means no live matching session exists.
+func (s *Server) RemoveViewer(participantID, reason string) bool {
+	signaling := s.signaling.Load()
+	if signaling == nil {
+		return false
+	}
+	return signaling.RemoveViewer(participantID, reason)
 }
 
 // Done reports the first unexpected HTTP listener failure. Normal Close/End

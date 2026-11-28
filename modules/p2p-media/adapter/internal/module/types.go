@@ -61,20 +61,25 @@ type HostStartParams struct {
 	NAT          NATParams                   `json:"nat"`
 	Presentation *bool                       `json:"presentation"`
 	DisplayName  string                      `json:"displayName"`
-	// Synthetic selects the verification-only 8x8 VP8 capture provider. It is
-	// never a production fallback and must be requested explicitly.
+	// RequireParticipantAuthorization enables the per-participant admission
+	// credential in addition to the shared room grant.
+	RequireParticipantAuthorization bool `json:"requireParticipantAuthorization"`
+	// Synthetic selects the verification-only 640x360 VP8 capture provider. It
+	// is never a production fallback and must be requested explicitly.
 	Synthetic bool `json:"synthetic"`
 }
 
 type ViewerJoinParams struct {
-	ClassroomID  string      `json:"classroomId"`
-	Endpoint     string      `json:"endpoint"`
-	RoomID       string      `json:"roomId"`
-	ViewerGrant  string      `json:"viewerGrant"`
-	InviteURL    string      `json:"inviteUrl"`
-	DisplayName  string      `json:"displayName"`
-	Relay        RelayPolicy `json:"relay"`
-	Presentation *bool       `json:"presentation"`
+	ClassroomID      string      `json:"classroomId"`
+	Endpoint         string      `json:"endpoint"`
+	RoomID           string      `json:"roomId"`
+	ViewerGrant      string      `json:"viewerGrant"`
+	InviteURL        string      `json:"inviteUrl"`
+	DisplayName      string      `json:"displayName"`
+	ParticipantID    string      `json:"participantId"`
+	ParticipantToken string      `json:"participantToken"`
+	Relay            RelayPolicy `json:"relay"`
+	Presentation     *bool       `json:"presentation"`
 }
 
 type CapabilityClass string

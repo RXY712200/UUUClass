@@ -19,7 +19,7 @@ func TestClassifyForwardingHardConstraints(t *testing.T) {
 		{"not connected", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, MediaReady: true, Capacity: 3}, CapabilityUnavailable},
 		{"not media ready", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, Connected: true, Capacity: 3}, CapabilityUnavailable},
 		{"hard constraint", policy, ForwardingSnapshot{Connected: true, MediaReady: true, Capacity: 3}, CapabilityUnavailable},
-		{"capacity exhausted", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true, Capacity: 3, DownstreamCount: 3}, CapabilityUnavailable},
+		{"capacity exhausted is still healthy", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true, Capacity: 3, DownstreamCount: 3, Health: QualityHealthy, EvidenceAt: now, FPS: 10}, CapabilityPreferred},
 		{"unknown quality", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true, Capacity: 3, Health: QualityUnknown}, CapabilityFallback},
 		{"stale quality", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true, Capacity: 3, Health: QualityHealthy, EvidenceAt: now.Add(-time.Minute)}, CapabilityFallback},
 		{"degraded", policy, ForwardingSnapshot{HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true, Capacity: 3, Health: QualityDegraded, EvidenceAt: now}, CapabilityFallback},
@@ -45,6 +45,28 @@ func TestClassifyUnknownCannotBecomePreferred(t *testing.T) {
 	}, now)
 	if got.Class == CapabilityPreferred {
 		t.Fatal("unknown quality was reported as preferred")
+	}
+}
+
+func TestClassifySaturationDoesNotRemoveExistingChildren(t *testing.T) {
+	now := time.Unix(100, 0)
+	policy := DefaultCapabilityPolicy()
+	got := classifyForwarding(policy, ForwardingSnapshot{
+		HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true,
+		Capacity: 3, DownstreamCount: 3, Health: QualityHealthy, EvidenceAt: now, FPS: 10,
+	}, now)
+	if got.Class != CapabilityPreferred {
+		t.Fatalf("saturated healthy relay class=%s, want preferred", got.Class)
+	}
+	if got.AcceptingNewChildren {
+		t.Fatal("saturated relay must not accept another child")
+	}
+	below := classifyForwarding(policy, ForwardingSnapshot{
+		HardConstraintOK: true, SourceUsable: true, Connected: true, MediaReady: true,
+		Capacity: 3, DownstreamCount: 2, Health: QualityHealthy, EvidenceAt: now, FPS: 10,
+	}, now)
+	if !below.AcceptingNewChildren {
+		t.Fatal("relay with one free slot must accept a child")
 	}
 }
 

@@ -250,7 +250,7 @@ func TestAuthenticatedViewerLimits(t *testing.T) {
 	for _, sample := range []struct {
 		raw  string
 		want bool
-	}{{`1`, true}, {`8`, true}, {`20`, true}, {`106`, true}, {`0`, false}, {`1.5`, false}, {`107`, false}} {
+	}{{`1`, true}, {`8`, true}, {`20`, true}, {`120`, true}, {`0`, false}, {`1.5`, false}, {`121`, false}} {
 		assertServerMessage(t, "maxViewers "+sample.raw,
 			object(with(authenticatedHost(), member{"maxViewers", sample.raw})), sample.want)
 	}

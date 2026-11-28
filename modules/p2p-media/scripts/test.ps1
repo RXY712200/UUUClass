@@ -50,8 +50,8 @@ Invoke-Logged 'route simulation tests' $testsGo { & $go test -v ./... }
 Invoke-Logged 'upstream protocol and route tests' $upstream {
     & $go test ./internal/server/protocol ./internal/server/route ./internal/server/signal
 }
-Invoke-Logged '106-viewer room admission' $upstream {
-    & $go test -count=1 -v -run TestAdmits106 ./internal/server/room
+Invoke-Logged '120-viewer room admission' $upstream {
+    & $go test -count=1 -v -run TestAdmits120 ./internal/server/room
 }
 Invoke-Logged 'upstream native media tests' $upstream {
     & $go test ./internal/app/mediaedge ./internal/app/nativehost ./internal/app/nativeviewer
@@ -89,6 +89,9 @@ if (Test-Path (Join-Path $dist 'uuuclass-p2p.exe')) {
     }
     Invoke-Logged 'relay failure subtree repair' $root {
         & $python -u tests\relay_failure_smoke.py --dist $dist --timeout 60
+    }
+    Invoke-Logged 'participant authorization and removal' $root {
+        & $python -u tests\authorization_smoke.py --dist $dist --timeout 60
     }
     Invoke-Logged 'join leave restart lifecycle' $root {
         & $python -u tests\lifecycle_smoke.py --dist $dist --timeout 45

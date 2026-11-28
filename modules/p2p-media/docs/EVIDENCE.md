@@ -1,12 +1,12 @@
 # Evidence Summary
 
 Raw files are under [`evidence/`](../evidence/). The consolidated passing run is
-[`evidence/tests/test-20261128T165821Z.log`](../evidence/tests/test-20261128T165821Z.log)
-with summary [`summary-20261128T165821Z.json`](../evidence/tests/summary-20261128T165821Z.json).
+[`evidence/tests/test-20261128T173533Z.log`](../evidence/tests/test-20261128T173533Z.log)
+with summary [`summary-20261128T173533Z.json`](../evidence/tests/summary-20261128T173533Z.json).
 
 ## Build
 
-- Go 1.27.4 windows/amd64; Node 24.21.0; npm 11.28.5.
+- Go 1.27.4 windows/amd64; Node 24.21.0; npm 11.16.0.
 - Visual Studio Build Tools 2022 17.14.45 / MSVC 14.44.35207; Windows SDK
   10.0.26100.
 - Pinned WebRTC SDK m152.7977.0.2 SHA-256 verified by the upstream script.
@@ -21,7 +21,7 @@ with summary [`summary-20261128T165821Z.json`](../evidence/tests/summary-2026112
 `evidence/contract/cli-contract.txt`:
 
 ```json
-{"ok":true,"requests":8,"responses":8,"stdoutJsonOnly":true,"stderrSeparate":true}
+{"ok":true,"requests":11,"responses":11,"stdoutJsonOnly":true,"stderrSeparate":true}
 ```
 
 The test covers `module.info`, `capture.listSources`, unknown method, unsupported
@@ -29,16 +29,16 @@ version, status, diagnostics and shutdown.
 
 ## Capacity
 
-`evidence/capacity/room-106.txt` proves the room store admits 106 viewers and
-rejects the 107th.
+`evidence/capacity/room-120.txt` proves the room store admits 120 viewers and
+rejects the 121st.
 
 `evidence/capacity/route-sim.txt` uses the real upstream route controller and
-reports committed 106-viewer graphs at fanout 2 and 3, plus 10/30/60/100 logical
+reports committed 120-viewer graphs at fanout 2 and 3, plus 10/30/60/100 logical
 counts. It asserts one upstream per viewer, teacher reachability, no cycles,
 fanout bounds, preference ordering, stale-preference fallback, unavailable
 withdrawal, duplicate-begin rejection and relay-departure repair.
 
-These are not 106 decoded streams.
+These are not 120 decoded streams.
 
 ## Real media
 
@@ -47,20 +47,27 @@ committed; viewer class settled to `fallback / quality-unknown`.
 
 `evidence/media/multi-viewer.json` — one teacher and three independent viewer
 processes. Teacher fanout was 2; viewers 2 and 3 attached to viewer 1 and all
-three reported playing. Join RPC took about 80–120 ms; first encoded media took
+three headless receivers reported encoded media. Join RPC took about 80–120 ms; first encoded media took
 about 1.28–1.32 s including the deliberate 2.5 s capability settling between joins.
 
 `evidence/media/relay-failure.json` — the actual relay process was killed; the
-remaining viewers recovered in about 3.0 s and reported playing.
+remaining viewers recovered in about 3.0 s and reported encoded media.
 
 `evidence/media/lifecycle.json` — two viewer join/leave cycles and a teacher
 stop/restart with a fresh room and media.
+
+`evidence/media/authorization.json` — per-participant authorization, leaf removal,
+duplicate removal, capacity reclamation, revoked-credential denial and
+legitimate re-authorization. Forced relay removal is attempted; its downstream
+repair boundary is recorded in the same file and in [LIMITATIONS.md](LIMITATIONS.md).
 
 `evidence/media/presentation-640x360.png` — isolated local presentation with
 `videoReady=4`, `videoWidth=640`, `videoHeight=360`, `hasStream=true` and Chinese
 UI labels.
 
-`evidence/media/physical-capture-attempt.json` — exact WGC permission failure in
+`evidence/media/physical-capture-probe.json` — the same adapter capability probe
+succeeded (`video=true`, hardware H.264, software VP8), while
+`evidence/media/physical-capture-attempt.json` records the exact WGC permission failure in
 the automated session:
 
 ```text
@@ -87,5 +94,5 @@ are not invented.
 
 ## Known gaps
 
-Physical screen capture, 106 physical devices, campus NAT and long endurance are
+Physical screen capture, 120 physical devices, campus NAT and long endurance are
 not established. See [LIMITATIONS.md](LIMITATIONS.md).

@@ -61,6 +61,7 @@ const response = await request(moduleProcess, "host.start", {
   bind: { address: "0.0.0.0", port: 0 },
   video: { width: 1920, height: 1080, framerate: 10, bitrate: 1_000_000, codec: "auto", degradationPreference: "maintain-resolution" },
   relay: { enabled: true, capacity: 3, class: "preferred" },
+  requireParticipantAuthorization: true,
   nat: { localStun: true, localStunPort: 3478, stunSurveyUrls: [], portMapping: false },
   presentation: true,
 });
@@ -79,14 +80,21 @@ const response = await request(viewerProcess, "viewer.join", {
 });
 ```
 
-The viewer grant is a media credential, not a student ID. Keep it out of the
-teaching-domain database and logs. Treat `classroomId` as an opaque correlation
-value issued by the host start response.
+The viewer grant is a room-level media credential, not a student ID. Keep it out
+of the teaching-domain database and logs. Treat `classroomId` as an opaque
+correlation value issued by the host start response. When participant
+authorization is required, call `host.authorizeViewer` before admitting a
+student, pass the returned `participantId`/`participantToken` in `viewer.join`,
+and call `host.removeViewer` when the teaching application revokes that student.
+Do not reuse the shared grant as an individual authorization decision.
 
 ## Status and capability UI
 
-- `media.getStatus` supplies actual connection/encoded-media readiness.
-- `media.firstFrame` supplies decoded presentation evidence.
+- `media.getStatus` exposes separate `signalingConnected`, `transportConnected`,
+  `encodedMediaReceived`, `decoderReady`, `firstFramePresented` and
+  `playbackState` facts. Do not map `upstreamReady` directly to "playing".
+- `media.firstFrame` supplies the presented-frame evidence that changes
+  `playbackState` to `playing`.
 - `media.interrupted` and `media.recovered` mark an upstream loss and its later
   encoded-media recovery.
 - `relay.getStatus` supplies measured class, current parent, downstream count,

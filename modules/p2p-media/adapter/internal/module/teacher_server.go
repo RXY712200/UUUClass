@@ -34,15 +34,17 @@ type teacherServer struct {
 	inviteURL   string
 	config      serverconfig.Config
 	client      *http.Client
+	authorizer  *participantAuthorizer
 }
 
 type serverStartConfig struct {
-	Bind        BindParams
-	ClassroomID string
-	NAT         NATParams
-	Video       VideoParams
-	MaxViewers  int
-	Relay       RelayPolicy
+	Bind                            BindParams
+	ClassroomID                     string
+	NAT                             NATParams
+	Video                           VideoParams
+	MaxViewers                      int
+	Relay                           RelayPolicy
+	RequireParticipantAuthorization bool
 }
 
 func startTeacherServer(ctx context.Context, options serverStartConfig) (*teacherServer, error) {
@@ -91,9 +93,14 @@ func startTeacherServer(ctx context.Context, options serverStartConfig) (*teache
 		NATPredictionEnabled:      predictionEnabled,
 		NATPredictionSTUNURLs:     predictionURLs,
 	}
-	server, err := serverapp.New(serverapp.Options{
+	authorizer := newParticipantAuthorizer()
+	serverOptions := serverapp.Options{
 		Config: configuration, Listeners: []net.Listener{listener},
-	})
+	}
+	if options.RequireParticipantAuthorization {
+		serverOptions.AuthorizeViewer = authorizer.authorize
+	}
+	server, err := serverapp.New(serverOptions)
 	if err != nil {
 		_ = listener.Close()
 		return nil, fmt.Errorf("teacher signaling service: %w", err)
@@ -109,7 +116,7 @@ func startTeacherServer(ctx context.Context, options serverStartConfig) (*teache
 	}
 	teacher := &teacherServer{
 		server: server, listener: listener, endpoint: endpoint, origin: endpoint,
-		localOrigin: localOrigin, config: configuration,
+		localOrigin: localOrigin, config: configuration, authorizer: authorizer,
 		client: &http.Client{Timeout: 8 * time.Second},
 	}
 	created, err := teacher.createRoom(ctx, options.ClassroomID)

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/TNTcraftHIM/Piik/internal/app/nativecapture"
+	"github.com/TNTcraftHIM/Piik/internal/server/protocol"
 )
 
 type Options struct {
@@ -120,6 +121,10 @@ func (m *Manager) handle(request Request) (any, *ModuleError) {
 		return m.hostStart(request.Params)
 	case "host.stop":
 		return m.hostStop()
+	case "host.authorizeViewer":
+		return m.hostAuthorizeViewer(request.Params)
+	case "host.removeViewer":
+		return m.hostRemoveViewer(request.Params)
 	case "viewer.join":
 		return m.viewerJoin(request.Params)
 	case "viewer.leave":
@@ -150,20 +155,21 @@ func (m *Manager) info() map[string]any {
 			"os": runtime.GOOS, "arch": runtime.GOARCH,
 		},
 		"capabilities": map[string]any{
-			"capture":              runtime.GOOS == "windows",
-			"audio":                false,
-			"microphone":           false,
-			"camera":               false,
-			"remoteInput":          false,
-			"screenCapture":        runtime.GOOS == "windows",
-			"singlePublisher":      true,
-			"peerForwarding":       true,
-			"sfu":                  false,
-			"externalMediaService": false,
-			"natPrediction":        "optional-survey-configured",
-			"maxViewers":           106,
-			"maxEndpointFanout":    3,
-			"presentation":         "loopback-webrtc",
+			"capture":                  runtime.GOOS == "windows",
+			"audio":                    false,
+			"microphone":               false,
+			"camera":                   false,
+			"remoteInput":              false,
+			"screenCapture":            runtime.GOOS == "windows",
+			"singlePublisher":          true,
+			"peerForwarding":           true,
+			"sfu":                      false,
+			"externalMediaService":     false,
+			"natPrediction":            "optional-survey-configured",
+			"maxViewers":               120,
+			"maxEndpointFanout":        3,
+			"participantAuthorization": true,
+			"presentation":             "loopback-webrtc",
 		},
 		"profiles": []map[string]any{
 			{"width": 1920, "height": 1080, "framerate": 10, "bitrate": 800_000},
@@ -268,6 +274,55 @@ func (m *Manager) hostStop() (any, *ModuleError) {
 	return map[string]any{"stopped": true}, nil
 }
 
+func (m *Manager) hostAuthorizeViewer(raw json.RawMessage) (any, *ModuleError) {
+	var params struct {
+		ParticipantID string `json:"participantId"`
+	}
+	if err := decodeParams(raw, &params); err != nil {
+		return nil, moduleError("INVALID_REQUEST", err.Error())
+	}
+	m.mu.Lock()
+	host := m.host
+	m.mu.Unlock()
+	if host == nil {
+		return nil, moduleError("CONFLICT", "no teacher host session is active")
+	}
+	token, err := host.authorizeParticipant(params.ParticipantID)
+	if err != nil {
+		return nil, moduleError("INVALID_AUTHORIZATION", err.Error())
+	}
+	return map[string]any{
+		"participantId": params.ParticipantID, "participantToken": token,
+	}, nil
+}
+
+func (m *Manager) hostRemoveViewer(raw json.RawMessage) (any, *ModuleError) {
+	var params struct {
+		ParticipantID string `json:"participantId"`
+		Reason        string `json:"reason"`
+	}
+	if err := decodeParams(raw, &params); err != nil {
+		return nil, moduleError("INVALID_REQUEST", err.Error())
+	}
+	if !protocol.ValidOpaqueID(params.ParticipantID) {
+		return nil, moduleError("INVALID_REQUEST", "participantId is not an opaque id")
+	}
+	if len(params.Reason) > 256 {
+		return nil, moduleError("INVALID_REQUEST", "reason is too long")
+	}
+	m.mu.Lock()
+	host := m.host
+	m.mu.Unlock()
+	if host == nil {
+		return nil, moduleError("CONFLICT", "no teacher host session is active")
+	}
+	removed := host.removeParticipant(params.ParticipantID, params.Reason)
+	return map[string]any{
+		"participantId": params.ParticipantID, "removed": removed,
+		"alreadyRemoved": !removed,
+	}, nil
+}
+
 func (m *Manager) viewerJoin(raw json.RawMessage) (any, *ModuleError) {
 	m.mu.Lock()
 	if m.closed {
@@ -330,14 +385,7 @@ func (m *Manager) mediaStatus() map[string]any {
 	}
 	if viewer != nil {
 		status := viewer.statusSnapshot()
-		viewer.mu.Lock()
-		ready := viewer.upstreamReady
-		viewer.mu.Unlock()
-		state := "waiting"
-		if ready {
-			state = "playing"
-		}
-		return map[string]any{"role": "viewer", "state": state, "viewer": status}
+		return map[string]any{"role": "viewer", "state": viewer.playbackState(), "viewer": status}
 	}
 	return map[string]any{"role": "none", "state": "idle"}
 }

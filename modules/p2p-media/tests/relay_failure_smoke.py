@@ -91,7 +91,9 @@ def main() -> int:
                 response = viewer.wait(f"status{index}", 10)
                 statuses.append(response.get("result", {}))
             after = statuses
-            if all(item.get("state") == "playing" and item.get("viewer", {}).get("parentPeerId") != relay_peer
+            if all(item.get("viewer", {}).get("encodedMediaReceived") and
+                   item.get("state") in ("media-received", "playing") and
+                   item.get("viewer", {}).get("parentPeerId") != relay_peer
                    for item in statuses):
                 recovered = True
                 break

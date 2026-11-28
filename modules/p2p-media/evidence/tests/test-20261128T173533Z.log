@@ -1,0 +1,205 @@
+
+===== adapter go test =====
+?   	github.com/TNTcraftHIM/Piik/adapters/uuuclass/cmd/uuuclass-p2p	[no test files]
+ok  	github.com/TNTcraftHIM/Piik/adapters/uuuclass/internal/module	(cached)
+
+===== route simulation tests =====
+=== RUN   TestRouteSimulation120ViewersFanoutTwo
+    route_sim_test.go:161: route simulation committed 120 viewers with fanout 2
+--- PASS: TestRouteSimulation120ViewersFanoutTwo (0.06s)
+=== RUN   TestRouteSimulationLogicalViewerCounts
+=== RUN   TestRouteSimulationLogicalViewerCounts/10
+=== RUN   TestRouteSimulationLogicalViewerCounts/30
+=== RUN   TestRouteSimulationLogicalViewerCounts/60
+=== RUN   TestRouteSimulationLogicalViewerCounts/100
+=== RUN   TestRouteSimulationLogicalViewerCounts/120
+--- PASS: TestRouteSimulationLogicalViewerCounts (0.15s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/10 (0.00s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/30 (0.00s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/60 (0.01s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/100 (0.05s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/120 (0.09s)
+=== RUN   TestRouteSimulation120ViewersFanoutThree
+    route_sim_test.go:184: route simulation committed 120 viewers with fanout 3
+--- PASS: TestRouteSimulation120ViewersFanoutThree (0.08s)
+=== RUN   TestSaturatedRelayKeepsChildrenUntilGenuineFailure
+--- PASS: TestSaturatedRelayKeepsChildrenUntilGenuineFailure (0.00s)
+=== RUN   TestPreferredAndFallbackOrdering
+--- PASS: TestPreferredAndFallbackOrdering (0.00s)
+=== RUN   TestFallbackStillUsedWhenNoPreferredRelayExists
+--- PASS: TestFallbackStillUsedWhenNoPreferredRelayExists (0.00s)
+=== RUN   TestStalePreferenceIsIgnored
+--- PASS: TestStalePreferenceIsIgnored (0.00s)
+=== RUN   TestNoUsableParentReportsFailure
+--- PASS: TestNoUsableParentReportsFailure (0.00s)
+=== RUN   TestRelayDepartureRepairsItsSubtree
+--- PASS: TestRelayDepartureRepairsItsSubtree (0.00s)
+=== RUN   TestDuplicateCandidateBeginIsRejected
+--- PASS: TestDuplicateCandidateBeginIsRejected (0.00s)
+=== RUN   TestDuplicateCapabilityReportsAreIdempotent
+--- PASS: TestDuplicateCapabilityReportsAreIdempotent (0.00s)
+=== RUN   TestAvailabilityClassDoesNotGrantCapacity
+--- PASS: TestAvailabilityClassDoesNotGrantCapacity (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/tests/uuuclass	(cached)
+
+===== upstream protocol and route tests =====
+ok  	github.com/TNTcraftHIM/Piik/internal/server/protocol	(cached)
+ok  	github.com/TNTcraftHIM/Piik/internal/server/route	(cached)
+ok  	github.com/TNTcraftHIM/Piik/internal/server/signal	(cached)
+
+===== 120-viewer room admission =====
+=== RUN   TestAdmits120ViewersAndRejectsThe121st
+--- PASS: TestAdmits120ViewersAndRejectsThe121st (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/internal/server/room	0.012s
+
+===== upstream native media tests =====
+ok  	github.com/TNTcraftHIM/Piik/internal/app/mediaedge	(cached)
+ok  	github.com/TNTcraftHIM/Piik/internal/app/nativehost	(cached)
+ok  	github.com/TNTcraftHIM/Piik/internal/app/nativeviewer	(cached)
+
+===== upstream NAT preparation matrix =====
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/sequential
+    punch_test.go:165: preparation requests=56/56 replies=8/8 late-checks=56 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/sequential-delayed
+    punch_test.go:165: preparation requests=56/56 replies=7/5 late-checks=32 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/sequential-late
+    punch_test.go:165: preparation requests=57/56 replies=2/1 late-checks=1 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-sender
+    punch_test.go:165: preparation requests=9/56 replies=7/6 late-checks=6 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-sender-late-loss
+    punch_test.go:165: preparation requests=10/56 replies=2/1 late-checks=2 dropped=1
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-receiver
+    punch_test.go:165: preparation requests=56/8 replies=8/5 late-checks=32 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/both-stable
+    punch_test.go:165: preparation requests=9/9 replies=9/9 late-checks=9 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-sender-drift4
+    punch_test.go:165: preparation requests=9/56 replies=7/6 late-checks=6 dropped=0
+=== RUN   TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-receiver-drift4
+    punch_test.go:165: preparation requests=56/8 replies=7/4 late-checks=32 dropped=0
+--- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback (18.65s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/sequential (1.75s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/sequential-delayed (1.98s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/sequential-late (2.63s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-sender (1.98s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-sender-late-loss (2.63s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-receiver (1.98s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/both-stable (1.73s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-sender-drift4 (1.98s)
+    --- PASS: TestPunchAdoptsProvedTupleIntoMediaAndFeedback/stable-receiver-drift4 (1.98s)
+=== RUN   TestPunchRetiresStableObservationSocket
+=== RUN   TestPunchRetiresStableObservationSocket/connection
+=== RUN   TestPunchRetiresStableObservationSocket/source
+=== RUN   TestPunchRetiresStableObservationSocket/engine
+=== RUN   TestPunchRetiresStableObservationSocket/cancel-during
+=== RUN   TestPunchRetiresStableObservationSocket/no-response
+=== RUN   TestPunchRetiresStableObservationSocket/alternate-overflow
+--- PASS: TestPunchRetiresStableObservationSocket (2.20s)
+    --- PASS: TestPunchRetiresStableObservationSocket/connection (0.00s)
+    --- PASS: TestPunchRetiresStableObservationSocket/source (0.00s)
+    --- PASS: TestPunchRetiresStableObservationSocket/engine (0.00s)
+    --- PASS: TestPunchRetiresStableObservationSocket/cancel-during (0.00s)
+    --- PASS: TestPunchRetiresStableObservationSocket/no-response (1.10s)
+    --- PASS: TestPunchRetiresStableObservationSocket/alternate-overflow (1.10s)
+=== RUN   TestPunchRejectsAnotherGenerationOnStableMapping
+--- PASS: TestPunchRejectsAnotherGenerationOnStableMapping (1.10s)
+=== RUN   TestPunchAlternatePinsOnlyAnAuthenticatedTuple
+--- PASS: TestPunchAlternatePinsOnlyAnAuthenticatedTuple (1.10s)
+=== RUN   TestPunchSurveyViewRetiresWithoutClosingRetainedSocket
+--- PASS: TestPunchSurveyViewRetiresWithoutClosingRetainedSocket (0.00s)
+=== RUN   TestPunchSurveyRetiresBlockedWrites
+=== RUN   TestPunchSurveyRetiresBlockedWrites/initial/cancel
+=== RUN   TestPunchSurveyRetiresBlockedWrites/initial/timeout
+=== RUN   TestPunchSurveyRetiresBlockedWrites/retransmission/cancel
+=== RUN   TestPunchSurveyRetiresBlockedWrites/retransmission/timeout
+--- PASS: TestPunchSurveyRetiresBlockedWrites (3.30s)
+    --- PASS: TestPunchSurveyRetiresBlockedWrites/initial/cancel (0.00s)
+    --- PASS: TestPunchSurveyRetiresBlockedWrites/initial/timeout (1.50s)
+    --- PASS: TestPunchSurveyRetiresBlockedWrites/retransmission/cancel (0.30s)
+    --- PASS: TestPunchSurveyRetiresBlockedWrites/retransmission/timeout (1.50s)
+=== RUN   TestPunchRetirementJoinsBeforeSlotReuse
+=== RUN   TestPunchRetirementJoinsBeforeSlotReuse/connection
+=== RUN   TestPunchRetirementJoinsBeforeSlotReuse/source
+=== RUN   TestPunchRetirementJoinsBeforeSlotReuse/engine
+=== RUN   TestPunchRetirementJoinsBeforeSlotReuse/context
+--- PASS: TestPunchRetirementJoinsBeforeSlotReuse (0.04s)
+    --- PASS: TestPunchRetirementJoinsBeforeSlotReuse/connection (0.01s)
+    --- PASS: TestPunchRetirementJoinsBeforeSlotReuse/source (0.01s)
+    --- PASS: TestPunchRetirementJoinsBeforeSlotReuse/engine (0.01s)
+    --- PASS: TestPunchRetirementJoinsBeforeSlotReuse/context (0.01s)
+=== RUN   TestPunchSocketResourcesAreBoundedOnFailure
+=== RUN   TestPunchSocketResourcesAreBoundedOnFailure/cancel-before
+=== RUN   TestPunchSocketResourcesAreBoundedOnFailure/cancel-during
+=== RUN   TestPunchSocketResourcesAreBoundedOnFailure/timeout
+=== RUN   TestPunchSocketResourcesAreBoundedOnFailure/allocation-failure
+=== RUN   TestPunchSocketResourcesAreBoundedOnFailure/invalid-secret
+--- PASS: TestPunchSocketResourcesAreBoundedOnFailure (1.10s)
+    --- PASS: TestPunchSocketResourcesAreBoundedOnFailure/cancel-before (0.00s)
+    --- PASS: TestPunchSocketResourcesAreBoundedOnFailure/cancel-during (0.00s)
+    --- PASS: TestPunchSocketResourcesAreBoundedOnFailure/timeout (1.10s)
+    --- PASS: TestPunchSocketResourcesAreBoundedOnFailure/allocation-failure (0.00s)
+    --- PASS: TestPunchSocketResourcesAreBoundedOnFailure/invalid-secret (0.00s)
+=== RUN   TestPunchPredictionRejectsUnsafeDestinationsAndOverflow
+--- PASS: TestPunchPredictionRejectsUnsafeDestinationsAndOverflow (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/internal/app/mediaedge	27.552s
+
+===== typescript typecheck =====
+
+> typecheck
+> tsc -b --pretty false
+
+
+===== typescript module contract tests =====
+
+ RUN  v4.1.12 D:/Ddoc/deepseek-harness/default-workspace/UUUClass/modules/p2p-media/upstream/piik
+
+ ✓ tests/native-punch.test.ts (11 tests) 11ms
+ ✓ tests/nat-prediction.test.ts (35 tests) 12ms
+ ✓ tests/protocol.test.ts (50 tests) 83ms
+ ✓ tests/relay-capability.test.ts (2 tests) 13ms
+
+ Test Files  4 passed (4)
+      Tests  98 passed (98)
+   Start at  01:36:17
+   Duration  972ms (transform 744ms, setup 0ms, import 1.51s, tests 118ms, environment 0ms)
+
+
+===== cli contract =====
+{"ok": true, "requests": 11, "responses": 11, "stdoutJsonOnly": true, "stderrSeparate": true}
+
+===== one viewer synthetic media =====
+{"step": "host.start", "ok": true, "result": {"authorizationRequired": false, "children": [], "classroomId": "smoke-classroom", "codec": "vp8", "endpoint": "http://127.0.0.1:52359", "inviteUrl": "http://127.0.0.1:52359/r/2711#v=<redacted>", "join": {"classroomId": "smoke-classroom", "endpoint": "http://127.0.0.1:52359", "inviteUrl": "http://127.0.0.1:52359/r/2711#v=<redacted>", "roomId": "2711", "viewerGrant":"<redacted>"}, "lastError": "", "nat": {"localStun": false, "predictionEnabled": false}, "natPrediction": false, "presentationUrl": "", "profile": {"width": 640, "height": 360, "framerate": 10, "bitrate": 500000, "codec": "vp8", "degradationPreference": "maintain-resolution"}, "role": "host", "roomId": "2711", "shareGeneration": "share_ee0e2de9e24d5a8c0e6e8e0bd6a0af29", "startedAt": "2026-11-28T17:36:18.456353Z"}, "error": null}
+{"step": "viewer.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "smoke-classroom", "peerId": "DlCifcvWvnHisFhiZMnvdQ", "presentationUrl": ""}}
+{"step": "media-received", "event": {"version": 1, "event": "viewer.state", "data": {"connectionId": "route__VezRElAQg1dBLju3lErCA", "state": "media-received"}}}
+{"step": "status", "host": {"version": 1, "id": "hm", "ok": true, "result": {"host": {"authorizationRequired": false, "children": [{"connected": true, "connectionId": "route__VezRElAQg1dBLju3lErCA", "state": "active", "viewerId": "DlCifcvWvnHisFhiZMnvdQ"}], "classroomId": "smoke-classroom", "codec": "vp8", "endpoint": "http://127.0.0.1:52359", "inviteUrl": "http://127.0.0.1:52359/r/2711#v=<redacted>", "lastError": "", "natPrediction": false, "presentationUrl": "", "profile": {"width": 640, "height": 360, "framerate": 10, "bitrate": 500000, "codec": "vp8", "degradationPreference": "maintain-resolution"}, "role": "host", "roomId": "2711", "shareGeneration": "share_ee0e2de9e24d5a8c0e6e8e0bd6a0af29", "startedAt": "2026-11-28T17:36:18.456353Z"}, "role": "host", "state": "publishing"}}, "viewer": {"version": 1, "id": "vm", "ok": true, "result": {"role": "viewer", "state": "media-received", "viewer": {"acceptingNewChildren": true, "capabilityAcknowledged": true, "capabilityAttempts": 0, "capabilitySent": true, "capacity": 3, "children": [], "class": "fallback", "classReason": "quality-unknown", "classroomId": "smoke-classroom", "connectionId": "route__VezRElAQg1dBLju3lErCA", "decoderReady": false, "downstreamCount": 0, "encodedMediaReceived": true, "endpoint": "http://127.0.0.1:52359", "firstFrameAt": "0001-01-01T00:00:00Z", "firstFramePresented": false, "lastError": "", "parentPeerId": "tOkRsUkGxyONMLlzaiN0Yw", "peerId": "DlCifcvWvnHisFhiZMnvdQ", "playbackInterrupted": false, "playbackState": "media-received", "presentationUrl": "", "quality": {"availableOutgoingKbps": 0, "evidenceAt": "0001-01-01T00:00:00Z", "fps": 0, "fresh": false, "health": ""}, "role": "viewer", "signalingConnected": true, "transportConnected": true, "upstreamReady": true}}}}
+{"step": "events", "host": [{"version": 1, "event": "host.ready", "data": {"authorizationRequired": false, "children": [], "classroomId": "smoke-classroom", "codec": "vp8", "endpoint": "http://127.0.0.1:52359", "inviteUrl": "http://127.0.0.1:52359/r/2711#v=<redacted>", "lastError": "", "natPrediction": false, "presentationUrl": "", "profile": {"width": 640, "height": 360, "framerate": 10, "bitrate": 500000, "codec": "vp8", "degradationPreference": "maintain-resolution"}, "role": "host", "roomId": "2711", "shareGeneration": "share_ee0e2de9e24d5a8c0e6e8e0bd6a0af29", "startedAt": "2026-11-28T17:36:18.456353Z"}}, {"version": 1, "event": "viewer.state", "data": {"connectionId": "route__VezRElAQg1dBLju3lErCA", "state": "transport-connected", "viewerId": "DlCifcvWvnHisFhiZMnvdQ"}}, {"version": 1, "event": "route.changed", "data": {"connectionId": "route__VezRElAQg1dBLju3lErCA", "localType": "host", "path": "ordinary", "remoteType": "prflx"}}, {"version": 1, "event": "relay.quality", "data": {"bitrateKbps": 2911837.288, "connectionId": "route__VezRElAQg1dBLju3lErCA", "fps": 28844, "height": 360, "state": "unknown", "width": 640}}], "viewer": [{"version": 1, "event": "viewer.state", "data": {"classroomId": "smoke-classroom", "endpoint": "http://127.0.0.1:52359", "peerId": "DlCifcvWvnHisFhiZMnvdQ", "state": "joining"}}, {"version": 1, "event": "route.changed", "data": {"connectionId": "route__VezRElAQg1dBLju3lErCA", "localType": "host", "path": "ordinary", "remoteType": "host"}}, {"version": 1, "event": "viewer.state", "data": {"connectionId": "route__VezRElAQg1dBLju3lErCA", "state": "media-received"}}, {"version": 1, "event": "relay.capability", "data": {"acceptingNewChildren": true, "capacity": 3, "class": "fallback", "reason": "quality-unknown", "used": 0}}]}
+
+===== three viewer forwarding =====
+{"step": "host.start", "ok": true, "error": null}
+{"step": "viewer.1.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "5LZZstiwnmTM_cwyKhRWxA", "presentationUrl": ""}, "error": null}
+{"step": "viewer.2.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "ykSq_L1_IqiWUFTGVF6XKw", "presentationUrl": ""}, "error": null}
+{"step": "viewer.3.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "yg9X4JtDUgM_6qVav3Q1Aw", "presentationUrl": ""}, "error": null}
+{"step": "media", "received": [true, true, true], "timings": [{"viewer": 1, "joinMs": 80.8, "mediaMs": 1283.1}, {"viewer": 2, "joinMs": 93.1, "mediaMs": 1294.9}, {"viewer": 3, "joinMs": 87.7, "mediaMs": 1290.1}], "ok": true}
+{"step": "topology", "hostChildren": 2, "parents": ["KBdo3tJmeKo1KPpPC_MR3A", "5LZZstiwnmTM_cwyKhRWxA", "5LZZstiwnmTM_cwyKhRWxA"], "peerIds": ["5LZZstiwnmTM_cwyKhRWxA", "ykSq_L1_IqiWUFTGVF6XKw", "yg9X4JtDUgM_6qVav3Q1Aw"], "relayUsed": true, "viewerStatus": ["media-received", "media-received", "media-received"]}
+
+===== relay failure subtree repair =====
+{"step": "before", "hostChildren": 3, "relayPeer": "y8qdCnWzAYbBQOj80oLtQg", "identities": ["vinwCwjUq6HyFgqoB3sqHg", "y8qdCnWzAYbBQOj80oLtQg", "b_wRUE6ni8CoBLAywtagtA", "S9Qb0FP0Fw8aei7k8Y5JXw"], "killedIndex": 1}
+{"step": "after", "recovered": true, "recoveryMs": 3007.4, "statuses": [{"role": "viewer", "state": "media-received", "viewer": {"acceptingNewChildren": false, "capabilityAcknowledged": true, "capabilityAttempts": 0, "capabilitySent": true, "capacity": 3, "children": [{"connected": true, "connectionId": "route_-2zkccRZmgVh47D4esHy9g", "peerId": "y8qdCnWzAYbBQOj80oLtQg", "state": "active"}, {"connected": true, "connectionId": "route_2LcV6cOPKHUd2FQFmgCByw", "peerId": "b_wRUE6ni8CoBLAywtagtA", "state": "active"}, {"connected": false, "connectionId": "route_V6_B9XGnW9r6tdXyhbZSlA", "peerId": "S9Qb0FP0Fw8aei7k8Y5JXw", "state": "active"}], "class": "fallback", "classReason": "quality-unknown", "classroomId": "failure-classroom", "connectionId": "route_W9eBoSS2YiYdKN3qcMSI4A", "decoderReady": false, "downstreamCount": 3, "encodedMediaReceived": true, "endpoint": "http://127.0.0.1:56954", "firstFrameAt": "0001-01-01T00:00:00Z", "firstFramePresented": false, "lastError": "", "parentPeerId": "EudaDoqxtc4ouBzwsPS6sA", "peerId": "vinwCwjUq6HyFgqoB3sqHg", "playbackInterrupted": false, "playbackState": "media-received", "presentationUrl": "", "quality": {"availableOutgoingKbps": 0, "evidenceAt": "2026-11-28T17:37:00.1161178Z", "fps": 0, "fresh": true, "health": "unknown"}, "role": "viewer", "signalingConnected": true, "transportConnected": true, "upstreamReady": true}}, {"role": "viewer", "state": "media-received", "viewer": {"acceptingNewChildren": true, "capabilityAcknowledged": true, "capabilityAttempts": 0, "capabilitySent": true, "capacity": 3, "children": [{"connected": true, "connectionId": "route_OwLDa1KLzSHkf5QR7OnjnA", "peerId": "S9Qb0FP0Fw8aei7k8Y5JXw", "state": "active"}], "class": "preferred", "classReason": "healthy", "classroomId": "failure-classroom", "connectionId": "route_2LcV6cOPKHUd2FQFmgCByw", "decoderReady": false, "downstreamCount": 1, "encodedMediaReceived": true, "endpoint": "http://127.0.0.1:56954", "firstFrameAt": "0001-01-01T00:00:00Z", "firstFramePresented": false, "lastError": "", "parentPeerId": "vinwCwjUq6HyFgqoB3sqHg", "peerId": "b_wRUE6ni8CoBLAywtagtA", "playbackInterrupted": false, "playbackState": "media-received", "presentationUrl": "", "quality": {"availableOutgoingKbps": 3000, "evidenceAt": "2026-11-28T17:36:59.7084425Z", "fps": 1550, "fresh": true, "health": "healthy"}, "role": "viewer", "signalingConnected": true, "transportConnected": true, "upstreamReady": true}}, {"role": "viewer", "state": "media-received", "viewer": {"acceptingNewChildren": true, "capabilityAcknowledged": true, "capabilityAttempts": 0, "capabilitySent": true, "capacity": 3, "children": [], "class": "fallback", "classReason": "quality-unknown", "classroomId": "failure-classroom", "connectionId": "route_OwLDa1KLzSHkf5QR7OnjnA", "decoderReady": false, "downstreamCount": 0, "encodedMediaReceived": true, "endpoint": "http://127.0.0.1:56954", "firstFrameAt": "0001-01-01T00:00:00Z", "firstFramePresented": false, "lastError": "", "parentPeerId": "b_wRUE6ni8CoBLAywtagtA", "peerId": "S9Qb0FP0Fw8aei7k8Y5JXw", "playbackInterrupted": false, "playbackState": "media-received", "presentationUrl": "", "quality": {"availableOutgoingKbps": 0, "evidenceAt": "0001-01-01T00:00:00Z", "fps": 0, "fresh": false, "health": ""}, "role": "viewer", "signalingConnected": true, "transportConnected": true, "upstreamReady": true}}]}
+
+===== participant authorization and removal =====
+{"step": "joined", "participants": ["student_10000001", "student_10000002", "student_10000003"]}
+{"step": "leaf-removed", "duplicate": {"version": 1, "id": "remove-leaf-again", "ok": true, "result": {"alreadyRemoved": true, "participantId": "student_10000003", "removed": false}}}
+{"step": "capacity-reclaimed", "ok": true}
+{"step": "host-after-relay-removal", "children": [{"connected": false, "connectionId": "route_HXVFbMet-fbaga7B25Fj-A", "state": "active", "viewerId": "vMNyFxooH3DCNOUnWPCUQw"}, {"connected": true, "connectionId": "route_23AjEEUoxG6jXHbRa1Dchw", "state": "active", "viewerId": "ghqB_ixfAiGxVGYZ2EIavQ"}, {"connected": false, "connectionId": "route_L66R0r2bt4i3NLAhX9vPVQ", "state": "active", "viewerId": "Z1HhYhcsEL6F94LAvgqWNQ"}]}
+{"step": "relay-removed", "removed": {"version": 1, "id": "remove-relay", "ok": true, "result": {"alreadyRemoved": false, "participantId": "student_10000001", "removed": true}}, "recovered": false, "statuses": [{"version": 1, "id": "status", "ok": true, "result": {"role": "viewer", "state": "interrupted", "viewer": {"acceptingNewChildren": false, "capabilityAcknowledged": true, "capabilityAttempts": 0, "capabilitySent": true, "capacity": 2, "children": [{"connected": false, "connectionId": "route_BsDAHZWmNr7TsJ8F5NLbXg", "peerId": "05R1SPGD715kJGsoKOB7Xg", "state": "active"}], "class": "unavailable", "classReason": "hard-constraint", "classroomId": "authorization-classroom", "connectionId": "route_SYCzZ87SrXv0-JWIny1uSA", "decoderReady": false, "downstreamCount": 1, "encodedMediaReceived": false, "endpoint": "http://127.0.0.1:55986", "firstFrameAt": "0001-01-01T00:00:00Z", "firstFramePresented": false, "lastError": "route exhausted", "parentPeerId": "5uwcUVT-jUDWQvXponG7fQ", "peerId": "vMNyFxooH3DCNOUnWPCUQw", "playbackInterrupted": true, "playbackState": "interrupted", "presentationUrl": "", "quality": {"availableOutgoingKbps": 0, "evidenceAt": "0001-01-01T00:00:00Z", "fps": 0, "fresh": false, "health": ""}, "role": "viewer", "signalingConnected": true, "transportConnected": false, "upstreamReady": false}}}, {"version": 1, "id": "status", "ok": true, "result": {"role": "viewer", "state": "signaling-connected", "viewer": {"acceptingNewChildren": false, "capabilityAcknowledged": true, "capabilityAttempts": 0, "capabilitySent": true, "capacity": 2, "children": [], "class": "unavailable", "classReason": "hard-constraint", "classroomId": "authorization-classroom", "connectionId": "route_BsDAHZWmNr7TsJ8F5NLbXg", "decoderReady": false, "downstreamCount": 0, "encodedMediaReceived": false, "endpoint": "http://127.0.0.1:55986", "firstFrameAt": "0001-01-01T00:00:00Z", "firstFramePresented": false, "lastError": "route exhausted", "parentPeerId": "5uwcUVT-jUDWQvXponG7fQ", "peerId": "05R1SPGD715kJGsoKOB7Xg", "playbackInterrupted": false, "playbackState": "signaling-connected", "presentationUrl": "", "quality": {"availableOutgoingKbps": 0, "evidenceAt": "0001-01-01T00:00:00Z", "fps": 0, "fresh": false, "health": ""}, "role": "viewer", "signalingConnected": true, "transportConnected": false, "upstreamReady": false}}}]}
+{"step": "renewed", "result": {"version": 1, "id": "new", "ok": true, "result": {"capacity": 2, "class": "unavailable", "classroomId": "authorization-classroom", "peerId": "-JvPQ4RFmmyD9-fg_bnxfA", "presentationUrl": ""}}}
+
+===== join leave restart lifecycle =====
+{"step": "cycle0", "join": true, "leave": true}
+{"step": "cycle1", "join": true, "leave": true}
+{"step": "restart", "ok": true, "room": "3519"}
+
+===== presentation CDP probe helper exists =====

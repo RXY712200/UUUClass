@@ -74,6 +74,7 @@ const hostStart = await request(host, "host.start", {
   bind: { address: "0.0.0.0", port: 0 },
   video: { width: 1920, height: 1080, framerate: 10, bitrate: 1_000_000, codec: "auto", degradationPreference: "maintain-resolution" },
   relay: { enabled: true, capacity: 3 },
+  requireParticipantAuthorization: true,
   nat: { localStun: true, localStunPort: 3478, stunSurveyUrls: [], portMapping: false },
   presentation: true,
 });

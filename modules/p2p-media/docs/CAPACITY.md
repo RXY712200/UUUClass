@@ -2,23 +2,23 @@
 
 ## Limits
 
-- Room viewers: 106 (`MaxViewersPerRoomLimit`).
-- Total participants: 107 (`MaxParticipantsPerRoomLimit`).
+- Room viewers: 120 (`MaxViewersPerRoomLimit`).
+- Total participants: 121 (`MaxParticipantsPerRoomLimit`).
 - One endpoint's voluntary fanout: bounded by `MaxRelayCapacity = 20`; the
   native single-representation module path is tested at 2 and 3.
 - One native capture source's physical copies: fanout plus Piik's transition
   slot. The module intentionally does not allow a one-child host because the
   native Source cannot prepare the route transition with that capacity.
 - Signaling: one upstream `MaxSignalBytes` bound (64 KiB); no enlarged frame or
-  array was introduced for 106 viewers.
+  array was introduced for 120 viewers.
 - Encoded packet window: unchanged upstream `encoded.MaxPacketWindow`.
 
-The 106-viewer population did not increase per-endpoint copy accounting.
+The 120-viewer population did not increase per-endpoint copy accounting.
 
 ## Route simulation
 
 `tests/go/route_sim_test.go` uses the real upstream `internal/server/route`
-controller. It covers 10, 30, 60, 100 and 106 logical viewers at fanout 2 and 3,
+controller. It covers 10, 30, 60, 100 and 120 logical viewers at fanout 2 and 3,
 plus:
 
 - preferred before fallback before teacher-direct;
@@ -30,7 +30,7 @@ plus:
 
 These are route simulations. They prove graph decisions, one upstream per
 viewer, acyclic parent chains, fanout bounds and the absence of unauthorized
-edges. They are not 106 decoded video streams.
+edges. They are not 120 decoded video streams.
 
 ## Real media validation
 
@@ -51,8 +51,8 @@ screenshot is in `evidence/media/`.
 
 ## What has not been proven
 
-- 106 physical Windows devices, decoders, APs and switch ports.
-- 106 simultaneous real video flows, aggregate CPU/memory or teacher NIC
+- 120 physical Windows devices, decoders, APs and switch ports.
+- 120 simultaneous real video flows, aggregate CPU/memory or teacher NIC
   throughput.
 - Long classroom endurance, wireless loss, AP roaming or VLAN transitions.
 - A physical campus symmetric-NAT success rate.

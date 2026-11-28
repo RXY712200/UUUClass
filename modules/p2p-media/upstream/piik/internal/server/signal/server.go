@@ -81,8 +81,12 @@ type Options struct {
 	// still echoes the Host's policy.
 	NATPredictionEnabled bool
 	AllowedOrigins       map[string]struct{}
-	SiteAccessAtUpgrade  func(*http.Request) bool
-	PublicBaseURL        *url.URL
+	// AuthorizeViewer, when set, requires a per-participant credential in
+	// addition to the shared room grant. It is a narrow host-owned admission
+	// hook; nil preserves the upstream shared-grant behavior.
+	AuthorizeViewer     func(participantID, participantToken string) bool
+	SiteAccessAtUpgrade func(*http.Request) bool
+	PublicBaseURL       *url.URL
 	// Now returns Unix milliseconds; nil uses the wall clock.
 	Now                     func() int64
 	AuthenticationTimeoutMs int
@@ -155,6 +159,7 @@ type Server struct {
 	sfuFallback               *SfuFallback
 	ice                       protocol.IceConfig
 	natPredictionEnabled      bool
+	authorizeViewer           func(participantID, participantToken string) bool
 	allowedOrigins            map[string]struct{}
 	siteAccessAtUpgrade       func(*http.Request) bool
 	publicBaseURL             *url.URL
@@ -212,6 +217,7 @@ func New(options Options) (*Server, error) {
 		sfuFallback:                   options.SfuFallback,
 		ice:                           options.Ice,
 		natPredictionEnabled:          options.NATPredictionEnabled,
+		authorizeViewer:               options.AuthorizeViewer,
 		allowedOrigins:                options.AllowedOrigins,
 		siteAccessAtUpgrade:           options.SiteAccessAtUpgrade,
 		publicBaseURL:                 options.PublicBaseURL,
@@ -721,21 +727,23 @@ func (s *Server) handleMessage(sess *session, encoded []byte) {
 // fields authenticate() and authenticationErrorCode() read. Empty strings
 // and nil pointers are absent keys.
 type authRequest struct {
-	role            protocol.Role
-	roomID          string
-	clientID        string
-	token           string
-	viewerGrant     string
-	viewerPassword  string
-	routePreference *protocol.ViewerRoutePreference
-	shareGeneration string
-	sharingPaused   bool
-	qualitySettings *protocol.QualitySettings
-	routePolicy     protocol.RoutePolicy
-	viewerPresence  bool
-	displayName     *string
-	roomOnly        bool
-	roomSession     bool
+	role             protocol.Role
+	roomID           string
+	clientID         string
+	token            string
+	viewerGrant      string
+	viewerPassword   string
+	participantID    string
+	participantToken string
+	routePreference  *protocol.ViewerRoutePreference
+	shareGeneration  string
+	sharingPaused    bool
+	qualitySettings  *protocol.QualitySettings
+	routePolicy      protocol.RoutePolicy
+	viewerPresence   bool
+	displayName      *string
+	roomOnly         bool
+	roomSession      bool
 }
 
 func authRequestOf(message protocol.ClientMessage) (authRequest, bool) {
@@ -757,14 +765,16 @@ func authRequestOf(message protocol.ClientMessage) (authRequest, bool) {
 		}, true
 	case protocol.AuthenticateViewerMessage:
 		return authRequest{
-			role:            protocol.RoleViewer,
-			roomID:          m.RoomID,
-			clientID:        m.ClientID,
-			viewerGrant:     m.ViewerGrant,
-			viewerPassword:  m.ViewerPassword,
-			routePreference: m.RoutePreference,
-			viewerPresence:  m.ViewerPresence,
-			displayName:     displayNameString(m.DisplayName),
+			role:             protocol.RoleViewer,
+			roomID:           m.RoomID,
+			clientID:         m.ClientID,
+			viewerGrant:      m.ViewerGrant,
+			viewerPassword:   m.ViewerPassword,
+			participantID:    m.ParticipantID,
+			participantToken: m.ParticipantToken,
+			routePreference:  m.RoutePreference,
+			viewerPresence:   m.ViewerPresence,
+			displayName:      displayNameString(m.DisplayName),
 		}, true
 	}
 	return authRequest{}, false
@@ -815,6 +825,15 @@ func (s *Server) authenticate(sess *session, request authRequest) {
 		}
 	}
 
+	if request.role == protocol.RoleViewer && s.authorizeViewer != nil {
+		if request.participantID == "" || request.participantToken == "" ||
+			!s.authorizeViewer(request.participantID, request.participantToken) {
+			s.sendError(sess, "INVALID_TOKEN", authenticationErrorMessage("INVALID_TOKEN"))
+			sess.close(websocket.StatusCode(protocol.SignalCloseAuthenticationFailed), "Authentication failed")
+			s.finishAuthenticating(sess)
+			return
+		}
+	}
 	if request.role == protocol.RoleViewer && request.viewerGrant == "" && request.viewerPassword != "" {
 		go s.authenticateWithPassword(sess, request)
 		return
@@ -833,6 +852,41 @@ func (s *Server) authenticate(sess *session, request authRequest) {
 		s.completeAuthentication(sess, request, participant)
 	}
 	s.finishAuthenticating(sess)
+}
+
+// RemoveViewer retires the current session for one host-authorized participant
+// and reconciles the route graph. The caller owns participant identity and
+// authorization revocation; this method only reuses the existing disconnect,
+// departure and edge-invalidation machinery.
+func (s *Server) RemoveViewer(participantID, reason string) bool {
+	if participantID == "" {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for sess := range s.sessions.All() {
+		authenticated := sess.authenticated
+		if authenticated == nil || authenticated.role != protocol.RoleViewer ||
+			authenticated.participantID != participantID {
+			continue
+		}
+		roomID, peerID, sessionID := authenticated.roomID, authenticated.peerID, sess.sessionID
+		sess.revoked = true
+		if _, err := s.store.DisconnectParticipant(roomID, peerID, sessionID); err != nil {
+			s.logger.Error("Viewer removal failed at room store", "errorType", fmt.Sprintf("%T", err))
+		}
+		s.router.disconnectParticipant(roomID, peerID, sessionID)
+		s.clearViewerState(roomID, peerID)
+		s.router.removeViewer(roomID, peerID)
+		s.store.RemoveDisconnectedViewer(roomID, peerID)
+		s.sendViewerPresence(roomID)
+		if reason == "" {
+			reason = "Participant removed"
+		}
+		sess.close(websocket.StatusCode(protocol.SignalCloseAuthenticationFailed), reason)
+		return true
+	}
+	return false
 }
 
 // finishAuthenticating is the `.finally` of `void this.authenticate(...)`.
@@ -917,6 +971,7 @@ func (s *Server) completeAuthentication(sess *session, request authRequest, part
 		roomID:          roomID,
 		role:            participant.Role,
 		peerID:          participant.PeerID,
+		participantID:   request.participantID,
 		shareGeneration: shareGeneration,
 		displayName:     displayName,
 		viewerPresence:  request.viewerPresence,

@@ -29,7 +29,7 @@ func TestRelayCapabilityFieldsAreBoundedAndCanonical(t *testing.T) {
 }
 
 func TestRoomAndEndpointLimitsAreIndependent(t *testing.T) {
-	if MaxViewersPerRoomLimit != 106 || MaxParticipantsPerRoomLimit != 107 {
+	if MaxViewersPerRoomLimit != 120 || MaxParticipantsPerRoomLimit != 121 {
 		t.Fatalf("room limits = %d/%d", MaxViewersPerRoomLimit, MaxParticipantsPerRoomLimit)
 	}
 	if MaxRelayCapacity >= MaxViewersPerRoomLimit {

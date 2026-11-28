@@ -5,7 +5,7 @@ import { MAX_ENDPOINT_MEDIA_COPY_CAPACITY } from "./media-copy-accounting.js";
 import { isCanonicalVideoCodecEvidence } from "./video-codec-evidence.js";
 import { NAT_TRAVERSAL_PATHS } from "./nat-candidate.js";
 
-export const MAX_VIEWERS_PER_ROOM_LIMIT = 106;
+export const MAX_VIEWERS_PER_ROOM_LIMIT = 120;
 export const MAX_PARTICIPANTS_PER_ROOM_LIMIT = MAX_VIEWERS_PER_ROOM_LIMIT + 1;
 // One endpoint's forwarding fanout is independent from room population.
 export const MAX_RELAY_CAPACITY = 20;
@@ -937,8 +937,21 @@ const authenticateMessageSchema = z.discriminatedUnion("role", [
       routePreference: viewerRoutePreferenceSchema.optional(),
       displayName: displayNameSchema.optional(),
       viewerPresence: z.literal(true).optional(),
+      participantId: opaqueIdSchema.optional(),
+      participantToken: z
+        .string()
+        .min(32)
+        .max(128)
+        .regex(/^[A-Za-z0-9_-]+$/)
+        .optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (message) =>
+        (message.participantId === undefined) ===
+        (message.participantToken === undefined),
+      { message: "participant authorization requires both fields" },
+    ),
 ]);
 
 const signalingChallengeSequenceSchema = z

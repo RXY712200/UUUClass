@@ -3,7 +3,7 @@
 
 This is a real two-process media test: teacher host and viewer use the module's
 public NDJSON interface, the upstream room authority allocates the route, and
-the viewer reports encoded video receipt. It is not a 106-viewer capacity test.
+the viewer reports encoded video receipt. It is not a 120-viewer capacity test.
 """
 
 from __future__ import annotations

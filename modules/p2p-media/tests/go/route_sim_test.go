@@ -151,18 +151,18 @@ func assertGraph(t *testing.T, edges map[string]route.CommittedEdge, viewers int
 	}
 }
 
-func TestRouteSimulation106ViewersFanoutTwo(t *testing.T) {
+func TestRouteSimulation120ViewersFanoutTwo(t *testing.T) {
 	sim := newSimulation(t, 2)
-	for index := 0; index < 106; index++ {
+	for index := 0; index < 120; index++ {
 		sim.addViewer(fmt.Sprintf("viewer_%03d_12345678", index), protocol.RelayCapabilityFallback)
 	}
 	edges := sim.commitAll()
-	assertGraph(t, edges, 106, 2)
+	assertGraph(t, edges, 120, 2)
 	t.Logf("route simulation committed %d viewers with fanout 2", len(edges))
 }
 
 func TestRouteSimulationLogicalViewerCounts(t *testing.T) {
-	for _, count := range []int{10, 30, 60, 100, 106} {
+	for _, count := range []int{10, 30, 60, 100, 120} {
 		t.Run(fmt.Sprintf("%d", count), func(t *testing.T) {
 			sim := newSimulation(t, 3)
 			for index := 0; index < count; index++ {
@@ -174,14 +174,62 @@ func TestRouteSimulationLogicalViewerCounts(t *testing.T) {
 	}
 }
 
-func TestRouteSimulation106ViewersFanoutThree(t *testing.T) {
+func TestRouteSimulation120ViewersFanoutThree(t *testing.T) {
 	sim := newSimulation(t, 3)
-	for index := 0; index < 106; index++ {
+	for index := 0; index < 120; index++ {
 		sim.addViewer(fmt.Sprintf("viewer_%03d_12345678", index), protocol.RelayCapabilityFallback)
 	}
 	edges := sim.commitAll()
-	assertGraph(t, edges, 106, 3)
+	assertGraph(t, edges, 120, 3)
 	t.Logf("route simulation committed %d viewers with fanout 3", len(edges))
+}
+
+func TestSaturatedRelayKeepsChildrenUntilGenuineFailure(t *testing.T) {
+	sim := newSimulation(t, 3)
+	for index := 0; index < 4; index++ {
+		sim.addViewer(fmt.Sprintf("viewer_%02d_12345678", index), protocol.RelayCapabilityFallback)
+	}
+	edges := sim.commitAll()
+	children := map[string]int{}
+	for _, edge := range edges {
+		children[edge.ParentPeerID]++
+	}
+	var parent, child string
+	for peerID, count := range children {
+		if peerID == hostID || count == 0 {
+			continue
+		}
+		parent = peerID
+		for candidate, edge := range edges {
+			if edge.ParentPeerID == peerID {
+				child = candidate
+				break
+			}
+		}
+		break
+	}
+	if parent == "" || child == "" {
+		t.Fatal("test graph did not produce a relay with a child")
+	}
+
+	// A healthy saturated relay reports preferred, not unavailable. Its
+	// existing child must survive the report.
+	if !sim.routes.SetRelayCapability(parent, session+parent, protocol.RelayCapabilityPreferred, nil, &sim.now) {
+		t.Fatal("preferred capability report was rejected")
+	}
+	edges = sim.commitAll()
+	if edge, ok := edges[child]; !ok || edge.ParentPeerID != parent {
+		t.Fatalf("saturated relay lost its child: %+v", edge)
+	}
+
+	// Only a genuine forwarding failure withdraws the parent.
+	if !sim.routes.SetRelayCapability(parent, session+parent, protocol.RelayCapabilityUnavailable, nil, &sim.now) {
+		t.Fatal("unavailable capability report was rejected")
+	}
+	edges = sim.commitAll()
+	if edge, ok := edges[child]; ok && edge.ParentPeerID == parent {
+		t.Fatal("unavailable relay retained its child")
+	}
 }
 
 func TestPreferredAndFallbackOrdering(t *testing.T) {

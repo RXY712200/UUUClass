@@ -40,7 +40,7 @@ func TestLocalMapsClientInputs(t *testing.T) {
 	if config.SiteAccessPassword != "local-access-password" {
 		t.Errorf("SiteAccessPassword = %q", config.SiteAccessPassword)
 	}
-	if config.MaxViewersPerRoom != 106 {
+	if config.MaxViewersPerRoom != 120 {
 		t.Errorf("MaxViewersPerRoom = %d", config.MaxViewersPerRoom)
 	}
 	if config.EndpointMediaCopyCapacity != 2 {

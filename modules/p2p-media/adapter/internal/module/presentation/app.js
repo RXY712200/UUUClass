@@ -161,6 +161,9 @@
     video.style.width = "2px";
     video.style.height = "2px";
     document.body.appendChild(video);
+    video.addEventListener("canplay", () => {
+      send({ type: "state", connectionId, state: "decoder-ready" });
+    }, { once: true });
     videosById.set(connectionId, video);
     pc.ontrack = (event) => {
       const stream = event.streams[0] || new MediaStream([event.track]);

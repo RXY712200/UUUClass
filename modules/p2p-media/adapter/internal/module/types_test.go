@@ -7,11 +7,11 @@ import (
 )
 
 func TestRoomPopulationAndEndpointFanoutAreSeparate(t *testing.T) {
-	if protocol.MaxViewersPerRoomLimit != 106 {
-		t.Fatalf("room viewer limit=%d, want 106", protocol.MaxViewersPerRoomLimit)
+	if protocol.MaxViewersPerRoomLimit != 120 {
+		t.Fatalf("room viewer limit=%d, want 120", protocol.MaxViewersPerRoomLimit)
 	}
-	if protocol.MaxParticipantsPerRoomLimit != 107 {
-		t.Fatalf("participant limit=%d, want 107", protocol.MaxParticipantsPerRoomLimit)
+	if protocol.MaxParticipantsPerRoomLimit != 121 {
+		t.Fatalf("participant limit=%d, want 121", protocol.MaxParticipantsPerRoomLimit)
 	}
 	if protocol.MaxRelayCapacity == protocol.MaxViewersPerRoomLimit {
 		t.Fatal("endpoint fanout was increased with room population")

@@ -39,6 +39,9 @@ def main() -> int:
             "classroomId": "bad", "endpoint": "http://127.0.0.1:1", "roomId": "1234",
             "viewerGrant": "aaaaaaaaaaaaaaaaaaaaaa", "relay": {"enabled": True, "capacity": 2},
         }},
+        {"version": 1, "id": "remove", "method": "host.removeViewer", "params": {
+            "participantId": "student_12345678", "reason": "no host",
+        }},
         {"version": 1, "id": "shutdown", "method": "module.shutdown", "params": {}},
     ]
     process = subprocess.run(
@@ -64,7 +67,7 @@ def main() -> int:
     expected = {
         "info": True, "sources": True, "bad": False, "version": False,
         "status": True, "relay": True, "diagnostics": True,
-        "badprofile": False, "unreachable": False, "shutdown": True,
+        "badprofile": False, "unreachable": False, "remove": False, "shutdown": True,
     }
     for request_id, ok in expected.items():
         response = by_id.get(request_id)
@@ -82,6 +85,9 @@ def main() -> int:
         return 1
     if by_id["unreachable"].get("error", {}).get("code") not in ("SIGNALING_UNAVAILABLE", "SIGNALING_FAILED"):
         print("unreachable endpoint did not return a signaling error", file=sys.stderr)
+        return 1
+    if by_id["remove"].get("error", {}).get("code") != "CONFLICT":
+        print("host.removeViewer without a host did not return CONFLICT", file=sys.stderr)
         return 1
     if process.returncode != 0:
         print(f"module exit={process.returncode}: {process.stderr[-500:]}", file=sys.stderr)

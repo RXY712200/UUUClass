@@ -34,12 +34,12 @@ the test session, not a fixed-rate classroom workload.
 | 3 | 81.2 ms | 1282.8 ms |
 
 The route used the teacher for viewer 1 and a student relay for viewers 2 and 3;
-all three reported `state=playing` and `upstreamReady=true`.
+all three headless receivers reported `state=media-received` and `upstreamReady=true`; no browser presentation was attached.
 
 ## Relay failure recovery
 
 `evidence/media/relay-failure.json`: the actual relay process was killed
-abruptly. The remaining viewers reported `state=playing` with new parents after
+abruptly. The remaining headless viewers reported `state=media-received` with new parents after
 **3006.7 ms**. The route controller invalidated the failed edge and repaired the
 subtree; the module did not start an independent retry loop.
 

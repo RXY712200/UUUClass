@@ -49,6 +49,9 @@ type Host struct {
 	survey        []string
 	natEnabled    bool
 	capacity      int
+	authorizer    *participantAuthorizer
+	requireAuth   bool
+	removed       map[string]struct{}
 	capture       string
 	edges         map[string]*hostEdge
 	childCount    int
@@ -114,7 +117,8 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 	ctx, cancel := context.WithCancel(ctx)
 	server, err := startTeacherServer(ctx, serverStartConfig{
 		Bind: params.Bind, ClassroomID: params.ClassroomID, NAT: params.NAT,
-		Video: params.Video, MaxViewers: 106, Relay: params.Relay,
+		Video: params.Video, MaxViewers: 120, Relay: params.Relay,
+		RequireParticipantAuthorization: params.RequireParticipantAuthorization,
 	})
 	if err != nil {
 		cancel()
@@ -126,6 +130,8 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 		peerID: "", classroomID: params.ClassroomID,
 		video: params.Video, profile: params.Video.status(""), startedAt: time.Now().UTC(),
 		capacity:   params.Relay.Capacity,
+		authorizer: server.authorizer, requireAuth: params.RequireParticipantAuthorization,
+		removed:    make(map[string]struct{}),
 		iceServers: server.iceServers(), survey: server.natPredictionURLs(),
 		natEnabled: len(server.natPredictionURLs()) == 2,
 		capture:    m.captureProcess, edges: make(map[string]*hostEdge),
@@ -605,20 +611,58 @@ func (h *Host) statusSnapshot() map[string]any {
 		})
 	}
 	return map[string]any{
-		"role":            "host",
-		"classroomId":     h.classroomID,
-		"roomId":          h.server.roomID,
-		"endpoint":        h.server.endpoint,
-		"inviteUrl":       h.server.inviteURL,
-		"presentationUrl": presentationURL(h.presentation),
-		"shareGeneration": h.shareID,
-		"profile":         h.profile,
-		"codec":           h.codec,
-		"natPrediction":   h.natEnabled,
-		"children":        children,
-		"startedAt":       h.startedAt,
-		"lastError":       h.lastError,
+		"role":                  "host",
+		"classroomId":           h.classroomID,
+		"roomId":                h.server.roomID,
+		"endpoint":              h.server.endpoint,
+		"inviteUrl":             h.server.inviteURL,
+		"presentationUrl":       presentationURL(h.presentation),
+		"shareGeneration":       h.shareID,
+		"profile":               h.profile,
+		"codec":                 h.codec,
+		"natPrediction":         h.natEnabled,
+		"children":              children,
+		"authorizationRequired": h.requireAuth,
+		"startedAt":             h.startedAt,
+		"lastError":             h.lastError,
 	}
+}
+
+func (h *Host) authorizeParticipant(participantID string) (string, error) {
+	if h.authorizer == nil || !h.requireAuth {
+		return "", errors.New("per-participant authorization is not enabled for this host")
+	}
+	if !protocol.ValidOpaqueID(participantID) {
+		return "", errors.New("participantId is not an opaque id")
+	}
+	h.mu.Lock()
+	delete(h.removed, participantID)
+	h.mu.Unlock()
+	return h.authorizer.issue(participantID)
+}
+
+// removeParticipant revokes the teacher-issued token before disconnecting the
+// current session. Revocation is durable for the classroom lifetime, so a
+// removed participant cannot silently re-enter with the old credential.
+func (h *Host) removeParticipant(participantID, reason string) bool {
+	h.mu.Lock()
+	if _, already := h.removed[participantID]; already {
+		h.mu.Unlock()
+		return false
+	}
+	h.removed[participantID] = struct{}{}
+	h.mu.Unlock()
+	if h.authorizer != nil {
+		h.authorizer.revoke(participantID)
+	}
+	if reason == "" {
+		reason = "removed by teacher"
+	}
+	removed := h.server.server.RemoveViewer(participantID, reason)
+	h.emit("host.viewerRemoved", map[string]any{
+		"participantId": participantID, "reason": reason, "removed": removed,
+	})
+	return removed
 }
 
 func (h *Host) Close() error {
@@ -757,6 +801,8 @@ type hostPunch struct {
 	mu         sync.Mutex
 	local      *mediaedge.PunchPrediction
 	remote     *mediaedge.PunchPrediction
+	prepared   bool
+	started    bool
 	localDone  bool
 	remoteDone bool
 	localOK    bool
@@ -771,12 +817,14 @@ func newHostPunch(host *Host, edge *hostEdge, prep *mediaedge.PunchPreparation) 
 	punch.timeout = time.AfterFunc(3500*time.Millisecond, func() { punch.finish(false) })
 	go func() {
 		prediction, err := prep.Prepare()
-		punch.mu.Lock()
-		punch.local, punch.localDone = prediction, true
-		punch.mu.Unlock()
 		if err != nil || prediction == nil {
 			punch.finish(false)
+			return
 		}
+		punch.mu.Lock()
+		punch.local, punch.prepared = prediction, true
+		punch.mu.Unlock()
+		punch.startIfReady()
 	}()
 	return punch
 }
@@ -802,34 +850,16 @@ func (p *hostPunch) accept(signal *protocol.PunchSignal) {
 			return
 		}
 		p.mu.Lock()
+		if p.started {
+			p.mu.Unlock()
+			return
+		}
 		p.remote = &mediaedge.PunchPrediction{
 			Address: signal.Prediction.Address, Port: signal.Prediction.Port,
 			Step: signal.Prediction.Step,
 		}
-		local := p.local
 		p.mu.Unlock()
-		if local == nil {
-			return
-		}
-		if err := p.host.signal.sendPunch(p.edge.childPeerID, p.edge.connectionID, &protocol.PunchSignal{
-			Phase: "start", Prediction: &protocol.PunchPrediction{
-				Address: local.Address, Port: local.Port, Step: local.Step,
-			},
-		}); err != nil {
-			p.finish(false)
-			return
-		}
-		go func() {
-			ok := p.prep.Run(*p.remote)
-			p.mu.Lock()
-			p.localOK, p.localDone = ok, true
-			p.mu.Unlock()
-			if !ok {
-				p.finish(false)
-				return
-			}
-			p.maybeFinish()
-		}()
+		p.startIfReady()
 	case "complete":
 		if signal.Connected == nil {
 			p.finish(false)
@@ -840,6 +870,40 @@ func (p *hostPunch) accept(signal *protocol.PunchSignal) {
 		p.mu.Unlock()
 		p.maybeFinish()
 	}
+}
+
+// startIfReady advances the handshake whenever both the local survey result and
+// the remote prediction are available, regardless of arrival order. The survey
+// result alone is not connectivity success; prep.Run performs the authenticated
+// check and owns the socket.
+func (p *hostPunch) startIfReady() {
+	p.mu.Lock()
+	if p.finished || !punchStartReady(p.prepared, p.local != nil, p.remote != nil, p.started) {
+		p.mu.Unlock()
+		return
+	}
+	p.started = true
+	local, remote := *p.local, *p.remote
+	p.mu.Unlock()
+	if err := p.host.signal.sendPunch(p.edge.childPeerID, p.edge.connectionID, &protocol.PunchSignal{
+		Phase: "start", Prediction: &protocol.PunchPrediction{
+			Address: local.Address, Port: local.Port, Step: local.Step,
+		},
+	}); err != nil {
+		p.finish(false)
+		return
+	}
+	go func() {
+		ok := p.prep.Run(remote)
+		p.mu.Lock()
+		p.localOK, p.localDone = ok, true
+		p.mu.Unlock()
+		if !ok {
+			p.finish(false)
+			return
+		}
+		p.maybeFinish()
+	}()
 }
 
 func (p *hostPunch) maybeFinish() {

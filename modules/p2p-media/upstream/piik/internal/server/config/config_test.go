@@ -84,7 +84,7 @@ func TestLoadDevelopmentDefaults(t *testing.T) {
 	if config.NATPredictionSTUNURLs != nil {
 		t.Errorf("NATPredictionSTUNURLs = %v, want nil (TS left it undefined)", config.NATPredictionSTUNURLs)
 	}
-	if config.MaxViewersPerRoom != 106 {
+	if config.MaxViewersPerRoom != 120 {
 		t.Errorf("MaxViewersPerRoom = %d", config.MaxViewersPerRoom)
 	}
 	if config.EndpointMediaCopyCapacity != 2 {
@@ -231,7 +231,7 @@ func TestLoadAccepts(t *testing.T) {
 		check func(*testing.T, Config)
 	}{
 		{"default viewer limit", map[string]string{}, func(t *testing.T, c Config) {
-			if c.MaxViewersPerRoom != 106 {
+			if c.MaxViewersPerRoom != 120 {
 				t.Errorf("MaxViewersPerRoom = %d", c.MaxViewersPerRoom)
 			}
 		}},
@@ -398,7 +398,7 @@ func TestLoadRejects(t *testing.T) {
 		// Bounded integers.
 		{"viewer limit above ceiling",
 			map[string]string{"MAX_VIEWERS_PER_ROOM": strconv.Itoa(protocol.MaxViewersPerRoomLimit + 1)},
-			"MAX_VIEWERS_PER_ROOM must be between 1 and 106"},
+			"MAX_VIEWERS_PER_ROOM must be between 1 and 120"},
 		{"viewer limit zero", map[string]string{"MAX_VIEWERS_PER_ROOM": "0"},
 			"MAX_VIEWERS_PER_ROOM must be a positive integer"},
 		{"fractional viewer limit", map[string]string{"MAX_VIEWERS_PER_ROOM": "1.5"},

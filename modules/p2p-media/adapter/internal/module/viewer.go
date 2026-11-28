@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,8 @@ type Viewer struct {
 	peerID           string
 	classroomID      string
 	endpoint         string
+	participantID    string
+	participantToken string
 	shareID          string
 	parentPeerID     string
 	upstreamID       string
@@ -51,23 +54,38 @@ type Viewer struct {
 	upstreamClosed bool
 	upstreamFailed bool
 	wasInterrupted bool
-	iceServers     []protocol.IceServer
-	survey         []string
-	natEnabled     bool
-	profile        nativecapture.VideoProfile
-	quality        qualityState
-	policy         CapabilityPolicy
-	decision       CapabilityDecision
-	edges          map[string]*viewerEdge
-	firstFrameAt   time.Time
-	lastPacketAt   time.Time
-	lastError      string
-	presentation   *presentationServer
-	candidates     map[string][]*webrtc.ICECandidateInit
-	offers         map[string]protocol.SessionDescription
-	offerPunched   map[string]bool
-	authenticated  chan struct{}
-	closed         bool
+	// Playback is deliberately not inferred from upstreamReady. Encoded RTP
+	// receipt, decoder readiness and an actually presented video frame are
+	// separate observations.
+	signalingConnected  bool
+	transportConnected  bool
+	decoderReady        bool
+	firstFramePresented bool
+	playbackInterrupted bool
+	iceServers          []protocol.IceServer
+	survey              []string
+	natEnabled          bool
+	profile             nativecapture.VideoProfile
+	quality             qualityState
+	policy              CapabilityPolicy
+	decision            CapabilityDecision
+	lastSent            capabilityReport
+	lastAck             capabilityReport
+	capabilitySent      bool
+	capabilityAck       bool
+	capabilityTry       int
+	capabilityNext      time.Time
+	capabilitySend      func(protocol.SetRelayVolunteerMessage) error
+	edges               map[string]*viewerEdge
+	firstFrameAt        time.Time
+	lastPacketAt        time.Time
+	lastError           string
+	presentation        *presentationServer
+	candidates          map[string][]*webrtc.ICECandidateInit
+	offers              map[string]protocol.SessionDescription
+	offerPunched        map[string]bool
+	authenticated       chan struct{}
+	closed              bool
 }
 
 func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Viewer, error) {
@@ -86,6 +104,12 @@ func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Vi
 	if err := params.Relay.validateViewer(); err != nil {
 		return nil, moduleError("INVALID_RELAY_POLICY", err.Error())
 	}
+	if (params.ParticipantID == "") != (params.ParticipantToken == "") {
+		return nil, moduleError("INVALID_AUTHORIZATION", "participantId and participantToken must be supplied together")
+	}
+	if params.ParticipantID != "" && (!protocol.ValidOpaqueID(params.ParticipantID) || !protocol.ValidToken(params.ParticipantToken)) {
+		return nil, moduleError("INVALID_AUTHORIZATION", "participant authorization is malformed")
+	}
 	clientID, err := randomOpaqueID("viewer")
 	if err != nil {
 		return nil, moduleError("INTERNAL", "secure identity generation failed")
@@ -95,6 +119,7 @@ func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Vi
 		manager: m, ctx: ctx, cancel: cancel,
 		events:      make(chan nativeviewer.Event, 512),
 		classroomID: params.ClassroomID, endpoint: origin,
+		participantID: params.ParticipantID, participantToken: params.ParticipantToken,
 		edges: make(map[string]*viewerEdge), relayPunch: make(map[string]*relayPunch),
 		candidates: make(map[string][]*webrtc.ICECandidateInit),
 		offers:     make(map[string]protocol.SessionDescription), offerPunched: make(map[string]bool),
@@ -205,6 +230,7 @@ func (v *Viewer) authenticate(roomID, grant, displayName, clientID string) error
 		Type: "authenticate", Protocol: protocol.SignalingProtocol,
 		RoomID: roomID, Role: protocol.RoleViewer, ClientID: clientID,
 		ViewerGrant: grant, ViewerPresence: true, RoutePreference: &preference,
+		ParticipantID: v.participantID, ParticipantToken: v.participantToken,
 	}
 	if displayName != "" {
 		name := protocol.DisplayName(displayName)
@@ -221,6 +247,7 @@ func (v *Viewer) handleSignal(message protocol.ServerMessage) {
 	case protocol.AuthenticatedViewerMessage:
 		v.mu.Lock()
 		v.peerID = message.PeerID
+		v.signalingConnected = true
 		v.shareID = ""
 		if message.ShareGeneration != nil {
 			v.shareID = *message.ShareGeneration
@@ -237,6 +264,15 @@ func (v *Viewer) handleSignal(message protocol.ServerMessage) {
 		default:
 			close(v.authenticated)
 		}
+	case protocol.RelayVolunteerMessage:
+		v.mu.Lock()
+		v.lastAck = capabilityReport{
+			Enabled: message.Enabled, Capacity: int(message.Capacity),
+			Class:     CapabilityClass(message.Class),
+			Preferred: append([]string{}, message.PreferredParentPeerIDs...),
+		}
+		v.capabilityAck = v.capabilitySent && v.lastSent.acknowledgedBy(v.lastAck)
+		v.mu.Unlock()
 	case protocol.SharingStartedMessage:
 		v.mu.Lock()
 		v.shareID = message.ShareGeneration
@@ -459,6 +495,10 @@ func (v *Viewer) acceptUpstream(connectionID string, offer protocol.SessionDescr
 	v.upstreamReady = false
 	v.upstreamClosed = false
 	v.upstreamFailed = false
+	v.transportConnected = false
+	v.decoderReady = false
+	v.firstFramePresented = false
+	v.playbackInterrupted = false
 	v.mu.Unlock()
 	if old != "" && old != connectionID {
 		// Make-before-break: the old receiver stays until the new candidate
@@ -477,6 +517,10 @@ func (v *Viewer) handleFirstPacket(connectionID string) {
 	first := !v.upstreamReady
 	v.upstreamReady = true
 	v.upstreamFailed = false
+	v.transportConnected = true
+	v.playbackInterrupted = false
+	v.decoderReady = false
+	v.firstFramePresented = false
 	interrupted := v.wasInterrupted
 	v.wasInterrupted = false
 	v.lastPacketAt = time.Now().UTC()
@@ -542,9 +586,21 @@ func (v *Viewer) runNativeEvents() {
 				upstream := event.ConnectionID == v.upstreamConn
 				v.mu.Unlock()
 				if upstream {
-					if event.State == "failed" {
+					v.mu.Lock()
+					if event.State == "connected" {
+						v.transportConnected = true
+					} else if event.State == "failed" || event.State == "closed" {
+						v.transportConnected = false
+					}
+					v.mu.Unlock()
+					if event.State == "failed" || event.State == "closed" {
 						v.failUpstream(event.ConnectionID)
 					} else if event.State == "disconnected" {
+						v.mu.Lock()
+						v.playbackInterrupted = true
+						v.firstFramePresented = false
+						v.decoderReady = false
+						v.mu.Unlock()
 						v.emit("media.interrupted", map[string]any{
 							"connectionId": event.ConnectionID, "reason": "transport-disconnected",
 						})
@@ -627,6 +683,36 @@ func (v *Viewer) snapshotLocked(now time.Time) ForwardingSnapshot {
 	}
 }
 
+// capabilityReport is the complete state that the teacher-side route
+// controller needs. Capability class alone is insufficient: policy changes can
+// alter enabled/capacity/preference while leaving class and reason unchanged.
+type capabilityReport struct {
+	Enabled   bool
+	Capacity  int
+	Class     CapabilityClass
+	Reason    string
+	Preferred []string
+}
+
+func reportOf(policy CapabilityPolicy, decision CapabilityDecision) capabilityReport {
+	return capabilityReport{
+		Enabled: policy.Enabled, Capacity: policy.Capacity,
+		Class: decision.Class, Reason: decision.Reason,
+		Preferred: append([]string{}, policy.PreferredParentIDs...),
+	}
+}
+
+func (r capabilityReport) equal(other capabilityReport) bool {
+	return r.Enabled == other.Enabled && r.Capacity == other.Capacity &&
+		r.Class == other.Class && r.Reason == other.Reason &&
+		slices.Equal(r.Preferred, other.Preferred)
+}
+
+func (r capabilityReport) acknowledgedBy(ack capabilityReport) bool {
+	return r.Enabled == ack.Enabled && r.Capacity == ack.Capacity &&
+		r.Class == ack.Class && slices.Equal(r.Preferred, ack.Preferred)
+}
+
 func (v *Viewer) applyRelayPolicy() error {
 	v.mu.Lock()
 	policy := v.policy
@@ -638,24 +724,45 @@ func (v *Viewer) applyRelayPolicy() error {
 }
 
 func (v *Viewer) sendCapability(policy CapabilityPolicy, decision CapabilityDecision) (bool, error) {
+	report := reportOf(policy, decision)
 	v.mu.Lock()
-	previous := v.decision
 	v.decision = decision
 	signal := v.signal
-	v.mu.Unlock()
-	if signal == nil {
-		return false, errors.New("viewer signaling is not ready")
-	}
-	if previous.Class == decision.Class && previous.Reason == decision.Reason {
+	sender := v.capabilitySend
+	if v.capabilitySent && v.lastSent.equal(report) {
+		v.mu.Unlock()
 		return false, nil
 	}
-	err := signal.send(protocol.SetRelayVolunteerMessage{
+	v.mu.Unlock()
+	message := protocol.SetRelayVolunteerMessage{
 		Type: "set-relay-volunteer", Enabled: policy.Enabled,
 		Capacity:               protocol.Int(policy.Capacity),
 		Class:                  protocol.RelayCapabilityClass(decision.Class),
 		PreferredParentPeerIDs: append([]string{}, policy.PreferredParentIDs...),
-	})
-	return true, err
+	}
+	var err error
+	if sender != nil {
+		err = sender(message)
+	} else if signal == nil {
+		err = errors.New("viewer signaling is not ready")
+	} else {
+		err = signal.send(message)
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if err != nil {
+		v.capabilityTry++
+		backoff := time.Duration(1<<min(v.capabilityTry, 3)) * time.Second
+		if backoff > 8*time.Second {
+			backoff = 8 * time.Second
+		}
+		v.capabilityNext = time.Now().Add(backoff)
+		return true, err
+	}
+	v.lastSent, v.capabilitySent = report, true
+	v.capabilityAck = false
+	v.capabilityTry, v.capabilityNext = 0, time.Time{}
+	return true, nil
 }
 
 func (v *Viewer) runCapabilityLoop() {
@@ -667,6 +774,10 @@ func (v *Viewer) runCapabilityLoop() {
 			return
 		case now := <-ticker.C:
 			v.mu.Lock()
+			if now.Before(v.capabilityNext) {
+				v.mu.Unlock()
+				continue
+			}
 			policy := v.policy
 			snapshot := v.snapshotLocked(now)
 			v.mu.Unlock()
@@ -678,6 +789,7 @@ func (v *Viewer) runCapabilityLoop() {
 			v.emit("relay.capability", map[string]any{
 				"class": decision.Class, "reason": decision.Reason,
 				"capacity": decision.Capacity, "used": decision.Used,
+				"acceptingNewChildren": decision.AcceptingNewChildren,
 			})
 		}
 	}
@@ -696,6 +808,10 @@ func (v *Viewer) failUpstream(connectionID string) {
 	v.upstreamFailed = true
 	v.wasInterrupted = true
 	v.upstreamReady = false
+	v.transportConnected = false
+	v.decoderReady = false
+	v.firstFramePresented = false
+	v.playbackInterrupted = true
 	revision := v.upstreamRev
 	phase := "active"
 	if revision == 0 {
@@ -749,6 +865,34 @@ func (v *Viewer) childEdge(connectionID string) *viewerEdge {
 	return v.edges[connectionID]
 }
 
+func (v *Viewer) playbackStateLocked() string {
+	if v.playbackInterrupted || v.upstreamFailed {
+		return "interrupted"
+	}
+	if v.firstFramePresented {
+		return "playing"
+	}
+	if v.decoderReady {
+		return "decoder-ready"
+	}
+	if v.upstreamReady {
+		return "media-received"
+	}
+	if v.transportConnected {
+		return "transport-connected"
+	}
+	if v.signalingConnected {
+		return "signaling-connected"
+	}
+	return "waiting"
+}
+
+func (v *Viewer) playbackState() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.playbackStateLocked()
+}
+
 func (v *Viewer) statusSnapshot() map[string]any {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -764,17 +908,28 @@ func (v *Viewer) statusSnapshot() map[string]any {
 	}
 	health, fps, available, at := v.quality.snapshot()
 	return map[string]any{
-		"role":            "viewer",
-		"classroomId":     v.classroomID,
-		"endpoint":        v.endpoint,
-		"peerId":          v.peerID,
-		"class":           v.decision.Class,
-		"classReason":     v.decision.Reason,
-		"parentPeerId":    v.parentPeerID,
-		"connectionId":    v.upstreamConn,
-		"upstreamReady":   v.upstreamReady,
-		"downstreamCount": len(children),
-		"capacity":        v.policy.Capacity,
+		"role":                   "viewer",
+		"classroomId":            v.classroomID,
+		"endpoint":               v.endpoint,
+		"peerId":                 v.peerID,
+		"class":                  v.decision.Class,
+		"classReason":            v.decision.Reason,
+		"parentPeerId":           v.parentPeerID,
+		"connectionId":           v.upstreamConn,
+		"upstreamReady":          v.upstreamReady,
+		"encodedMediaReceived":   v.upstreamReady,
+		"signalingConnected":     v.signalingConnected,
+		"transportConnected":     v.transportConnected,
+		"decoderReady":           v.decoderReady,
+		"firstFramePresented":    v.firstFramePresented,
+		"playbackInterrupted":    v.playbackInterrupted,
+		"playbackState":          v.playbackStateLocked(),
+		"downstreamCount":        len(children),
+		"capacity":               v.policy.Capacity,
+		"acceptingNewChildren":   v.decision.AcceptingNewChildren,
+		"capabilitySent":         v.capabilitySent,
+		"capabilityAcknowledged": v.capabilityAck,
+		"capabilityAttempts":     v.capabilityTry,
 		"quality": map[string]any{
 			"health": health, "fps": fps, "availableOutgoingKbps": available,
 			"evidenceAt": at, "fresh": !at.IsZero() && time.Since(at) <= 6000*time.Millisecond,
@@ -926,6 +1081,8 @@ type relayPunch struct {
 	mu         sync.Mutex
 	local      *mediaedge.PunchPrediction
 	remote     *mediaedge.PunchPrediction
+	prepared   bool
+	started    bool
 	localDone  bool
 	remoteDone bool
 	localOK    bool
@@ -940,12 +1097,14 @@ func newRelayPunch(viewer *Viewer, edge *viewerEdge, prep *mediaedge.PunchPrepar
 	punch.timeout = time.AfterFunc(3500*time.Millisecond, func() { punch.finish(false) })
 	go func() {
 		prediction, err := prep.Prepare()
-		punch.mu.Lock()
-		punch.local, punch.localDone = prediction, true
-		punch.mu.Unlock()
 		if err != nil || prediction == nil {
 			punch.finish(false)
+			return
 		}
+		punch.mu.Lock()
+		punch.local, punch.prepared = prediction, true
+		punch.mu.Unlock()
+		punch.startIfReady()
 	}()
 	return punch
 }
@@ -971,34 +1130,16 @@ func (p *relayPunch) accept(signal *protocol.PunchSignal) {
 			return
 		}
 		p.mu.Lock()
+		if p.started {
+			p.mu.Unlock()
+			return
+		}
 		p.remote = &mediaedge.PunchPrediction{
 			Address: signal.Prediction.Address, Port: signal.Prediction.Port,
 			Step: signal.Prediction.Step,
 		}
-		local := p.local
 		p.mu.Unlock()
-		if local == nil {
-			return
-		}
-		if err := p.viewer.signal.sendPunch(p.edge.childPeerID, p.edge.connectionID, &protocol.PunchSignal{
-			Phase: "start", Prediction: &protocol.PunchPrediction{
-				Address: local.Address, Port: local.Port, Step: local.Step,
-			},
-		}); err != nil {
-			p.finish(false)
-			return
-		}
-		go func() {
-			ok := p.prep.Run(*p.remote)
-			p.mu.Lock()
-			p.localOK, p.localDone = ok, true
-			p.mu.Unlock()
-			if !ok {
-				p.finish(false)
-				return
-			}
-			p.maybeFinish()
-		}()
+		p.startIfReady()
 	case "complete":
 		if signal.Connected == nil {
 			p.finish(false)
@@ -1009,6 +1150,36 @@ func (p *relayPunch) accept(signal *protocol.PunchSignal) {
 		p.mu.Unlock()
 		p.maybeFinish()
 	}
+}
+
+func (p *relayPunch) startIfReady() {
+	p.mu.Lock()
+	if p.finished || !punchStartReady(p.prepared, p.local != nil, p.remote != nil, p.started) {
+		p.mu.Unlock()
+		return
+	}
+	p.started = true
+	local, remote := *p.local, *p.remote
+	p.mu.Unlock()
+	if err := p.viewer.signal.sendPunch(p.edge.childPeerID, p.edge.connectionID, &protocol.PunchSignal{
+		Phase: "start", Prediction: &protocol.PunchPrediction{
+			Address: local.Address, Port: local.Port, Step: local.Step,
+		},
+	}); err != nil {
+		p.finish(false)
+		return
+	}
+	go func() {
+		ok := p.prep.Run(remote)
+		p.mu.Lock()
+		p.localOK, p.localDone = ok, true
+		p.mu.Unlock()
+		if !ok {
+			p.finish(false)
+			return
+		}
+		p.maybeFinish()
+	}()
 }
 
 func (p *relayPunch) maybeFinish() {

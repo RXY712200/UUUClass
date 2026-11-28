@@ -88,6 +88,10 @@ type CapabilityDecision struct {
 	Reason   string          `json:"reason"`
 	Capacity int             `json:"capacity"`
 	Used     int             `json:"used"`
+	// AcceptingNewChildren is admission state, not forwarding health. A
+	// saturated relay remains preferred/fallback for its existing children;
+	// the route controller's targetFits/remaining checks reject new ones.
+	AcceptingNewChildren bool `json:"acceptingNewChildren"`
 }
 
 // classifyForwarding is deterministic and independent from network I/O.
@@ -110,9 +114,7 @@ func classifyForwarding(policy CapabilityPolicy, snapshot ForwardingSnapshot, no
 	if !snapshot.Connected || !snapshot.MediaReady {
 		return unavailable("media-not-ready")
 	}
-	if snapshot.DownstreamCount >= capacity {
-		return unavailable("capacity-exhausted")
-	}
+	decision.AcceptingNewChildren = snapshot.DownstreamCount < capacity
 	fresh := !snapshot.EvidenceAt.IsZero() && now.Sub(snapshot.EvidenceAt) <= time.Duration(policy.MaxEvidenceAgeMS)*time.Millisecond
 	if snapshot.Health == QualityDegraded {
 		decision.Class, decision.Reason = CapabilityFallback, "quality-degraded"

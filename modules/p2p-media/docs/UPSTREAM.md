@@ -11,25 +11,28 @@
 
 | File | Change | Reason |
 | --- | --- | --- |
-| `internal/server/protocol/constants.go` | room limits 106/107; explicit `MaxRelayCapacity=20` | UUUCLASS population without inflating per-endpoint fanout |
+| `internal/server/protocol/constants.go` | room limits 120/121; explicit `MaxRelayCapacity=20` | UUUCLASS population without inflating per-endpoint fanout |
 | `internal/server/protocol/types.go` | child/capacity arrays bounded by 20 | keep diagnostic/wire arrays consistent with copy accounting |
 | `internal/server/protocol/relay_volunteer.go` | optional `class`, `preferredParentPeerIds`; validation | minimum capability-preference wire extension |
-| `internal/server/protocol/contract_test.go` | updated limit fixtures | 106-viewer contract |
+| `internal/server/protocol/contract_test.go` | updated limit fixtures | 120-viewer contract |
 | `internal/server/protocol/capability_test.go` | new capability bounds tests | protocol evidence |
-| `tests/fixtures/wire-samples.json` | room limits 106/107 | shared fixture consistency |
+| `tests/fixtures/wire-samples.json` | room limits 120/121 | shared fixture consistency |
 | `internal/server/route/controller.go` | participant capability fields/reset | session-scoped policy |
 | `internal/server/route/relay_volunteer.go` | `SetRelayCapability`, unavailable-child repair, 20-bound | route policy extension |
 | `internal/server/route/candidates.go` | preferred/fallback/direct ordering; legacy bypass | route ordering |
 | `internal/server/route/capability_test.go` | new route ordering/repair tests | route evidence |
 | `internal/server/signal/relay_volunteer.go` | apply and acknowledge capability fields | signaling bridge |
 | `internal/server/signal/router.go` | endpoint settings fields | retain policy per session |
-| `internal/server/config/config_test.go`, `local_test.go` | 106 default expectations | limit audit |
+| `internal/server/protocol/client.go` | optional paired `participantId`/`participantToken` | per-participant admission without changing the room grant |
+| `internal/server/signal/server.go` | `AuthorizeViewer` hook, participant identity and `RemoveViewer` | host-owned individual authorization and removal |
+| `internal/server/app/app.go` | expose authorization hook and `RemoveViewer` | adapter access to existing disconnect/reconciliation machinery |
+| `internal/server/config/config_test.go`, `local_test.go` | 120 default expectations | limit audit |
 | `internal/app/mediaedge/receiver.go` | `FirstVideoPacket` callback | encoded-media readiness evidence |
 | `internal/app/nativeviewer/session.go` | emit `receiver-first-packet` | viewer readiness |
-| `src/shared/protocol.ts` | 106/107, `MAX_RELAY_CAPACITY=20`, capability schema, child array bound 20 | TypeScript/Go schema consistency |
+| `src/shared/protocol.ts` | 120/121, `MAX_RELAY_CAPACITY=20`, capability schema, child array bound 20 | TypeScript/Go schema consistency |
 | `src/client/media/relay-capability.ts` | use `MAX_RELAY_CAPACITY` | prevent room-size fanout inflation |
-| `tests/protocol.test.ts` | 106 room expectation and 20-child overflow | shared contract tests |
-| `internal/server/room/capacity_106_test.go` | 106 admitted, 107th rejected | room admission evidence |
+| `tests/protocol.test.ts` | 120 room expectation and 20-child overflow | shared contract tests |
+| `internal/server/room/capacity_120_test.go` | 120 admitted, 121st rejected, replacement after leave | room admission evidence |
 
 No upstream capture, encoder, WebRTC, ICE, STUN, socket-array, route-controller
 or quality-evidence algorithm was replaced.

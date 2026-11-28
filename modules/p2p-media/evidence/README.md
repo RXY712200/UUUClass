@@ -17,9 +17,10 @@ a substitute for a physical classroom trial.
 ## Capacity
 
 - `capacity/route-sim.txt` — real upstream route controller: 10, 30, 60, 100 and
-  106 logical viewers at fanout 2/3, preference ordering, stale preferences,
+  120 logical viewers at fanout 2/3, preference ordering, stale preferences,
   unavailable withdrawal, duplicate begin rejection, relay departure repair.
-- `capacity/room-106.txt` — room store admits 106 viewers and rejects the 107th.
+- `capacity/room-120.txt` — room store admits 120 viewers, rejects the 121st,
+  and admits a replacement after a viewer leaves.
 
 ## Media
 
@@ -27,9 +28,12 @@ a substitute for a physical classroom trial.
 - `media/multi-viewer.json` — one teacher + three viewers with a student relay;
   join and first-media timings.
 - `media/relay-failure.json` — actual relay process killed; subtree recovered in
-  about 3.0 s with all remaining viewers playing.
+  about 3.0 s with all remaining viewers receiving encoded media.
 - `media/lifecycle.json` — repeated viewer join/leave and teacher stop/restart.
+- `media/authorization.json` — per-participant authorization, leaf/duplicate
+  removal, capacity reuse, revocation and renewal.
 - `media/presentation-640x360.png` — actual isolated-view screenshot.
+- `media/physical-capture-probe.json` — same-session capability probe success.
 - `media/physical-capture-attempt.json` — exact WGC permission failure on this
   automated session.
 - `media/MEASUREMENTS.md` — CPU, memory and timing sample.
