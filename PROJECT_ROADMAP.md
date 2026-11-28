@@ -2,7 +2,7 @@
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–17 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为最新主备路线优先级和 C.1 候选收尾状态。**
+**接续入口：先读本文件全篇，尤其第 8–18 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -433,3 +433,32 @@ S.6 产品集成：统一媒体接口、身份/撤销/状态、采集与编码�
 4. TLS顶层rejectUnauthorized:false已拒绝，生产还需防止嵌套transportOptions、checkServerIdentity等覆写安全策略；统一可信证书bootstrap。IPv6 loopback URL hostname处理、Engine.IO层未准入连接/超时/响应大小等仍需集成验证；schema未同步修正全部真实消息。
 5. 新增5项测试确实包含durableCommit误标、端点、重复请求、切换及ready顺序，但ready测试pending为空，旧pending测试仍在close后clear，未证明同对象自动恢复及跨课堂对抗性隔离。丢join ACK测试同连接重试、未覆盖首ACK丢失后断线换连接；丢mutation ACK测试验证mutationCount=1但未断言pending已清空与返回回执，暂不宣称完整。fixture的临时文件序列化并非生产原子持久化。
 6. A F13–F20、真实120学生容量、权威原子commit+receipt、名单及数据隐私、撤销、信任分发、云业务路径均未验收。整合时使用唯一生产权威，不继续把fixture扩展成第二套教学应用。保存本候选作为复用底座。下一阶段优先服务器S研究；不自动开展C.2或C.3大范围备用模式开发。
+
+## 18. S.1 — Server SDK and execution environment research (Harness)
+
+Owner authorization: start S.1 now; P integration remains Codex-owned and continues independently. The primary media route is server-based (sections 16–17). This is a finite engineering research task, not a production implementation or permission to incur charges.
+
+### 18.1 Baseline and scope
+
+Create a separate worktree/branch `module/server-media` from exact main revision `45aeb69904a12066b206de0da8d6a8934ba3b010`. Use `modules/server-media/` for research scripts, minimal SDK probes, source, English documentation and sanitized evidence. Open a draft PR. Do not modify root application, roadmap, A/P/C branches or PRs. Inspect the existing P module's capture/encoding and playback interfaces at fixed Harness revision 972ff57b29e0dbded47824dd0fb4fff38ca32b03 as read-only input; the integration candidate is not a prerequisite. Preserve one future capture/encoding pipeline where feasible, without forcing current P VP8 implementation to change. Project name uuu-class; project-code license undecided.
+
+Available resources reported by owner: 15 Volcengine RTC AppIds and one Alibaba Cloud SWAS Beijing VPS (Ubuntu 24.04 LTS, 2 vCPU, 1 GiB RAM, 30 GiB disk, 200 Mbps shared peak, IPv4, one-month free trial). These are not 16 physical servers. Credentials are not supplied for S.1; no need to request all AppIds or secrets. Do not log into, configure, deploy to, or initiate real paid/usage-metered cloud services until separately authorized. Ask owner only for genuinely necessary local nonsecret inputs or later local secure configuration. Do not block offline research because SSH or RTC credentials are absent.
+
+### 18.2 Required research and executable probes
+
+1. Locate official Volcengine Linux x86-64 Server and Client SDK distributions and Windows SDK, exact current supported versions, official samples, source of download, checksums, headers, license and redistribution terms. Initial official discovery reports Linux Server 3.60.107.700; verify actual archive/version and compatibility. Sources:
+   - https://docs.volcengine.com/docs/real-time-communication/rtc-get-sdk
+   - https://docs.volcengine.com/docs/real-time-communication/rtc-linux-api-details
+   - https://docs.volcengine.com/docs/real-time-communication/rtc-windows-api-details
+   - https://docs.volcengine.com/docs/real-time-communication/custom-video-codec
+   - https://docs.volcengine.com/docs/real-time-communication/linux-cli-sample-project
+   Inspect official sample implementation and SDK headers/shared library exports. Do not assume Linux Client APIs exist in Server edition. Do not commit vendor binaries or headers unless redistribution permission is verified; prefer an external SDK directory, documented reproducible fetch and SHA256.
+2. Verify availability/signatures/lifecycle of external encoded H.264 frame input, external encoded-video encoder events (start/stop/keyframe/bitrate requests), encoded frame observer, decoder configuration, engine/room creation and destruction, callback ownership, timestamp/frame format, H.264 Annex-B vs AVCC, IDR/P frames, SPS/PPS, single-layer requirements. Determine whether multiple independent AppIds can coexist in one process, or need isolated processes. Distinguish documentation, actual header/export, compile, offline runtime, and authenticated real RTC evidence. No unsupported claim of no-transcode or multi-AppId capability.
+3. Prepare minimal C/C++ SDK compile/link/load probes using official SDK and samples, not a replacement RTC stack. On available Windows and local Ubuntu/Linux environments check architecture, dynamic dependencies, compiler/ABI, headless prerequisites, memory and safe initialization/shutdown. Use offline/no-room probes only when SDK behavior cannot initiate metered activity; otherwise defer runtime and document exact reason. If Linux environment is unavailable, provide exact reproducible commands and script for Ubuntu 24.04, report unexecuted honestly. No broad dependency installation, Docker requirement, or live VPS access without owner authorization.
+4. Design S.2 minimal one-AppId publisher/receiver proof with synthetic pre-encoded H.264 fixture (1080p 10–15 FPS target, low-motion code/text, 1–2 Mbps exploratory). Define a finite run, frame identifiers and timestamps, actual receiver decode/visual proof, no audio, and explicit connection/room cleanup. Determine how to reuse existing capture/encoder interfaces later; separately outline S.3 one upstream compressed frame stream and VPS fan-out interface, including keyframe/capacity/backpressure and no-transcode evidence. Do not implement S.2/S.3 production or live RTC in this task. No need to choose final uplink protocol before reviewing real APIs.
+5. Provide an owner preparation checklist for S.2/S.3: one chosen test AppId, short-lived role/room-bound tokens, safe local credential configuration, package status and experiment usage budget, VPS expiration/renewal status, verified SSH host key and owner-controlled local SSH authentication. Never request passwords, AppKeys, private keys or tokens in a report/chat/GitHub. AppId is an identifier, but keep actual values in local configuration. Provide only placeholders and ignored local config templates; do not print credentials. Confirm official free package scope/limits/settlement delay and multi-AppId policy ambiguity; one-AppId first, no quota circumvention, no purchase or real cloud usage under S.1 authorization.
+6. Identify the primary-route business transport gap from §17.1: if teacher cannot accept incoming campus connections, RTC media alone does not transport authoritative teaching commands. Outline a narrow future secure VPS rendezvous/relay alternative preserving the existing C.1 authority and durable receipt semantics, not a second classroom database. Do not implement it now.
+
+### 18.3 Delivery and gate
+
+Deliver an English report with exact SDK source/version/hash and rights status, platform/edition API compatibility matrix, actual commands and raw sanitized outputs, minimal probe source/scripts, precise limitations and S.2 readiness recommendation. Provide dependency and owner checklist, including what actually requires a real AppId/VPS. A successful offline compilation is not real media success. Report an unavailable SDK download or missing licensed feature as a concrete blocker with evidence rather than inventing results. Do not spend time researching more free VPS services or implementing 15-AppId fanout. Use one normal finite task, no persistent Goal, no continuous polling. Commit/push branch and draft PR; no merge/tag/release.
