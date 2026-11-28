@@ -1,1 +1,1 @@
-{"name":"uuuclass","version":"0.1.0","private":true,"main":"main.cjs","scripts":{"start":"electron .","teacher":"electron . teacher","student":"electron . student","test":"node --test"},"dependencies":{"codemirror":"5.65.21","electron":"^45.5.0"}}
+{"name":"uuuclass","version":"0.1.0","private":true,"main":"main.cjs","scripts":{"start":"electron .","teacher":"electron . teacher","student":"electron . student","test":"node --test"},"dependencies":{"codemirror":"5.65.21","electron":"^45.5.0"},"devDependencies":{"playwright":"^1.65.1"}}
