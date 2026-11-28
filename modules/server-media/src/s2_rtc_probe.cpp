@@ -111,34 +111,103 @@ bool load_config(const std::string& path, Config& config, std::string& error) {
         error = "publisher and subscriber user IDs must differ";
         return false;
     }
+    if (config.app_id == "UUUCLASS01") {
+        error = "APP_ID must be the actual application identifier, not the application name UUUCLASS01";
+        return false;
+    }
     return true;
 }
 
-std::vector<std::vector<uint8_t>> split_access_units(const std::vector<uint8_t>& data) {
-    std::vector<std::vector<uint8_t>> units;
-    std::vector<size_t> starts;
-    for (size_t i = 0; i + 3 < data.size(); ++i) {
+struct AccessUnit {
+    std::vector<uint8_t> bytes;
+    bool idr = false;
+    bool sps = false;
+    bool pps = false;
+    bool vcl = false;
+};
+
+struct NalRange {
+    size_t begin;
+    size_t end;
+    int type;
+};
+
+std::vector<NalRange> find_nals(const std::vector<uint8_t>& data) {
+    std::vector<NalRange> ranges;
+    size_t i = 0;
+    while (i + 3 < data.size()) {
+        size_t header = 0;
         if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 0 && data[i + 3] == 1) {
-            starts.push_back(i);
-            i += 3;
+            header = i + 4;
+        } else if (data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1) {
+            header = i + 3;
+        } else {
+            ++i;
+            continue;
         }
+        if (header >= data.size()) break;
+        ranges.push_back({i, data.size(), data[header] & 0x1f});
+        i = header + 1;
     }
-    for (size_t i = 0; i < starts.size(); ++i) {
-        const size_t begin = starts[i];
-        const size_t end = (i + 1 < starts.size()) ? starts[i + 1] : data.size();
-        if (end > begin + 4) units.emplace_back(data.begin() + begin, data.begin() + end);
+    for (size_t index = 1; index < ranges.size(); ++index) {
+        ranges[index - 1].end = ranges[index].begin;
     }
-    return units;
+    return ranges;
 }
 
-bool contains_idr(const std::vector<uint8_t>& unit) {
-    for (size_t i = 0; i + 4 < unit.size(); ++i) {
-        if (unit[i] == 0 && unit[i + 1] == 0 && unit[i + 2] == 0 && unit[i + 3] == 1) {
-            const int nal_type = unit[i + 4] & 0x1f;
-            if (nal_type == 5) return true;
-        }
+bool build_access_units(const std::vector<uint8_t>& data, std::vector<AccessUnit>& units, std::string& error) {
+    const auto nals = find_nals(data);
+    if (nals.empty()) {
+        error = "no Annex-B NAL units";
+        return false;
     }
-    return false;
+    bool saw_aud = false;
+    AccessUnit current;
+    auto finish = [&]() {
+        if (!current.bytes.empty()) {
+            units.push_back(std::move(current));
+            current = AccessUnit{};
+        }
+    };
+    for (const auto& nal : nals) {
+        if (nal.type == 9) {
+            saw_aud = true;
+            // Keep leading SPS/PPS in the first access unit; only finalize an
+            // access unit that already contains a VCL slice.
+            if (current.vcl) finish();
+        }
+        current.bytes.insert(current.bytes.end(), data.begin() + nal.begin, data.begin() + nal.end);
+        if (nal.type == 5) current.idr = true;
+        if (nal.type == 7) current.sps = true;
+        if (nal.type == 8) current.pps = true;
+        if (nal.type == 1 || nal.type == 5) current.vcl = true;
+    }
+    finish();
+    if (!saw_aud) {
+        error = "fixture has no access-unit delimiter (AUD NAL type 9); refusing to split every NAL as a frame";
+        return false;
+    }
+    if (units.empty()) {
+        error = "no access units";
+        return false;
+    }
+    size_t idr_count = 0;
+    for (const auto& unit : units) {
+        if (!unit.vcl) {
+            error = "access unit has no VCL slice";
+            return false;
+        }
+        if (unit.idr) ++idr_count;
+    }
+    if (!units.front().sps || !units.front().pps || !units.front().idr) {
+        error = "first access unit must contain SPS, PPS and an IDR slice";
+        return false;
+    }
+    if (idr_count == 0) {
+        error = "fixture has no IDR access unit";
+        return false;
+    }
+    return true;
 }
 
 class EngineEvents final : public bytertc::IRTCEngineEventHandler {
@@ -183,8 +252,8 @@ public:
 
 class RoomEvents final : public bytertc::IRTCRoomEventHandler {
 public:
-    RoomEvents(bytertc::IRTCEngine* engine, std::atomic<int>* state)
-        : engine_(engine), state_(state) {}
+    RoomEvents(bytertc::IRTCEngine* engine, std::atomic<int>* state, std::atomic<bool>* setup_failed)
+        : engine_(engine), state_(state), setup_failed_(setup_failed) {}
     void onRoomStateChanged(const char* room_id, const char* uid, int state, const char*) override {
         (void)room_id;
         (void)uid;
@@ -196,13 +265,21 @@ public:
         const int status = engine_->setVideoDecoderConfig(stream_id, bytertc::kVideoDecoderConfigEncode);
         if (status != 0) {
             std::cerr << "receiver: setVideoDecoderConfig failed status=" << status << "\n";
+            setup_failed_->store(true);
+            return;
         }
-        engine_->requestRemoteVideoKeyFrame(stream_id);
+        const int key_status = engine_->requestRemoteVideoKeyFrame(stream_id);
+        if (key_status != 0) {
+            std::cerr << "receiver: requestRemoteVideoKeyFrame failed status=" << key_status << "\n";
+            setup_failed_->store(true);
+            return;
+        }
         std::cout << "receiver: remote encoded stream configured\n";
     }
 private:
     bytertc::IRTCEngine* engine_;
     std::atomic<int>* state_;
+    std::atomic<bool>* setup_failed_;
     std::atomic<bool> configured_{false};
 };
 
@@ -225,19 +302,29 @@ private:
     std::atomic<int>* frames_;
 };
 
-int run_publisher(const Config& config, const std::string& fixture, int max_seconds) {
+int run_publisher(const Config& config, const std::string& fixture, std::chrono::steady_clock::time_point deadline) {
     std::ifstream input(fixture, std::ios::binary);
     if (!input) {
         std::cerr << "publisher: fixture cannot be opened\n";
         return 2;
     }
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
-    const auto units = split_access_units(bytes);
-    if (units.empty()) {
-        std::cerr << "publisher: fixture has no Annex-B access units\n";
+    std::vector<AccessUnit> units;
+    std::string grouping_error;
+    if (!build_access_units(bytes, units, grouping_error)) {
+        std::cerr << "publisher: invalid Annex-B access-unit grouping: " << grouping_error << "\n";
         return 2;
     }
-    std::cout << "publisher: fixture access_units=" << units.size() << "\n";
+    size_t idr_count = 0;
+    size_t sps_count = 0;
+    size_t pps_count = 0;
+    for (const auto& unit : units) {
+        if (unit.idr) ++idr_count;
+        if (unit.sps) ++sps_count;
+        if (unit.pps) ++pps_count;
+    }
+    std::cout << "publisher: fixture access_units=" << units.size()
+              << " idr=" << idr_count << " sps=" << sps_count << " pps=" << pps_count << "\n";
 
     bytertc::EngineConfig engine_config;
     engine_config.app_id = config.app_id.c_str();
@@ -264,7 +351,8 @@ int run_publisher(const Config& config, const std::string& fixture, int max_seco
         return 5;
     }
     std::atomic<int> room_state{-1};
-    RoomEvents room_events(engine, &room_state);
+    std::atomic<bool> setup_failed{false};
+    RoomEvents room_events(engine, &room_state, &setup_failed);
     room->setRTCRoomEventHandler(&room_events);
     bytertc::UserInfo user{config.publisher_user_id.c_str(), nullptr};
     bytertc::RTCRoomConfig room_config;
@@ -279,14 +367,21 @@ int run_publisher(const Config& config, const std::string& fixture, int max_seco
         engine->destroyRTCEngine();
         return 6;
     }
-    room->publishStreamVideo(true);
+    const int publish_status = room->publishStreamVideo(true);
+    if (publish_status != 0) {
+        std::cerr << "publisher: publishStreamVideo(true) failed status=" << publish_status << "\n";
+        room->leaveRoom();
+        engine->destroyRTCEngine();
+        return 8;
+    }
 
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    while (!encoder_events.started.load() && std::chrono::steady_clock::now() < deadline) {
+    const auto start_deadline = std::min(deadline, std::chrono::steady_clock::now() + std::chrono::seconds(10));
+    while (!encoder_events.started.load() && std::chrono::steady_clock::now() < start_deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
     if (!encoder_events.started.load()) {
-        std::cerr << "publisher: onStart not received within 10 seconds\n";
+        std::cerr << "publisher: onStart not received within the startup budget\n";
+        room->publishStreamVideo(false);
         room->leaveRoom();
         engine->destroyRTCEngine();
         return 7;
@@ -294,23 +389,42 @@ int run_publisher(const Config& config, const std::string& fixture, int max_seco
 
     constexpr int fps = 15;
     const auto frame_interval = std::chrono::microseconds(1'000'000 / fps);
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(max_seconds);
-    size_t index = 0;
-    int pushed = 0;
-    while (std::chrono::steady_clock::now() < end && encoder_events.started.load()) {
-        const auto& unit = units[index % units.size()];
-        std::vector<uint8_t> copy = unit;
-        auto* owned = new uint8_t[copy.size()];
-        std::memcpy(owned, copy.data(), copy.size());
+    std::vector<size_t> idr_indices;
+    for (size_t i = 0; i < units.size(); ++i) {
+        if (units[i].idr) idr_indices.push_back(i);
+    }
+    size_t cursor = idr_indices.empty() ? 0 : idr_indices.front();
+    size_t pushed = 0;
+    bool failed = false;
+    while (std::chrono::steady_clock::now() < deadline && encoder_events.started.load()) {
+        if (encoder_events.key_frame_requested.exchange(false)) {
+            bool found = false;
+            for (size_t i = 0; i < units.size(); ++i) {
+                const size_t candidate = (cursor + i) % units.size();
+                if (units[candidate].idr) {
+                    cursor = candidate;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                std::cerr << "publisher: keyframe requested but fixture has no IDR access unit\n";
+                failed = true;
+                break;
+            }
+        }
+        const auto& unit = units[cursor];
+        auto* owned = new uint8_t[unit.bytes.size()];
+        std::memcpy(owned, unit.bytes.data(), unit.bytes.size());
         bytertc::EncodedVideoFrameBuilder builder;
         builder.codec_type = bytertc::kVideoCodecTypeH264;
-        builder.picture_type = contains_idr(copy) ? bytertc::kVideoPictureTypeI : bytertc::kVideoPictureTypeP;
+        builder.picture_type = unit.idr ? bytertc::kVideoPictureTypeI : bytertc::kVideoPictureTypeP;
         builder.rotation = bytertc::kVideoRotation0;
         builder.data = owned;
-        builder.size = static_cast<int>(copy.size());
+        builder.size = static_cast<int>(unit.bytes.size());
         builder.width = 1920;
         builder.height = 1080;
-        builder.timestamp_us = static_cast<int64_t>(index) * 1'000'000 / fps;
+        builder.timestamp_us = static_cast<int64_t>(pushed) * 1'000'000 / fps;
         builder.timestamp_dts_us = builder.timestamp_us;
         builder.memory_deleter = [](uint8_t* data, int, void*) -> int {
             delete[] data;
@@ -320,27 +434,38 @@ int run_publisher(const Config& config, const std::string& fixture, int max_seco
         if (frame == nullptr) {
             delete[] owned;
             std::cerr << "publisher: buildEncodedVideoFrame returned null\n";
+            failed = true;
             break;
         }
         const int push_status = engine->pushExternalEncodedVideoFrame(0, frame);
         frame->release();
         if (push_status != 0) {
-            std::cerr << "publisher: push failed status=" << push_status << "\n";
+            std::cerr << "publisher: pushExternalEncodedVideoFrame failed status=" << push_status << "\n";
+            failed = true;
             break;
         }
-        ++index;
         ++pushed;
+        cursor = (cursor + 1) % units.size();
         std::this_thread::sleep_for(frame_interval);
     }
-    std::cout << "publisher: pushed_frames=" << pushed << "\n";
-    room->publishStreamVideo(false);
+    const int unpublish_status = room->publishStreamVideo(false);
+    if (unpublish_status != 0) {
+        std::cerr << "publisher: publishStreamVideo(false) failed status=" << unpublish_status << "\n";
+        failed = true;
+    }
     room->leaveRoom();
     engine->setExternalVideoEncoderEventHandler(nullptr);
     engine->destroyRTCEngine();
-    return 0;
+    std::cout << "publisher: pushed_frames=" << pushed << "\n";
+    return (failed || pushed == 0) ? 9 : 0;
 }
 
-int run_receiver(const Config& config, const std::string& output_path, int max_seconds) {
+int run_receiver(const Config& config, const std::string& output_path, std::chrono::steady_clock::time_point deadline) {
+    std::ifstream existing(output_path);
+    if (existing.good()) {
+        std::cerr << "receiver: output already exists; use a fresh output path\n";
+        return 2;
+    }
     std::ofstream output(output_path, std::ios::binary);
     if (!output) {
         std::cerr << "receiver: output cannot be opened\n";
@@ -369,7 +494,8 @@ int run_receiver(const Config& config, const std::string& output_path, int max_s
         return 5;
     }
     std::atomic<int> room_state{-1};
-    RoomEvents room_events(engine, &room_state);
+    std::atomic<bool> setup_failed{false};
+    RoomEvents room_events(engine, &room_state, &setup_failed);
     room->setRTCRoomEventHandler(&room_events);
     bytertc::UserInfo user{config.subscriber_user_id.c_str(), nullptr};
     bytertc::RTCRoomConfig room_config;
@@ -384,26 +510,36 @@ int run_receiver(const Config& config, const std::string& output_path, int max_s
         engine->destroyRTCEngine();
         return 6;
     }
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(max_seconds);
     while (std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    std::cout << "receiver: encoded_frames=" << encoded_frames.load() << "\n";
     room->leaveRoom();
     engine->registerRemoteEncodedVideoFrameObserver(nullptr);
     engine->destroyRTCEngine();
     output.flush();
-    return encoded_frames.load() > 0 ? 0 : 7;
+    const auto bytes_written = output.tellp();
+    std::cout << "receiver: encoded_frames=" << encoded_frames.load()
+              << " bytes=" << bytes_written << "\n";
+    if (setup_failed.load()) {
+        std::cerr << "receiver: SDK setup failed\n";
+        return 7;
+    }
+    if (encoded_frames.load() == 0 || bytes_written <= 0) {
+        std::cerr << "receiver: no encoded frames captured\n";
+        return 8;
+    }
+    return 0;
 }
 
 void usage() {
-    std::cout << "usage: --check|--publisher|--receiver --config <path> [--fixture <h264>] [--output <h264>] [--allow-live]\n";
+    std::cout << "usage: --check|--check-fixture|--publisher|--receiver [--config <path>] [--fixture <h264>] [--output <h264>] [--allow-live]\n";
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
     bool check = false;
+    bool check_fixture = false;
     bool publisher = false;
     bool receiver = false;
     bool allow_live = false;
@@ -413,6 +549,7 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--check") check = true;
+        else if (arg == "--check-fixture") check_fixture = true;
         else if (arg == "--publisher") publisher = true;
         else if (arg == "--receiver") receiver = true;
         else if (arg == "--allow-live") allow_live = true;
@@ -420,6 +557,27 @@ int main(int argc, char** argv) {
         else if (arg == "--fixture" && i + 1 < argc) fixture = argv[++i];
         else if (arg == "--output" && i + 1 < argc) output = argv[++i];
         else { usage(); return 2; }
+    }
+    if (check_fixture) {
+        if (fixture.empty()) { usage(); return 2; }
+        std::ifstream input(fixture, std::ios::binary);
+        if (!input) { std::cerr << "fixture cannot be opened\n"; return 2; }
+        std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+        std::vector<AccessUnit> units;
+        std::string grouping_error;
+        if (!build_access_units(bytes, units, grouping_error)) {
+            std::cerr << "fixture invalid: " << grouping_error << "\n";
+            return 2;
+        }
+        size_t idr = 0, sps = 0, pps = 0;
+        for (const auto& unit : units) {
+            idr += unit.idr ? 1 : 0;
+            sps += unit.sps ? 1 : 0;
+            pps += unit.pps ? 1 : 0;
+        }
+        std::cout << "fixture valid: access_units=" << units.size()
+                  << " idr=" << idr << " sps=" << sps << " pps=" << pps << "\n";
+        return 0;
     }
     if (config_path.empty() || (check + publisher + receiver) != 1) {
         usage();
@@ -436,14 +594,16 @@ int main(int argc, char** argv) {
               << " subscriber_token=" << redact_present(config.subscriber_token)
               << " max_seconds=" << config.max_seconds << "\n";
     if (check) return 0;
-    if (!allow_live || std::getenv("UUUCLASS_S2_LIVE") == nullptr) {
-        std::cerr << "live run refused: pass --allow-live and set UUUCLASS_S2_LIVE=1\n";
+    const char* live_env = std::getenv("UUUCLASS_S2_LIVE");
+    if (!allow_live || live_env == nullptr || std::strcmp(live_env, "1") != 0) {
+        std::cerr << "live run refused: pass --allow-live and set UUUCLASS_S2_LIVE=1 exactly\n";
         return 4;
     }
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(config.max_seconds);
     if (publisher) {
         if (fixture.empty()) { usage(); return 2; }
-        return run_publisher(config, fixture, config.max_seconds);
+        return run_publisher(config, fixture, deadline);
     }
     if (output.empty()) { usage(); return 2; }
-    return run_receiver(config, output, config.max_seconds);
+    return run_receiver(config, output, deadline);
 }

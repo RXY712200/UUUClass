@@ -2,7 +2,7 @@
 
 Date: 2026-11-29 (Asia/Singapore)
 
-- Application: UUUCLASS01
+- Application display name: UUUCLASS01 (the AppId is a separate identifier and is not recorded here)
 - Room: uuuclass-s2-test
 - Publisher user: teacher-test
 - Subscriber user: student-test
