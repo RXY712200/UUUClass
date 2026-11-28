@@ -24,6 +24,7 @@ jobs:
             gallery-106-evidence.png
             gallery-measurements.json
       - run: node build-demo.cjs
+      - run: node portable-smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: UUUCLASS-Windows-local-demo
