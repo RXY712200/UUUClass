@@ -1,0 +1,15 @@
+{
+  "name": "uuuclass-classroom-transport",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Classroom-local Socket.IO transport foundation with injected authority for UUUCLASS C.1.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "socket.io": "4.8.4",
+    "socket.io-client": "4.8.4"
+  }
+}
