@@ -17,6 +17,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `terminal-sample.txt` | Official Linux Terminal sample hash and encoded-API absence |
 | `s2-offline.txt` | S.2 MSVC build/link/load/config-check and fixture summary |
 | `s2-toolchains.txt` | S.2 local toolchain availability |
+| `s2-owner-authorization.txt` | Sanitized owner authorization and budget cap |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |

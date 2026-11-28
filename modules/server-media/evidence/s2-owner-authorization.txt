@@ -1,0 +1,18 @@
+# S.2 owner authorization (sanitized)
+
+Date: 2026-11-29 (Asia/Singapore)
+
+- Application: UUUCLASS01
+- Room: uuuclass-s2-test
+- Publisher user: teacher-test
+- Subscriber user: student-test
+- Package: free resource package confirmed by owner
+- Maximum participant-minutes authorized: 4
+- Maximum overlap: 60 seconds
+- VPS: not used
+- Tokens: not recorded here; owner places them in the ignored local config
+- Live run: not executed; local config still requires owner entry
+
+The exact package name, remaining minutes, 1080p billing ratio and settlement
+delay were not supplied in the authorization response; they remain required for
+usage accounting before a run.
