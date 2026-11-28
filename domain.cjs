@@ -228,6 +228,8 @@ class Classroom {
           };
         }
         c.sessions[key] = a.token;
+        this.save();
+        return { identityId: key };
       } else if (op === "join") {
         if (typeof a.token !== "string" || !a.token || a.token.length > 256)
           throw Error("Invalid session token");

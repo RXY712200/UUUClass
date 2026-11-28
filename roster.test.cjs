@@ -145,3 +145,20 @@ test("matched identities bind roster; mismatches and missing names receive indep
     "unknown student answer",
   );
 });
+
+test("unknown identity allocation does not bind another window through token collisions", (t) => {
+  const d = fixture(t),
+    g = new Gateway(d);
+  const a = g.command("student", "a", "join", {
+    id: "x",
+    name: "a",
+    token: "same",
+  });
+  const b = g.command("student", "b", "join", {
+    id: "y",
+    name: "b",
+    token: "same",
+  });
+  assert.notEqual(a.identity.id, b.identity.id);
+  assert.equal(d.current().unmatched[b.identity.id].claimedName, "b");
+});

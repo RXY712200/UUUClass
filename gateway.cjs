@@ -71,16 +71,12 @@ class Gateway {
         let id = args.id;
         if (matches) this.domain.act("join", args);
         else {
-          this.domain.act("joinUnknown", {
+          const joined = this.domain.act("joinUnknown", {
             token: args.token,
             claimedId: args.id,
             claimedName: name,
           });
-          id = Object.keys(this.domain.current().sessions).find(
-            (key) =>
-              this.domain.current().sessions[key] === args.token &&
-              key.startsWith("unmatched:"),
-          );
+          id = joined.identityId;
         }
         this.bindings.set(client, {
           id,

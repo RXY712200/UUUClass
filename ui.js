@@ -546,6 +546,10 @@ if (teacher) {
   file.type = "file";
   file.accept = ".xlsx";
   file.id = "excelRoster";
+  file.hidden = true;
+  const importButton = document.createElement("button");
+  importButton.textContent = "导入 Excel 名单";
+  importButton.onclick = () => file.click();
   file.setAttribute("aria-label", "导入 Excel 学生名单");
   const result = document.createElement("p");
   result.id = "excelResult";
@@ -565,7 +569,7 @@ if (teacher) {
         )?.[1] || "Excel 导入失败，请检查文件格式与名单内容。";
     }
   };
-  section.append(heading, note, file, result);
+  section.append(heading, note, importButton, file, result);
   ctl.prepend(section);
   const preview = document.createElement("div");
   preview.id = "rosterNames";
