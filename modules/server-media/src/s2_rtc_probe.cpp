@@ -461,10 +461,12 @@ int run_publisher(const Config& config, const std::string& fixture, std::chrono:
 }
 
 int run_receiver(const Config& config, const std::string& output_path, std::chrono::steady_clock::time_point deadline) {
-    std::ifstream existing(output_path);
-    if (existing.good()) {
-        std::cerr << "receiver: output already exists; use a fresh output path\n";
-        return 2;
+    {
+        std::ifstream existing(output_path);
+        if (existing.good()) {
+            std::cerr << "receiver: output already exists; use a fresh output path\n";
+            return 2;
+        }
     }
     std::ofstream output(output_path, std::ios::binary);
     if (!output) {
