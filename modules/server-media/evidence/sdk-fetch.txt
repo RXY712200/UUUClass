@@ -1,4 +1,4 @@
-﻿# S.1 SDK fetch and hashes
+# S.1 SDK fetch and hashes
 Date: 2026-11-29 (Asia/Singapore)
 Source docs: https://docs.volcengine.com/docs/real-time-communication/rtc-get-sdk?lang=zh
 Source table (Chinese docs): https://docs.volcengine.com/docs/zh/real-time-communication/rtc-get-sdk.md
@@ -7,6 +7,7 @@ Observed archives and SHA256:
 5E0A7ADA27B517B84FD93A3B096972A3C31853EE4E547115908DF7371227F50D  VolcEngineRTC_Linux_3.60.107.700_x86_64_Server.zip
 5EC59C5E1899A8BC4D69A0141646C5659CE571D3071BDB3A63BBE2D41A51C7B5  VolcEngineRTC_Linux_3.60.107.800_x86_64_Desktop.zip
 3C90A7CB0E57A4E6B1F5EDA3FA8DBFDB190635360A149CB739098713623463D7  VolcEngineRTC_Windows_3.60.107.2100_x64.zip
+EECDFA5072085D0E79C885E8FDDE1EE915992CF7CED2008E4BB18BA0C381370B  VolcengineRTC_QuickStart_Linux_Terminal_3.60.102.4800.zip
 
 HTTP HEAD status: 200, content-type application/zip, sizes 32167487, 32077812, 54226331 bytes respectively.
 Archives are external inputs and are not committed.

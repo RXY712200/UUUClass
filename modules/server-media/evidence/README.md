@@ -14,6 +14,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `linux-symbols-desktop.txt` | Exported factory/builder symbols, Linux Desktop |
 | `windows-exports.txt` | Exported factory/builder names, Windows x64 |
 | `header-facts.txt` | Header excerpts for encoded input and callbacks |
+| `terminal-sample.txt` | Official Linux Terminal sample hash and encoded-API absence |
 | `compile.txt` | Syntax/object compile commands and exits |
 | `probe-linux-syntax.txt` | Raw Linux-header compile output (empty) |
 | `probe-windows-syntax.txt` | Raw Windows-header compile output (empty) |

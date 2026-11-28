@@ -24,6 +24,14 @@ Archives were downloaded on 2026-11-29 from `https://portal.volccdn.com/obj/volc
 
 The Windows and Linux archives contain headers and libraries; the Windows archive also contains `VolcEngineRTC.lib`, `VolcEngineRTC.dll`, OpenH264, FFmpeg and audio model files. No LICENSE, COPYING or NOTICE file was present in any of the three archives.
 
+Official Linux Terminal sample:
+
+- `VolcengineRTC_QuickStart_Linux_Terminal_3.60.102.4800.zip`
+- SHA256 `eecdfa5072085d0e79c885e8fdde1ee915992cf7ced2008e4bb18ba0c381370b`
+- Inspected `rtc_engine_wrapper.cc`: it uses `kVideoSourceTypeExternal` and `pushExternalVideoFrame` for I420 frames. It contains no `pushExternalEncodedVideoFrame` call. It is not evidence that encoded H.264 input works.
+
+Raw excerpt: `evidence/terminal-sample.txt`.
+
 ### Rights status
 
 Unresolved. The SDK is vendor software supplied through the official portal; no redistribution grant was found in the archives or the fetch page. Do not commit vendor headers, libraries, DLLs or model data. Use an external SDK directory and the documented fetch/hash procedure. A legal/owner review is required before shipping or redistributing any vendor binary.
