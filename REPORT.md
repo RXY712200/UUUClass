@@ -76,3 +76,9 @@ Open additional student windows from the teacher interface. Create a classroom, 
 - No production installer, real cross-device communication, network capacity, campus investigation, media, audio, camera, screen capture, remote control or automatic grading is included.
 
 This implementation and its test report require independent review; they are not independent acceptance and do not eliminate the remaining validation/research gaps.
+
+## Product presentation and portable demonstration
+
+Product UI is Simplified Chinese. The rendering status label is simply “网页缩略图已渲染”, without the HTML recovery qualifier. App window defaults to 1440×900 (16:10); preview and actual 320×180 thumbnails use 16:9 landscape. Desktop evidence uses viewport screenshots, not vertical full-page captures. Browser HTML recovery remains enabled internally.
+
+Windows CI builds a bundled-runtime portable demonstration (`UUUCLASS-Windows-local-demo` artifact). It includes teacher.cmd/student.cmd launchers, application source, local CodeMirror and runtime license resources. No compiler, npm or Node installation is needed to run that downloaded bundle. A separate portable-smoke.cjs launches the bundled executable to verify it independently of the development entry point; check its exact CI result. This artifact is a demonstration, not a production installer or release.

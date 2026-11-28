@@ -30,6 +30,7 @@ class Thumbnails {
       this.peak = Math.max(this.peak, this.active);
       const w = new BrowserWindow({
         show: false,
+        useContentSize: true,
         width: 1280,
         height: 720,
         webPreferences: {

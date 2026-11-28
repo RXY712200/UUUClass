@@ -135,7 +135,10 @@ const fs = require("node:fs"),
     await teacher.waitForFunction(
       () =>
         [...document.querySelectorAll("#gallery img")].filter(
-          (img) => img.complete && img.naturalWidth > 0,
+          (img) =>
+            img.complete &&
+            img.naturalWidth === 320 &&
+            img.naturalHeight === 180,
         ).length === 106,
       {},
       { timeout: 180000 },
