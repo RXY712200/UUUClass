@@ -1,21 +1,21 @@
-✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (1948.6414ms)
-✔ names and missing identities persist without inventing ordinal IDs (45.3374ms)
-✔ duplicate imported IDs fail atomically and private names do not leak (16.8014ms)
-✔ headerless XLSX reads row one, missing cells and formatted leading zeros (863.9429ms)
-✔ XLSX importer rejects imprecise numeric IDs and formula cells (25.0998ms)
-✔ matched identities bind roster; mismatches and missing names receive independent unknown records (38.0216ms)
-✔ unknown identity allocation does not bind another window through token collisions (12.6815ms)
-✔ all student operations return only own work and no session tokens (65.4235ms)
-✔ identity rebinding, unauthorized commands and unknown roles fail (14.5418ms)
-✔ restart clears transient presence while preserving records (18.9189ms)
-✔ polling and unchanged ticks do not write storage (9.1748ms)
-✔ attendance confirmations are idempotent and closed checks reject (30.2909ms)
-✔ malformed operations do not mutate drafts (16.7018ms)
-✔ stale draft versions cannot replace newer confirmed content (22.1533ms)
-✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (32.2085ms)
-✔ failed persistence rolls back in-memory mutation (10.2548ms)
-✔ closing revoked old window cannot disconnect replacement session (30.6387ms)
-✔ new classroom permits a new student identity in the same window (30.9748ms)
+✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (1628.4648ms)
+✔ names and missing identities persist without inventing ordinal IDs (25.3448ms)
+✔ duplicate imported IDs fail atomically and private names do not leak (19.1655ms)
+✔ headerless XLSX reads row one, missing cells and formatted leading zeros (875.3595ms)
+✔ XLSX importer rejects imprecise numeric IDs and formula cells (32.7778ms)
+✔ matched identities bind roster; mismatches and missing names receive independent unknown records (36.8697ms)
+✔ unknown identity allocation does not bind another window through token collisions (15.3465ms)
+✔ all student operations return only own work and no session tokens (61.8388ms)
+✔ identity rebinding, unauthorized commands and unknown roles fail (15.4496ms)
+✔ restart clears transient presence while preserving records (17.9687ms)
+✔ polling and unchanged ticks do not write storage (11.2429ms)
+✔ attendance confirmations are idempotent and closed checks reject (32.9488ms)
+✔ malformed operations do not mutate drafts (20.289ms)
+✔ stale draft versions cannot replace newer confirmed content (23.17ms)
+✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (16.7ms)
+✔ failed persistence rolls back in-memory mutation (10.1243ms)
+✔ closing revoked old window cannot disconnect replacement session (20.5625ms)
+✔ new classroom permits a new student identity in the same window (42.999ms)
 ℹ tests 18
 ℹ suites 0
 ℹ pass 18
@@ -23,4 +23,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2147.5768
+ℹ duration_ms 1823.9525

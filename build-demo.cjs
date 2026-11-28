@@ -1,6 +1,10 @@
 const fs = require("node:fs"),
   path = require("node:path");
 const target = path.resolve("demo/UUUCLASS");
+const buildRoot = path.resolve("demo");
+if (path.dirname(target) !== buildRoot)
+  throw Error("Unexpected demo output path");
+fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
 fs.cpSync("node_modules/electron/dist", path.join(target, "runtime"), {
   recursive: true,
