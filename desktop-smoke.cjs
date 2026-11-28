@@ -13,18 +13,49 @@ const fs = require("node:fs"),
     await teacher.waitForFunction(
       () => typeof classroom !== "undefined" && typeof h !== "undefined",
     );
-    await teacher.evaluate(async () => {
-      await classroom.act("create", { title: "本地教学演示" });
-      await classroom.act("roster", { text: "001,002" });
-      await classroom.act("attendance");
-      await classroom.act("publish", {
-        title: "练习：设置标题颜色",
-        minutes: 3,
-        html: "<h1>课堂练习",
-        css: "",
+    await teacher.locator("#title").fill("本地教学演示");
+    await teacher
+      .getByRole("button", { name: "创建课堂", exact: true })
+      .click();
+    await teacher.locator("summary").click();
+    await teacher.locator("#first").fill("202616010410000000001");
+    await teacher.locator("#last").fill("202616010410000000003");
+    await teacher
+      .getByRole("button", { name: "生成学号范围（追加）", exact: true })
+      .click();
+    assert.ok(
+      (await teacher.locator("#roster").inputValue()).includes(
+        "202616010410000000002",
+      ),
+    );
+    await teacher
+      .locator("#file")
+      .setInputFiles({
+        name: "synthetic-roster.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("001\n002"),
       });
-      await classroom.student();
+    await teacher.waitForFunction(
+      () => document.getElementById("roster").value === "001\n002",
+    );
+    await teacher
+      .getByRole("button", { name: "保存名单", exact: true })
+      .click();
+    await teacher.locator("summary").click();
+    await teacher
+      .getByRole("button", { name: "发起签到", exact: true })
+      .click();
+    await teacher.locator("#title").fill("练习：设置标题颜色");
+    await teacher.evaluate(() => {
+      h.setValue("<h1>课堂练习</h1>");
+      s.setValue("");
     });
+    await teacher
+      .getByRole("button", { name: "发布练习", exact: true })
+      .click();
+    await teacher
+      .getByRole("button", { name: "打开学生端", exact: true })
+      .click();
     let windows = app.windows();
     while (windows.length < 2) {
       await new Promise((r) => setTimeout(r, 100));
