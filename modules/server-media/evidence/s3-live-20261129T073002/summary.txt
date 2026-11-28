@@ -9,7 +9,8 @@ capacity result.
 - Verified SSH host key and dedicated key; live ingest bound only to
   `127.0.0.1:19443`; Windows sender reached it through the existing SSH tunnel.
 - No public ingest listener, security-group change or firewall change.
-- mTLS TLS 1.3; client CN `teacher-test`; relay cert IP SAN `47.94.136.122`.
+- mTLS TLS 1.3; client CN `teacher-test`; relay cert IP SAN matched the
+  authorized VPS address (address redacted).
 - Publisher token transferred only over authenticated SSH into a mode-0600
   non-repository VPS config; subscriber token stayed local. No secrets in logs.
 - Authorized cap: 4 participant-minutes, 60 seconds per process. No retry after a
