@@ -36,3 +36,7 @@ No network transport, media, screen capture, microphone, camera, remote control,
 
 This report records substantial remaining work and does not satisfy final Phase A acceptance.
 
+
+## Continuation checkpoint
+
+Security gateway now projects every student operation through the same whitelist view, omitting other answers, roster, teacher library, session secrets and correction provenance. It rejects unknown roles and identity rebinding. Startup clears transient session presence. Added tests cover these behaviors, unchanged polling/tick write counts and attendance idempotency/closure. Six domain/gateway tests pass locally. Serialized UI saves use edit-generation checks before clearing dirty state; this is not yet desktop race-test evidence. Range generation now uses BigInt. Added selection of saved exercises, attendance/participation details, session release and readable history controls. Correction publishing carries persistent teacher-only source metadata. Windows CI workflow added; execution remains to be inspected. Full Phase A remains incomplete; prior limitations should be read with these repairs applied.

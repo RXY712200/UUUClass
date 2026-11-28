@@ -1,9 +1,14 @@
-✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (686.4075ms)
-ℹ tests 1
+✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (318.9187ms)
+✔ all student operations return only own work and no session tokens (12.8368ms)
+✔ identity rebinding, unauthorized commands and unknown roles fail (2.9334ms)
+✔ restart clears transient presence while preserving records (3.893ms)
+✔ polling and unchanged ticks do not write storage (2.3525ms)
+✔ attendance confirmations are idempotent and closed checks reject (4.9233ms)
+ℹ tests 6
 ℹ suites 0
-ℹ pass 1
+ℹ pass 6
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 761.8606
+ℹ duration_ms 397.2375

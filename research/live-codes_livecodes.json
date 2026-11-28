@@ -1,0 +1,21 @@
+{
+  "repository": "live-codes/livecodes",
+  "files": [
+    {
+      "path": "LICENSE",
+      "local": "research\\live-codes_livecodes_LICENSE",
+      "bytes": 1076
+    },
+    {
+      "path": "package.json",
+      "local": "research\\live-codes_livecodes_package.json",
+      "bytes": 7340
+    },
+    {
+      "path": "src/livecodes/core.ts",
+      "local": "research\\live-codes_livecodes_src_livecodes_core.ts",
+      "bytes": 174257
+    }
+  ],
+  "revision": "5866087e20fc9959359a1c1c76057a23a78e07e9"
+}
