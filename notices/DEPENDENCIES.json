@@ -1,0 +1,121 @@
+[
+  {
+    "name": "@electron-internal/extract-zip",
+    "version": "1.0.10",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "@electron/get",
+    "version": "5.1.0",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "@types/node",
+    "version": "24.19.4",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "codemirror",
+    "version": "5.65.21",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "debug",
+    "version": "4.4.3",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "electron",
+    "version": "45.5.0",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "env-paths",
+    "version": "3.0.0",
+    "license": "MIT",
+    "notice": "license",
+    "development": false
+  },
+  {
+    "name": "graceful-fs",
+    "version": "4.2.12",
+    "license": "BlueOak-1.0.0",
+    "notice": "LICENSE.md",
+    "development": false
+  },
+  {
+    "name": "ms",
+    "version": "2.1.3",
+    "license": "MIT",
+    "notice": "license.md",
+    "development": false
+  },
+  {
+    "name": "playwright",
+    "version": "1.65.1",
+    "license": "Apache-2.0",
+    "notice": "LICENSE",
+    "development": true
+  },
+  {
+    "name": "playwright-core",
+    "version": "1.65.1",
+    "license": "Apache-2.0",
+    "notice": "LICENSE",
+    "development": true
+  },
+  {
+    "name": "prettier",
+    "version": "3.10.1",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": true
+  },
+  {
+    "name": "progress",
+    "version": "2.0.3",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "semver",
+    "version": "7.8.6",
+    "license": "ISC",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "sumchecker",
+    "version": "3.0.1",
+    "license": "Apache-2.0",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "undici",
+    "version": "7.30.2",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  },
+  {
+    "name": "undici-types",
+    "version": "7.24.6",
+    "license": "MIT",
+    "notice": "LICENSE",
+    "development": false
+  }
+]

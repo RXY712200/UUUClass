@@ -66,7 +66,7 @@ Open additional student windows from the teacher interface. Create a classroom, 
 ## Remaining limitations
 
 - UI is functional but basic, and still needs independent usability review. Not every requirement has a separate automated assertion.
-- Reuse research does not yet cover a deeply inspected independent attendance implementation or every rejected application's transitive dependency license.
+- Rejected applications were inspected at selected relevant modules, not exhaustively audited across every transitive dependency. The separate Android attendance source inspection and rejection rationale are recorded in research/ASSESSMENT.md.
 - JSON storage rewrites growing history on mutations; no large multi-semester performance test or retention/export UI is provided.
 - Backup recovery restores the previous valid version; it cannot reconstruct writes never durably acknowledged. Power-loss behavior beyond fsync/rename is not independently fault-injected.
 - Delayed IPC race permutations, forced renderer crashes, extremely pathological CSS/resource exhaustion and comprehensive preview escape testing remain unexecuted.
