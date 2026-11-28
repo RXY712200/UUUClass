@@ -204,9 +204,40 @@ async function update() {
   state = result;
   c = state.classes.at(-1);
   e = c?.exercises.at(-1);
-  $("status").textContent = c
-    ? `${c.title} | ${c.ended ? "已结束" : "进行中"} | 名单 ${(c.roster || []).join(", ")} | 在线会话 ${Object.keys(c.sessions || {}).length} | 签到 ${c.attendance.map((a) => (a.confirmations ? Object.keys(a.confirmations).length + "/" + c.roster.length : a.confirmed ? "已签到" : "等待签到")).join(", ")} | ${e ? e.title + " | " + (e.closed ? "已结束" : Math.max(0, Math.ceil((e.deadline - Date.now()) / 1000)) + " 秒剩余") + " | 已提交 " + Object.keys(e.submissions).length : ""}`
-    : "请先创建课堂";
+  const status = [];
+  if (c) {
+    status.push(c.title, c.ended ? "已结束" : "进行中");
+    if (teacher)
+      status.push(
+        "名单 " + c.roster.length + " 人",
+        "在线会话 " + Object.keys(c.sessions).length,
+      );
+    else status.push("学号 " + (id || "尚未加入"));
+    const attendance = c.attendance.at(-1);
+    if (attendance)
+      status.push(
+        "签到 " +
+          (teacher
+            ? Object.keys(attendance.confirmations).length +
+              "/" +
+              c.roster.length
+            : attendance.confirmed
+              ? "已确认"
+              : "未确认"),
+      );
+    if (e) {
+      status.push(
+        e.closed
+          ? "练习已结束"
+          : Math.max(0, Math.ceil((e.deadline - Date.now()) / 1000)) +
+              " 秒剩余",
+      );
+      if (teacher)
+        status.push("已提交 " + Object.keys(e.submissions).length + " 份");
+      else if (e.submissions[id]) status.push("已提交");
+    }
+  } else status.push("请先创建课堂");
+  $("status").textContent = status.join(" | ");
   if (!teacher && e && loaded !== e.id) {
     if (dirty && loaded) {
       sessionStorage.setItem(
@@ -294,7 +325,10 @@ if (teacher) {
   const tools = document.createElement("section");
   ctl.append(tools);
   const library = document.createElement("select");
-  tools.append(library);
+  const libraryLabel = document.createElement("label");
+  libraryLabel.textContent = "题库练习";
+  libraryLabel.style.fontSize = "12px";
+  tools.append(libraryLabel, library);
   let libraryKey = "";
   button(tools, "载入选中练习", () => {
     const d = state.library.find((x) => x.id === library.value);
