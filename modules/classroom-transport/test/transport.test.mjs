@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -34,18 +35,46 @@ class MemoryCredentialStore {
   }
 }
 
-async function startFixture({ tls = false, authorityOptions, clientTls } = {}) {
-  const authority = createFixtureAuthority(authorityOptions);
+class MemoryPendingStore {
+  constructor() {
+    this.map = new Map();
+  }
+  get size() {
+    return this.map.size;
+  }
+  get(key) {
+    return this.map.get(key);
+  }
+  set(key, value) {
+    this.map.set(key, value);
+  }
+  delete(key) {
+    return this.map.delete(key);
+  }
+  clear() {
+    this.map.clear();
+  }
+  entries() {
+    return this.map.entries();
+  }
+}
+
+async function startFixture({ tls = false, authorityOptions, authority } = {}) {
+  const activeAuthority = authority || createFixtureAuthority(authorityOptions);
   const httpServer = tls
     ? createHttpsServer({ cert: serverCert, key: serverKey })
     : createHttpServer();
   await new Promise((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
   const port = httpServer.address().port;
-  const transport = createClassroomTransportServer({ server: httpServer, authority });
+  const transport = createClassroomTransportServer({
+    server: httpServer,
+    authority: activeAuthority,
+    allowLoopbackHttp: !tls,
+  });
   const scheme = tls ? "https" : "http";
   const url = `${scheme}://127.0.0.1:${port}`;
   return {
-    authority,
+    authority: activeAuthority,
     transport,
     httpServer,
     url,
@@ -53,7 +82,6 @@ async function startFixture({ tls = false, authorityOptions, clientTls } = {}) {
       await transport.close();
       await new Promise((resolve) => httpServer.close(resolve));
     },
-    clientTls,
   };
 }
 
@@ -67,25 +95,36 @@ function waitEvent(emitter, name) {
 }
 
 function waitConnect(client) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     client.connect();
-    const off = client.on("connect", () => {
-      off();
-      resolve();
-    });
+    client.on("connect", () => resolve());
+    client.on("connect_error", (error) => reject(error));
   });
+}
+
+function newClient(fixture, store = new MemoryCredentialStore(), socketOptions = {}) {
+  return createClassroomTransportClient({
+    endpoint: fixture.url,
+    credentialStore: store,
+    pendingStore: new MemoryPendingStore(),
+    socketOptions,
+  });
+}
+
+async function joinStudent(fixture, classroomId = "fixture", operationId = "join") {
+  const client = newClient(fixture);
+  await waitConnect(client);
+  const joined = await client.join({ classroomId, operationId });
+  return { client, joined };
 }
 
 test("join and command use versioned ACK envelopes", async () => {
   const fixture = await startFixture();
   try {
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
-    await waitConnect(client);
-    const joined = await client.join({ classroomId: "fixture", operationId: "join-1", requestId: "join-1" });
+    const { client, joined } = await joinStudent(fixture);
     assert.equal(joined.ok, true);
     assert.equal(joined.version, TRANSPORT_PROTOCOL_VERSION);
     assert.ok(joined.result.sessionId);
-    assert.ok(joined.result.participantId);
     const submitted = await client.command({
       operation: "submit",
       operationId: "submit-1",
@@ -99,27 +138,26 @@ test("join and command use versioned ACK envelopes", async () => {
   }
 });
 
-test("120 admissions then 121st is rejected and a slot reopens after release", async () => {
+test("120 admissions then 121st rejected and release reopens a slot", async () => {
   const fixture = await startFixture({ authorityOptions: { maxStudents: 120 } });
   try {
     const clients = [];
     for (let index = 0; index < 120; index += 1) {
-      const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
+      const client = newClient(fixture);
       await waitConnect(client);
       const joined = await client.join({ classroomId: "fixture", operationId: `join-${index}` });
       assert.equal(joined.ok, true, `join ${index}`);
       clients.push({ client, joined });
     }
-    const fullClient = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
-    await waitConnect(fullClient);
-    const full = await fullClient.join({ classroomId: "fixture", operationId: "join-120" });
-    assert.equal(full.ok, false);
-    assert.equal(full.error.code, FixtureErrorCode.CLASSROOM_FULL);
-    fullClient.close();
+    const full = newClient(fixture);
+    await waitConnect(full);
+    const fullJoin = await full.join({ classroomId: "fixture", operationId: "join-120" });
+    assert.equal(fullJoin.ok, false);
+    assert.equal(fullJoin.error.code, FixtureErrorCode.CLASSROOM_FULL);
+    full.close();
 
-    const released = fixture.authority.releaseSession(clients[0].joined.result.sessionId);
-    assert.equal(released, true);
-    const replacement = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
+    assert.equal(fixture.authority.releaseSession(clients[0].joined.result.sessionId), true);
+    const replacement = newClient(fixture);
     await waitConnect(replacement);
     const rejoin = await replacement.join({ classroomId: "fixture", operationId: "join-121" });
     assert.equal(rejoin.ok, true);
@@ -130,21 +168,19 @@ test("120 admissions then 121st is rejected and a slot reopens after release", a
   }
 });
 
-test("unknown participant joins and resumes with a credential", async () => {
+test("unknown participant joins and resumes with credential", async () => {
   const fixture = await startFixture();
   try {
     const store = new MemoryCredentialStore();
-    const first = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
+    const first = newClient(fixture, store);
     await waitConnect(first);
     const joined = await first.join({ classroomId: "fixture", operationId: "join-1" });
     assert.equal(joined.ok, true);
-    const credential = joined.result.resumeCredential;
-    assert.ok(credential);
     first.close();
 
-    const second = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
+    const second = newClient(fixture, store);
     await waitConnect(second);
-    const resumed = await second.join({ classroomId: "fixture", operationId: "resume-1", resumeCredential: credential });
+    const resumed = await second.join({ classroomId: "fixture", operationId: "resume-1", resumeCredential: store.getResumeCredential() });
     assert.equal(resumed.ok, true);
     assert.equal(resumed.result.sessionId, joined.result.sessionId);
     second.close();
@@ -153,16 +189,16 @@ test("unknown participant joins and resumes with a credential", async () => {
   }
 });
 
-test("duplicate token replaces the previous socket", async () => {
+test("duplicate token replaces previous socket", async () => {
   const fixture = await startFixture();
   try {
     const store = new MemoryCredentialStore();
-    const first = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
+    const first = newClient(fixture, store);
     await waitConnect(first);
     const joined = await first.join({ classroomId: "fixture", operationId: "join-1" });
     assert.equal(joined.ok, true);
 
-    const second = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
+    const second = newClient(fixture, store);
     await waitConnect(second);
     const disconnectedOld = waitEvent(first, "disconnect");
     const resumed = await second.join({ classroomId: "fixture", operationId: "resume-1", resumeCredential: store.getResumeCredential() });
@@ -179,19 +215,17 @@ test("revoked session is removed and old socket denied", async () => {
   const fixture = await startFixture();
   try {
     const store = new MemoryCredentialStore();
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
+    const client = newClient(fixture, store);
     await waitConnect(client);
     const joined = await client.join({ classroomId: "fixture", operationId: "join-1" });
-    assert.equal(joined.ok, true);
     fixture.authority.revoke(joined.result.sessionId, "teacher removed");
-
     const sync = await waitEvent(client, "sync");
     assert.equal(sync.state, "revoked");
     const command = await client.command({ operation: "state", operationId: "state-1", args: {} });
     assert.equal(command.ok, false);
     client.close();
 
-    const retry = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
+    const retry = newClient(fixture, store);
     await waitConnect(retry);
     const rejoin = await retry.join({ classroomId: "fixture", operationId: "resume-1", resumeCredential: store.getResumeCredential() });
     assert.equal(rejoin.ok, false);
@@ -202,27 +236,37 @@ test("revoked session is removed and old socket denied", async () => {
   }
 });
 
-test("student isolation and unknown operation", async () => {
+test("student isolation rejects teacher-only operation before authority", async () => {
   const fixture = await startFixture();
   try {
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
-    await waitConnect(client);
-    await client.join({ classroomId: "fixture", operationId: "join-1" });
-    const denied = await client.command({ operation: "teacher-secret", operationId: "op-x", args: {} });
-    assert.equal(denied.ok, false);
-    assert.equal(denied.error.code, FixtureErrorCode.UNKNOWN_OPERATION);
-    client.close();
+    let commandCalls = 0;
+    const spyAuthority = {
+      ...fixture.authority,
+      command: (...args) => {
+        commandCalls += 1;
+        return fixture.authority.command(...args);
+      },
+    };
+    const local = await startFixture({ authority: spyAuthority });
+    try {
+      const { client } = await joinStudent(local);
+      const denied = await client.command({ operation: "teacher-secret", operationId: "op-x", args: {} });
+      assert.equal(denied.ok, false);
+      assert.equal(denied.error.code, ErrorCode.UNKNOWN_OPERATION);
+      assert.equal(commandCalls, 0);
+      client.close();
+    } finally {
+      await local.close();
+    }
   } finally {
     await fixture.close();
   }
 });
 
-test("malformed and oversize payloads are bounded errors", async () => {
-  const fixture = await startFixture({ authorityOptions: {} });
+test("malformed and oversize payloads are bounded", async () => {
+  const fixture = await startFixture();
   try {
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
-    await waitConnect(client);
-    await client.join({ classroomId: "fixture", operationId: "join-1" });
+    const { client } = await joinStudent(fixture);
     const oversized = await client.command({
       operation: "draft",
       operationId: "draft-big",
@@ -235,18 +279,30 @@ test("malformed and oversize payloads are bounded errors", async () => {
   }
 });
 
-test("same operationId retry returns prior commit; different payload conflicts", async () => {
+test("same operationId retry with different requestId returns prior commit; conflicting payload rejected", async () => {
   const fixture = await startFixture();
   try {
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
-    await waitConnect(client);
-    await client.join({ classroomId: "fixture", operationId: "join-1" });
-    const first = await client.command({ operation: "submit", operationId: "submit-1", args: { exerciseId: "fixture-exercise", version: 1 } });
+    const { client } = await joinStudent(fixture);
+    const first = await client.command({
+      operation: "submit",
+      operationId: "submit-1",
+      requestId: "attempt-1",
+      args: { exerciseId: "fixture-exercise", version: 1 },
+    });
     assert.equal(first.ok, true);
-    const duplicate = await client.command({ operation: "submit", operationId: "submit-1", args: { exerciseId: "fixture-exercise", version: 1 } });
-    assert.equal(duplicate.ok, true);
-    assert.equal(duplicate.revision, first.revision);
-    const conflict = await client.command({ operation: "submit", operationId: "submit-1", args: { exerciseId: "fixture-exercise", version: 2 } });
+    const retry = await client.command({
+      operation: "submit",
+      operationId: "submit-1",
+      requestId: "attempt-2",
+      args: { exerciseId: "fixture-exercise", version: 1 },
+    });
+    assert.equal(retry.ok, true);
+    assert.equal(retry.revision, first.revision);
+    const conflict = await client.command({
+      operation: "submit",
+      operationId: "submit-1",
+      args: { exerciseId: "fixture-exercise", version: 2 },
+    });
     assert.equal(conflict.ok, false);
     assert.equal(conflict.error.code, FixtureErrorCode.OPERATION_CONFLICT);
     client.close();
@@ -255,25 +311,95 @@ test("same operationId retry returns prior commit; different payload conflicts",
   }
 });
 
-test("restart durable fixture deduplicates receipts", () => {
-  const authority = createFixtureAuthority();
-  authority.admitJoin({ classroomId: "fixture" });
-  const session = { sessionId: "session-1" };
-  const committed = authority.command({ session, operationId: "submit-1", operation: "submit", args: { exerciseId: "fixture-exercise", version: 1 } });
-  assert.equal(committed.ok, true);
-  const state = authority.persist();
-  const restored = createFixtureAuthority({ initialState: state });
-  const duplicate = restored.command({ session, operationId: "submit-1", operation: "submit", args: { exerciseId: "fixture-exercise", version: 1 } });
-  assert.equal(duplicate.ok, true);
-  assert.equal(duplicate.duplicate, true);
+test("two participants with identical operationId are isolated", async () => {
+  const fixture = await startFixture();
+  try {
+    const first = await joinStudent(fixture, "fixture", "join-1");
+    const second = await joinStudent(fixture, "fixture", "join-2");
+    const a = await first.client.command({ operation: "draft", operationId: "draft-1", args: { exerciseId: "fixture-exercise", code: "A" } });
+    const b = await second.client.command({ operation: "draft", operationId: "draft-1", args: { exerciseId: "fixture-exercise", code: "B" } });
+    assert.equal(a.ok, true);
+    assert.equal(b.ok, true);
+    first.client.close();
+    second.client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("cross-classroom operation IDs are isolated", async () => {
+  const fixture = await startFixture();
+  try {
+    const a = await joinStudent(fixture, "class-a", "join-a");
+    const b = await joinStudent(fixture, "class-b", "join-b");
+    const ra = await a.client.command({ operation: "draft", operationId: "draft-1", args: { exerciseId: "fixture-exercise", code: "A" } });
+    const rb = await b.client.command({ operation: "draft", operationId: "draft-1", args: { exerciseId: "fixture-exercise", code: "B" } });
+    assert.equal(ra.ok, true);
+    assert.equal(rb.ok, true);
+    a.client.close();
+    b.client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("mutation without durableCommit does not produce success", async () => {
+  const fixture = await startFixture();
+  try {
+    const { client } = await joinStudent(fixture);
+    const response = await client.command({
+      operation: "submit",
+      operationId: "submit-uncertain",
+      args: { exerciseId: "fixture-exercise", version: 1, __noDurableCommit: true },
+    });
+    assert.equal(response.ok, false);
+    assert.equal(response.error.code, ErrorCode.COMMIT_UNCONFIRMED);
+    client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("duplicate and concurrent joins on one connection are idempotent", async () => {
+  const fixture = await startFixture();
+  try {
+    const client = newClient(fixture);
+    await waitConnect(client);
+    const [one, two] = await Promise.all([
+      client.join({ classroomId: "fixture", operationId: "join-1" }),
+      client.join({ classroomId: "fixture", operationId: "join-2" }),
+    ]);
+    assert.equal(one.ok, true);
+    assert.equal(two.ok, true);
+    assert.equal(one.result.sessionId, two.result.sessionId);
+    client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("session replacement denies the old session and old socket", async () => {
+  const fixture = await startFixture();
+  try {
+    const store = new MemoryCredentialStore();
+    const client = newClient(fixture, store);
+    await waitConnect(client);
+    const joined = await client.join({ classroomId: "fixture", operationId: "join-1" });
+    assert.equal(joined.ok, true);
+    const replacement = fixture.authority.replaceSession(joined.result.sessionId);
+    assert.ok(replacement);
+    const command = await client.command({ operation: "state", operationId: "state-1", args: {} });
+    assert.equal(command.ok, false);
+    client.close();
+  } finally {
+    await fixture.close();
+  }
 });
 
 test("stale revision and expired exercise are rejected", async () => {
   const fixture = await startFixture();
   try {
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: new MemoryCredentialStore() });
-    await waitConnect(client);
-    await client.join({ classroomId: "fixture", operationId: "join-1" });
+    const { client } = await joinStudent(fixture);
     const stale = await client.command({ operation: "state", operationId: "state-1", args: {}, expectedRevision: 999999 });
     assert.equal(stale.ok, false);
     assert.equal(stale.error.code, FixtureErrorCode.STALE_REVISION);
@@ -286,29 +412,70 @@ test("stale revision and expired exercise are rejected", async () => {
   }
 });
 
-test("reconnect sync returns authoritative snapshot", async () => {
+test("reconnect sync reads the ACK result envelope", async () => {
   const fixture = await startFixture();
   try {
-    const store = new MemoryCredentialStore();
-    const client = createClassroomTransportClient({ endpoint: fixture.url, credentialStore: store });
-    await waitConnect(client);
-    const joined = await client.join({ classroomId: "fixture", operationId: "join-1" });
-    assert.equal(joined.ok, true);
-    const snapshot = await client.resync();
-    assert.equal(snapshot.ok, true);
-    assert.ok(snapshot.result.snapshot);
+    const { client } = await joinStudent(fixture);
+    const synced = await client.resync();
+    assert.equal(synced.ok, true);
+    assert.ok(synced.result.snapshot);
     client.close();
   } finally {
     await fixture.close();
   }
 });
 
-test("HTTPS with test CA succeeds and untrusted certificate is rejected", async () => {
+test("pending mutation survives disconnect and reconciling after resume", async () => {
+  const fixture = await startFixture();
+  try {
+    const store = new MemoryCredentialStore();
+    const client = newClient(fixture, store);
+    await waitConnect(client);
+    const joined = await client.join({ classroomId: "fixture", operationId: "join-1" });
+    assert.equal(joined.ok, true);
+    // The fixture command blocks until released to simulate an unacked commit.
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const blockingAuthority = {
+      ...fixture.authority,
+      command: async (input) => {
+        await gate;
+        return fixture.authority.command(input);
+      },
+    };
+    const blocked = await startFixture({ authority: blockingAuthority });
+    try {
+      const blockedClient = createClassroomTransportClient({
+        endpoint: blocked.url,
+        credentialStore: store,
+        pendingStore: new MemoryPendingStore(),
+      });
+      await waitConnect(blockedClient);
+      await blockedClient.join({ classroomId: "fixture", operationId: "join-2" });
+      const pendingPromise = blockedClient.command({ operation: "submit", operationId: "submit-pending", args: { exerciseId: "fixture-exercise", version: 1 } });
+      blockedClient.close();
+      release();
+      const pendingResult = await pendingPromise;
+      assert.equal(pendingResult.ok, false);
+      assert.equal(pendingResult.error.code, ErrorCode.ACK_TIMEOUT);
+      assert.ok(blockedClient.getPending()["submit-pending"]);
+      blockedClient.clearPending();
+    } finally {
+      await blocked.close();
+    }
+    client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("HTTPS trusted CA succeeds and untrusted certificate is a definite failure", async () => {
   const fixture = await startFixture({ tls: true });
   try {
     const trusted = createClassroomTransportClient({
       endpoint: fixture.url,
       credentialStore: new MemoryCredentialStore(),
+      pendingStore: new MemoryPendingStore(),
       socketOptions: { ca: caCert, rejectUnauthorized: true },
     });
     await waitConnect(trusted);
@@ -319,18 +486,35 @@ test("HTTPS with test CA succeeds and untrusted certificate is rejected", async 
     const untrusted = createClassroomTransportClient({
       endpoint: fixture.url,
       credentialStore: new MemoryCredentialStore(),
+      pendingStore: new MemoryPendingStore(),
       socketOptions: { rejectUnauthorized: true },
     });
     untrusted.connect();
-    const failure = await Promise.race([
+    const outcome = await Promise.race([
       waitEvent(untrusted, "connect").then(() => "connected"),
       waitEvent(untrusted, "connect_error").then(() => "connect_error"),
-      waitEvent(untrusted, "disconnect").then(() => "disconnected"),
-      new Promise((resolve) => setTimeout(() => resolve("timeout"), 5_000)),
+      new Promise((resolve) => setTimeout(() => resolve("timeout"), 8_000)),
     ]);
-    assert.notEqual(failure, "connected");
+    assert.notEqual(outcome, "connected");
+    assert.notEqual(outcome, "timeout");
     untrusted.close();
   } finally {
     await fixture.close();
   }
+});
+
+test("restart durable fixture deduplicates from temporary-file persistence", () => {
+  const authority = createFixtureAuthority();
+  const joined = authority.admitJoin({ classroomId: "fixture", studentId: "S001", name: "学生" });
+  const session = { sessionId: joined.sessionId, participantId: joined.participantId, generation: joined.generation, classroomId: "fixture" };
+  const committed = authority.command({ session, operationId: "submit-1", operation: "submit", args: { exerciseId: "fixture-exercise", version: 1 } });
+  assert.equal(committed.ok, true);
+  const dir = mkdtempSync(join(tmpdir(), "uuu-class-"));
+  const file = join(dir, "authority.json");
+  writeFileSync(file, JSON.stringify(authority.persist()));
+  const restored = createFixtureAuthority({ initialState: JSON.parse(readFileSync(file, "utf8")) });
+  const duplicate = restored.command({ session, operationId: "submit-1", operation: "submit", args: { exerciseId: "fixture-exercise", version: 1 } });
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.duplicate, true);
+  rmSync(dir, { recursive: true, force: true });
 });

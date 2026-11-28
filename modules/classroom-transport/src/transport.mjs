@@ -1,14 +1,6 @@
-// UUUCLASS classroom-local transport foundation (C.1).
-//
-// Socket.IO provides ordered, retried delivery and connection recovery, but it
-// is NOT a durable application commit. This module keeps that boundary explicit:
-// the injected authority owns admission, session validation and durable
-// mutation/commit; the transport only moves versioned envelopes and returns the
-// authority's authoritative outcome.
-
 import { Server as SocketIOServer } from "socket.io";
 import { io as socketIOClient } from "socket.io-client";
-import { createHash } from "node:crypto";
+import { Server as HttpsServer } from "node:https";
 
 export const TRANSPORT_PROTOCOL_VERSION = 1;
 
@@ -25,46 +17,36 @@ export const ErrorCode = Object.freeze({
   PAYLOAD_TOO_LARGE: "PAYLOAD_TOO_LARGE",
   RATE_LIMITED: "RATE_LIMITED",
   NOT_CONNECTED: "NOT_CONNECTED",
+  NOT_READY: "NOT_READY",
   ACK_TIMEOUT: "ACK_TIMEOUT",
+  COMMIT_UNCONFIRMED: "COMMIT_UNCONFIRMED",
   AUTHORITY_ERROR: "AUTHORITY_ERROR",
 });
 
+export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["state", "confirm", "draft", "submit"]);
+
 export const defaultLimits = Object.freeze({
+  maxRequestIdBytes: 128,
+  maxOperationIdBytes: 128,
+  maxClassroomIdBytes: 256,
   maxJoinBytes: 8 * 1024,
   maxCommandBytes: 256 * 1024,
-  maxAckBytes: 256 * 1024,
-  handshakeTimeoutMs: 10_000,
+  maxHttpBufferSize: 1 * 1024 * 1024,
+  pingTimeoutMs: 20_000,
+  pingIntervalMs: 25_000,
   ackTimeoutMs: 10_000,
   maxPendingCommands: 64,
   commandWindowMs: 1_000,
   maxCommandsPerWindow: 200,
-  maxCommittedReceipts: 10_000,
-  maxHttpBufferSize: 1 * 1024 * 1024,
+  maxAdmissionAttemptsPerWindow: 20,
 });
 
-function hashPayload(value) {
-  return createHash("sha256").update(JSON.stringify(value)).digest("hex");
+function byteLength(value) {
+  return Buffer.byteLength(JSON.stringify(value ?? null), "utf8");
 }
 
-function errorEnvelope(requestId, code, message, revision) {
-  const envelope = {
-    version: TRANSPORT_PROTOCOL_VERSION,
-    requestId,
-    ok: false,
-    error: { code, message },
-  };
-  if (revision !== undefined) envelope.revision = revision;
-  return envelope;
-}
-
-function successEnvelope(requestId, result, revision) {
-  return {
-    version: TRANSPORT_PROTOCOL_VERSION,
-    requestId,
-    ok: true,
-    result,
-    revision,
-  };
+function isOpaqueId(value, maxBytes) {
+  return typeof value === "string" && value.length > 0 && Buffer.byteLength(value, "utf8") <= maxBytes;
 }
 
 class RateWindow {
@@ -83,51 +65,67 @@ class RateWindow {
   }
 }
 
-class CommittedReceipts {
-  constructor(max) {
-    this.max = max;
-    this.entries = new Map();
-  }
-  get(operationId) {
-    const entry = this.entries.get(operationId);
-    if (!entry) return null;
-    // Reinsert for a bounded, approximate LRU.
-    this.entries.delete(operationId);
-    this.entries.set(operationId, entry);
-    return entry;
-  }
-  set(operationId, entry) {
-    if (this.entries.size >= this.max && !this.entries.has(operationId)) {
-      const oldest = this.entries.keys().next().value;
-      this.entries.delete(oldest);
-    }
-    this.entries.set(operationId, entry);
-  }
+function errorEnvelope(requestId, code, message, revision) {
+  const envelope = {
+    version: TRANSPORT_PROTOCOL_VERSION,
+    requestId: requestId || "",
+    ok: false,
+    error: { code, message },
+  };
+  if (revision !== undefined) envelope.revision = revision;
+  return envelope;
 }
 
-function validateEnvelopeFields(payload) {
-  if (!payload || typeof payload !== "object") return false;
-  if (payload.version !== TRANSPORT_PROTOCOL_VERSION) return false;
-  if (typeof payload.requestId !== "string" || payload.requestId.length === 0) return false;
-  if (typeof payload.operationId !== "string" || payload.operationId.length === 0) return false;
-  return true;
+function successEnvelope(requestId, result, revision) {
+  return {
+    version: TRANSPORT_PROTOCOL_VERSION,
+    requestId,
+    ok: true,
+    result,
+    revision,
+  };
 }
 
-export function createClassroomTransportServer({ server, authority, limits = {} }) {
-  if (!server) throw new TypeError("server is required (an http.Server or https.Server)");
-  if (!authority || typeof authority.admitJoin !== "function" || typeof authority.command !== "function") {
-    throw new TypeError("authority must implement admitJoin() and command()");
+function validateJoinEnvelope(payload, limits) {
+  if (!payload || payload.version !== TRANSPORT_PROTOCOL_VERSION) return "invalid version";
+  if (!isOpaqueId(payload.requestId, limits.maxRequestIdBytes)) return "requestId required and bounded";
+  if (!isOpaqueId(payload.operationId, limits.maxOperationIdBytes)) return "operationId required and bounded";
+  if (!isOpaqueId(payload.classroomId, limits.maxClassroomIdBytes)) return "classroomId required and bounded";
+  return null;
+}
+
+function validateCommandEnvelope(payload, limits) {
+  if (!payload || payload.version !== TRANSPORT_PROTOCOL_VERSION) return "invalid version";
+  if (!isOpaqueId(payload.requestId, limits.maxRequestIdBytes)) return "requestId required and bounded";
+  if (!isOpaqueId(payload.operationId, limits.maxOperationIdBytes)) return "operationId required and bounded";
+  if (typeof payload.operation !== "string") return "operation required";
+  return null;
+}
+
+function safeAuthorityError() {
+  return errorEnvelope("", ErrorCode.AUTHORITY_ERROR, "authority rejected the operation");
+}
+
+export function createClassroomTransportServer({ server, authority, limits = {}, allowLoopbackHttp = false }) {
+  if (!server) throw new TypeError("server is required (http.Server or https.Server)");
+  if (!authority || typeof authority.admitJoin !== "function" || typeof authority.command !== "function" || typeof authority.syncSession !== "function") {
+    throw new TypeError("authority must implement admitJoin(), command() and syncSession()");
   }
+  if (!(server instanceof HttpsServer) && !allowLoopbackHttp) {
+    throw new TypeError("production operation requires an HTTPS server; loopback HTTP requires allowLoopbackHttp: true");
+  }
+
   const options = { ...defaultLimits, ...limits };
   const io = new SocketIOServer(server, {
     maxHttpBufferSize: options.maxHttpBufferSize,
+    pingTimeout: options.pingTimeoutMs,
+    pingInterval: options.pingIntervalMs,
     connectionStateRecovery: {
       maxDisconnectionDuration: 2 * 60 * 1000,
       skipMiddlewares: false,
     },
   });
 
-  const receipts = new CommittedReceipts(options.maxCommittedReceipts);
   const rateWindows = new Map();
   const changeSubscriptions = new Set();
   const removalSubscriptions = new Set();
@@ -136,166 +134,175 @@ export function createClassroomTransportServer({ server, authority, limits = {} 
     try {
       const auth = socket.handshake.auth || {};
       if (auth.version !== TRANSPORT_PROTOCOL_VERSION) {
-        return next(new Error(ErrorCode.INVALID_VERSION));
+        const error = new Error(ErrorCode.INVALID_VERSION);
+        error.data = { code: ErrorCode.INVALID_VERSION };
+        return next(error);
       }
       socket.data.version = auth.version;
       socket.data.resumeCredential = typeof auth.reconnectCredential === "string" ? auth.reconnectCredential : "";
       socket.data.admitted = false;
+      socket.data.session = null;
+      socket.data.joinPromise = null;
+      socket.data.admissionWindow = new RateWindow(options.commandWindowMs, options.maxAdmissionAttemptsPerWindow);
       next();
-    } catch (error) {
-      next(error);
+    } catch {
+      next(new Error(ErrorCode.MALFORMED_REQUEST));
     }
   });
 
   io.on("connection", (socket) => {
-  socket.on("classroom:join", (payload, callback) => {
-    reply(socket, payload, options.maxJoinBytes, callback, async (requestId, operationId, data) => {
-      const classroomId = data.classroomId;
-      const resumeCredential = typeof data.resumeCredential === "string" ? data.resumeCredential : "";
-      if (!classroomId || typeof classroomId !== "string") {
-        return { error: [ErrorCode.MALFORMED_REQUEST, "classroomId is required"] };
+    socket.on("classroom:join", (payload, callback) => {
+      if (typeof callback !== "function") return;
+      const problem = validateJoinEnvelope(payload, options);
+      if (problem) return callback(errorEnvelope(payload?.requestId || "", ErrorCode.MALFORMED_REQUEST, problem));
+      if (byteLength(payload) > options.maxJoinBytes) {
+        return callback(errorEnvelope(payload.requestId, ErrorCode.PAYLOAD_TOO_LARGE, "payload exceeds limit"));
       }
-      const result = await authority.admitJoin({
-        classroomId,
-        resumeCredential,
-        socketId: socket.id,
-        transportMeta: socket.handshake,
-      });
-      if (!result || result.ok !== true) {
-        const error = result?.error || { code: ErrorCode.ADMISSION_FAILED, message: "admission failed" };
-        return { error: [error.code, error.message] };
+      if (!socket.data.admissionWindow.allow()) {
+        return callback(errorEnvelope(payload.requestId, ErrorCode.RATE_LIMITED, "admission attempts exceeded"));
       }
-      // One live socket per authoritative session: a rejoin or duplicate token
-      // replaces the previous socket rather than silently doubling authority.
-      for (const existing of io.sockets.sockets.values()) {
-        if (existing.id !== socket.id && existing.data.session?.sessionId === result.sessionId) {
-          existing.data.session = null;
-          existing.disconnect(true);
+      const requestId = payload.requestId;
+      if (socket.data.admitted && socket.data.session?.classroomId === payload.classroomId) {
+        return callback(successEnvelope(requestId, {
+          sessionId: socket.data.session.sessionId,
+          participantId: socket.data.session.participantId,
+          generation: socket.data.session.generation,
+          revision: socket.data.session.revision,
+          idempotent: true,
+        }, socket.data.session.revision));
+      }
+      if (socket.data.joinPromise) {
+        return socket.data.joinPromise.then((outcome) => callback(outcome));
+      }
+      const run = (async () => {
+        try {
+          const admitted = await authority.admitJoin({
+            classroomId: payload.classroomId,
+            resumeCredential: typeof payload.resumeCredential === "string" ? payload.resumeCredential : socket.data.resumeCredential,
+            studentId: typeof payload.studentId === "string" ? payload.studentId : "",
+            name: typeof payload.name === "string" ? payload.name : "",
+            socketId: socket.id,
+            transportMeta: { address: socket.handshake.address },
+          });
+          if (!socket.connected) {
+            return errorEnvelope(requestId, ErrorCode.SESSION_EXPIRED, "connection closed during admission");
+          }
+          if (!admitted || admitted.ok !== true) {
+            const code = admitted?.error?.code || ErrorCode.ADMISSION_FAILED;
+            const message = admitted?.error?.message || "admission failed";
+            return errorEnvelope(requestId, code, message, admitted?.revision);
+          }
+          for (const existing of io.sockets.sockets.values()) {
+            if (existing.id !== socket.id && existing.data.session?.sessionId === admitted.sessionId) {
+              existing.data.session = null;
+              existing.data.admitted = false;
+              existing.disconnect(true);
+            }
+          }
+          socket.data.admitted = true;
+          socket.data.session = {
+            classroomId: payload.classroomId,
+            sessionId: admitted.sessionId,
+            participantId: admitted.participantId,
+            generation: admitted.generation,
+            revision: admitted.revision,
+          };
+          const result = {
+            sessionId: admitted.sessionId,
+            participantId: admitted.participantId,
+            generation: admitted.generation,
+            revision: admitted.revision,
+          };
+          if (admitted.resumeCredential) result.resumeCredential = admitted.resumeCredential;
+          if (admitted.snapshot) result.snapshot = admitted.snapshot;
+          return successEnvelope(requestId, result, admitted.revision);
+        } catch {
+          return safeAuthorityError();
         }
-      }
-      socket.data.admitted = true;
-      socket.data.session = {
-        classroomId,
-        sessionId: result.sessionId,
-        participantId: result.participantId,
-        revision: result.revision,
-      };
-      const response = {
-        sessionId: result.sessionId,
-        participantId: result.participantId,
-        revision: result.revision,
-      };
-      if (result.resumeCredential) response.resumeCredential = result.resumeCredential;
-      if (result.snapshot) response.snapshot = result.snapshot;
-      return { result: response, revision: result.revision };
+      })();
+      socket.data.joinPromise = run;
+      run.finally(() => {
+        if (socket.data.joinPromise === run) socket.data.joinPromise = null;
+      });
+      run.then((outcome) => callback(outcome));
     });
-  });
 
-  socket.on("classroom:command", (payload, callback) => {
-    reply(socket, payload, options.maxCommandBytes, callback, async (requestId, operationId, data) => {
+    socket.on("classroom:command", (payload, callback) => {
+      if (typeof callback !== "function") return;
+      const problem = validateCommandEnvelope(payload, options);
+      if (problem) return callback(errorEnvelope(payload?.requestId || "", ErrorCode.MALFORMED_REQUEST, problem));
+      if (byteLength(payload) > options.maxCommandBytes) {
+        return callback(errorEnvelope(payload.requestId, ErrorCode.PAYLOAD_TOO_LARGE, "payload exceeds limit"));
+      }
       const session = socket.data.session;
       if (!socket.data.admitted || !session) {
-        return { error: [ErrorCode.UNAUTHORIZED, "join or resume before command"] };
+        return callback(errorEnvelope(payload.requestId, ErrorCode.UNAUTHORIZED, "join or resume before command"));
       }
-      const now = Date.now();
-      const window = rateWindows.get(session.sessionId) || new RateWindow(options.commandWindowMs, options.maxCommandsPerWindow);
-      rateWindows.set(session.sessionId, window);
-      if (!window.allow(now)) {
-        return { error: [ErrorCode.RATE_LIMITED, "command rate exceeded"] };
+      if (!ALLOWED_STUDENT_OPERATIONS.includes(payload.operation)) {
+        return callback(errorEnvelope(payload.requestId, ErrorCode.UNKNOWN_OPERATION, "operation is not permitted"));
       }
-      const prior = receipts.get(operationId);
-      const payloadHash = hashPayload(data);
-      if (prior) {
-        if (prior.payloadHash !== payloadHash) {
-          return { error: [ErrorCode.OPERATION_CONFLICT, "operationId reused with different payload"], revision: prior.revision };
-        }
-        return { result: prior.result, revision: prior.revision, duplicate: true };
+      let window = rateWindows.get(session.sessionId);
+      if (!window) {
+        window = new RateWindow(options.commandWindowMs, options.maxCommandsPerWindow);
+        rateWindows.set(session.sessionId, window);
       }
-      const committed = await authority.command({
-        session,
-        operationId,
-        operation: data.operation,
-        args: data.args,
-        expectedRevision: data.expectedRevision,
-      });
-      if (!committed || committed.ok !== true) {
-        const error = committed?.error || { code: ErrorCode.AUTHORITY_ERROR, message: "command rejected" };
-        return { error: [error.code, error.message], revision: committed?.revision };
+      if (!window.allow()) {
+        return callback(errorEnvelope(payload.requestId, ErrorCode.RATE_LIMITED, "command rate exceeded"));
       }
-      if (committed.durableCommit) {
-        receipts.set(operationId, {
-          payloadHash,
-          result: committed.result,
-          revision: committed.revision,
-        });
+      Promise.resolve()
+        .then(() => authority.command({
+          session,
+          operationId: payload.operationId,
+          operation: payload.operation,
+          args: payload.args,
+          expectedRevision: payload.expectedRevision,
+          requestId: payload.requestId,
+        }))
+        .then((committed) => {
+          if (!socket.connected || !socket.data.admitted || socket.data.session?.sessionId !== session.sessionId) {
+            return errorEnvelope(payload.requestId, ErrorCode.SESSION_REVOKED, "session changed during operation");
+          }
+          if (!committed || committed.ok !== true) {
+            return errorEnvelope(payload.requestId, committed?.error?.code || ErrorCode.AUTHORITY_ERROR, committed?.error?.message || "command rejected", committed?.revision);
+          }
+          if (!committed.readOnly && committed.durableCommit !== true) {
+            return errorEnvelope(payload.requestId, ErrorCode.COMMIT_UNCONFIRMED, "mutation commit not confirmed", committed.revision);
+          }
+          return successEnvelope(payload.requestId, committed.result, committed.revision);
+        })
+        .then((outcome) => callback(outcome))
+        .catch(() => callback(safeAuthorityError()));
+    });
+
+    socket.on("classroom:sync-request", (payload, callback) => {
+      if (typeof callback !== "function") return;
+      const session = socket.data.session;
+      if (!socket.data.admitted || !session) {
+        return callback(errorEnvelope("", ErrorCode.UNAUTHORIZED, "join or resume before sync"));
       }
-      return { result: committed.result, revision: committed.revision };
+      Promise.resolve()
+        .then(() => authority.syncSession({ session }))
+        .then((sync) => {
+          if (!socket.connected || !socket.data.admitted || socket.data.session?.sessionId !== session.sessionId) {
+            return errorEnvelope("", ErrorCode.SESSION_REVOKED, "session changed during sync");
+          }
+          if (!sync || sync.ok !== true) {
+            return errorEnvelope("", sync?.error?.code || ErrorCode.SESSION_EXPIRED, sync?.error?.message || "session expired", sync?.revision);
+          }
+          socket.data.session.revision = sync.revision;
+          return successEnvelope("", { revision: sync.revision, snapshot: sync.snapshot }, sync.revision);
+        })
+        .then((outcome) => callback(outcome))
+        .catch(() => callback(safeAuthorityError()));
+    });
+
+    socket.on("disconnect", () => {
+      const session = socket.data.session;
+      if (session) rateWindows.delete(session.sessionId);
+      socket.data.session = null;
+      socket.data.admitted = false;
     });
   });
-
-  socket.on("classroom:sync-request", (payload, callback) => {
-    if (typeof callback !== "function") return;
-    const session = socket.data.session;
-    if (!socket.data.admitted || !session) {
-      return callback(errorEnvelope("", ErrorCode.UNAUTHORIZED, "join or resume before sync"));
-    }
-    if (typeof authority.syncSession !== "function") {
-      return callback(successEnvelope("", { revision: session.revision }, session.revision));
-    }
-    Promise.resolve()
-      .then(() => authority.syncSession({ session }))
-      .then((sync) => {
-        if (!sync || sync.ok !== true) {
-          callback(errorEnvelope("", sync?.error?.code || ErrorCode.SESSION_EXPIRED, sync?.error?.message || "session expired", sync?.revision));
-        } else {
-          socket.data.session.revision = sync.revision;
-          callback(successEnvelope("", { revision: sync.revision, snapshot: sync.snapshot }, sync.revision));
-        }
-      })
-      .catch((error) => callback(errorEnvelope("", ErrorCode.AUTHORITY_ERROR, error.message)));
-  });
-
-  socket.on("disconnect", () => {
-    // Transport disconnect is not authority eviction. The authority decides
-    // session lifecycle; the transport only drops the live socket binding.
-    if (socket.data.session) {
-      socket.data.session = null;
-    }
-  });
-  });
-
-  function reply(socket, payload, maxBytes, callback, handler) {
-    if (typeof callback !== "function") return;
-    let parsed = payload;
-    let bytes = 0;
-    try {
-      const serialized = JSON.stringify(parsed ?? null);
-      bytes = Buffer.byteLength(serialized, "utf8");
-    } catch {
-      return callback(errorEnvelope("", ErrorCode.MALFORMED_REQUEST, "invalid payload"));
-    }
-    if (bytes > maxBytes) {
-      return callback(errorEnvelope(parsed?.requestId || "", ErrorCode.PAYLOAD_TOO_LARGE, "payload exceeds limit"));
-    }
-    if (!validateEnvelopeFields(parsed)) {
-      return callback(errorEnvelope(parsed?.requestId || "", ErrorCode.MALFORMED_REQUEST, "invalid envelope"));
-    }
-    const requestId = parsed.requestId;
-    const operationId = parsed.operationId;
-    Promise.resolve()
-      .then(() => handler(requestId, operationId, parsed))
-      .then((outcome) => {
-        if (outcome.error) {
-          const [code, message] = outcome.error;
-          callback(errorEnvelope(requestId, code, message, outcome.revision));
-        } else {
-          callback(successEnvelope(requestId, outcome.result, outcome.revision));
-        }
-      })
-      .catch((error) => {
-        callback(errorEnvelope(requestId, ErrorCode.AUTHORITY_ERROR, error.message));
-      });
-  }
 
   function revokeSession(sessionId, reason = "revoked", revision) {
     for (const socket of io.sockets.sockets.values()) {
@@ -308,6 +315,7 @@ export function createClassroomTransportServer({ server, authority, limits = {} 
         });
         socket.data.admitted = false;
         socket.data.session = null;
+        rateWindows.delete(sessionId);
         socket.disconnect(true);
       }
     }
@@ -344,33 +352,29 @@ export function createClassroomTransportServer({ server, authority, limits = {} 
     await new Promise((resolve) => io.close(() => resolve()));
   }
 
-  return {
-    io,
-    revokeSession,
-    notifyChange,
-    close,
-  };
+  return { io, revokeSession, notifyChange, close };
 }
 
-export function createClassroomTransportClient({ endpoint, credentialStore, limits = {}, socketOptions = {} }) {
+export function createClassroomTransportClient({ endpoint, credentialStore, pendingStore, limits = {}, socketOptions = {} }) {
   if (!endpoint) throw new TypeError("endpoint is required");
+  if (endpoint.startsWith("https://") && socketOptions.rejectUnauthorized === false) {
+    throw new TypeError("refusing to disable TLS certificate verification");
+  }
   const options = { ...defaultLimits, ...limits };
-  const pending = new Map();
+  const store = pendingStore || new Map();
   const handlers = new Set();
   let socket = null;
-  let state = { connected: false, session: null, snapshot: null, revision: null };
+  let state = { connected: false, ready: false, session: null, snapshot: null, revision: null };
 
   function on(name, handler) {
     handlers.add({ name, handler });
     return () => {
-      for (const entry of handlers) {
-        if (entry.handler === handler) handlers.delete(entry);
-      }
+      for (const entry of handlers) if (entry.handler === handler) handlers.delete(entry);
     };
   }
 
   function emitLocal(name, data) {
-    for (const entry of handlers) {
+    for (const entry of [...handlers]) {
       if (entry.name === name) {
         try {
           entry.handler(data);
@@ -393,10 +397,12 @@ export function createClassroomTransportClient({ endpoint, credentialStore, limi
     });
     socket.on("connect", () => {
       state.connected = true;
+      state.ready = false;
       emitLocal("connect", {});
     });
     socket.on("disconnect", (reason) => {
       state.connected = false;
+      state.ready = false;
       emitLocal("disconnect", { reason });
     });
     socket.on("connect_error", (error) => {
@@ -406,19 +412,26 @@ export function createClassroomTransportClient({ endpoint, credentialStore, limi
     socket.on("classroom:sync", (sync) => {
       if (sync?.state === "revoked" || sync?.state === "expired") {
         state.session = null;
-        state.revision = sync.revision;
+        state.ready = false;
+        updateRevision(sync.revision);
         emitLocal("sync", sync);
       } else if (sync?.state === "current") {
         state.snapshot = sync.snapshot;
-        state.revision = sync.revision;
+        updateRevision(sync.revision);
         emitLocal("sync", sync);
       }
     });
     socket.on("classroom:changed", (changed) => {
-      if (typeof changed?.revision === "number") state.revision = changed.revision;
+      updateRevision(changed?.revision);
       emitLocal("changed", changed);
     });
     return this;
+  }
+
+  function updateRevision(revision) {
+    if (typeof revision === "number" && (state.revision === null || revision >= state.revision)) {
+      state.revision = revision;
+    }
   }
 
   function withAck(event, payload, timeoutMs = options.ackTimeoutMs) {
@@ -426,45 +439,68 @@ export function createClassroomTransportClient({ endpoint, credentialStore, limi
       return Promise.resolve({ ok: false, error: { code: ErrorCode.NOT_CONNECTED, message: "not connected" } });
     }
     return new Promise((resolve) => {
+      let settled = false;
       const timer = setTimeout(() => {
-        resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "ack timed out" } });
+        if (!settled) {
+          settled = true;
+          resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "ack timed out" } });
+        }
       }, timeoutMs);
       socket.timeout(timeoutMs).emit(event, payload, (error, response) => {
+        if (settled) return;
+        settled = true;
         clearTimeout(timer);
         if (error) {
-          resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: String(error) } });
-          return;
+          resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "ack lost" } });
+        } else {
+          resolve(response || { ok: false, error: { code: ErrorCode.AUTHORITY_ERROR, message: "empty ack" } });
         }
-        resolve(response || { ok: false, error: { code: ErrorCode.AUTHORITY_ERROR, message: "empty ack" } });
       });
     });
   }
 
-  async function join({ classroomId, operationId, resumeCredential, requestId }) {
+  function isDefiniteRejection(response) {
+    return response.ok === false &&
+      response.error?.code !== ErrorCode.ACK_TIMEOUT &&
+      response.error?.code !== ErrorCode.COMMIT_UNCONFIRMED &&
+      response.error?.code !== ErrorCode.NOT_CONNECTED;
+  }
+
+  async function join({ classroomId, operationId, studentId, name, requestId }) {
+    const resumeCredential = credentialStore?.getResumeCredential ? credentialStore.getResumeCredential() : "";
     const envelope = {
       version: TRANSPORT_PROTOCOL_VERSION,
       requestId: requestId || operationId,
       operationId,
       classroomId,
+      resumeCredential,
     };
-    if (resumeCredential) envelope.resumeCredential = resumeCredential;
+    if (studentId) envelope.studentId = studentId;
+    if (name) envelope.name = name;
     const response = await withAck("classroom:join", envelope);
     if (response.ok) {
       state.session = {
+        classroomId,
         sessionId: response.result.sessionId,
         participantId: response.result.participantId,
+        generation: response.result.generation,
       };
       state.revision = response.revision;
+      state.ready = true;
       if (response.result.resumeCredential && credentialStore?.setResumeCredential) {
         credentialStore.setResumeCredential(response.result.resumeCredential);
       }
+      if (response.result.snapshot) state.snapshot = response.result.snapshot;
     }
     return response;
   }
 
   async function command({ operation, args, operationId, expectedRevision, requestId }) {
-    if (!state.session) {
-      return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "join before command" } };
+    if (!state.session || !state.ready) {
+      return { ok: false, error: { code: state.session ? ErrorCode.NOT_READY : ErrorCode.UNAUTHORIZED, message: "authenticated resume required before command" } };
+    }
+    if (store.size >= options.maxPendingCommands) {
+      return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
     }
     const envelope = {
       version: TRANSPORT_PROTOCOL_VERSION,
@@ -474,42 +510,86 @@ export function createClassroomTransportClient({ endpoint, credentialStore, limi
       args,
     };
     if (expectedRevision !== undefined) envelope.expectedRevision = expectedRevision;
-    if (pending.size >= options.maxPendingCommands) {
-      return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
+    store.set(operationId, { envelope, status: "pending" });
+    const response = await withAck("classroom:command", envelope);
+    if (response.ok) {
+      updateRevision(response.revision);
+      store.delete(operationId);
+    } else if (isDefiniteRejection(response)) {
+      store.delete(operationId);
+    } else {
+      store.set(operationId, { envelope, status: "uncertain" });
     }
-    pending.set(operationId, envelope);
-    try {
-      const response = await withAck("classroom:command", envelope);
-      if (response.ok) state.revision = response.revision;
-      return response;
-    } finally {
-      pending.delete(operationId);
-    }
+    return response;
   }
 
-  function resync() {
-    if (!socket || !state.session) return Promise.resolve(null);
+  async function resync() {
+    if (!socket || !state.session) {
+      return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "no session" } };
+    }
     return new Promise((resolve) => {
       socket.timeout(options.ackTimeoutMs).emit("classroom:sync-request", {
         version: TRANSPORT_PROTOCOL_VERSION,
         sessionId: state.session.sessionId,
-      }, (error, sync) => {
-        if (!error && sync) {
-          state.snapshot = sync.snapshot;
-          state.revision = sync.revision;
+      }, (error, response) => {
+        if (error || !response || response.ok !== true) {
+          resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "sync failed" } });
+          return;
         }
-        resolve(sync || null);
+        state.snapshot = response.result?.snapshot || null;
+        updateRevision(response.revision);
+        resolve(response);
       });
     });
   }
 
+  async function resumeAndSync() {
+    if (!socket || !state.connected) return { ok: false, error: { code: ErrorCode.NOT_CONNECTED, message: "not connected" } };
+    const classroomId = state.session?.classroomId;
+    const credential = credentialStore?.getResumeCredential ? credentialStore.getResumeCredential() : "";
+    if (!classroomId || !credential) return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "no classroom or resume credential" } };
+    const joined = await join({ classroomId, operationId: `resume-${Date.now()}`, resumeCredential: credential });
+    if (!joined.ok) return joined;
+    const synced = await resync();
+    if (synced.ok) {
+      state.ready = true;
+      await reconcilePending();
+    }
+    return synced;
+  }
+
+  async function reconcilePending() {
+    if (typeof store.entries !== "function") return;
+    for (const [operationId, entry] of store.entries()) {
+      if (!entry || !entry.envelope) continue;
+      const response = await withAck("classroom:command", entry.envelope);
+      if (response.ok) {
+        updateRevision(response.revision);
+        store.delete(operationId);
+      } else if (isDefiniteRejection(response)) {
+        store.delete(operationId);
+      }
+    }
+  }
+
   function close() {
-    pending.clear();
     handlers.clear();
     if (socket) socket.close();
     socket = null;
     state.connected = false;
+    state.ready = false;
   }
 
-  return { connect, join, command, resync, on, close, getState: () => ({ ...state }) };
+  return {
+    connect,
+    join,
+    command,
+    resync,
+    resumeAndSync,
+    on,
+    close,
+    clearPending: () => store.clear?.(),
+    getPending: () => (typeof store.entries === "function" ? Object.fromEntries(store.entries()) : {}),
+    getState: () => ({ ...state }),
+  };
 }

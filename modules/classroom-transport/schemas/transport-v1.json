@@ -1,26 +1,61 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://uuuclass.local/contracts/transport-v1.schema.json",
-  "title": "UUUCLASS classroom transport protocol v1",
-  "type": "object",
-  "required": ["version", "requestId", "ok"],
-  "properties": {
-    "version": { "const": 1 },
-    "requestId": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "operationId": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "classroomId": { "type": "string", "minLength": 1, "maxLength": 256 },
-    "resumeCredential": { "type": "string", "maxLength": 256 },
-    "ok": { "type": "boolean" },
-    "result": { "type": "object" },
-    "revision": { "type": "integer", "minimum": 0 },
-    "error": {
+  "$id": "https://uuu-class.local/contracts/transport-v1.schema.json",
+  "title": "uuu-class classroom transport protocol v1",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/ack" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "opaqueId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "request": {
       "type": "object",
-      "required": ["code", "message"],
+      "required": ["version", "requestId", "operationId"],
       "properties": {
-        "code": { "type": "string" },
-        "message": { "type": "string" }
-      }
+        "version": { "const": 1 },
+        "requestId": { "$ref": "#/$defs/opaqueId" },
+        "operationId": { "$ref": "#/$defs/opaqueId" },
+        "classroomId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "resumeCredential": { "type": "string", "maxLength": 256 },
+        "studentId": { "type": "string", "maxLength": 256 },
+        "name": { "type": "string", "maxLength": 256 },
+        "operation": { "type": "string" },
+        "args": { "type": "object" },
+        "expectedRevision": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "ack": {
+      "type": "object",
+      "required": ["version", "requestId", "ok"],
+      "properties": {
+        "version": { "const": 1 },
+        "requestId": { "$ref": "#/$defs/opaqueId" },
+        "ok": { "type": "boolean" },
+        "result": { "type": "object" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": ["version", "type", "data"],
+      "properties": {
+        "version": { "const": 1 },
+        "type": { "enum": ["classroom:sync", "classroom:changed"] },
+        "data": { "type": "object" }
+      },
+      "additionalProperties": false
     }
-  },
-  "additionalProperties": true
+  }
 }
