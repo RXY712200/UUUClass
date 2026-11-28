@@ -2,7 +2,7 @@
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–20 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务；第 19 节为首个正式版范围与全项目开源复用原则；第 20 节为 S.1 研究验收及 S.2 单应用实验任务。**
+**接续入口：先读本文件全篇，尤其第 8–21 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务；第 19 节为首个正式版范围与全项目开源复用原则；第 20 节为 S.1 研究验收及 S.2 单应用实验任务；第 21 节为 P 整合候选封存与 A 接续。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -507,3 +507,17 @@ Continue on `module/server-media`, draft PR #5, exact starting head `43f60b894c1
 5. Evaluate the observed external encoded-frame path, actual receive/decode, no unnecessary publisher-side re-encode, frame pacing, keyframe behavior and errors. Do not infer that the provider's internal infrastructure never transcodes merely from successful publication or matching codec. SDK licensing/distribution remains an independent release gate; vendor files must not enter the repository. Provide design notes for S.3 but do not implement or deploy it.
 
 Deliver English report, source, build instructions, deterministic fixture generation command, sanitized logs, exact SHA and test coverage; separate offline verified results from authorized live evidence and remaining blockers. Push to PR #5; no merge, tag, release, persistent Goal, continuous polling, extra apps or paid purchases.
+
+## 21. P 整合候选收尾及 Codex 回归首版教学业务（2026-11-29）
+
+[Draft PR #6](https://github.com/RXY712200/UUUClass/pull/6) 固定 head `4aedcaf1a5b00565fdd5285efa23829e5a1b6cdc`；Harness baseline 972ff57b29e0dbded47824dd0fb4fff38ca32b03；Codex donor 6238c9d65e97ffa25e668260dd9da75bb95cf446。远端确认原始分支未改、PR #6 draft/unmerged/mergeable、相对Harness仅63个模块文件变化、无该SHA工作流运行。独立读 INTEGRATION_SELECTION.md、INTEGRATION_VALIDATION.md、TLS/signaling/host/viewer关键函数、回归测试和原始恢复及race日志，未独立执行。
+
+- TLS使用独立信任池、调用者提供教师证书、TLS>=1.2、SAN验证；明文仅显式测试loopback。证书认证分发仍待产品集成。
+- bounded signaling dispatch与prepare worker、连接/sender归属、有限缓存、授权更新/撤销串行化、prepare中旧未连接边回收、依赖边清理均有源码依据。完整并发状态机未独立证明；prepare worker与active/native事件仍可交错，childPeerIDs与精确连接归属、迟到事件和退役路径仍需后续验收。不能把有限回归测试当穷尽证明。
+- final-process-loss.jsonl：实际4查看者合成媒体，学生中继退出，3幸存者改道并恢复encodedMediaReceived，24088ms；final-forced-removal.jsonl：教师撤销活动中继后2幸存者实际恢复编码媒体，容量释放、续发授权有记录。原始状态 decoderReady=false/firstFramePresented=false，未证明可见画面。baseline 39138.7ms为不同拓扑/负载单次记录，不可宣称统计性能提升。
+- race-upstream.log明确4个signal密码相关测试失败；baseline复现其中3个，第四个未复现。focused race排除4项后通过，不能宣称完整race通过或所有失败均为继承。其他8包、147 TS测试、120逻辑准入/路由及NDJSON等通过依据实施者记录。无物理WGC/120实际观看/校园NAT/完整产品认证验收。
+- **决定：§15.4有限整合任务收尾，固定PR #6为延期P2P路线的复用候选，不是P.1–P.6全PASS，不合并、不发布、不追加P整改。** 根据§19，P2P不属于首个正式版必要门禁。保留PR #2/#4/#6及所有失败/成功证据；后续版本重启P时处理上述风险和实际播放。
+
+### 21.1 Next finite Codex assignment — resume A
+
+Resume the existing A-stage correction task in §10 on branch `phase-a/local-teaching`, draft PR #1, verified remote head `021f0e2d69b41d6800cd02068f0dd4a0f8d96c12`. Inspect existing local work before changes and preserve valid uncommitted progress. Do not restart A.1–A.6 or redo the P integration. Complete F13–F20 and the associated product-wide relevant teaching reliability checks and 120-session/local desktop evidence specified in §10. Use the current server-first first-release scope in §19 and reuse principles; keep teaching authority independent of media and transport. This task is local teaching implementation, not C.1 integration, cloud deployment, RTC work or a new P task. Keep a single production teaching authority; maintain the handoff surface for future C.1 adapter and server relay. Preserve other branches, leave draft PR #1 unmerged, commit/push and return concise English report with exact head, actual evidence, limitations, and CI status. No tag/release or continuous polling. S.2 continues independently with Harness on PR #5. Owner has prepared temporary tokens for one test application, but no token/AppKey values belong in repository; live experiment requires §20.2 authorization.
