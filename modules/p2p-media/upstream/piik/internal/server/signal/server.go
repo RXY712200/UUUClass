@@ -896,14 +896,14 @@ func (s *Server) RemoveViewer(participantID, reason string) bool {
 		}
 		s.router.disconnectParticipant(roomID, peerID, sessionID)
 		s.clearViewerState(roomID, peerID)
-		s.router.removeViewer(roomID, peerID)
-		s.store.RemoveDisconnectedViewer(roomID, peerID)
-		s.sendViewerPresence(roomID)
 		closeReason := reason
 		if closeReason == "" {
 			closeReason = "Participant removed"
 		}
 		sess.close(websocket.StatusCode(protocol.SignalCloseAuthenticationFailed), closeReason)
+		s.router.removeViewer(roomID, peerID)
+		s.store.RemoveDisconnectedViewer(roomID, peerID)
+		s.sendViewerPresence(roomID)
 		removed = true
 	}
 	return removed

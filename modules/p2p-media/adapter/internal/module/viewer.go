@@ -283,13 +283,28 @@ func (v *Viewer) handleSignal(message protocol.ServerMessage) {
 	case protocol.RouteUpdatePrepareMessage:
 		go v.handlePrepare(message)
 	case protocol.RouteUpdateActiveMessage:
+		allowed := make(map[string]struct{}, len(message.Assignment.ChildPeerIDs))
+		for _, peerID := range message.Assignment.ChildPeerIDs {
+			allowed[peerID] = struct{}{}
+		}
 		v.mu.Lock()
-		for _, edge := range v.edges {
-			if edge.revision <= int64(message.Revision) {
-				edge.phase = "active"
+		stale := make([]string, 0)
+		for connectionID, edge := range v.edges {
+			if _, keep := allowed[edge.childPeerID]; keep {
+				if edge.revision <= int64(message.Revision) {
+					edge.phase = "active"
+				}
+				continue
+			}
+			if edge.phase == "active" || edge.connected {
+				delete(v.edges, connectionID)
+				stale = append(stale, connectionID)
 			}
 		}
 		v.mu.Unlock()
+		for _, connectionID := range stale {
+			v.native.CloseEdge(connectionID)
+		}
 	case protocol.ServerSignalMessage:
 		go v.handlePeerSignal(message)
 	case protocol.RouteStatusMessage:
@@ -360,13 +375,24 @@ func (v *Viewer) prepareChild(message protocol.RouteUpdatePrepareMessage) {
 	connectionID := message.Candidate.ConnectionID
 	childPeerID := message.Candidate.ChildPeerID
 	edge := &viewerEdge{connectionID: connectionID, childPeerID: childPeerID, revision: int64(message.Revision), phase: "prepare"}
+	stale := make([]string, 0)
 	v.mu.Lock()
 	if _, exists := v.edges[connectionID]; exists {
 		v.mu.Unlock()
 		return
 	}
+	for id, existing := range v.edges {
+		if existing.childPeerID == childPeerID && !existing.connected {
+			existing.closed = true
+			delete(v.edges, id)
+			stale = append(stale, id)
+		}
+	}
 	v.edges[connectionID] = edge
 	v.mu.Unlock()
+	for _, id := range stale {
+		v.native.CloseEdge(id)
+	}
 	punched := false
 	if nat && message.Candidate.ConnectionAttempt != nil &&
 		int64(message.Candidate.ConnectionAttempt.Current) > 1 && len(survey) == 2 {
@@ -564,6 +590,9 @@ func (v *Viewer) runNativeEvents() {
 		case <-v.ctx.Done():
 			return
 		case event := <-v.events:
+			if event.Current != nil && !event.Current() && event.Type != "receiver-first-packet" {
+				continue
+			}
 			switch event.Type {
 			case "receiver-first-packet":
 				v.handleFirstPacket(event.ConnectionID)

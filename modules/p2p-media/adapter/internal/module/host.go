@@ -279,13 +279,31 @@ func (h *Host) handleSignal(message protocol.ServerMessage) {
 	case protocol.RouteUpdatePrepareMessage:
 		go h.handlePrepare(message)
 	case protocol.RouteUpdateActiveMessage:
+		allowed := make(map[string]struct{}, len(message.Assignment.ChildPeerIDs))
+		for _, peerID := range message.Assignment.ChildPeerIDs {
+			allowed[peerID] = struct{}{}
+		}
 		h.mu.Lock()
-		for _, edge := range h.edges {
-			if edge.revision <= int64(message.Revision) {
-				edge.phase = "active"
+		stale := make([]string, 0)
+		for connectionID, edge := range h.edges {
+			if _, keep := allowed[edge.childPeerID]; keep {
+				if edge.revision <= int64(message.Revision) {
+					edge.phase = "active"
+				}
+				continue
+			}
+			// Preparing candidates may not be in the committed assignment yet.
+			// Retire only authoritative committed/connected edges that the
+			// server has already removed.
+			if edge.phase == "active" || edge.connected {
+				delete(h.edges, connectionID)
+				stale = append(stale, connectionID)
 			}
 		}
 		h.mu.Unlock()
+		for _, connectionID := range stale {
+			h.native.CloseEdge(connectionID)
+		}
 	case protocol.ServerSignalMessage:
 		go h.handlePeerSignal(message)
 	case protocol.RouteStatusMessage:
@@ -427,6 +445,9 @@ func (h *Host) runNativeEvents() {
 		case <-h.ctx.Done():
 			return
 		case event := <-h.events:
+			if event.Current != nil && !event.Current() && event.Type != "capture-state" {
+				continue
+			}
 			switch event.Type {
 			case "capture-state":
 				if event.State == "failed" {
@@ -491,6 +512,11 @@ func (h *Host) runNativeEvents() {
 					})
 				} else if event.State == "failed" {
 					h.failEdge(edge, "prepare")
+				} else if event.State == "closed" && (event.Current == nil || event.Current()) {
+					h.mu.Lock()
+					delete(h.edges, event.ConnectionID)
+					h.mu.Unlock()
+					h.native.CloseEdge(event.ConnectionID)
 				}
 			case "edge-quality":
 				if event.Quality != nil {

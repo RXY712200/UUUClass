@@ -65,15 +65,37 @@ def main() -> int:
 
         host.send("hm", "media.getStatus", {})
         before = host.wait("hm", 10)["result"]
-        relay_peer = before["host"]["children"][0]["viewerId"]
         identities = []
+        topology = []
         for index, viewer in enumerate(viewers):
             viewer.send(f"identity{index}", "media.getStatus", {})
-            identities.append(viewer.wait(f"identity{index}", 10)["result"]["viewer"]["peerId"])
-        relay_index = identities.index(relay_peer) if relay_peer in identities else 0
+            result = viewer.wait(f"identity{index}", 10)["result"]
+            identity = result["viewer"]["peerId"]
+            identities.append(identity)
+            topology.append({
+                "peerId": identity,
+                "parentPeerId": result["viewer"].get("parentPeerId", ""),
+                "children": [child["peerId"] for child in result["viewer"].get("children", [])],
+                "encodedMediaReceived": bool(result["viewer"].get("encodedMediaReceived")),
+            })
+        by_peer = {entry["peerId"]: entry for entry in topology}
+        candidates = []
+        for entry in topology:
+            for child in entry["children"]:
+                child_entry = by_peer.get(child)
+                if child_entry and child_entry.get("encodedMediaReceived"):
+                    candidates.append(entry["peerId"])
+                    break
+        if not candidates:
+            print(json.dumps({"step": "before", "ok": False, "topology": topology,
+                              "reason": "no forwarding relay with encoded downstream media"},
+                             ensure_ascii=False))
+            return 1
+        relay_peer = candidates[0]
+        relay_index = identities.index(relay_peer)
         print(json.dumps({"step": "before", "hostChildren": len(before["host"]["children"]),
                           "relayPeer": relay_peer, "identities": identities,
-                          "killedIndex": relay_index}, ensure_ascii=False))
+                          "killedIndex": relay_index, "topology": topology}, ensure_ascii=False))
 
         # Abrupt process loss of the actual relay, not a graceful viewer.leave.
         failure_started = time.monotonic()
