@@ -36,6 +36,7 @@ const errorMessages = {
 const $ = (id) => document.getElementById(id),
   teacher = new URLSearchParams(location.search).get("role") !== "student";
 $("role").textContent = teacher ? "教师端" : "学生端";
+let submitRequested = false;
 let revision = 0,
   saving = false,
   correctionSource;
@@ -155,7 +156,11 @@ if (teacher) {
   button($("actions"), "提交作答", () => save("submit"));
 }
 async function save(op) {
-  if (!e || !id || saving) return;
+  if (!e || !id) return;
+  if (saving) {
+    if (op === "submit") submitRequested = true;
+    return;
+  }
   const sentRevision = revision,
     sentExercise = e.id,
     sentHTML = h.getValue(),
@@ -183,6 +188,10 @@ async function save(op) {
       $("error").textContent = "练习已结束：当前未保存改动不属于已提交快照。";
   } finally {
     saving = false;
+    if (submitRequested) {
+      submitRequested = false;
+      await save("submit");
+    }
   }
 }
 async function update() {

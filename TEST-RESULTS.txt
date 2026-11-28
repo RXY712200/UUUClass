@@ -1,13 +1,13 @@
-✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (1919.124ms)
-✔ all student operations return only own work and no session tokens (89.5319ms)
-✔ identity rebinding, unauthorized commands and unknown roles fail (18.6991ms)
-✔ restart clears transient presence while preserving records (21.9467ms)
-✔ polling and unchanged ticks do not write storage (10.6976ms)
-✔ attendance confirmations are idempotent and closed checks reject (30.97ms)
-✔ malformed operations do not mutate drafts (17.9943ms)
-✔ stale draft versions cannot replace newer confirmed content (23.6231ms)
-✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (18.6172ms)
-✔ failed persistence rolls back in-memory mutation (10.6775ms)
+✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (1691.0413ms)
+✔ all student operations return only own work and no session tokens (60.5909ms)
+✔ identity rebinding, unauthorized commands and unknown roles fail (15.4619ms)
+✔ restart clears transient presence while preserving records (18.1444ms)
+✔ polling and unchanged ticks do not write storage (10.0598ms)
+✔ attendance confirmations are idempotent and closed checks reject (32.0863ms)
+✔ malformed operations do not mutate drafts (18.3293ms)
+✔ stale draft versions cannot replace newer confirmed content (21.7914ms)
+✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (15.8402ms)
+✔ failed persistence rolls back in-memory mutation (9.8208ms)
 ℹ tests 10
 ℹ suites 0
 ℹ pass 10
@@ -15,4 +15,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 2056.9676
+ℹ duration_ms 1823.7506

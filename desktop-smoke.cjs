@@ -55,7 +55,20 @@ const fs = require("node:fs"),
     await student
       .getByRole("button", { name: "提交作答", exact: true })
       .click();
-    await student.waitForFunction(() => Boolean(e?.submissions[id]));
+    await student
+      .waitForFunction(() => Boolean(e?.submissions[id]))
+      .catch(async (error) => {
+        console.error(
+          await student.evaluate(() => ({
+            error: document.getElementById("error").textContent,
+            id,
+            dirty,
+            saving,
+            exercise: e,
+          })),
+        );
+        throw error;
+      });
     assert.equal(
       await student.evaluate(async () => {
         try {
