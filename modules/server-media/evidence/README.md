@@ -25,6 +25,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s3_fixture_test` | Actual 60-AU fixture policy test output (see `s3-offline.txt`) |
 | `s3-owner-authorization.txt` | Sanitized S.3 authorization and remaining access blockers |
 | `s3-vps-preflight.txt` | Verified VPS SSH, native build/loader and offline ingest evidence |
+| `s3-live-20261129T073002/` | One bounded SSH-tunnel live S.3 run: 625 decoded frames and resource evidence |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |

@@ -1,0 +1,7 @@
+espresso version: 2.12.84.1031
+mobilecv2: 1.8.19.0902
+ByteNN version: 3.4.26.
+config valid: app_id=present publisher_token=present subscriber_token=present max_seconds=60
+room: state=0
+receiver: remote encoded stream configured
+receiver: encoded_frames=625 bytes=8965255

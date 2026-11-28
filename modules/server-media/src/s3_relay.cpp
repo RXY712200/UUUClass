@@ -190,11 +190,13 @@ int main(int argc, char** argv) {
     bool check_only = false;
     bool allow_live = false;
     bool offline_ingest = false;
+    bool loopback_bind = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--config") == 0 && i + 1 < argc) config_path = argv[++i];
         else if (std::strcmp(argv[i], "--check") == 0) check_only = true;
         else if (std::strcmp(argv[i], "--allow-live") == 0) allow_live = true;
         else if (std::strcmp(argv[i], "--offline-ingest") == 0) offline_ingest = true;
+        else if (std::strcmp(argv[i], "--loopback-bind") == 0) loopback_bind = true;
     }
     if (config_path.empty()) {
         std::cerr << "usage: s3_relay --config <path> [--check] [--allow-live]\n";
@@ -242,7 +244,7 @@ int main(int argc, char** argv) {
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(offline_ingest ? INADDR_LOOPBACK : INADDR_ANY);
+    addr.sin_addr.s_addr = htonl((offline_ingest || loopback_bind) ? INADDR_LOOPBACK : INADDR_ANY);
     addr.sin_port = htons(static_cast<uint16_t>(config.port));
     if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || listen(listener, 1) != 0) {
         std::cerr << "bind/listen failed\n";
@@ -320,32 +322,34 @@ int main(int argc, char** argv) {
         int64_t last_timestamp = -1;
         bool synchronized = false;
         uint64_t videos = 0, idrs = 0;
+        bool stopped = false;
+        bool failed = false;
         while (std::chrono::steady_clock::now() < deadline) {
-            if (!peer.read_exact(header.data(), header.size())) { std::cerr << "offline ingest read failed\n"; break; }
+            if (!peer.read_exact(header.data(), header.size())) { std::cerr << "offline ingest read failed\n"; failed = true; break; }
             const uint32_t size = uuuclass::s3::read_u32(header.data() + 24);
-            if (size > uuuclass::s3::kMaxPayloadBytes) { std::cerr << "offline oversize\n"; break; }
+            if (size > uuuclass::s3::kMaxPayloadBytes) { std::cerr << "offline oversize\n"; failed = true; break; }
             std::vector<uint8_t> bytes(header.begin(), header.end());
             bytes.resize(uuuclass::s3::kHeaderSize + size);
-            if (!peer.read_exact(bytes.data() + uuuclass::s3::kHeaderSize, size)) { std::cerr << "offline truncated\n"; break; }
+            if (!peer.read_exact(bytes.data() + uuuclass::s3::kHeaderSize, size)) { std::cerr << "offline truncated\n"; failed = true; break; }
             uuuclass::s3::Frame frame;
             const auto parsed = uuuclass::s3::decode(bytes.data(), bytes.size(), frame);
-            if (!parsed.ok) { std::cerr << "offline decode: " << parsed.error << "\n"; break; }
-            if (frame.type == uuuclass::s3::FrameType::Stop) { std::cout << "relay offline: videos=" << videos << " idr=" << idrs << "\n"; break; }
-            if (frame.type != uuuclass::s3::FrameType::Video) { std::cerr << "offline unexpected type\n"; break; }
-            if (frame.sequence <= last_sequence || frame.timestamp_us <= last_timestamp) { std::cerr << "offline non-monotonic\n"; break; }
-            if (sha256(frame.payload.data(), frame.payload.size()) != frame.sha256) { std::cerr << "offline hash mismatch\n"; break; }
+            if (!parsed.ok) { std::cerr << "offline decode: " << parsed.error << "\n"; failed = true; break; }
+            if (frame.type == uuuclass::s3::FrameType::Stop) { stopped = true; std::cout << "relay offline: videos=" << videos << " idr=" << idrs << "\n"; break; }
+            if (frame.type != uuuclass::s3::FrameType::Video) { std::cerr << "offline unexpected type\n"; failed = true; break; }
+            if (frame.sequence <= last_sequence || frame.timestamp_us <= last_timestamp) { std::cerr << "offline non-monotonic\n"; failed = true; break; }
+            if (sha256(frame.payload.data(), frame.payload.size()) != frame.sha256) { std::cerr << "offline hash mismatch\n"; failed = true; break; }
             std::string au_error;
             bool idr = false, sps = false, pps = false;
-            if (!uuuclass::s3::validate_video_payload(frame.payload, au_error, idr, sps, pps)) { std::cerr << "offline AU: " << au_error << "\n"; break; }
-            if (idr && (!sps || !pps)) { std::cerr << "offline IDR missing SPS/PPS\n"; break; }
-            if (!idr && !synchronized) { std::cerr << "offline inter before IDR\n"; break; }
+            if (!uuuclass::s3::validate_video_payload(frame.payload, au_error, idr, sps, pps)) { std::cerr << "offline AU: " << au_error << "\n"; failed = true; break; }
+            if (idr && (!sps || !pps)) { std::cerr << "offline IDR missing SPS/PPS\n"; failed = true; break; }
+            if (!idr && !synchronized) { std::cerr << "offline inter before IDR\n"; failed = true; break; }
             if (idr) { synchronized = true; ++idrs; }
             last_sequence = frame.sequence;
             last_timestamp = frame.timestamp_us;
             ++videos;
         }
         SSL_shutdown(ssl); SSL_free(ssl); close(client); SSL_CTX_free(ctx);
-        return videos > 0 ? 0 : 24;
+        return (!failed && stopped && videos > 0) ? 0 : 24;
     }
 
     bytertc::EngineConfig engine_config;
@@ -434,50 +438,52 @@ int main(int argc, char** argv) {
     uint64_t last_sequence = 0;
     int64_t last_timestamp = -1;
     bool got_video = false;
+    bool ingest_error = false;
     bool synchronized = false;
     bool keyframe_request_sent = false;
     while (!stopping.load() && push_error.load() == 0 && std::chrono::steady_clock::now() < deadline &&
            room_events.state_.load() > -2 && engine_events.error_.load() == 0) {
-        if (!peer.read_exact(header.data(), header.size())) break;
-        if (std::memcmp(header.data(), uuuclass::s3::kMagic.data(), 4) != 0) { std::cerr << "bad ingest magic\n"; break; }
+        if (!peer.read_exact(header.data(), header.size())) { ingest_error = true; break; }
+        if (std::memcmp(header.data(), uuuclass::s3::kMagic.data(), 4) != 0) { std::cerr << "bad ingest magic\n"; ingest_error = true; break; }
         const uint32_t size = uuuclass::s3::read_u32(header.data() + 24);
-        if (size > uuuclass::s3::kMaxPayloadBytes) { std::cerr << "ingest payload too large\n"; break; }
+        if (size > uuuclass::s3::kMaxPayloadBytes) { std::cerr << "ingest payload too large\n"; ingest_error = true; break; }
         std::vector<uint8_t> bytes(header.begin(), header.end());
         bytes.resize(uuuclass::s3::kHeaderSize + size);
-        if (!peer.read_exact(bytes.data() + uuuclass::s3::kHeaderSize, size)) { std::cerr << "truncated ingest payload\n"; break; }
+        if (!peer.read_exact(bytes.data() + uuuclass::s3::kHeaderSize, size)) { std::cerr << "truncated ingest payload\n"; ingest_error = true; break; }
         uuuclass::s3::Frame frame;
         const auto parsed = uuuclass::s3::decode(bytes.data(), bytes.size(), frame);
-        if (!parsed.ok) { std::cerr << "ingest decode failed: " << parsed.error << "\n"; break; }
+        if (!parsed.ok) { std::cerr << "ingest decode failed: " << parsed.error << "\n"; ingest_error = true; break; }
         if (frame.type == uuuclass::s3::FrameType::Stop) break;
-        if (frame.type != uuuclass::s3::FrameType::Video) { std::cerr << "unexpected ingest type\n"; break; }
+        if (frame.type != uuuclass::s3::FrameType::Video) { std::cerr << "unexpected ingest type\n"; ingest_error = true; break; }
         if (frame.sequence <= last_sequence || frame.timestamp_us <= last_timestamp) {
-            std::cerr << "non-monotonic ingest sequence/timestamp\n"; break;
+            std::cerr << "non-monotonic ingest sequence/timestamp\n"; ingest_error = true; break;
         }
         if (sha256(frame.payload.data(), frame.payload.size()) != frame.sha256) {
-            std::cerr << "ingest SHA256 mismatch\n"; break;
+            std::cerr << "ingest SHA256 mismatch\n"; ingest_error = true; break;
         }
         std::string au_error;
         bool idr = false, sps = false, pps = false;
         if (!uuuclass::s3::validate_video_payload(frame.payload, au_error, idr, sps, pps)) {
-            std::cerr << "invalid video access unit: " << au_error << "\n"; break;
+            std::cerr << "invalid video access unit: " << au_error << "\n"; ingest_error = true; break;
         }
         if (idr && (!sps || !pps)) {
-            std::cerr << "IDR access unit is missing SPS/PPS\n"; break;
+            std::cerr << "IDR access unit is missing SPS/PPS\n"; ingest_error = true; break;
         }
         if (!idr && !synchronized) {
-            std::cerr << "inter access unit received before IDR/SPS/PPS synchronization\n"; break;
+            std::cerr << "inter access unit received before IDR/SPS/PPS synchronization\n"; ingest_error = true; break;
         }
         if (idr) synchronized = true;
         if (idr != ((frame.flags & uuuclass::s3::kFlagIdr) != 0) ||
             sps != ((frame.flags & uuuclass::s3::kFlagSps) != 0) ||
             pps != ((frame.flags & uuuclass::s3::kFlagPps) != 0)) {
-            std::cerr << "ingest flags do not match NALs\n"; break;
+            std::cerr << "ingest flags do not match NALs\n"; ingest_error = true; break;
         }
         last_sequence = frame.sequence;
         last_timestamp = frame.timestamp_us;
         got_video = true;
         if (!queue.push(std::move(frame), au_error)) {
             std::cerr << "queue reject: " << au_error << "\n";
+            ingest_error = true;
             peer.send_control(uuuclass::s3::FrameType::KeyframeRequest);
             break;
         }
@@ -485,6 +491,7 @@ int main(int argc, char** argv) {
         if (need_key && !keyframe_request_sent) {
             if (!peer.send_control(uuuclass::s3::FrameType::KeyframeRequest)) {
                 std::cerr << "keyframe request send failed\n";
+                ingest_error = true;
                 break;
             }
             keyframe_request_sent = true;
@@ -510,6 +517,6 @@ int main(int argc, char** argv) {
               << " push_error=" << push_error.load() << " room_state=" << final_room_state
               << " got_video=" << got_video << "\n";
     if (!got_video || pushed.load() < 30 || push_error.load() != 0 ||
-        hash_mismatch.load() != 0 || final_room_state != 0) return 23;
+        hash_mismatch.load() != 0 || final_room_state != 0 || ingest_error) return 23;
     return 0;
 }
