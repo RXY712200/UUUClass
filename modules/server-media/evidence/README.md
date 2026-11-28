@@ -18,7 +18,8 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s2-offline.txt` | S.2 MSVC build/link/load/config-check and fixture summary |
 | `s2-toolchains.txt` | S.2 local toolchain availability |
 | `s2-owner-authorization.txt` | Sanitized owner authorization and budget cap |
-| `s2-live-attempt-20261129T0618/` | One live attempt: publisher success, receiver invalid-token failure, sanitized logs |
+| `s2-live-attempt-20261129T0618/` | First live attempt: publisher success, receiver invalid-token failure |
+| `s2-live-attempt-20261129T0631/` | Successful two-client attempt: 681 received/decoded frames and stills |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |

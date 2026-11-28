@@ -16,3 +16,7 @@ Date: 2026-11-29 (Asia/Singapore)
 The exact package name, remaining minutes, 1080p billing ratio and settlement
 delay were not supplied in the authorization response; they remain required for
 usage accounting before a run.
+
+Second authorization (2026-11-29): one additional attempt after subscriber-token
+regeneration, 60 seconds per process, 4 participant-minutes total, within the
+confirmed free allowance. Used for the 06:31 attempt; no retry.
