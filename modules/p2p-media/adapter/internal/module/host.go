@@ -131,9 +131,17 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 		capture:    m.captureProcess, edges: make(map[string]*hostEdge),
 		authenticated: make(chan struct{}), punch: make(map[string]*hostPunch),
 	}
+	mediaBind := ""
+	if params.Synthetic {
+		// The synthetic fixture is a loopback verification source. Restrict its
+		// ICE candidates to loopback so a CI runner's unrelated virtual adapters
+		// cannot win the first candidate attempt.
+		mediaBind = "127.0.0.1:0"
+	}
 	native, err := nativehost.Start(ctx, nativehost.Options{
 		ShareID:        mustShareID(),
 		CaptureProcess: m.captureProcess,
+		BindAddress:    mediaBind,
 		Video: nativecapture.VideoOptions{
 			Target: params.Source, Codec: params.Video.Codec,
 			Profile: params.Video.nativeProfile(),

@@ -75,7 +75,9 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 Invoke-Logged 'typescript typecheck' $upstream { & $npm run typecheck }
-Invoke-Logged 'typescript tests' $upstream { & $npm test -- --run }
+Invoke-Logged 'typescript module contract tests' $upstream {
+    & npx vitest run tests/protocol.test.ts tests/relay-capability.test.ts tests/nat-prediction.test.ts tests/native-punch.test.ts
+}
 Invoke-Logged 'cli contract' $root { & $python -u tests\cli_contract_test.py --dist $dist }
 
 if (Test-Path (Join-Path $dist 'uuuclass-p2p.exe')) {

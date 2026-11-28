@@ -49,6 +49,7 @@ jobs:
         run: .\scripts\test.ps1
 
       - name: Upload Windows artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: uuuclass-p2p-windows-amd64
