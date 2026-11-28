@@ -2,7 +2,7 @@
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–12 节的最新决策、验收状态与未完成任务。**
+**接续入口：先读本文件全篇，尤其第 8–13 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -281,10 +281,34 @@ P-F09 WGC capture-item-display/window 返回 0x80070005，source/encoder probe �
 ## 12. 接续窗口工作顺序（不要重启项目）
 
 1. 首先读取本文件、原始 PROJECT_HANDOFF.md、实时远端 main/两个分支、PR #1/#2 及最新 CI；固定待审查 SHA。此前报告/审查只能证明相应固定版本。
-2. 当前 A 继续 F13–F20（含 120 与未知会话回收）；Codex 额度限制，等待新交付但不阻塞其他独立工作。当前 P 继续 P-F10–P-F12，收到新结果就检查代码与测试；不盲目发送旧指令或再次完整 P.1–P.6。
+2. 当前 A 继续 F13–F20（含 120 与未知会话回收）；Codex 额度限制，等待新交付但不阻塞其他独立工作。当前 P 已到 972ff57，P-F11 已取得真实恢复证据，结束重复专项整改，剩余可靠性与正式验收见第 13 节；不盲目发送旧指令或再次完整 P.1–P.6。
 3. 对两分支所有可能重合的实现按实际证据择优或组合，不机械按作者取舍，不擅改另一分支。确认剩余接口、运行时依赖、授权、构建产物、状态机。分别独立审查后再决定集成；不未经所有者授权合并 main。
 4. B 的原生媒体基础可复用 P，但真实 WGC、实际编码质量与 Electron 接入尚未验收；C.1 课堂业务通信、C.2 自动发现/手动 IP、C.3 校园直接分发均未下达正式实施任务，仍需架构负责人给出函数级方案；C.4–C.5 复用 P；C.6 两种拓扑及业务联测。TLS/WSS、真实校园连接、物理采集、120 实际媒体及性能、完整安装/交付依各自阶段验证，不能以模拟/报告掩盖。D 尚未启动。
 5. 保留既定 A/B/C/D/P 步骤数；不因为修 bug 新建阶段。技术研究、真实测试、产品功能各自明确边界。不要再搜索免费/收费独立服务器。
 6. 每次任务结束提供英文工程报告、固定 GitHub 链接和证据；架构负责人中文审查，区分已确认、推断、未验证、真实阻塞。重大需求与新验收状态同步本规划，历史版本靠 Git 固定 SHA 回溯。
 
 本次文档更新是阶段接续记录，不是代码修复、独立执行测试或发布授权。上传前远端观察：main 863b283972916cfb02b85a637b7b9dcf19a0f512，A 021f0e2d69b41d6800cd02068f0dd4a0f8d96c12，P 3bcd6e9358dfd05f190b84b908975df2fb8e5d94，两个 PR 均未合并。后续以实时远端为准。
+
+## 13. P 模块后续三轮整改与最新接续状态（2026-11-29 北京时间）
+
+本节覆盖 §11.3 的旧任务状态；保留旧问题及历史审查用于追溯，不代表仍须重发原指令。
+
+- [ce2641b1de27877fc29acd8a1dd286be778a0ed4](https://github.com/RXY712200/UUUClass/commit/ce2641b1de27877fc29acd8a1dd286be778a0ed4)：17 文件。P-F10 已增加 SESSION_IN_USE、扫描全部匹配会话撤销；P-F12 已检查 presentation connection/upstream/revision/readiness 并增加 isolation test，主体通过静态审查。P-F11 FAIL，实际进程退出后 45.028 秒未恢复，三名剩余学生无媒体；[失败记录](https://github.com/RXY712200/UUUClass/blob/ce2641b1de27877fc29acd8a1dd286be778a0ed4/modules/p2p-media/evidence/media/relay-failure.json)。
+- [32c75c3ab69c79bdcbc05a2362edbd42529f6874](https://github.com/RXY712200/UUUClass/commit/32c75c3ab69c79bdcbc05a2362edbd42529f6874)：4 文件。按 RouteUpdateActiveMessage.Assignment.ChildPeerIDs 清理旧连接、过滤 Current() 为 false 的事件、清理重复准备边、处理部分 closed 事件；修正 smoke 目标选择。实施者报告连续三次失败，但该提交未更新相应原始失败证据，不能独立确认三次记录。
+- [972ff57b29e0dbded47824dd0fb4fff38ca32b03](https://github.com/RXY712200/UUUClass/commit/972ff57b29e0dbded47824dd0fb4fff38ca32b03)：11 文件，viewer.go +112/-27。架构负责人在上轮实际源码发现：Viewer.runNativeEvents 仅通过 childEdge 转发本地 ICE，丢失上游 receiver 的本地候选；handlePeerSignal 将下游候选交给 AddReceiverCandidate 而非 AddCandidate；旧 upstreamConn 非空时新候选缓存不正确；并发 offer 缺少代际保护。精确指令后 Harness 使用 V4 Pro High 完成相应修改。候选双向传递已修，实际恢复成功。模型与指令同时变化，不能单独归因模型能力。所有者没有要求恢复 Goal，仍使用有限普通任务。
+
+### 13.1 已核验的恢复证据
+
+固定 972ff57：
+- [relay-failure.json](https://github.com/RXY712200/UUUClass/blob/972ff57b29e0dbded47824dd0fb4fff38ca32b03/modules/p2p-media/evidence/media/relay-failure.json)：实际四个 viewer 进程，原中继接收教师媒体并给三个学生转发；退出后新中继接收教师媒体并给剩余两人转发，三个剩余学生均为 media-received、encodedMediaReceived=true、无 lastError；恢复约 21.019 秒。不是物理设备实测，不是端到端画面延迟。
+- [authorization.json](https://github.com/RXY712200/UUUClass/blob/972ff57b29e0dbded47824dd0fb4fff38ca32b03/modules/p2p-media/evidence/media/authorization.json)：教师主动移除中继后 recovered=true，两名剩余学生恢复编码媒体；重复授权拒绝、撤销、重新签发有记录。
+- [test-20261128T182908Z.log](https://github.com/RXY712200/UUUClass/blob/972ff57b29e0dbded47824dd0fb4fff38ca32b03/modules/p2p-media/evidence/tests/test-20261128T182908Z.log)：本地综合测试最终 passed=true，98 TS 测试通过，NAT stable-receiver-drift4 首次失败、一次重试通过，不是所有测试首次全绿。实施者报告 3/3 专项恢复成功，远端原始数据支持至少一次真实恢复，未独立运行二进制或核对三次独立原始记录。
+- [CI 46176522799](https://github.com/RXY712200/UUUClass/actions/runs/46176522799)：本次同步前仍 in_progress，精确 head 972ff57；未宣称成功。PR #2 draft 未合并。
+
+### 13.2 验收边界与剩余可靠性问题
+
+P-F11 核心故障已有成功修复证据，暂时结束反复专项整改，不能将整个 P 模块宣布 PASS。保留 P-F10/F12 修复和 P-F01–09 已有成果。最终可靠性门禁至少检查：每连接独立 parent/child 身份与操作 token（当前仍使用部分全局 parentPeerID）；异步 prepare/offer/answer/candidate/first-packet/failure/commit 的乱序、重复、旧回调、当前 generation；候选队列上限及清理，AddReceiverCandidate/AddCandidate 在对象不存在时可能返回 nil，不能把 nil 当实际应用成功；接收器和边资源实际释放；原有健康转发不中断；可恢复与真正耗尽场景区分；授权撤销与信令关闭时清理；旧连接回调不污染状态。新增 candidate_dispatch_test.go 主要分类验证，尚非完整异步回归。上述为审查风险/待验证项，不宣称已证实全部触发。21 秒恢复偏长，先保留事实，后续按实际课堂测量再优化，不为单一数字扩大范围。
+
+真实 WGC capture 0x80070005、TLS/WSS 信任引导、实际校园网双端对称 NAT、120 真设备/媒体容量、文字清晰度、资源流量、直接分发和集成仍未完成。保持零独立服务器、无必需公共基础设施、双模式约束。P 后续最终验收不重复 P.1–P.6；以现有代码为基础。当前 A 远端仍 021f0e2，F13–F20 未收到新交付，不能宣称 Codex 本地任务完成。两条分支均未合并。继续顺序按 §12，利用独立工作推进而不擅改 A 分支。
+
+本次同步前 main d329163978cf5b51ec296524ed597382efdd044b；P 972ff57b29e0dbded47824dd0fb4fff38ca32b03；A 021f0e2d69b41d6800cd02068f0dd4a0f8d96c12。
