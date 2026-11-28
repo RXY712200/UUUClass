@@ -23,3 +23,8 @@ jobs:
             desktop-evidence.png
             gallery-106-evidence.png
             gallery-measurements.json
+      - run: node build-demo.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UUUCLASS-Windows-local-demo
+          path: demo/UUUCLASS
