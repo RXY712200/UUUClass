@@ -1,0 +1,72 @@
+name: p2p-media
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [module/p2p-media]
+    paths:
+      - "modules/p2p-media/**"
+      - ".github/workflows/p2p-media.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: modules/p2p-media
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.4"
+          cache-dependency-path: |
+            modules/p2p-media/upstream/piik/go.sum
+            modules/p2p-media/adapter/go.sum
+            modules/p2p-media/tests/go/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: modules/p2p-media/upstream/piik/package-lock.json
+
+      - name: Add MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build module and native capture
+        shell: pwsh
+        run: .\scripts\build.ps1
+
+      - name: Run module tests
+        shell: pwsh
+        run: .\scripts\test.ps1
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: uuuclass-p2p-windows-amd64
+          path: |
+            modules/p2p-media/dist/uuuclass-p2p.exe
+            modules/p2p-media/dist/runtime/native/piik-capture.exe
+            modules/p2p-media/dist/SHA256SUMS.txt
+            modules/p2p-media/dist/LICENSE
+            modules/p2p-media/dist/THIRD-PARTY-NOTICES.md
+            modules/p2p-media/dist/UPSTREAM_REVISION
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: uuuclass-p2p-evidence
+          path: modules/p2p-media/evidence/
+          if-no-files-found: warn
+          retention-days: 14

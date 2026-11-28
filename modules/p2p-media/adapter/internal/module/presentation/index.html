@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>UUUCLASS 屏幕分发</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="mark" aria-hidden="true">U</span>
+          <div>
+            <h1>UUUCLASS 屏幕分发</h1>
+            <p id="role-line">正在初始化本地播放组件</p>
+          </div>
+        </div>
+        <div class="live" id="live-badge" data-state="connecting">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="live-text">连接中</span>
+        </div>
+      </header>
+
+      <section class="stage" id="stage">
+        <video id="screen" autoplay muted playsinline></video>
+        <div class="empty" id="empty-state">
+          <div class="empty-card">
+            <span class="spinner" aria-hidden="true"></span>
+            <h2 id="empty-title">正在等待教师画面</h2>
+            <p id="empty-detail">媒体连接建立后，画面会自动显示在这里。</p>
+          </div>
+        </div>
+        <div class="corner" id="resolution"></div>
+      </section>
+
+      <aside class="status-panel" aria-label="媒体状态">
+        <div class="status-row">
+          <span class="label">角色</span>
+          <strong id="role-value">—</strong>
+        </div>
+        <div class="status-row">
+          <span class="label">播放</span>
+          <strong id="playback-value">等待中</strong>
+        </div>
+        <div class="status-row">
+          <span class="label">连接</span>
+          <strong id="connection-value">—</strong>
+        </div>
+        <div class="status-row">
+          <span class="label">转发</span>
+          <strong id="relay-value">由教师端分配</strong>
+        </div>
+        <p class="hint" id="hint">
+          本页面由 UUUCLASS 媒体模块在 127.0.0.1 上提供，不加载外部脚本，也不暴露 Electron 接口。
+        </p>
+      </aside>
+    </main>
+  </body>
+</html>

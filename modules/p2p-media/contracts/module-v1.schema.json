@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://uuuclass.local/contracts/module-v1.schema.json",
+  "title": "UUUCLASS P2P media module protocol v1",
+  "description": "NDJSON envelopes and method/event payloads. The x-response-map extension maps each method to its result definition.",
+  "oneOf": [
+    { "$ref": "#/$defs/request" },
+    { "$ref": "#/$defs/event" }
+  ],
+  "$defs": {
+    "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "details": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "required": ["version", "id", "method", "params"],
+      "properties": {
+        "version": { "const": 1 },
+        "id": { "$ref": "#/$defs/id" },
+        "method": {
+          "enum": [
+            "module.info", "module.shutdown", "capture.listSources",
+            "host.start", "host.stop", "viewer.join", "viewer.leave",
+            "media.getStatus", "relay.getStatus", "relay.setPolicy",
+            "diagnostics.getSnapshot"
+          ]
+        },
+        "params": { "type": "object" }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "properties": { "method": { "const": "capture.listSources" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/captureListSourcesParams" } } }
+        },
+        {
+          "if": { "properties": { "method": { "const": "host.start" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/hostStartParams" } } }
+        },
+        {
+          "if": { "properties": { "method": { "const": "viewer.join" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/viewerJoinParams" } } }
+        },
+        {
+          "if": { "properties": { "method": { "const": "relay.setPolicy" } } },
+          "then": { "properties": { "params": { "$ref": "#/$defs/relaySetPolicyParams" } } }
+        }
+      ]
+    },
+    "response": {
+      "type": "object",
+      "required": ["version", "id", "ok"],
+      "properties": {
+        "version": { "const": 1 },
+        "id": { "$ref": "#/$defs/id" },
+        "ok": { "type": "boolean" },
+        "result": { "type": "object" },
+        "error": { "$ref": "#/$defs/error" }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        { "properties": { "ok": { "const": true } }, "required": ["result"] },
+        { "properties": { "ok": { "const": false } }, "required": ["error"] }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "required": ["version", "event", "data"],
+      "properties": {
+        "version": { "const": 1 },
+        "event": {
+          "enum": [
+            "host.ready", "host.stopped", "viewer.state", "media.firstFrame",
+            "media.state", "media.interrupted", "media.recovered",
+            "relay.capability", "relay.quality", "route.changed", "module.error"
+          ]
+        },
+        "data": { "type": "object" }
+      },
+      "additionalProperties": false
+    },
+    "captureListSourcesParams": {
+      "type": "object",
+      "properties": { "includeCapabilities": { "type": "boolean" } },
+      "additionalProperties": false
+    },
+    "hostStartParams": {
+      "type": "object",
+      "required": ["classroomId", "source", "bind", "video", "relay", "nat"],
+      "properties": {
+        "classroomId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 256 },
+        "source": { "$ref": "#/$defs/captureTarget" },
+        "bind": {
+          "type": "object",
+          "properties": {
+            "address": { "type": "string" },
+            "port": { "type": "integer", "minimum": 0, "maximum": 65535 },
+            "advertisedAddress": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "video": { "$ref": "#/$defs/videoParams" },
+        "relay": { "$ref": "#/$defs/relayPolicy" },
+        "nat": { "$ref": "#/$defs/natParams" },
+        "presentation": { "type": "boolean" },
+        "synthetic": { "type": "boolean", "description": "Verification-only; never a production claim" }
+      },
+      "additionalProperties": false
+    },
+    "viewerJoinParams": {
+      "type": "object",
+      "required": ["classroomId", "relay"],
+      "anyOf": [
+        { "required": ["endpoint", "roomId", "viewerGrant"] },
+        { "required": ["inviteUrl"] }
+      ],
+      "properties": {
+        "classroomId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "endpoint": { "type": "string" },
+        "roomId": { "type": "string" },
+        "viewerGrant": { "type": "string" },
+        "inviteUrl": { "type": "string" },
+        "displayName": { "type": "string", "maxLength": 256 },
+        "relay": { "$ref": "#/$defs/relayPolicy" },
+        "presentation": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "relaySetPolicyParams": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "capacity": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "class": { "$ref": "#/$defs/capabilityClass" },
+        "preferredParentPeerIds": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
+        "minHealthyFps": { "type": "number", "minimum": 0, "maximum": 240 },
+        "maxEvidenceAgeMs": { "type": "integer", "minimum": 1000, "maximum": 60000 },
+        "minAvailableKbps": { "type": "number", "minimum": 0 },
+        "allowUnknownAsFallback": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "captureTarget": {
+      "type": "object",
+      "required": ["kind", "sourceId", "title"],
+      "properties": {
+        "kind": { "enum": ["display", "window", "picker"] },
+        "sourceId": { "type": "string", "pattern": "^[1-9][0-9]{0,19}$" },
+        "pid": { "type": "integer", "minimum": 0 },
+        "creationTime": { "type": "string" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 512 }
+      },
+      "additionalProperties": false
+    },
+    "videoParams": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "integer", "minimum": 2, "maximum": 8192 },
+        "height": { "type": "integer", "minimum": 2, "maximum": 8192 },
+        "framerate": { "type": "integer", "minimum": 1, "maximum": 240 },
+        "bitrate": { "type": "integer", "minimum": 100000 },
+        "codec": { "enum": ["auto", "h264", "vp8"] },
+        "degradationPreference": { "enum": ["maintain-resolution", "balanced", "maintain-framerate"] }
+      },
+      "additionalProperties": false
+    },
+    "relayPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "capacity": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "class": { "$ref": "#/$defs/capabilityClass" },
+        "preferredParentPeerIds": { "type": "array", "maxItems": 8, "items": { "type": "string" } }
+      },
+      "additionalProperties": false
+    },
+    "capabilityClass": { "enum": ["preferred", "fallback", "unavailable"] },
+    "natParams": {
+      "type": "object",
+      "properties": {
+        "localStun": { "type": "boolean" },
+        "localStunPort": { "type": "integer", "minimum": 0, "maximum": 65535 },
+        "stunSurveyUrls": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 3,
+          "items": { "type": "string", "pattern": "^[sS][tT][uU][nN]:" }
+        },
+        "portMapping": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "x-response-map": {
+    "module.info": "moduleInfoResult",
+    "module.shutdown": "stoppedResult",
+    "capture.listSources": "captureListSourcesResult",
+    "host.start": "hostStartResult",
+    "host.stop": "stoppedResult",
+    "viewer.join": "viewerJoinResult",
+    "viewer.leave": "leftResult",
+    "media.getStatus": "mediaStatusResult",
+    "relay.getStatus": "relayStatusResult",
+    "relay.setPolicy": "relayStatusResult",
+    "diagnostics.getSnapshot": "diagnosticsResult"
+  }
+}

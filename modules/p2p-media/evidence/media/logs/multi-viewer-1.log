@@ -1,0 +1,12 @@
+time=2026-11-29T00:30:50.569+08:00 level=INFO msg="viewer joined" room=3716 peer=arfjIM3v-iS5OL00VnuTXw capacity=3
+time=2026-11-29T00:30:50.633+08:00 level=INFO msg="viewer accepting offer" connection=route_coN8JDQstXGcxH5rbfG9pA parent=inpbCCkxYZ1gG7ppLkv6Kw
+time=2026-11-29T00:30:50.692+08:00 level=INFO msg="viewer edge state" connection=route_coN8JDQstXGcxH5rbfG9pA state=connecting
+time=2026-11-29T00:30:50.692+08:00 level=INFO msg="viewer answer sent" connection=route_coN8JDQstXGcxH5rbfG9pA parent=inpbCCkxYZ1gG7ppLkv6Kw punched=false
+time=2026-11-29T00:30:51.719+08:00 level=INFO msg="viewer edge state" connection=route_coN8JDQstXGcxH5rbfG9pA state=connected
+time=2026-11-29T00:30:51.721+08:00 level=INFO msg="viewer received video packet" connection=route_coN8JDQstXGcxH5rbfG9pA first=true revision=3
+time=2026-11-29T00:30:54.500+08:00 level=INFO msg="viewer edge state" connection=route_rie7ND3GaJvaQpWiwlGViQ state=connecting
+time=2026-11-29T00:30:55.527+08:00 level=INFO msg="viewer edge state" connection=route_rie7ND3GaJvaQpWiwlGViQ state=connected
+time=2026-11-29T00:30:58.288+08:00 level=INFO msg="viewer edge state" connection=route_sjA5Q_9tLiJMSO5dyNz9dQ state=connecting
+time=2026-11-29T00:30:59.313+08:00 level=INFO msg="viewer edge state" connection=route_sjA5Q_9tLiJMSO5dyNz9dQ state=connected
+time=2026-11-29T00:31:31.922+08:00 level=INFO msg="viewer edge state" connection=route_M8lwMlRqktj2RH3hcE4IVw state=closed
+time=2026-11-29T00:31:31.923+08:00 level=INFO msg="module stopped"
