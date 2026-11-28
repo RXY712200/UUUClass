@@ -40,6 +40,14 @@ const fs = require("node:fs"),
       .getByRole("button", { name: "确认签到", exact: true })
       .click();
     await student.evaluate(async () => {
+      h.setValue("first draft");
+      const pending = save("draft");
+      h.setValue("newer edit");
+      await pending;
+      if (!dirty) throw Error("Save acknowledgment erased newer edits");
+      await save("draft");
+    });
+    await student.evaluate(async () => {
       h.setValue("<h1>Submitted</h1><script>parent.hacked=true</script>");
       s.setValue("h1{color:red}");
       await save("draft");

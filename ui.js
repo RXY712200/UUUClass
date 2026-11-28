@@ -90,7 +90,7 @@ function button(parent, label, fn) {
 const ctl = $("controls");
 if (teacher) {
   ctl.innerHTML =
-    '<input id="title" placeholder="课堂名称 / 练习要求"><input id="minutes" type="number" min="1" max="240" value="3"><textarea id="roster" placeholder="学号列表：用换行或逗号分隔"></textarea><input id="file" type="file" accept=".txt,.csv"><input id="first" value="001"><input id="last" value="106">';
+    '<input id="title" placeholder="课堂名称 / 练习要求">练习时长（分钟）<input id="minutes" type="number" min="1" max="240" value="3"><textarea id="roster" placeholder="学号列表：用换行或逗号分隔"></textarea><input id="file" type="file" accept=".txt,.csv">起始学号<input id="first" value="001">结束学号<input id="last" value="106">';
   $("file").onchange = async () => {
     $("roster").value = await $("file").files[0].text();
   };
@@ -122,15 +122,6 @@ if (teacher) {
     source: correctionSource,
   });
   button(ctl, "保存到题库", () => act("prepare", definition()));
-  button(ctl, "载入最近练习", () => {
-    const d = state.library.at(-1);
-    if (d) {
-      $("title").value = d.title;
-      $("minutes").value = d.minutes;
-      h.setValue(d.html);
-      s.setValue(d.css);
-    }
-  });
   button(ctl, "空白模板", () => {
     h.setValue("");
     s.setValue("");
@@ -142,13 +133,6 @@ if (teacher) {
   button(ctl, "发布练习", () => act("publish", definition()));
   button(ctl, "提前结束练习", () => act("stop", { exercise: e.id }));
   button(ctl, "结束课堂", () => act("end"));
-  button(ctl, "历史记录", () => {
-    const w = $("gallery");
-    w.replaceChildren();
-    const pre = document.createElement("pre");
-    pre.textContent = JSON.stringify(state.classes, null, 2);
-    w.append(pre);
-  });
 } else {
   ctl.innerHTML = '<input id="studentId" placeholder="学号">';
   button(ctl, "加入课堂", async () => {
