@@ -189,10 +189,12 @@ int main(int argc, char** argv) {
     std::string config_path;
     bool check_only = false;
     bool allow_live = false;
+    bool offline_ingest = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--config") == 0 && i + 1 < argc) config_path = argv[++i];
         else if (std::strcmp(argv[i], "--check") == 0) check_only = true;
         else if (std::strcmp(argv[i], "--allow-live") == 0) allow_live = true;
+        else if (std::strcmp(argv[i], "--offline-ingest") == 0) offline_ingest = true;
     }
     if (config_path.empty()) {
         std::cerr << "usage: s3_relay --config <path> [--check] [--allow-live]\n";
@@ -212,10 +214,12 @@ int main(int argc, char** argv) {
         std::cout << "relay check: config and TLS files present; no socket or RTC initialization\n";
         return 0;
     }
-    const char* live = std::getenv("UUUCLASS_S3_LIVE");
-    if (!allow_live || live == nullptr || std::strcmp(live, "1") != 0) {
-        std::cerr << "live run refused: pass --allow-live and set UUUCLASS_S3_LIVE=1 exactly\n";
-        return 4;
+    if (!offline_ingest) {
+        const char* live = std::getenv("UUUCLASS_S3_LIVE");
+        if (!allow_live || live == nullptr || std::strcmp(live, "1") != 0) {
+            std::cerr << "live run refused: pass --allow-live and set UUUCLASS_S3_LIVE=1 exactly\n";
+            return 4;
+        }
     }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(config.max_seconds);
 
@@ -238,7 +242,7 @@ int main(int argc, char** argv) {
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = htonl(INADDR_ANY);
+    addr.sin_addr.s_addr = htonl(offline_ingest ? INADDR_LOOPBACK : INADDR_ANY);
     addr.sin_port = htons(static_cast<uint16_t>(config.port));
     if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 || listen(listener, 1) != 0) {
         std::cerr << "bind/listen failed\n";
@@ -305,6 +309,43 @@ int main(int argc, char** argv) {
         uuuclass::s3::read_u32(hello.payload.data() + 8) != 15 ||
         uuuclass::s3::read_u32(hello.payload.data() + 12) != 1) {
         std::cerr << "HELLO invalid\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); return 15;
+    }
+
+    if (offline_ingest) {
+        if (!peer.send_control(uuuclass::s3::FrameType::Ready)) {
+            std::cerr << "offline READY send failed\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); return 22;
+        }
+        std::cout << "relay offline: READY\n";
+        uint64_t last_sequence = 0;
+        int64_t last_timestamp = -1;
+        bool synchronized = false;
+        uint64_t videos = 0, idrs = 0;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (!peer.read_exact(header.data(), header.size())) { std::cerr << "offline ingest read failed\n"; break; }
+            const uint32_t size = uuuclass::s3::read_u32(header.data() + 24);
+            if (size > uuuclass::s3::kMaxPayloadBytes) { std::cerr << "offline oversize\n"; break; }
+            std::vector<uint8_t> bytes(header.begin(), header.end());
+            bytes.resize(uuuclass::s3::kHeaderSize + size);
+            if (!peer.read_exact(bytes.data() + uuuclass::s3::kHeaderSize, size)) { std::cerr << "offline truncated\n"; break; }
+            uuuclass::s3::Frame frame;
+            const auto parsed = uuuclass::s3::decode(bytes.data(), bytes.size(), frame);
+            if (!parsed.ok) { std::cerr << "offline decode: " << parsed.error << "\n"; break; }
+            if (frame.type == uuuclass::s3::FrameType::Stop) { std::cout << "relay offline: videos=" << videos << " idr=" << idrs << "\n"; break; }
+            if (frame.type != uuuclass::s3::FrameType::Video) { std::cerr << "offline unexpected type\n"; break; }
+            if (frame.sequence <= last_sequence || frame.timestamp_us <= last_timestamp) { std::cerr << "offline non-monotonic\n"; break; }
+            if (sha256(frame.payload.data(), frame.payload.size()) != frame.sha256) { std::cerr << "offline hash mismatch\n"; break; }
+            std::string au_error;
+            bool idr = false, sps = false, pps = false;
+            if (!uuuclass::s3::validate_video_payload(frame.payload, au_error, idr, sps, pps)) { std::cerr << "offline AU: " << au_error << "\n"; break; }
+            if (idr && (!sps || !pps)) { std::cerr << "offline IDR missing SPS/PPS\n"; break; }
+            if (!idr && !synchronized) { std::cerr << "offline inter before IDR\n"; break; }
+            if (idr) { synchronized = true; ++idrs; }
+            last_sequence = frame.sequence;
+            last_timestamp = frame.timestamp_us;
+            ++videos;
+        }
+        SSL_shutdown(ssl); SSL_free(ssl); close(client); SSL_CTX_free(ctx);
+        return videos > 0 ? 0 : 24;
     }
 
     bytertc::EngineConfig engine_config;

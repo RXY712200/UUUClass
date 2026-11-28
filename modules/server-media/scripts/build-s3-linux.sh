@@ -40,6 +40,14 @@ OPENSSL_LIBS="$(pkg-config --libs openssl)"
   -o "$BUILD/s3_wire_test"
 "$BUILD/s3_wire_test"
 
+"$CXX" -std=c++17 -O2 -Wall -Wextra \
+  -I "$ROOT/src" "$ROOT/tests/s3_fixture_test.cpp" \
+  "$ROOT/src/s3_wire.cpp" \
+  -o "$BUILD/s3_fixture_test"
+if [ -n "${FIXTURE:-}" ]; then
+  "$BUILD/s3_fixture_test" "$FIXTURE"
+fi
+
 echo "ELF dependencies:"
 LDD_OUTPUT="$(ldd "$BUILD/s3_relay")"
 echo "$LDD_OUTPUT"

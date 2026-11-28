@@ -1,0 +1,47 @@
+# S.3 native VPS preflight — 2026-11-29
+
+Host: 47.94.136.122, port 22, user admin.
+SSH host-key verification: ED25519 fingerprint
+`SHA256:k22UFf9zsOEjfvZtIVDwhOXxhddPm2IzpuvYn7J4Cp8` matched before login.
+Authentication: dedicated local ED25519 key, `BatchMode=yes`, strict known-hosts.
+
+## Environment
+
+- Ubuntu 24.04.2 LTS x86-64, kernel 6.8.0-63-generic.
+- 2 vCPU, 894 MiB RAM, 30 GiB disk, 26 GiB free.
+- SSH port 22; only SSH and systemd-resolved listeners observed.
+- UFW inactive; no firewall change made.
+- Existing services/SSH configuration preserved. `apt` restarted ssh.service but
+  did not alter SSH configuration; a new connection succeeded afterward.
+- Installed only `libssl-dev`, `pkg-config`, `unzip` for the native build.
+
+## Native build
+
+SDK: pinned Linux Server 3.60.107.700, external at
+`/home/admin/uuuclass-s3/sdk/...`. Vendor files are not in the repository.
+
+Compiler: g++ 13.3.0; OpenSSL 3.0.13; Ubuntu build-essential present.
+
+Build/link/loader:
+- `s3_relay` built at `~/uuuclass-s3/evidence/build/s3_relay` (92 KiB).
+- `ldd` resolved `libVolcEngineRTC.so`, `libbytenn.so`, OpenSSL 3, libatomic,
+  pthread, libc and libstdc++ with no "not found" entries.
+- Loader-only `--check` with a synthetic offline config: exit 0, RSS 14.7 MiB.
+- No RTC engine, socket, room or VPS deployment.
+
+Offline tests on the VPS:
+- `s3_wire_test`: PASS, including synchronized queue/concurrent access.
+- `s3_fixture_test`: 60 access units, 4 IDR, 56 inter, 4 SPS/PPS.
+- Native TLS offline ingest via SSH loopback tunnel: sender 67 frames,
+  relay validated `videos=67 idr=5`; no RTC.
+
+No live RTC join, no public listener, no security-group change, no purchase.
+
+## Remaining before live
+
+- Actual AppId/token values must be placed only in a remote ignored config; the
+  tokens must be valid for the selected room/users.
+- Owner must confirm the free package/remaining minutes and budget.
+- A security-group source rule for the chosen TLS port must be authorized; the
+  relay currently defaults to port 9443. No rule was changed.
+- Run one bounded publisher/subscriber; no retry.
