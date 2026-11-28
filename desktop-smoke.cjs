@@ -83,7 +83,7 @@ const fs = require("node:fs"),
     assert.equal(await teacher.evaluate(() => window.hacked), undefined);
     await teacher.locator("#gallery").scrollIntoViewIfNeeded();
     await teacher.waitForTimeout(500);
-    await teacher.screenshot({ path: "desktop-evidence.png", fullPage: true });
+    await teacher.screenshot({ path: "desktop-evidence.png", fullPage: false });
     await teacher.evaluate(async () => {
       const state = await classroom.act("state"),
         c = state.classes[0],

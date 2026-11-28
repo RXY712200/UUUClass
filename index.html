@@ -102,3 +102,23 @@
     }
   </style>
 </html>
+
+<style>
+  #preview {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16/9;
+    display: block;
+  }
+  .gallery img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16/9;
+    object-fit: contain;
+    background: white;
+    display: block;
+  }
+  .gallery {
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+</style>

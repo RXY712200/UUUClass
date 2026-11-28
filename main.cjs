@@ -7,8 +7,8 @@ const roles = new Map(),
 if (!app.requestSingleInstanceLock()) app.quit();
 function open(role) {
   const w = new BrowserWindow({
-    width: 1400,
-    height: 950,
+    width: 1440,
+    height: 900,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,

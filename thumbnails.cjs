@@ -30,8 +30,8 @@ class Thumbnails {
       this.peak = Math.max(this.peak, this.active);
       const w = new BrowserWindow({
         show: false,
-        width: 800,
-        height: 600,
+        width: 1280,
+        height: 720,
         webPreferences: {
           sandbox: true,
           contextIsolation: true,
@@ -53,13 +53,13 @@ class Thumbnails {
         await w.loadURL(
           "data:text/html;charset=utf-8," +
             encodeURIComponent(
-              `<iframe sandbox="" style="border:0;width:100%;height:100%" srcdoc="${escape(html)}"></iframe>`,
+              `<iframe sandbox="" style="border:0;width:100vw;height:100vh;position:fixed;inset:0" srcdoc="${escape(html)}"></iframe>`,
             ),
         );
         await new Promise((r) => setTimeout(r, 60));
         const bitmap = await w.webContents.capturePage();
         const result = {
-          image: bitmap.resize({ width: 320 }).toDataURL(),
+          image: bitmap.resize({ width: 320, height: 180 }).toDataURL(),
           status: "rendered",
         };
         this.cache.set(key, result);
