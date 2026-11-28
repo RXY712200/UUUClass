@@ -23,6 +23,7 @@ const serverKey = readFileSync(join(here, "fixtures", "tls", "server.key"));
 class MemoryCredentialStore {
   constructor() {
     this.credential = null;
+    this.admissionId = null;
   }
   getResumeCredential() {
     return this.credential;
@@ -30,8 +31,15 @@ class MemoryCredentialStore {
   setResumeCredential(credential) {
     this.credential = credential;
   }
+  getAdmissionId() {
+    return this.admissionId;
+  }
+  setAdmissionId(admissionId) {
+    this.admissionId = admissionId;
+  }
   clear() {
     this.credential = null;
+    this.admissionId = null;
   }
 }
 
@@ -458,12 +466,96 @@ test("pending mutation survives disconnect and reconciling after resume", async 
       const pendingResult = await pendingPromise;
       assert.equal(pendingResult.ok, false);
       assert.equal(pendingResult.error.code, ErrorCode.ACK_TIMEOUT);
-      assert.ok(blockedClient.getPending()["submit-pending"]);
+      const pendingEntries = Object.values(blockedClient.getPending());
+      assert.equal(pendingEntries.length, 1);
+      assert.equal(pendingEntries[0].envelope.operationId, "submit-pending");
       blockedClient.clearPending();
     } finally {
       await blocked.close();
     }
     client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("lost admission ACK is idempotent for the same admission identity", async () => {
+  const base = createFixtureAuthority();
+  const slowAuthority = {
+    ...base,
+    admitJoin: async (input) => {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return base.admitJoin(input);
+    },
+  };
+  const fixture = await startFixture({ authority: slowAuthority });
+  try {
+    const store = new MemoryCredentialStore();
+    store.setAdmissionId("admission-fixed");
+    const client = createClassroomTransportClient({
+      endpoint: fixture.url,
+      credentialStore: store,
+      pendingStore: new MemoryPendingStore(),
+      limits: { ackTimeoutMs: 40 },
+    });
+    await waitConnect(client);
+    const first = await client.join({ classroomId: "fixture", operationId: "join-lost", admissionId: "admission-fixed" });
+    assert.equal(first.ok, false);
+    assert.equal(first.error.code, ErrorCode.ACK_TIMEOUT);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const second = await client.join({ classroomId: "fixture", operationId: "join-lost-retry", admissionId: "admission-fixed" });
+    assert.equal(second.ok, true);
+    assert.equal(base.studentCount, 1);
+    client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("lost mutation ACK after commit recovers without a second mutation", async () => {
+  const fixture = await startFixture();
+  try {
+    const store = new MemoryCredentialStore();
+    const pendingStore = new MemoryPendingStore();
+    const slow = {
+      ...fixture.authority,
+      command: async (input) => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return fixture.authority.command(input);
+      },
+    };
+    const slowFixture = await startFixture({ authority: slow });
+    try {
+      const client = createClassroomTransportClient({
+        endpoint: slowFixture.url,
+        credentialStore: store,
+        pendingStore,
+        limits: { ackTimeoutMs: 40 },
+      });
+      await waitConnect(client);
+      await client.join({ classroomId: "fixture", operationId: "join-1" });
+      const lost = await client.command({ operation: "submit", operationId: "submit-lost", args: { exerciseId: "fixture-exercise", version: 1 } });
+      assert.equal(lost.ok, false);
+      assert.equal(lost.error.code, ErrorCode.ACK_TIMEOUT);
+      const pending = Object.values(client.getPending());
+      assert.equal(pending.length, 1);
+      // Reconnect and reconcile the pending operation; authority dedup must not
+      // create a second mutation.
+      client.close();
+      const recovered = createClassroomTransportClient({
+        endpoint: slowFixture.url,
+        credentialStore: store,
+        pendingStore,
+        limits: { ackTimeoutMs: 5_000 },
+      });
+      await waitConnect(recovered);
+      const synced = await recovered.resumeAndSync({ classroomId: "fixture" });
+      assert.equal(synced.ok, true);
+      assert.equal(fixture.authority.mutationCount, 1);
+      recovered.close();
+    } finally {
+      await slowFixture.close();
+    }
   } finally {
     await fixture.close();
   }

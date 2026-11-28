@@ -66,7 +66,7 @@ const client = createClassroomTransportClient({
 });
 
 client.connect();
-await client.join({ classroomId, operationId, studentId, name });
+await client.join({ classroomId, operationId, admissionId, studentId, name });
 await client.command({ operation, args, operationId, expectedRevision });
 await client.resync();
 client.close();

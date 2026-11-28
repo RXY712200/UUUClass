@@ -1,6 +1,7 @@
 import { Server as SocketIOServer } from "socket.io";
 import { io as socketIOClient } from "socket.io-client";
 import { Server as HttpsServer } from "node:https";
+import { isIP } from "node:net";
 
 export const TRANSPORT_PROTOCOL_VERSION = 1;
 
@@ -39,6 +40,7 @@ export const defaultLimits = Object.freeze({
   commandWindowMs: 1_000,
   maxCommandsPerWindow: 200,
   maxAdmissionAttemptsPerWindow: 20,
+  maxUnauthenticatedConnections: 1_000,
 });
 
 function byteLength(value) {
@@ -106,6 +108,11 @@ function safeAuthorityError() {
   return errorEnvelope("", ErrorCode.AUTHORITY_ERROR, "authority rejected the operation");
 }
 
+function replaceRequestId(outcome, requestId) {
+  if (!outcome) return outcome;
+  return { ...outcome, requestId };
+}
+
 export function createClassroomTransportServer({ server, authority, limits = {}, allowLoopbackHttp = false }) {
   if (!server) throw new TypeError("server is required (http.Server or https.Server)");
   if (!authority || typeof authority.admitJoin !== "function" || typeof authority.command !== "function" || typeof authority.syncSession !== "function") {
@@ -129,6 +136,12 @@ export function createClassroomTransportServer({ server, authority, limits = {},
   const rateWindows = new Map();
   const changeSubscriptions = new Set();
   const removalSubscriptions = new Set();
+  const unauthenticated = new Set();
+
+  function isLoopbackAddress(address) {
+    const normalized = String(address || "").replace(/^::ffff:/, "");
+    return normalized === "127.0.0.1" || normalized === "::1";
+  }
 
   io.use((socket, next) => {
     try {
@@ -138,6 +151,17 @@ export function createClassroomTransportServer({ server, authority, limits = {},
         error.data = { code: ErrorCode.INVALID_VERSION };
         return next(error);
       }
+      if (!(server instanceof HttpsServer) && !isLoopbackAddress(socket.handshake.address)) {
+        const error = new Error(ErrorCode.UNAUTHORIZED);
+        error.data = { code: ErrorCode.UNAUTHORIZED };
+        return next(error);
+      }
+      if (unauthenticated.size >= options.maxUnauthenticatedConnections) {
+        const error = new Error(ErrorCode.RATE_LIMITED);
+        error.data = { code: ErrorCode.RATE_LIMITED };
+        return next(error);
+      }
+      unauthenticated.add(socket.id);
       socket.data.version = auth.version;
       socket.data.resumeCredential = typeof auth.reconnectCredential === "string" ? auth.reconnectCredential : "";
       socket.data.admitted = false;
@@ -162,6 +186,7 @@ export function createClassroomTransportServer({ server, authority, limits = {},
         return callback(errorEnvelope(payload.requestId, ErrorCode.RATE_LIMITED, "admission attempts exceeded"));
       }
       const requestId = payload.requestId;
+      const admissionId = typeof payload.admissionId === "string" ? payload.admissionId : "";
       if (socket.data.admitted && socket.data.session?.classroomId === payload.classroomId) {
         return callback(successEnvelope(requestId, {
           sessionId: socket.data.session.sessionId,
@@ -172,12 +197,19 @@ export function createClassroomTransportServer({ server, authority, limits = {},
         }, socket.data.session.revision));
       }
       if (socket.data.joinPromise) {
-        return socket.data.joinPromise.then((outcome) => callback(outcome));
+        const context = socket.data.joinContext;
+        if (context && (context.classroomId !== payload.classroomId || context.admissionId !== admissionId)) {
+          return callback(errorEnvelope(requestId, ErrorCode.ADMISSION_FAILED, "conflicting concurrent join"));
+        }
+        return socket.data.joinPromise.then((outcome) => callback(replaceRequestId(outcome, requestId)));
       }
+      socket.data.joinContext = { classroomId: payload.classroomId, operationId: payload.operationId, admissionId };
       const run = (async () => {
         try {
           const admitted = await authority.admitJoin({
             classroomId: payload.classroomId,
+            admissionId,
+            operationId: payload.operationId,
             resumeCredential: typeof payload.resumeCredential === "string" ? payload.resumeCredential : socket.data.resumeCredential,
             studentId: typeof payload.studentId === "string" ? payload.studentId : "",
             name: typeof payload.name === "string" ? payload.name : "",
@@ -185,6 +217,13 @@ export function createClassroomTransportServer({ server, authority, limits = {},
             transportMeta: { address: socket.handshake.address },
           });
           if (!socket.connected) {
+            if (admitted?.ok === true && admitted.sessionId && authority.releaseSession) {
+              try {
+                authority.releaseSession(admitted.sessionId);
+              } catch {
+                // Best-effort slot release on a socket lost during admission.
+              }
+            }
             return errorEnvelope(requestId, ErrorCode.SESSION_EXPIRED, "connection closed during admission");
           }
           if (!admitted || admitted.ok !== true) {
@@ -199,6 +238,7 @@ export function createClassroomTransportServer({ server, authority, limits = {},
               existing.disconnect(true);
             }
           }
+          unauthenticated.delete(socket.id);
           socket.data.admitted = true;
           socket.data.session = {
             classroomId: payload.classroomId,
@@ -222,7 +262,10 @@ export function createClassroomTransportServer({ server, authority, limits = {},
       })();
       socket.data.joinPromise = run;
       run.finally(() => {
-        if (socket.data.joinPromise === run) socket.data.joinPromise = null;
+        if (socket.data.joinPromise === run) {
+          socket.data.joinPromise = null;
+          socket.data.joinContext = null;
+        }
       });
       run.then((outcome) => callback(outcome));
     });
@@ -271,13 +314,16 @@ export function createClassroomTransportServer({ server, authority, limits = {},
           return successEnvelope(payload.requestId, committed.result, committed.revision);
         })
         .then((outcome) => callback(outcome))
-        .catch(() => callback(safeAuthorityError()));
+        .catch(() => callback(errorEnvelope(payload.requestId, ErrorCode.COMMIT_UNCONFIRMED, "authority outcome unknown")));
     });
 
     socket.on("classroom:sync-request", (payload, callback) => {
       if (typeof callback !== "function") return;
+      if (!payload || payload.version !== TRANSPORT_PROTOCOL_VERSION || !isOpaqueId(payload.sessionId, options.maxOperationIdBytes)) {
+        return callback(errorEnvelope("", ErrorCode.MALFORMED_REQUEST, "invalid sync request"));
+      }
       const session = socket.data.session;
-      if (!socket.data.admitted || !session) {
+      if (!socket.data.admitted || !session || session.sessionId !== payload.sessionId) {
         return callback(errorEnvelope("", ErrorCode.UNAUTHORIZED, "join or resume before sync"));
       }
       Promise.resolve()
@@ -297,8 +343,18 @@ export function createClassroomTransportServer({ server, authority, limits = {},
     });
 
     socket.on("disconnect", () => {
+      unauthenticated.delete(socket.id);
       const session = socket.data.session;
-      if (session) rateWindows.delete(session.sessionId);
+      if (session) {
+        rateWindows.delete(session.sessionId);
+        if (authority.onTransportDisconnect) {
+          try {
+            authority.onTransportDisconnect({ session, socketId: socket.id });
+          } catch {
+            // Authority notification failure is not transport failure.
+          }
+        }
+      }
       socket.data.session = null;
       socket.data.admitted = false;
     });
@@ -364,6 +420,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
   const store = pendingStore || new Map();
   const handlers = new Set();
   let socket = null;
+  let connectionGeneration = 0;
   let state = { connected: false, ready: false, session: null, snapshot: null, revision: null };
 
   function on(name, handler) {
@@ -387,6 +444,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
 
   function connect() {
     if (socket) socket.close();
+    connectionGeneration += 1;
     const resumeCredential = credentialStore?.getResumeCredential ? credentialStore.getResumeCredential() : "";
     socket = socketIOClient(endpoint, {
       ...socketOptions,
@@ -438,6 +496,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (!socket || !state.connected) {
       return Promise.resolve({ ok: false, error: { code: ErrorCode.NOT_CONNECTED, message: "not connected" } });
     }
+    const generation = connectionGeneration;
     return new Promise((resolve) => {
       let settled = false;
       const timer = setTimeout(() => {
@@ -450,6 +509,10 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (generation !== connectionGeneration) {
+          resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "stale connection generation" } });
+          return;
+        }
         if (error) {
           resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "ack lost" } });
         } else {
@@ -466,7 +529,12 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       response.error?.code !== ErrorCode.NOT_CONNECTED;
   }
 
-  async function join({ classroomId, operationId, studentId, name, requestId }) {
+  async function join({ classroomId, operationId, studentId, name, requestId, admissionId, allowReady = true }) {
+    if (state.session && state.session.classroomId !== classroomId) {
+      state.revision = null;
+      state.snapshot = null;
+    }
+    const resolvedAdmissionId = admissionId || (credentialStore?.getAdmissionId ? credentialStore.getAdmissionId() : "");
     const resumeCredential = credentialStore?.getResumeCredential ? credentialStore.getResumeCredential() : "";
     const envelope = {
       version: TRANSPORT_PROTOCOL_VERSION,
@@ -474,6 +542,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       operationId,
       classroomId,
       resumeCredential,
+      admissionId: resolvedAdmissionId,
     };
     if (studentId) envelope.studentId = studentId;
     if (name) envelope.name = name;
@@ -486,9 +555,14 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
         generation: response.result.generation,
       };
       state.revision = response.revision;
-      state.ready = true;
+      if (allowReady) state.ready = true;
       if (response.result.resumeCredential && credentialStore?.setResumeCredential) {
         credentialStore.setResumeCredential(response.result.resumeCredential);
+      }
+      if (response.result.admissionId && credentialStore?.setAdmissionId) {
+        credentialStore.setAdmissionId(response.result.admissionId);
+      } else if (resolvedAdmissionId && credentialStore?.setAdmissionId) {
+        credentialStore.setAdmissionId(resolvedAdmissionId);
       }
       if (response.result.snapshot) state.snapshot = response.result.snapshot;
     }
@@ -510,15 +584,28 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       args,
     };
     if (expectedRevision !== undefined) envelope.expectedRevision = expectedRevision;
-    store.set(operationId, { envelope, status: "pending" });
+    const pendingKey = `${state.session.classroomId}:${state.session.participantId}:${operationId}`;
+    const existing = store.get(pendingKey);
+    if (existing) {
+      if (JSON.stringify(existing.envelope) !== JSON.stringify(envelope)) {
+        return { ok: false, error: { code: ErrorCode.OPERATION_CONFLICT, message: "pending operationId reused with different payload" } };
+      }
+      const response = await withAck("classroom:command", envelope);
+      if (response.ok) {
+        updateRevision(response.revision);
+        store.delete(pendingKey);
+      }
+      return response;
+    }
+    store.set(pendingKey, { envelope, status: "pending" });
     const response = await withAck("classroom:command", envelope);
     if (response.ok) {
       updateRevision(response.revision);
-      store.delete(operationId);
+      store.delete(pendingKey);
     } else if (isDefiniteRejection(response)) {
-      store.delete(operationId);
+      store.delete(pendingKey);
     } else {
-      store.set(operationId, { envelope, status: "uncertain" });
+      store.set(pendingKey, { envelope, status: "uncertain" });
     }
     return response;
   }
@@ -543,12 +630,12 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     });
   }
 
-  async function resumeAndSync() {
+  async function resumeAndSync({ classroomId } = {}) {
     if (!socket || !state.connected) return { ok: false, error: { code: ErrorCode.NOT_CONNECTED, message: "not connected" } };
-    const classroomId = state.session?.classroomId;
+    const resolvedClassroom = classroomId || state.session?.classroomId;
     const credential = credentialStore?.getResumeCredential ? credentialStore.getResumeCredential() : "";
-    if (!classroomId || !credential) return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "no classroom or resume credential" } };
-    const joined = await join({ classroomId, operationId: `resume-${Date.now()}`, resumeCredential: credential });
+    if (!resolvedClassroom || !credential) return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "no classroom or resume credential" } };
+    const joined = await join({ classroomId: resolvedClassroom, operationId: `resume-${Date.now()}`, allowReady: false });
     if (!joined.ok) return joined;
     const synced = await resync();
     if (synced.ok) {
@@ -560,14 +647,16 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
 
   async function reconcilePending() {
     if (typeof store.entries !== "function") return;
-    for (const [operationId, entry] of store.entries()) {
+    for (const [pendingKey, entry] of store.entries()) {
       if (!entry || !entry.envelope) continue;
+      const [classroomId, participantId] = pendingKey.split(":");
+      if (classroomId !== state.session?.classroomId || participantId !== state.session?.participantId) continue;
       const response = await withAck("classroom:command", entry.envelope);
       if (response.ok) {
         updateRevision(response.revision);
-        store.delete(operationId);
+        store.delete(pendingKey);
       } else if (isDefiniteRejection(response)) {
-        store.delete(operationId);
+        store.delete(pendingKey);
       }
     }
   }

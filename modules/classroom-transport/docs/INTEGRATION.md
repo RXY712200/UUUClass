@@ -12,7 +12,7 @@ exercise state or persistence.
   // { ok: true, sessionId, participantId, generation, revision,
   //   resumeCredential?, snapshot? }
   // or { ok: false, error: { code, message } }.
-  async admitJoin({ classroomId, resumeCredential, studentId, name, socketId, transportMeta }) {},
+  async admitJoin({ classroomId, admissionId, operationId, resumeCredential, studentId, name, socketId, transportMeta }) {},
 
   // Execute one logical student mutation. Return readOnly: true or
   // durableCommit: true after an atomic, durable mutation+receipt.
