@@ -151,3 +151,13 @@ test("closing revoked old window cannot disconnect replacement session", (t) => 
   g.release("old");
   assert.equal(d.current().sessions["001"], "new");
 });
+
+test("new classroom permits a new student identity in the same window", (t) => {
+  const { g } = fixture(t);
+  g.command("student", "window", "join", { id: "001", token: "a" });
+  g.command("teacher", "teacher", "end");
+  g.command("teacher", "teacher", "create", { title: "Next classroom" });
+  g.command("teacher", "teacher", "roster", { text: "002" });
+  g.command("student", "window", "join", { id: "002", token: "b" });
+  assert.equal(g.bindings.get("window").id, "002");
+});

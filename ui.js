@@ -261,6 +261,10 @@ async function update() {
       : e?.drafts?.[id]
         ? "已保存"
         : "无可用内容";
+  if (teacher && !e) {
+    $("gallery").replaceChildren();
+    $("gallery").dataset.key = "";
+  }
   if (
     teacher &&
     e &&

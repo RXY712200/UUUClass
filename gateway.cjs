@@ -38,7 +38,11 @@ class Gateway {
   }
   command(role, client, op, args = {}) {
     if (role !== "teacher" && role !== "student") throw Error("Unknown role");
-    if (role === "teacher") return this.domain.act(op, args);
+    if (role === "teacher") {
+      const result = this.domain.act(op, args);
+      if (op === "create") this.bindings.clear();
+      return result;
+    }
     if (!allowed.has(op)) throw Error("Teacher operation");
     const identity = this.bindings.get(client);
     if (op === "join") {
