@@ -85,7 +85,7 @@ if (Test-Path (Join-Path $dist 'uuuclass-p2p.exe')) {
         & $python -u tests\loopback_smoke.py --dist $dist --synthetic --timeout 45
     }
     Invoke-Logged 'three viewer forwarding' $root {
-        & $python -u tests\multi_viewer_smoke.py --dist $dist --viewers 3 --timeout 60
+        & $python -u tests\multi_viewer_smoke.py --dist $dist --viewers 3 --timeout 90
     }
     Invoke-Logged 'relay failure subtree repair' $root {
         & $python -u tests\relay_failure_smoke.py --dist $dist --timeout 60

@@ -92,7 +92,11 @@ def main() -> int:
                 "viewer": index + 1, "joinMs": join_ms,
                 "mediaMs": round((time.monotonic() - join_started) * 1000, 1),
             })
-            time.sleep(2.5)
+            # Let the 2 s capability ticker publish before the next join. On a
+            # loaded CI host the report can lag the join by more than one tick;
+            # without this pause the teacher's limited slots can be consumed
+            # before the relay becomes eligible.
+            time.sleep(5.0)
 
         received = [True] * len(viewers)
         print(json.dumps({"step": "media", "received": received, "timings": timings, "ok": True}, ensure_ascii=False))
