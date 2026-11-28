@@ -1,0 +1,21 @@
+# Evidence
+
+All outputs are sanitized; no AppId, token, secret or vendor binary is included.
+
+| File | Content |
+|---|---|
+| `sdk-fetch.txt` | Official archive URLs, versions, sizes and SHA256 |
+| `sdk-check.txt` | Header/API/DLL layout check output |
+| `linux-lib-layout.txt` | Linux Server library file names and sizes |
+| `windows-bin-layout.txt` | Windows DLL names and sizes |
+| `linux-dependencies.txt` | `NEEDED` libraries for Linux `libVolcEngineRTC.so` |
+| `windows-dependencies.txt` | Imported DLL names for Windows `VolcEngineRTC.dll` |
+| `linux-symbols-server.txt` | Exported factory/builder symbols, Linux Server |
+| `linux-symbols-desktop.txt` | Exported factory/builder symbols, Linux Desktop |
+| `windows-exports.txt` | Exported factory/builder names, Windows x64 |
+| `header-facts.txt` | Header excerpts for encoded input and callbacks |
+| `compile.txt` | Syntax/object compile commands and exits |
+| `probe-linux-syntax.txt` | Raw Linux-header compile output (empty) |
+| `probe-windows-syntax.txt` | Raw Windows-header compile output (empty) |
+
+Not included because they were not produced: Linux link/load run, Windows MSVC build, engine instantiation, room join, frame delivery, decode or 120-viewer measurement.

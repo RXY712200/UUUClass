@@ -1,0 +1,9 @@
+sdk/
+build/
+evidence/build/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.lib

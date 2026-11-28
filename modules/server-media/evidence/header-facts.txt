@@ -1,0 +1,9 @@
+﻿# Header facts from Linux Server 3.60.107.700
+
+engine: virtual int setVideoSourceType(VideoSourceType type) = 0; engine: virtual int registerRemoteEncodedVideoFrameObserver(IRemoteEncodedVideoFrameObserver* observer) = 0; engine: virtual int setExternalVideoEncoderEventHandler(IExternalVideoEncoderEventHandler* encoder_handler) = 0; engine: virtual int pushExternalEncodedVideoFrame(int video_index, IEncodedVideoFrame* video_stream) = 0; engine: virtual int setVideoDecoderConfig(const char* stream_id, VideoDecoderConfig config) = 0;
+
+video: kVideoSourceTypeEncodedWithAutoSimulcast = 2, video: kVideoSourceTypeEncodedWithoutAutoSimulcast = 3, video: virtual void onStart(const char* stream_id, const StreamInfo& stream_info) = 0; video: virtual void onStop(const char* stream_id, const StreamInfo& stream_info) = 0; video: virtual void onRateUpdate(const char* stream_id, const StreamInfo& stream_info, int32_t video_index, VideoRateInfo info) = 0; video: virtual void onRequestKeyFrame(const char* stream_id, const StreamInfo& stream_info, int32_t video_index) = 0; video: virtual void onActiveVideoLayer(const char* stream_id, const StreamInfo& stream_info, int32_t video_index, bool active) = 0;
+
+frame: int64_t timestamp_us = 0; frame: typedef struct EncodedVideoFrameBuilder { frame: int64_t timestamp_us = 0; frame: int64_t timestamp_dts_us = 0; frame: BYTERTC_API IEncodedVideoFrame* buildEncodedVideoFrame(const EncodedVideoFrameBuilder& builder);
+
+note: *        - 目前仅支持推送 H264 和 ByteVC1 格式的视频帧，且视频流协议格式须为 Annex B 格式。 note: *         - Currently, only video frames in H264 and ByteVC1 formats are supported, and the video stream protocol must be in an Annex B format.
