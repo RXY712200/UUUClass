@@ -1,6 +1,8 @@
 # UUUCLASS — 当前开发路线与并行集成契约
 
-日期：2026-11-28（北京时间）
+日期：2026-11-29（北京时间）
+上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
+**接续入口：先读本文件全篇，尤其第 8–12 节的最新决策、验收状态与未完成任务。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -9,9 +11,9 @@
 本文件仅在明确冲突处覆盖原交接文件，其他已确认需求继续有效。后续明确的所有者决策优先。不得把旧交接文件中服务器候选、阶段顺序、姓名要求恢复为现行要求。
 
 - Windows 教师端与学生端均可安装独立软件；标准安装向导，运行时无需用户安装开发环境。
-- 一位教师、最多 106 名学生（107 个参与者）。教师是唯一屏幕发布者；没有声音、麦克风、摄像头、录像、远控或监考。
-- 教师一键创建、结束课堂；自动发现优先，手动 IP 加入为保底。学号为字符串身份标识，姓名不强制。支持名单文件导入、多段学号范围生成、前导零。正常每个会话绑定一个学号，异常可见；不做考试级身份认证。成员在线、媒体播放、签到、交卷状态相互独立。支持多次随堂签到、名单与交卷对照。
-- HTML/CSS 编辑与实际网页预览、题库、模板、出题、发布、权威计时、自动保存、提前交卷、到期或教师主动收卷、不可变提交、106 项作品墙、实际渲染与原始代码批阅、匿名纠错练习、历史本地持久化，均为第一版要求。保留原交接中的可靠性、隔离及隐私要求。
+- 一位教师、最多 120 名学生（121 个参与者）。教师是唯一屏幕发布者；没有声音、麦克风、摄像头、录像、远控或监考。
+- 教师一键创建、结束课堂；自动发现优先，手动 IP 加入为保底。学号按字符串保存；学号和姓名共同用于 Excel 名单记录匹配，不是登录门槛。未匹配或信息缺失者可正常参加，使用独立编号未知记录。支持名单文件导入、多段学号范围生成、前导零。每个活动会话绑定一个独立记录，异常可见；不做考试级身份认证。详见第 8 节。成员在线、媒体播放、签到、交卷状态相互独立。支持多次随堂签到、名单与交卷对照。
+- HTML/CSS 编辑与实际网页预览、题库、模板、出题、发布、权威计时、自动保存、提前交卷、到期或教师主动收卷、不可变提交、120 项作品墙、实际渲染与原始代码批阅、匿名纠错练习、历史本地持久化，均为第一版要求。保留原交接中的可靠性、隔离及隐私要求。
 - **取消所有独立服务器部署路线**：无云服务器、独立物理服务器、免费 VPS 或第三方必需基础设施。教师电脑可运行本地课堂权威服务和媒体协调服务；这不属于被取消的独立服务器。
 - **校园网直接分发与学生协助 P2P 分发均须交付**，不得以其中一种代替另一种。直接分发可使用单播或经验证的组播；P2P 的学生端自行评估转发能力及提出上游偏好，优先适合节点，随后使用条件较差但仍可安全转发的节点。不得强迫无法连接、无物理容量或不愿转发的节点。所有优先节点不足时扩大安全候选、在容量内分配、允许教师直连并明确失败。
 - P2P 与校园网是分发拓扑而非互斥物理网络；P2P 不能凭空穿越 AP 隔离、ACL 或不可达网络。无可用路径时必须诚实报错；不关闭防火墙或 TLS 检查。
@@ -26,7 +28,7 @@
 | Codex | 教学主程序工程实施；不负责另造媒体系统 |
 | DeepSeek Harness | 独立 P2P 媒体模块工程实施；不负责另造教学应用 |
 
-执行者接到明确施工指令后持续完成授权步骤。架构负责人先确定上游版本、调用链、改造位置、接口与验收标准，避免把系统设计转交给实施者。实施者仍须发现并修复本范围遗漏，不得仅以指令列出的缺陷为全部验收范围。日常沟通中文，工程实施指令与报告英文。源码及可复现证据优先于报告。普通缺陷在原步骤内修复。
+执行者按明确的有限施工任务实施。Codex 的提前停止问题与 Harness 的持续执行问题分别处理；Harness 不使用持久 Goal 或强制持续执行指令，允许自然结束并报告部分成果。详见第 9 节。架构负责人先确定上游版本、调用链、改造位置、接口与验收标准，避免把系统设计转交给实施者。实施者仍须发现并修复本范围遗漏，不得仅以指令列出的缺陷为全部验收范围。日常沟通中文，工程实施指令与报告英文。源码及可复现证据优先于报告。普通缺陷在原步骤内修复。
 
 ## 3. 固定阶段大纲（阶段顺序不等于执行串行）
 
@@ -35,12 +37,12 @@
 - A.1 开源教学项目搜索、源码/许可审查、选择性复用。
 - A.2 HTML/CSS 编辑与安全离线实时预览。
 - A.3 出题、题库、模板、答题、计时、保存、可靠交卷与状态恢复。
-- A.4 106 项作品墙、实际渲染、原始代码批阅与纠错来源保留。
+- A.4 120 项作品墙、实际渲染、原始代码批阅与纠错来源保留。
 - A.5 学号名单、成员、签到、差异检查及可用历史记录。
-- A.6 师生端本地整合、真实桌面运行、离线、安全、持久化、异常与 106 逻辑会话验证。
+- A.6 师生端本地整合、真实桌面运行、离线、安全、持久化、异常与 120 逻辑会话验证。
 
 A 阶段不得因网络或媒体开发而延迟。其本地替身不代表真实跨电脑通信。
-PR #1 的已审查固定版本 1d0bbfb1a2af3baf71a3d6ed7095e850a1c986e7 为 FAIL；保留成果，在原分支整改。主要问题：复用不足、IPC 全操作隐私过滤、身份重绑/重启恢复、异步保存竞态、无效同步写盘、签到生命周期、作品墙刷新、纠错来源、题库选择、长学号精度、历史 UI、106 作品渲染与真实 Electron 运行。此清单非穷尽。
+PR #1 的已审查固定版本 1d0bbfb1a2af3baf71a3d6ed7095e850a1c986e7 为 FAIL；保留成果，在原分支整改。当时主要问题：复用不足、IPC 全操作隐私过滤、身份重绑/重启恢复、异步保存竞态、无效同步写盘、签到生命周期、作品墙刷新、纠错来源、题库选择、长学号精度、历史 UI、106 作品渲染与真实 Electron 运行（当时为 106 人旧标准）。此清单非穷尽；最新审查见第 10 节。
 2026-11-28 上传规划前观察到分支已推进至 a87970355cc5172aa2e3c8ec8042c3f1f71caafb；该新头尚未独立验收。
 
 ### B — 本地屏幕功能
@@ -60,7 +62,7 @@ B.1–B.3 可由并行 P 模块成果覆盖，经独立验收后复用，禁止�
 - C.3 校园网直接分发，教师是唯一媒体源，不选择学生中继；单播/组播及回退需实际验证。
 - C.4 客户端转发能力自主评估及候选偏好。
 - C.5 P2P 多级分发、动态重选、故障恢复、模式选择。
-- C.6 双模式 106 观看者及业务通信容量、资源、故障隔离验证。
+- C.6 双模式 120 观看者及业务通信容量、资源、故障隔离验证。
 
 C.4–C.5 和部分 C.6 可由 P 模块成果覆盖；C.1–C.3、最终双模式及业务联测仍须完成。媒体中断不应阻塞签到、保存、交卷。
 
@@ -80,7 +82,7 @@ C.4–C.5 和部分 C.6 可由 P 模块成果覆盖；C.1–C.3、最终双模�
 - P.2 教师原生屏幕采集、编码、学生接收播放，默认转发原编码数据。
 - P.3 终端能力分类、申请者候选偏好、现有认证会话及 Go/TS 协议同步。
 - P.4 多级转发、容量账本、防环、失效边恢复、受限重试。
-- P.5 扩展至 106 观看者，真实协议媒体与故障测试。
+- P.5 扩展至 120 观看者，真实协议媒体与故障测试。
 - P.6 独立模块接口、独立 Windows 演示、构建与交付证据。
 
 ### Git 与文件所有权
@@ -89,7 +91,7 @@ C.4–C.5 和部分 C.6 可由 P 模块成果覆盖；C.1–C.3、最终双模�
 |---|---|
 | main | 仓库级规划、已授权集成成果 |
 | phase-a/local-teaching | Codex 的 Electron 主程序、教学业务；现有 Draft PR #1 |
-| module/p2p-media | DeepSeek 独立模块；计划另建 Draft PR |
+| module/p2p-media | DeepSeek 独立模块；现有 Draft PR #2 |
 | 后续集成分支 | 两者分别验收后创建，名称待定 |
 
 DeepSeek 使用独立 clone/worktree，全部修改限定 modules/p2p-media/，不修改主程序、根 package.json/lockfile、教学数据库、原交接文件或 Codex 分支。Codex 不修改该模块。两个执行者不得未经协调互相合并或强推。规划文件的 main 新提交不要求立即中断现有任务或 rebase。
@@ -128,7 +130,7 @@ modules/p2p-media/
 | internal/server/route/candidates.go | buildCandidates、buildCandidatePlans、planCandidate、candidateValid、targetFits、remaining、depth、descendantsOf、sourceUsable；加入优先级与申请者偏好，保留硬性资格、容量、防环、机会账本和原排序作为同级 tie-breaker |
 | internal/server/route/controller.go | UpsertParticipant、SetEffectiveCapacity、DisconnectSession、ConfirmDeparture、InvalidateEdge、InvalidateDirectEdgeFromParent；保留协调、修复及会话生命周期 |
 | internal/server/route/relay_volunteer.go | SetRelayVolunteer、recordCapacityReduction、transitionCopyLimit、SetDefaultCapacity |
-| internal/server/protocol/constants.go、src/shared/protocol.ts | 当前人数限制均为 20；扩展 106/107 时同步所有衍生边界、消息大小、配置与验证；不得将单节点 fanout 同步扩大到 106 |
+| internal/server/protocol/constants.go、src/shared/protocol.ts | 当前人数限制均为 20；扩展 120/121 时同步所有衍生边界、消息大小、配置与验证；不得将单节点 fanout 同步扩大到 120 |
 | src/client/native/{native-viewer-peer,media-bridge,media-ingress}.ts | 复用原生播放桥接；隔离展示视图 |
 | scripts/{app-browser-fanout-gate,app-native-host-gate,app-local-gate,app-media-gate,media-lifecycle-gate}.ts | 扩展现有验证，复用原生 relay 与路由 fixtures |
 
@@ -139,12 +141,12 @@ Piik 的 teacher-hosted 控制器协调路由并保证原子容量预留；客�
 - [MatrixClass 固定源码](https://github.com/MatrixClass/MatrixClass/tree/26bc370167c767fab344272525252c9268dcf65a)：GPL-3.0。internal/transport/multicast.go 的 BroadcastMulticast、startMulticastReceiver、processIncomingMulticastPacket、sendNACK、serveNACK、sendFallbackToSessions；discovery.go 的 StartBeaconBroadcaster、ListenDiscoveryFiltered；internal/media/capture_windows.go 的 CaptureScreenScaled。参考组播、重传与单发回退设计；项目许可未决，暂不复制其代码。
 - [GiaoScreenSharing 固定源码](https://github.com/wangke0809/GiaoScreenSharing/tree/f4f8ac15d5f1641d05ee6534e910bfd2e1e0cb4d)：Apache-2.0，UDP 组播、差分 JPEG；仅作为组播实验对照，非已选生产编码。
 - [Veyon PR #1187](https://github.com/veyon/veyon/pull/1187)：未合并，作者报告 56 台有线设备树状转发；中继退出导致子树断开，故不直接采用。
-- Piik 的 buildCandidatePlans 可作为教师直连模式候选限制的改造点；实际 106 直连容量和组播兼容性待验证。
+- Piik 的 buildCandidatePlans 可作为教师直连模式候选限制的改造点；实际 120 直连容量和组播兼容性待验证。
 - 课堂可靠消息通信优先候选 [Socket.IO](https://github.com/socketio/socket.io)：Server、io.use、connection、emitWithAck、timeout、connectionStateRecovery、disconnect；业务可靠性仍靠持久化 ACK、操作 ID、版本与幂等，不把库的重连当必达保证。
 - 自动发现优先候选 [bonjour-service](https://github.com/onlxltd/bonjour-service)：publish、find、unpublishAll、destroy；发现不是认证；手动 IP 保底。
 - 安装及测试候选 electron-builder/NSIS、Playwright；版本及适用性待核实。
 
-Electron/CodeMirror 教学基础仍须阶段 A 验收。所有上游尚未在本项目独立构建或压测成功；局部源码阅读并不证明最终技术可行。
+Electron/CodeMirror 教学基础仍须阶段 A 验收。Piik 已在 P 分支由实施者构建并完成小规模合成媒体和逻辑路由测试，尚无架构负责人独立运行或实际课堂容量验收；其他候选仍待验证。
 
 ## 6. P2P 模块集成契约 v1
 
@@ -170,6 +172,8 @@ Electron 主进程监督独立辅助进程（建议 uuuclass-p2p.exe），UTF-8 
 | capture.listSources | 教师可选屏幕来源 |
 | host.start | opaque classroom ID、capture source、bind config、video profile；返回加入信息 |
 | host.stop | 停止该广播 |
+| host.authorizeViewer | 签发课堂范围内单参与者媒体授权；详见第 11 节 |
+| host.removeViewer | 权威教学会话移除后撤销媒体授权、释放连接、恢复受影响下游；详见第 11 节 |
 | viewer.join | 教师 endpoint、opaque classroom ID、media authorization |
 | viewer.leave | 退出媒体会话 |
 | media.getStatus | 实际连接及播放状态 |
@@ -182,8 +186,105 @@ Electron 主进程监督独立辅助进程（建议 uuuclass-p2p.exe），UTF-8 
 ## 7. 验收、集成及证据
 
 - A 与 P 分别独立验收；不能用另一模块进度替代自身缺失。验收范围以产品全部相关需求及实际代码为准。固定 SHA、diff、测试/CI、实际日志、复现命令与原始数据，不仅检查报告。
-- P 容量测试 1/10/30/60/100/106 观看者，区分拓扑模拟、真实媒体订阅、物理设备；fanout 先试 2/3，保留真实物理容量。覆盖优先/备用/全部备用/无可用、并发请求、过期偏好、重复、循环拒绝、容量耗尽、节点断线和子树恢复、重新加入、停播、非法报告、授权、丢包/延时、释放资源。记录首帧、CPU/内存、教师及中继流量、恢复时长、画面文字可读性。不得宣称 106 真机已通过。
+- P 容量测试 1/10/30/60/100/120 观看者，区分拓扑模拟、真实媒体订阅、物理设备；fanout 先试 2/3，保留真实物理容量。覆盖优先/备用/全部备用/无可用、并发请求、过期偏好、重复、循环拒绝、容量耗尽、节点断线和子树恢复、重新加入、停播、非法报告、授权、丢包/延时、释放资源。记录首帧、CPU/内存、教师及中继流量、恢复时长、画面文字可读性。不得宣称 120 真机已通过。
 - C/D 分别验证两种拓扑；校园网真实可达性、组播支持、无线吞吐与延迟须实测。不得用 loopback、第三方报告或模拟替代实地证据。
 - A 与 P 的执行者只提交和推送各自授权分支、各自 Draft PR、报告和证据。优先 GitHub 固定链接，生成的大型二进制优先构建产物，不进历史。不得提交真实学生信息和凭据。
 - A/P 通过后由 ChatGPT 设计集成分支与契约测试；检查两分支实际差异与依赖，协调适配器、统一安装和生命周期；合并 main、tag、Release 需对应授权。任何尚未验证或阻塞项显式记录，普通修复留在既定步骤。
-- 当前不需要继续搜索或申请独立服务器。本文件不是运行结果；P 分支在本文件写入前尚未出现在远端，不能宣称已实施。阶段 B/C/D 尚未完成。
+- 当前不需要继续搜索或申请独立服务器。本文件不是运行结果；P 分支已存在且有实际实现；A/P 尚未最终验收，B/C/D 尚未完成。最新状态见第 10–12 节。
+
+## 8. 2026-11-29 最新所有者决策：身份、容量、网络
+
+### 8.1 身份与名单
+
+- 教师导入无表头 .xlsx，第一行起 A 列学号、B 列姓名；支持文本及常见零填充数字格式的前导零，拒绝已失精度长数字与重复学号，旧 .xls 先转 .xlsx。当前实现使用 ExcelJS 4.4.0；保留原文本/范围名单入口。缺失单元格显式显示学号未知或姓名未知。
+- 学号+姓名匹配成功关联名单，失败/缺失均不是拒绝入场理由。独立未知1号、未知2号等保存填报信息、签到、草稿、提交、历史，不覆盖其他已知/未知记录。不设置用户密码，不将匹配冒充强身份认证。
+- 未知记录的人工核对/合并留待以后，不是当前缺陷；同一合法会话恢复是当前可靠性要求。使用应用管理的 opaque resume credential，不能凭相同填报姓名学号获取旧记录。凭据与学号分离，失效、重入、撤销、冲突、重启须有明确语义。
+
+### 8.2 120 人活动上限与满员回收
+
+所有者将 106 改为 120 名同时活动学生（教师另计，总计 121）；历史记录不占活动席位。所有业务/协议/测试/界面中的旧容量须同步，不能盲目替换历史测试事实、版本数字或每端 fanout。120 名活动学生不等于历史记录总数上限；名单与作品历史不因自动踢出而删除。
+
+满员时按优先级找未知会话：断线且占用陈旧席位；加入后未发生有效活动；其他长期不活跃者。相同类别选最长不活跃。暂定可配置 5 分钟与短时在场确认（架构策略初值，不是实测指标）；自动轮询和心跳不算有效活动；实际编辑、签到、交卷、明确交互和在场确认算有效活动。保护待保存、正在提交、活跃未知学生；不自动踢名单匹配成功者。连接中的候选须有有界确认机会，最终移除前重新核验；等待确认期间不持有阻塞事务。撤销、释放、准入原子化，防并发超额和重复踢出。无候选则清晰报告满员并允许重试/教师手动释放。保留全部数据与可审查事件；通知被移除学生。恢复旧未知身份仍须遵守活动席位上限。
+
+教学权威层决定准入、活动与淘汰；仅向媒体层发出 transport-independent participant-removal 通知。P 模块不重复实现身份或不活跃策略。媒体授权与课堂 session 映射独立于学号。媒体层负责撤销、释放及下游恢复。
+
+### 8.3 对称型 NAT 与双模式连接
+
+所有者明确要求按教师和学生两端均处于对称型 NAT 的困难网络设计（目前是需求假设，未实测学校每条链路）。同时验证教师→学生、学生→学生；校园网直接分发与 P2P 两条产品路线均保留。内网可达则优先直接 IPv4/IPv6，普通 ICE，再使用已有增强预测（满足前提时），连接失败由现有路由机制有界重选。对称型 NAT 不等于校园内网必然不通；AP 隔离、ACL、信令不可达、随机映射均可能使无外部中继的连接无法建立。不能承诺普遍打洞成功，不引入必需外部 STUN/TURN/信令/隧道/媒体服务器。
+
+Piik 固定版本 NAT 源码：docs/adr/0009-optional-nat-prediction.md、docs/research/nat-traversal.md、internal/app/mediaedge/{punch,punch_sockets,stun,ice_socket}.go、internal/server/config/local.go、internal/app/nativehost/punch.go、internal/app/nativeviewer/punch.go、src/client/native/native-punch.ts。复用 Engine.BeginPunch、PunchPreparation.Prepare/Run、Engine.TakePunchedSocket/ClosePunch、punchSocketArray、querySTUNBinding、punchIceConfig，不重写底层算法。保留鉴权、套接字所有权、取消、超时与释放。P 实际适配器还需验证 local-first/remote-first、重复、失败与 generation 隔离。虚拟 NAT fixtures 不等于真实校园网；顺序与随机端口映射、不可达信令、替代节点路径都需区分测试。
+
+当前 P 实现默认 LAN 本地 STUN，仅观察能到达教师监听端的路径，不能观察教师自身经过出口 NAT 的公网映射。增强预测需三个能在双方 NAT 外观察映射的 STUN 目的地，当前为可选配置，未授权把公共服务变成必需依赖。见 [P NAT 文档](https://github.com/RXY712200/UUUClass/blob/3bcd6e9358dfd05f190b84b908975df2fb8e5d94/modules/p2p-media/docs/NAT.md)。实际采用任何外部服务前须单独明确其必要性与所有者授权。
+
+## 9. 并行协作及执行管理变更
+
+- 既有分支所有权仍是默认隔离手段，但所有者明确：若 Codex/Harness 已产生重合实现，不因为作者或原分工而丢弃成果。独立审查两者实际正确性、性能、安全、可靠性、维护成本、集成代价；选更好者或取长补短，明确迁移与接口。无须打断已有任务；最终统一架构。
+- 架构负责人提供明确文件、函数、修改行为、测试断言及范围；不将复杂选型、协议设计和整个系统架构推给低思考等级执行者。优先直接复用成熟开源项目/相干模块，其次修改、提取组合，最后才补写不可复用部分。
+- **Harness 不主动设置 Goal，不使用 Do not stop / Complete all work continuously / Continue without intermediate approval 等强制持续语句。** 允许自然停止、报告部分结果与真实阻塞。以有限普通任务、具体修复和完成报告为边界。Codex 提前停止问题按 Codex 自身情况处理，不能将其规则套给 Harness。
+- 首轮 Harness 约两小时、近 500 步、约 2.6 亿累计 token（截图中 2.582 亿，其中绝大部分为缓存读取；约 33.2 万输出），执行者自述主要为 gh run watch 高频轮询、重复全套测试/构建、重复 WGC 尝试、未限制日志、重复截图/证据整理，而非无限代码循环。所有者怀疑 Goal 机制异常并停止任务。根因尚未独立诊断，不能宣称已证实是 Harness bug。
+- 后续 Harness 使用针对性测试、限制日志大小、不重复下载 SDK、不为文档改动重编译，不用 gh run watch/持续轮询；最终一轮相关验证，CI 未结束提供链接后自然完成。普通运行不需要等待所有验收条件最终满足。
+- Codex 五小时使用限制已触发，当前不能依赖其及时交付；所有者决定 Harness 按需继续已有 P 模块整改，项目不因 Codex 暂时不可用而整体停滞。尚无授权据此擅改 Codex 分支；若需接管其他工作，先明确边界与当前源码。两个工作区实际运行状态由所有者/执行者确认，远端未更新不代表本地未做工作。
+
+## 10. A 阶段最新独立审查与接续任务
+
+固定审查提交：[021f0e2d69b41d6800cd02068f0dd4a0f8d96c12](https://github.com/RXY712200/UUUClass/tree/021f0e2d69b41d6800cd02068f0dd4a0f8d96c12)，[Draft PR #1](https://github.com/RXY712200/UUUClass/pull/1)，[Windows CI 46163388517](https://github.com/RXY712200/UUUClass/actions/runs/46163388517) 在第二轮审查中核实成功并对应该 SHA。当前判断 FAIL/未最终验收，主体功能完成，非重启阶段。
+
+已核查实际 Electron/CodeMirror/ExcelJS 实现、teacher-workbench/LiveCodes/Popcode/签到应用有限源码比较、中文界面、Excel 导入、已知/未知匹配、19 项测试报告、Windows 便携构建与启动/Excel 导入、106 个实际 320×180 缩略图（旧容量；由 teacher API 注入 106 份提交，不是独立联网设备）。原 F01–F12 多数已显著修复。架构负责人未亲自运行 exe，报告及 CI 不是独立运行结果。见 [REPORT.md](https://github.com/RXY712200/UUUClass/blob/021f0e2d69b41d6800cd02068f0dd4a0f8d96c12/REPORT.md)、desktop-smoke.cjs、security.test.cjs、roster.test.cjs、evidence/final-local。
+
+剩余已下达完整收尾任务（F13–F20 + 120 人），Codex 受额度限制，远端是否已更新以最新 PR 为准：
+
+| ID | 文件/函数及行为 |
+|---|---|
+| F13 | domain.cjs Classroom.perform() 的 join/joinUnknown；gateway/main/ui：120 活动会话，已知未知共同计数，按 §8.2 进行满员回收、确认、原子准入、教师通知、保留历史、媒体移除事件；幂等重入不新增占用 |
+| F14 | gateway.cjs Gateway.command/studentView/release：每次验证当前 classroom/session token；撤销旧 binding，旧窗口不可读取替换会话私有草稿或执行操作，也不能关闭新会话 |
+| F15 | ui.js studentKeys/studentLabel 复用；未知会话管理及手动释放，名单数/历史未知数/活动已知与未知/总活动/余量独立；签到、交卷分母语义准确 |
+| F16 | domain.cjs Classroom.perform roster/importRoster：c.roster 与 c.students 一致，切换名单清理过期姓名映射，历史归属不变；保留长 ID/前导零 |
+| F17 | ui.js correctionSource 在空白、示例、普通新题、换课堂时清理，题库加载恢复自身来源；domain 校验真实不可变提交来源，匿名展示、原稿不变 |
+| F18 | thumbnails.cjs Thumbnails.get：按课堂/练习/学生的不可变作品键共享 pending Promise，完成或失败移除；有界渲染时间/队列/缓存及窗口清理，旧历史记录不因缓存而删除 |
+| F19 | domain/main/gateway/ui：已有 Classroom.recovered 暴露教师中文提示，明确可能丢失近期记录；保留 corrupt evidence |
+| F20 | domain/gateway/ui：应用管理 opaque resume credential（非用户密码）绑定课堂和未知记录，重启恢复、撤销、错误/重复/并发/满员/淘汰后重入；不得凭相同姓名学号继承旧记录 |
+
+还需检查练习切换/异步保存/排队提交竞态、权威截止时未同步内容、指定签到轮次、结束/新课堂、教师控制状态、预览隔离、历史归属等全产品相关缺陷。要求 120 已知/未知/混合活动会话、121st 拒绝、回收候选/保护/在场确认/并发/恢复/历史数据测试，真实 Electron 120 提交与 120 缩略图、Windows CI、便携包启动和 Excel 导入；报告精确 SHA、真实证据和限制。不要求 120 台实际网络设备在 A 阶段完成。不重写教学主程序、不启动网络媒体工作。人工未知记录合并仍推迟。PR #1 不合并，等待独立审查。
+
+## 11. P 阶段最新独立审查与接续任务
+
+### 11.1 已交付版本及证据
+
+- [Draft PR #2](https://github.com/RXY712200/UUUClass/pull/2)，module/p2p-media 从初始 main 4bee7f5 分出，未修改 Codex 分支。
+- 第一轮 [0d3d7fe90017a7cdedd9675f226da4e221612c26](https://github.com/RXY712200/UUUClass/tree/0d3d7fe90017a7cdedd9675f226da4e221612c26/modules/p2p-media) FAIL。1,333 文件/306,822 新增行主要为 vendored Piik，不是全新原创；构建 piik-capture.exe 与 uuuclass-p2p.exe，原生 RTP，NDJSON、中文隔离展示、Electron 示例、小规模合成 loopback。三查看者媒体接收约 1.28 秒，另一次意外中继进程退出恢复约 3.007 秒（不是端到端延迟）；106 旧规模仅模拟/准入。
+- 第二轮 [3bcd6e9358dfd05f190b84b908975df2fb8e5d94](https://github.com/RXY712200/UUUClass/tree/3bcd6e9358dfd05f190b84b908975df2fb8e5d94/modules/p2p-media) FAIL/局部整改。1 个新增提交、62 文件。报告记录最终本地 suite 通过、120 逻辑路由/准入及 121st 拒绝、离开后补位、98 TS 契约测试、11 NDJSON 请求/响应、1/3 真实 loopback 合成媒体、进程失败恢复、授权移除 smoke、虚拟 NAT。最终可执行 SHA-256 46ebb696bab1f4174eaf629d3b64302b8c7e6d7edfcf83f4f5031a53baaa2572 为实施者报告，未独立校验二进制。 [本地记录](https://github.com/RXY712200/UUUClass/blob/3bcd6e9358dfd05f190b84b908975df2fb8e5d94/modules/p2p-media/evidence/tests/test-20261128T173533Z.log)，[限制](https://github.com/RXY712200/UUUClass/blob/3bcd6e9358dfd05f190b84b908975df2fb8e5d94/modules/p2p-media/docs/LIMITATIONS.md)，[CI 46171646777](https://github.com/RXY712200/UUUClass/actions/runs/46171646777) 第二轮审查时 in_progress，不能宣称绿。无 120 真设备、无真实校园 NAT、无 120 解码媒体压力证据。
+
+### 11.2 已修与剩余问题
+
+P-F01 容量饱和不再使健康中继 existing children 无效，AcceptingNewChildren 单独表达新准入；P-F02/F03 能力完整状态比较，成功发送后更新，ACK 分离及退避；基本通过静态审查，仍需实际回归。
+P-F04 分离 signaling/transport/encoded/decoder/firstFrame/interruption，仍有旧回调归属风险（F12）。
+P-F05 120/121 逻辑容量已实现；物理端 fanout 当前原生 2–3、协议 20，不能扩大为 120。
+P-F06 host.authorizeViewer + host.removeViewer 已实现，叶移除/重复/容量回收/撤销与重新签发有证据，但唯一会话与强制中继恢复未通过（F10/F11）。
+P-F07 per-participant token 校验为可选，默认 requireParticipantAuthorization=false，产品集成必须开启；明文 HTTP 仍默认，TLS/WSS 证书信任引导未实现。后续需明确 LAN-IP 证书或可验证 pin bootstrap，不能关闭 TLS 校验、不能要求用户手动装证书作为最终常规流程；不自行发明密码协议。课堂身份不作为密码系统，不等于允许泄露传输凭据。
+P-F08 host/relay punch local-first 与 remote-first 已修改，但现有 punch_test.go 仅测试 readiness helper，非完整异步握手测试。保留进一步实证缺口。
+P-F09 WGC capture-item-display/window 返回 0x80070005，source/encoder probe 和 native build 已成功；真实桌面采集没有成功。错误原因尚需交互式桌面定位，不将推断的会话权限原因当成已证明。不要重复相同失败尝试或绕过系统安全；后续交互 Windows 验证并测实际 1080p 文字清晰度、编码、CPU/GPU、码率、流量。
+
+### 11.3 已给出的本轮有限整改任务（P-F10–P-F12）
+
+从 3bcd6e9358dfd05f190b84b908975df2fb8e5d94 继续现有分支及 PR #2；不重建、不换底座、不设置 Goal。是否已经发给 Harness/实际在执行由所有者确认，不假设。
+
+- P-F10 唯一授权会话：adapter/internal/module/{authorization,viewer,host}.go 与 upstream/piik/internal/server/signal/server.go。当前每进程 random clientID，可复用同 participantID+token；RemoveViewer() 只处理首个匹配即返回。利用现有 Piik replacement/rejection 与 room admission 机制确保每课堂每授权 participant 至多一个活动媒体会话；撤销全部残余匹配会话，合法授权重连与过期会话隔离，重复 token 并发、移除、重新授权测试。关注认证和撤销的原子边界。
+- P-F11 强制移除中继：tests/authorization_smoke.py 的 status() 返回 NDJSON envelope，但 recovered 判断直接读 viewer/state，需先验证 ok 并取 result。测试本身未以 recovered 为通过条件；同时原始 [authorization.json](https://github.com/RXY712200/UUUClass/blob/3bcd6e9358dfd05f190b84b908975df2fb8e5d94/modules/p2p-media/evidence/media/authorization.json) 确有 route exhausted、encodedMediaReceived=false，不能只修断言。对照普通进程退出成功的 lifecycle，检查 upstream/piik/internal/server/signal/{server,router}.go、route/controller.go、adapter host/viewer：RemoveViewer、DisconnectSession、ConfirmDeparture、InvalidateEdge、边/容量预留与候选机会清理。确定有可达备选路径和容量时必须恢复；确实无容量/无路径时有界明确失败；不强行超限。测试实际拓扑及强制移除，断言新连接收到媒体；另测不可恢复。不是重写路由引擎。
+- P-F12 播放 generation：adapter/internal/module/{presentation_media,viewer,presentation}.go 的 PresentationFirstFrame/PresentationState 验证当前 presentation connection 与活动媒体 generation，拒绝 retired/stale callback；不要混淆 upstream connection 与 local presentation connection ID 空间。测试延迟旧首帧、decoder-ready、interruption/recovery、当前事件及切换上游。保持 encoded receipt 与实际播放分离。
+
+仅执行针对性测试，提交并推送，同 PR #2，报告精确 SHA、测试、未完成项、CI URL；不连续轮询、不重下 SDK、不重试已知 WGC 错误、不在此有限任务扩展 TLS、校园真实测试、课堂业务。允许正常结束。三个问题中 F10/F12 来源静态推断，F11 有实际失败记录。审查员未独立运行二进制。后续不得把此清单当产品全部验收范围。
+
+### 11.4 实际模块契约与集成要求
+
+以 [module-v1.md](https://github.com/RXY712200/UUUClass/blob/3bcd6e9358dfd05f190b84b908975df2fb8e5d94/modules/p2p-media/contracts/module-v1.md)、同目录 module-v1.schema.json、examples/electron/main.mjs 为已提交的实现依据，但仍非最终冻结接口。host.start.requireParticipantAuthorization 在产品必须启用。host.authorizeViewer 接收 opaque participantId，返回 participantToken；viewer.join 携带 opaque participantId/participantToken 与 room endpoint/grant 等；host.removeViewer 接收 participantId、reason，应幂等、撤销授权、回收会话并恢复下游；实际 response/event 以源码契约为准。不得把 student ID 填为 participantId。教学会话撤销与媒体撤销须有明确映射、重复与乱序处理、失败诊断及补偿；媒体故障不阻塞教学数据可靠性。新增 host.viewerRemoved 等事件与实际播放状态需统一验证。产品不应暴露合成 source 或无授权测试模式作为普通课堂入口。
+
+## 12. 接续窗口工作顺序（不要重启项目）
+
+1. 首先读取本文件、原始 PROJECT_HANDOFF.md、实时远端 main/两个分支、PR #1/#2 及最新 CI；固定待审查 SHA。此前报告/审查只能证明相应固定版本。
+2. 当前 A 继续 F13–F20（含 120 与未知会话回收）；Codex 额度限制，等待新交付但不阻塞其他独立工作。当前 P 继续 P-F10–P-F12，收到新结果就检查代码与测试；不盲目发送旧指令或再次完整 P.1–P.6。
+3. 对两分支所有可能重合的实现按实际证据择优或组合，不机械按作者取舍，不擅改另一分支。确认剩余接口、运行时依赖、授权、构建产物、状态机。分别独立审查后再决定集成；不未经所有者授权合并 main。
+4. B 的原生媒体基础可复用 P，但真实 WGC、实际编码质量与 Electron 接入尚未验收；C.1 课堂业务通信、C.2 自动发现/手动 IP、C.3 校园直接分发均未下达正式实施任务，仍需架构负责人给出函数级方案；C.4–C.5 复用 P；C.6 两种拓扑及业务联测。TLS/WSS、真实校园连接、物理采集、120 实际媒体及性能、完整安装/交付依各自阶段验证，不能以模拟/报告掩盖。D 尚未启动。
+5. 保留既定 A/B/C/D/P 步骤数；不因为修 bug 新建阶段。技术研究、真实测试、产品功能各自明确边界。不要再搜索免费/收费独立服务器。
+6. 每次任务结束提供英文工程报告、固定 GitHub 链接和证据；架构负责人中文审查，区分已确认、推断、未验证、真实阻塞。重大需求与新验收状态同步本规划，历史版本靠 Git 固定 SHA 回溯。
+
+本次文档更新是阶段接续记录，不是代码修复、独立执行测试或发布授权。上传前远端观察：main 863b283972916cfb02b85a637b7b9dcf19a0f512，A 021f0e2d69b41d6800cd02068f0dd4a0f8d96c12，P 3bcd6e9358dfd05f190b84b908975df2fb8e5d94，两个 PR 均未合并。后续以实时远端为准。
