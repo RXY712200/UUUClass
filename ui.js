@@ -298,6 +298,7 @@ if (teacher) {
     if (a) act("closeAttendance", { check: a.id });
   });
   const records = document.createElement("section");
+  records.id = "records";
   ctl.after(records);
   button(tools, "签到与作答明细", () => {
     records.replaceChildren();
@@ -377,4 +378,32 @@ if (teacher) {
       library.append(option);
     }
   }, 1000);
+}
+
+// Apply product hierarchy without changing classroom operations.
+document.body.classList.add(teacher ? "teacher" : "student");
+for (const b of document.querySelectorAll("button")) {
+  if (["发布练习", "提交作答", "加入课堂"].includes(b.textContent))
+    b.classList.add("primary");
+  if (["结束课堂", "提前结束练习", "删除选中练习"].includes(b.textContent))
+    b.classList.add("danger");
+}
+if (teacher) {
+  const title = document.createElement("h2");
+  title.className = "control-title";
+  title.textContent = "课堂与练习";
+  ctl.prepend(title);
+  const roster = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "学生名单与学号范围";
+  roster.append(summary);
+  for (const field of ["roster", "file", "first", "last"])
+    roster.append($(field));
+  const rosterButtons = [...ctl.children].filter(
+    (x) =>
+      x.tagName === "BUTTON" &&
+      ["生成学号范围（追加）", "保存名单"].includes(x.textContent),
+  );
+  roster.append(...rosterButtons);
+  ctl.append(roster);
 }

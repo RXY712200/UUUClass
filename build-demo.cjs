@@ -15,6 +15,7 @@ for (const file of [
   "gateway.cjs",
   "thumbnails.cjs",
   "index.html",
+  "desktop.css",
   "ui.js",
 ])
   fs.copyFileSync(file, path.join(application, file));
