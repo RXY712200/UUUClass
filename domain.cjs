@@ -210,23 +210,14 @@ class Classroom {
               ? a.claimedName.trim().slice(0, 200)
               : "";
         c.unmatched ||= {};
-        const matches = Object.entries(c.unmatched).filter(
-          ([key, record]) =>
-            record.claimedId === claimedId &&
-            record.claimedName === claimedName &&
-            !c.sessions[key],
-        );
-        let key = matches.length === 1 ? matches[0][0] : null;
-        if (!key) {
-          key = "unmatched:" + crypto.randomUUID();
-          const number = Object.keys(c.unmatched).length + 1;
-          c.unmatched[key] = {
-            label: "未知" + number + "号",
-            claimedId,
-            claimedName,
-            created: this.clock(),
-          };
-        }
+        const key = "unmatched:" + crypto.randomUUID();
+        const number = Object.keys(c.unmatched).length + 1;
+        c.unmatched[key] = {
+          label: "未知" + number + "号",
+          claimedId,
+          claimedName,
+          created: this.clock(),
+        };
         c.sessions[key] = a.token;
         this.save();
         return { identityId: key };

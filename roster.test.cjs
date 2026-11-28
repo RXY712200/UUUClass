@@ -162,3 +162,22 @@ test("unknown identity allocation does not bind another window through token col
   assert.notEqual(a.identity.id, b.identity.id);
   assert.equal(d.current().unmatched[b.identity.id].claimedName, "b");
 });
+
+test("a later unmatched entrant never inherits prior unknown work based only on identical claims", (t) => {
+  const d = fixture(t),
+    g = new Gateway(d);
+  const first = g.command("student", "first", "join", {
+    id: "missing",
+    name: "same claim",
+    token: "a",
+  });
+  g.release("first");
+  const next = g.command("student", "next", "join", {
+    id: "missing",
+    name: "same claim",
+    token: "b",
+  });
+  assert.notEqual(first.identity.id, next.identity.id);
+  assert.equal(next.identity.label, "未知2号");
+  assert.ok(d.current().unmatched[first.identity.id]);
+});
