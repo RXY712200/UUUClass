@@ -52,6 +52,12 @@ class Classroom {
     return c;
   }
   tick() {
+    if (
+      !this.s.classes.some((c) =>
+        c.exercises.some((e) => !e.closed && this.clock() >= e.deadline),
+      )
+    )
+      return;
     const before = structuredClone(this.s);
     let changed = false;
     for (const c of this.s.classes)
@@ -110,6 +116,12 @@ class Classroom {
     this.tick();
     if (op === "state") return structuredClone(this.s);
     if (op === "create") {
+      if (
+        typeof a.title !== "string" ||
+        !a.title.trim() ||
+        a.title.length > 10000
+      )
+        throw Error("Classroom title required");
       if (this.s.classes.at(-1) && !this.s.classes.at(-1).ended)
         throw Error("End current classroom first");
       this.s.classes.push({
@@ -195,6 +207,8 @@ class Classroom {
         });
       } else if (op === "end") {
         for (const e of c.exercises) if (!e.closed) this.close(e);
+        for (const check of c.attendance)
+          if (!check.closed) check.closed = this.clock();
         c.ended = this.clock();
       } else {
         const e = c.exercises.find((x) => x.id === a.exercise);

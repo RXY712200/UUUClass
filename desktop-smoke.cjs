@@ -31,18 +31,23 @@ const fs = require("node:fs"),
     }
     const student = windows[1];
     await student.waitForLoadState();
+    await student.locator("#studentId").fill("001");
+    await student
+      .getByRole("button", { name: "加入课堂", exact: true })
+      .click();
+    await student.waitForFunction(() => id === "001" && e);
+    await student
+      .getByRole("button", { name: "确认签到", exact: true })
+      .click();
     await student.evaluate(async () => {
-      await classroom.act("join", { id: "001", token: "desktop" });
-      await classroom.act("confirm", { id: "001", token: "desktop" });
-      const state = await classroom.act("state");
-      await classroom.act("submit", {
-        id: "001",
-        token: "desktop",
-        exercise: state.classes[0].exercises[0].id,
-        html: "<h1>Submitted</h1><script>parent.hacked=true</script>",
-        css: "h1{color:red}",
-      });
+      h.setValue("<h1>Submitted</h1><script>parent.hacked=true</script>");
+      s.setValue("h1{color:red}");
+      await save("draft");
     });
+    await student
+      .getByRole("button", { name: "提交作答", exact: true })
+      .click();
+    await student.waitForFunction(() => Boolean(e?.submissions[id]));
     assert.equal(
       await student.evaluate(async () => {
         try {

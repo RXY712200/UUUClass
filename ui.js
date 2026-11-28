@@ -1,4 +1,5 @@
 const errorMessages = {
+  "Classroom title required": "请填写课堂名称",
   "No active classroom": "当前没有进行中的课堂",
   "End current classroom first": "请先结束当前课堂",
   "Invalid arguments": "操作参数无效",
