@@ -7,6 +7,7 @@ Finite research module for the server-first RTC route. It does not implement a p
 - `docs/RESEARCH.md` — verified SDK versions/hashes, API surface, compatibility matrix, executed vs unexecuted probes.
 - `docs/S2.md` — one-application harness, local config path, offline results, live authorization gate.
 - `docs/S3.md` — Linux encoded relay design, TLS ingest, VPS/live gate.
+- `docs/S4.md` — measured multi-engine capacity and multi-publisher next gate.
 - `docs/INGEST_PROTOCOL.md` — S.3 framing and handshake.
 - `docs/S3_VPS_CHECKLIST.md` — bounded deployment and resource checklist.
 - `docs/INTEGRATION.md` — S.2 readiness gates and P module mapping.
@@ -17,6 +18,7 @@ Finite research module for the server-first RTC route. It does not implement a p
 - `src/s3_wire.*`, `src/s3_queue.*` — S.3 framing and bounded queue.
 - `src/s3_sender.mjs` — teacher-side TLS 1.3 ingest sender.
 - `src/s3_relay.cpp` — Linux encoded relay (RTC SDK + OpenSSL).
+- `src/s4_engine_probe.cpp` — engine-only capacity probe (no room join).
 - `tests/s3_wire_test.cpp`, `tests/mock-s3-relay.mjs` — offline S.3 tests.
 - `scripts/fetch-sdk.ps1` — reproducible archive fetch and SHA256 verification.
 - `scripts/check-sdk.ps1` — header/API/DLL layout check.

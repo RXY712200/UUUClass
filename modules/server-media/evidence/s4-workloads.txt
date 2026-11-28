@@ -1,0 +1,32 @@
+# S.4 offline workload characterization
+
+Generated with FFmpeg/libx264, 1920x1080 H.264 High, yuv420p, 4 seconds, no audio,
+GOP equal to frame rate, repeated headers and AUD. These are synthetic
+nonprivate fixtures; target bitrate is not a delivered-rate claim.
+
+| Fixture | FPS | Target | Actual Mbps | Frames | Avg AU B | P95 AU B | Max AU B | IDR AUs | Max IDR B |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| static-10fps-1m | 10 | 1.0 | 1.21 | 40 | 15,158 | 34,695 | 43,401 | 4 | 43,401 |
+| scroll-10fps-1.5m | 10 | 1.5 | 1.80 | 40 | 22,442 | 44,640 | 52,137 | 4 | 52,137 |
+| transition-10fps-2m | 10 | 2.0 | 2.43 | 40 | 30,315 | 53,798 | 62,956 | 4 | 62,956 |
+| scroll-15fps-1m | 15 | 1.0 | 1.15 | 60 | 9,569 | 24,784 | 27,798 | 4 | 27,798 |
+| static-15fps-1.5m | 15 | 1.5 | 1.69 | 60 | 14,058 | 36,074 | 38,390 | 4 | 38,390 |
+| motion-15fps-2m | 15 | 2.0 | 2.24 | 60 | 18,683 | 40,880 | 44,998 | 4 | 44,998 |
+
+Actual encoded rates exceed the nominal target for several synthetic cases,
+especially transition/motion; target bitrate must not be treated as measured
+delivery. IDR AUs are substantially larger than the average.
+
+## Offline native ingress pacing
+
+Using the Linux relay `--offline-ingest` over an SSH tunnel (no RTC engine or
+room) and the S.3 sender:
+
+| Fixture | Requested FPS | Wall send window | Sender frames | Relay validated frames |
+|---|---:|---:|---:|---:|
+| static-10fps-1m | 10 | 5 s | 47 | 47 |
+| motion-15fps-2m | 15 | 5 s | 66 | 66 |
+
+Measured wall-window rate including handshake/READY is about 9.4 FPS and 13.2 FPS
+respectively. The 5-second window includes connection/READY setup, so these are
+not isolated steady-state FPS measurements. No RTC join occurred.

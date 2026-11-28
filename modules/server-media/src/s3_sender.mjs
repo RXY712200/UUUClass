@@ -28,7 +28,7 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const out = { seconds: 60, dryRun: false };
+  const out = { seconds: 60, fps: 15, dryRun: false };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") out.dryRun = true;
@@ -40,6 +40,7 @@ function parseArgs(argv) {
     else if (arg === "--key") out.key = argv[++i];
     else if (arg === "--servername") out.servername = argv[++i];
     else if (arg === "--seconds") out.seconds = Number(argv[++i]);
+    else if (arg === "--fps") out.fps = Number(argv[++i]);
     else { usage(); process.exit(2); }
   }
   if (!out.fixture) { usage(); process.exit(2); }
@@ -49,6 +50,10 @@ function parseArgs(argv) {
   }
   if (!Number.isFinite(out.seconds) || out.seconds < 5 || out.seconds > 60) {
     console.error("--seconds must be in [5,60]");
+    process.exit(2);
+  }
+  if (!Number.isFinite(out.fps) || out.fps < 5 || out.fps > 30) {
+    console.error("--fps must be in [5,30]");
     process.exit(2);
   }
   return out;
@@ -211,11 +216,11 @@ socket.on("secureConnect", async () => {
         idrCursor = found;
       }
       const unit = units[idrCursor % units.length];
-      await writeFrame(socket, { ...makeVideoFrame(unit, sequence), timestamp_us: Math.round(sent * 1_000_000 / 15) });
+      await writeFrame(socket, { ...makeVideoFrame(unit, sequence), timestamp_us: Math.round(sent * 1_000_000 / args.fps) });
       sequence += 1;
       sent += 1;
       idrCursor = (idrCursor + 1) % units.length;
-      await new Promise((r) => setTimeout(r, 1000 / 15));
+      await new Promise((r) => setTimeout(r, 1000 / args.fps));
     }
     await writeFrame(socket, { type: TYPE.STOP, flags: 0, sequence, timestamp_us: 0, payload: Buffer.alloc(0), hash: createHash("sha256").digest() });
     console.log(`sender: sent_frames=${sent}`);

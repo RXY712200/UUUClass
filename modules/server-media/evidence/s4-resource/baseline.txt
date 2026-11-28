@@ -1,0 +1,11 @@
+mem_available_kb=527212
+               total        used        free      shared  buff/cache   available
+Mem:             894         379         161           2         502         514
+Swap:              0           0           0
+2
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/vda3        30G  2.9G   25G  11% /
+State  Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+LISTEN 0      4096   127.0.0.53%lo:53        0.0.0.0:*
+LISTEN 0      4096      127.0.0.54:53        0.0.0.0:*
+LISTEN 0      4096               *:22              *:*
