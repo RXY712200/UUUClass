@@ -116,6 +116,7 @@ function newClient(fixture, store = new MemoryCredentialStore(), socketOptions =
     credentialStore: store,
     pendingStore: new MemoryPendingStore(),
     socketOptions,
+    allowLoopbackHttp: fixture.url.startsWith("http:"),
   });
 }
 
@@ -457,6 +458,7 @@ test("pending mutation survives disconnect and reconciling after resume", async 
         endpoint: blocked.url,
         credentialStore: store,
         pendingStore: new MemoryPendingStore(),
+        allowLoopbackHttp: true,
       });
       await waitConnect(blockedClient);
       await blockedClient.join({ classroomId: "fixture", operationId: "join-2" });
@@ -496,6 +498,7 @@ test("lost admission ACK is idempotent for the same admission identity", async (
       endpoint: fixture.url,
       credentialStore: store,
       pendingStore: new MemoryPendingStore(),
+      allowLoopbackHttp: true,
       limits: { ackTimeoutMs: 40 },
     });
     await waitConnect(client);
@@ -530,6 +533,7 @@ test("lost mutation ACK after commit recovers without a second mutation", async 
         endpoint: slowFixture.url,
         credentialStore: store,
         pendingStore,
+        allowLoopbackHttp: true,
         limits: { ackTimeoutMs: 40 },
       });
       await waitConnect(client);
@@ -546,6 +550,7 @@ test("lost mutation ACK after commit recovers without a second mutation", async 
         endpoint: slowFixture.url,
         credentialStore: store,
         pendingStore,
+        allowLoopbackHttp: true,
         limits: { ackTimeoutMs: 5_000 },
       });
       await waitConnect(recovered);
@@ -555,6 +560,124 @@ test("lost mutation ACK after commit recovers without a second mutation", async 
       recovered.close();
     } finally {
       await slowFixture.close();
+    }
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("endpoint validation enforces HTTPS or loopback HTTP", () => {
+  assert.throws(
+    () => createClassroomTransportClient({ endpoint: "http://example.com", credentialStore: new MemoryCredentialStore() }),
+    /HTTP requires allowLoopbackHttp/,
+  );
+  assert.throws(
+    () => createClassroomTransportClient({ endpoint: "https://example.com", credentialStore: new MemoryCredentialStore(), socketOptions: { rejectUnauthorized: false } }),
+    /refusing to disable TLS/,
+  );
+  assert.doesNotThrow(() => createClassroomTransportClient({
+    endpoint: "http://127.0.0.1:8080",
+    credentialStore: new MemoryCredentialStore(),
+    allowLoopbackHttp: true,
+  }));
+});
+
+test("mutation requires durableCommit even when authority claims readOnly", async () => {
+  const fixture = await startFixture();
+  try {
+    const override = {
+      ...fixture.authority,
+      command: async () => ({ ok: true, result: {}, revision: 1, durableCommit: false, readOnly: true }),
+    };
+    const local = await startFixture({ authority: override });
+    try {
+      const { client } = await joinStudent(local);
+      const response = await client.command({ operation: "submit", operationId: "submit-x", args: { exerciseId: "fixture-exercise", version: 1 } });
+      assert.equal(response.ok, false);
+      assert.equal(response.error.code, ErrorCode.COMMIT_UNCONFIRMED);
+      client.close();
+    } finally {
+      await local.close();
+    }
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("classroom switch on an admitted connection is rejected", async () => {
+  const fixture = await startFixture();
+  try {
+    const { client } = await joinStudent(fixture, "class-a", "join-a");
+    const switched = await client.join({ classroomId: "class-b", operationId: "join-b" });
+    assert.equal(switched.ok, false);
+    client.close();
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("resumeAndSync keeps commands blocked until sync and reconciliation finish", async () => {
+  const fixture = await startFixture();
+  try {
+    const store = new MemoryCredentialStore();
+    const slowAuthority = {
+      ...fixture.authority,
+      syncSession: async (input) => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return fixture.authority.syncSession(input);
+      },
+    };
+    const local = await startFixture({ authority: slowAuthority });
+    try {
+      const first = createClassroomTransportClient({ endpoint: local.url, credentialStore: store, pendingStore: new MemoryPendingStore(), allowLoopbackHttp: true });
+      await waitConnect(first);
+      await first.join({ classroomId: "fixture", operationId: "join-1" });
+      first.close();
+
+      const second = createClassroomTransportClient({ endpoint: local.url, credentialStore: store, pendingStore: new MemoryPendingStore(), allowLoopbackHttp: true });
+      await waitConnect(second);
+      const resumePromise = second.resumeAndSync({ classroomId: "fixture" });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.equal(second.getState().ready, false);
+      const synced = await resumePromise;
+      assert.equal(synced.ok, true);
+      assert.equal(second.getState().ready, true);
+      second.close();
+    } finally {
+      await local.close();
+    }
+  } finally {
+    await fixture.close();
+  }
+});
+
+test("pending comparison excludes requestId and preserves the logical payload", async () => {
+  const fixture = await startFixture();
+  try {
+    const slow = {
+      ...fixture.authority,
+      command: async (input) => {
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return fixture.authority.command(input);
+      },
+    };
+    const local = await startFixture({ authority: slow });
+    try {
+      const pendingStore = new MemoryPendingStore();
+      const client = createClassroomTransportClient({ endpoint: local.url, credentialStore: new MemoryCredentialStore(), pendingStore, allowLoopbackHttp: true, limits: { ackTimeoutMs: 40 } });
+      await waitConnect(client);
+      await client.join({ classroomId: "fixture", operationId: "join-1" });
+      const first = await client.command({ operation: "draft", operationId: "draft-p", requestId: "req-A", args: { exerciseId: "fixture-exercise", code: "X" } });
+      assert.equal(first.ok, false);
+      const second = await client.command({ operation: "draft", operationId: "draft-p", requestId: "req-B", args: { exerciseId: "fixture-exercise", code: "X" } });
+      assert.equal(second.ok, false);
+      assert.notEqual(second.error.code, ErrorCode.OPERATION_CONFLICT);
+      const pending = Object.values(client.getPending());
+      assert.equal(pending.length, 1);
+      assert.equal(pending[0].envelope.requestId, "req-A");
+      client.close();
+    } finally {
+      await local.close();
     }
   } finally {
     await fixture.close();
