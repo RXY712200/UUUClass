@@ -2,7 +2,7 @@
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–24 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务；第 19 节为首个正式版范围与全项目开源复用原则；第 20 节为 S.1 研究验收及 S.2 单应用实验任务；第 21 节为 P 整合候选封存与 A 接续；第 22 节为 S.2 离线交付审查与首次真实实验门禁；第 23 节为 S.2 单应用实验验收及 S.3 中继任务；第 24 节为 S.3 离线候选审查及 VPS 接续门禁。**
+**接续入口：先读本文件全篇，尤其第 8–25 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为服务器资源与视频目标；第 17 节为主备路线优先级和 C.1 候选收尾状态；第 18 节为当前 S.1 有限研究任务；第 19 节为首个正式版范围与全项目开源复用原则；第 20 节为 S.1 研究验收及 S.2 单应用实验任务；第 21 节为 P 整合候选封存与 A 接续；第 22 节为 S.2 离线交付审查与首次真实实验门禁；第 23 节为 S.2 单应用实验验收及 S.3 中继任务；第 24 节为 S.3 离线候选审查及 VPS 接续门禁；第 25 节为双分支最新进度及 Codex 暂停状态。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -568,3 +568,27 @@ Continue PR #5 from 4371c21; do not restart transport research. Correct the foll
 ### 24.2 VPS owner-side inventory confirmation
 
 Owner supplied an Alibaba Cloud Simple Application Server console screenshot: Beijing (华北2), running, Ubuntu 24.04, general-purpose 2 vCPU / 1 GiB RAM / 30 GiB ESSD, expiry 2026-12-29 23:59:59 as displayed. Public IPv4 and private IPv4 are assigned. Remote connection and password setup controls are present. Actual SSH account, port, host-key fingerprint, authentication setup, installed packages and firewall rules are not yet verified. Public/private IP and instance identifier intentionally omitted from the public repository; pass endpoint details to the local implementation environment only. Next owner action: open the console remote connection interface, identify the available access method, and verify the host key through the trusted console before configuring local SSH access. No password reset, firewall change, login or deployment has been performed by the architecture reviewer. Section 24.1 remains the active Harness assignment.
+
+## 25. 双分支进度检查点与 Codex 暂停（2026-11-29）
+
+所有者指示：Codex 5小时使用额度接近耗尽，暂不下达任何新任务。保存现有工作，待所有者恢复授权后再接续；不自动将A工作转交Harness，不合并、不发布。Harness继续既有S.3路线及SSH接入准备。首个正式版范围仍按§19。
+
+### 25.1 A 教学主程序候选
+
+[Draft PR #1](https://github.com/RXY712200/UUUClass/pull/1) 远端 head `8622dcdcd74145a4a063ad1fa0a9aea11a290358`，相对021f0e2修改59个文件，draft/unmerged。已核对远端比较、[A_CORRECTIONS.md](https://github.com/RXY712200/UUUClass/blob/8622dcdcd74145a4a063ad1fa0a9aea11a290358/A_CORRECTIONS.md)和精确SHA的CI记录，未完成全量独立源码审查或独立执行。
+
+实施者报告F13–F20及120本地活动会话准入、未知记录恢复凭据、会话撤销、历史身份、来源验证、缩略图并发与恢复、跨练习排队保存等整改完成；保留单一教学权威。新增所有者交互需求：中文原生菜单/标题、名单及成员对话框、浅色点缀、完整HTML文档编辑、教师模板、默认折叠预览开关；CSS模式使用圆形单选，有非空外部CSS时禁止误切换隐藏，教师锁定策略由authority执行；外部CSS必须有明确虚拟文件名并在HTML中写匹配link，当前每份答案仅一个虚拟CSS文件，旧提交渲染兼容。parse5 8.1.1及entities 9.0.0新增依赖有许可证记录。实施者本地34测试、真实Electron流程/120提交120实际缩略图/编辑预览像素/恢复/便携包启动Excel导入及audit通过；证据目录 evidence/a-stage-120。120逻辑本地会话与教师API注入作品不等于120联网电脑，sessionStorage留存不保证崩溃恢复。
+
+**最新CI实际为FAIL，不再是running。** [Windows run 46199131891](https://github.com/RXY712200/UUUClass/actions/runs/46199131891) exact head 8622dcd，completed/failure；job 141147140266。npm ci/test、node syntax、audit、desktop-smoke、desktop-recovery-smoke成功；desktop-editing-smoke.cjs第103行调用nativeStudent.evaluate内webContents.capturePage出现 `jsHandle.evaluate: Error: UnknownVizError`，exit 1。已核对实际日志及该源码位置，根因尚未确定，不直接归咎CI环境或产品。证据artifact上传成功，后续build-demo/portable-smoke及最终artifact步骤跳过。不得宣称CI通过；A阶段待完整独立验收。此处仅记录问题，不是给Codex的新任务，不重跑CI。
+
+### 25.2 S.3 最新离线整改候选
+
+[Draft PR #5](https://github.com/RXY712200/UUUClass/pull/5) 远端 head `beda0b8b6bd5271c9e17aeb4eabbfe0c5ed2aba5`，相对4371c21修改15个server-media文件，draft/unmerged。核对s3-offline.txt及队列/relay/run wrapper关键源码：SPS/PPS校验改为同步IDR所需、实际fixture 60AU/4IDR/56inter；队列互斥、45帧8MiB实验默认、回调改原子关键帧标志、严格live opt-in、deadline及55秒软限制。实施者记录wire/queue/fixture及Node mTLS mock 72帧通过；非实际Linux RTC relay运行。未独立执行测试。外部timeout 60s再加kill-after 3s，严格60秒硬上限仍需监督与清理余量，不等于计费上限；队列等待IDR与请求通知应保持独立状态，后续原生验证中关注丢帧后恢复、真实帧序列/错误处理。Linux build/link/load、实际中继收发、VPS资源实测尚未执行，S.3未PASS。保留§24.1未验证门禁，不重新启动mock研究。
+
+### 25.3 VPS接入进度
+
+所有者经阿里云Workbench一键免密登录实际实例，控制台终端确认admin账户、Ubuntu 24.04.2 LTS x86-64、SSH端口22，已从可信服务器控制台取得ED25519主机密钥指纹。连接地址、主机名、具体指纹及账号认证材料不写入公开仓库。此前已给Harness有限SSH准备指令：生成独立本地ED25519密钥对，保留已有密钥，返回公钥和所有者在Workbench授权的精确命令，不输出私钥、不在授权公钥之前尝试登录。当前尚未收到该公钥交付；尚未确认本地SSH可达、安装公钥或远端部署。所有者此前原则上授权一次S.3，4参与者分钟/60秒每进程，已有Token有效时复用；具体源地址防火墙、余量及凭据有效性等门禁仍生效。不要自动设置密码或关闭验证，不扩大费用/网络授权。A暂停不阻塞该既有S.3任务。
+
+### 25.4 当前保留候选
+
+C.1 PR #3 f1277e2 仍为待集成候选，P PR #6 4aedcaf延期开发，原PR #2/#4保留。S.2 9dde336单应用双客户端实证PASS范围不变。首版A/B/C.1/安全课堂准入/S/D整体未完成。
