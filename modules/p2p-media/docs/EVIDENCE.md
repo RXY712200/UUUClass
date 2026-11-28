@@ -1,9 +1,8 @@
 # Evidence Summary
 
 Raw files are under [`evidence/`](../evidence/). The latest consolidated run is
-[`evidence/tests/test-20261128T175859Z.log` (the run failed only
-`relay failure subtree repair`; see the raw summary)](../evidence/tests/test-20261128T175859Z.log)
-with summary [`summary-20261128T175859Z.json`](../evidence/tests/summary-20261128T175859Z.json).
+[`evidence/tests/test-20261128T182908Z.log`](../evidence/tests/test-20261128T182908Z.log)
+with summary [`summary-20261128T182908Z.json`](../evidence/tests/summary-20261128T182908Z.json).
 
 ## Build
 
@@ -51,9 +50,10 @@ processes. Teacher fanout was 2; viewers 2 and 3 attached to viewer 1 and all
 three headless receivers reported encoded media. Join RPC took about 80–120 ms; first encoded media took
 about 1.28–1.32 s including the deliberate 2.5 s capability settling between joins.
 
-`evidence/media/relay-failure.json` — the actual relay process was killed. The
-current run did **not** recover: remaining viewers reached `route exhausted`.
-Ordinary multi-viewer media passes; this remains an unresolved P-F11 defect.
+`evidence/media/relay-failure.json` — the actual relay process was killed after
+the test confirmed it was forwarding encoded media to downstream viewers.
+Remaining viewers recovered and reported encoded media. Teacher-forced relay
+removal is covered by `evidence/media/authorization.json` and also recovers.
 
 `evidence/media/lifecycle.json` — two viewer join/leave cycles and a teacher
 stop/restart with a fresh room and media.

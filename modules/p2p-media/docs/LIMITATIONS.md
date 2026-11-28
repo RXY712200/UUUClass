@@ -49,13 +49,13 @@
    is an opaque correlation value, not a secret. The teaching application owns
    student identity, inactivity detection and eviction policy; the media module
    stores only the opaque participant ID and token digest.
-8. **Relay subtree repair has a remaining route-exhaustion boundary.** Leaf
-   removal, duplicate removal, capacity reuse, revocation and re-authorization
-   are covered by the authorization smoke test. Route-level ordinary relay
-   departure and multi-viewer media pass, but the latest actual relay
-   process-failure run left remaining viewers in `route exhausted`. A forced
-   `host.removeViewer` of a relay has the same boundary. This is recorded as a
-   remaining integration issue, not claimed as fixed.
+8. **Relay subtree repair is now covered end-to-end.** Leaf removal, duplicate
+   removal, capacity reuse, revocation and re-authorization are covered by the
+   authorization smoke test. Abrupt relay-process termination and
+   teacher-forced `host.removeViewer` both recover downstream viewers once
+   upstream/downstream ICE candidates are dispatched by exact connection
+   ownership. Genuine capacity exhaustion remains an explicit bounded failure,
+   as intended.
 9. **No SFU, TURN, public tunnel or external media fallback.** If no direct path
    exists, the result is an explicit bounded route failure. This is intentional
    for the teacher-hosted P2P-only scope.

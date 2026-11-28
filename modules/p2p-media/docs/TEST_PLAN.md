@@ -26,7 +26,7 @@ The tests distinguish four evidence classes:
 - TypeScript typecheck and module contract tests;
 - NDJSON contract test;
 - one-viewer and three-viewer real media (encoded receipt, not decoded playback);
-- actual relay process failure diagnostic; the latest run still fails subtree recovery and is non-gating only in reporting, not treated as passed;
+- actual relay process failure and subtree recovery, with the killed relay verified to forward encoded media downstream;
 - per-participant authorization, leaf removal, duplicate removal, capacity
   reuse, revoked-token denial and legitimate re-authorization;
 - viewer join/leave cycles and teacher stop/restart;

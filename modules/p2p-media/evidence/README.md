@@ -27,8 +27,9 @@ a substitute for a physical classroom trial.
 - `media/loopback.json` — one teacher + one viewer, real encoded media.
 - `media/multi-viewer.json` — one teacher + three viewers with a student relay;
   join and first-media timings.
-- `media/relay-failure.json` — actual relay process killed; subtree recovered in
-  about 3.0 s with all remaining viewers receiving encoded media.
+- `media/relay-failure.json` — actual relay process killed; subtree recovered
+  with all remaining viewers receiving encoded media after the bounded route
+  retry window.
 - `media/lifecycle.json` — repeated viewer join/leave and teacher stop/restart.
 - `media/authorization.json` — per-participant authorization, leaf/duplicate
   removal, capacity reuse, revocation and renewal.
@@ -46,7 +47,6 @@ a substitute for a physical classroom trial.
 
 ## Acceptance statement
 
-The latest consolidated run failed only `relay failure subtree repair`; all
-other listed automated tests passed. The full physical classroom capacity and
-campus-NAT success rate are **not** established by these files, and no such
-claim is made.
+The latest consolidated run passed all listed automated tests. The full
+physical classroom capacity and campus-NAT success rate are **not** established
+by these files, and no such claim is made.

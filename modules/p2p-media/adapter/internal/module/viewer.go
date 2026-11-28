@@ -48,12 +48,15 @@ type Viewer struct {
 	upstreamConn     string
 	previousUpstream string
 
-	upstreamPunch  *viewerPunch
-	relayPunch     map[string]*relayPunch
-	upstreamReady  bool
-	upstreamClosed bool
-	upstreamFailed bool
-	wasInterrupted bool
+	upstreamPunch          *viewerPunch
+	relayPunch             map[string]*relayPunch
+	upstreamGeneration     int
+	upstreamAccepting      string
+	upstreamCandidateQueue map[string][]*webrtc.ICECandidateInit
+	upstreamReady          bool
+	upstreamClosed         bool
+	upstreamFailed         bool
+	wasInterrupted         bool
 	// Playback is deliberately not inferred from upstreamReady. Encoded RTP
 	// receipt, decoder readiness and an actually presented video frame are
 	// separate observations.
@@ -124,8 +127,9 @@ func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Vi
 		classroomID: params.ClassroomID, endpoint: origin,
 		participantID: params.ParticipantID, participantToken: params.ParticipantToken,
 		edges: make(map[string]*viewerEdge), relayPunch: make(map[string]*relayPunch),
-		candidates: make(map[string][]*webrtc.ICECandidateInit),
-		offers:     make(map[string]protocol.SessionDescription), offerPunched: make(map[string]bool),
+		candidates:             make(map[string][]*webrtc.ICECandidateInit),
+		upstreamCandidateQueue: make(map[string][]*webrtc.ICECandidateInit),
+		offers:                 make(map[string]protocol.SessionDescription), offerPunched: make(map[string]bool),
 		authenticated: make(chan struct{}),
 		profile:       nativecapture.VideoProfile{Width: DefaultVideoWidth, Height: DefaultVideoHeight, Framerate: DefaultVideoFPS, Bitrate: DefaultVideoBitrate, Preference: "maintain-resolution"},
 		policy: CapabilityPolicy{
@@ -342,6 +346,9 @@ func (v *Viewer) handlePrepare(message protocol.RouteUpdatePrepareMessage) {
 			return
 		}
 		v.mu.Lock()
+		if v.upstreamRev != int64(message.Revision) || v.upstreamID != message.Candidate.ConnectionID {
+			v.upstreamGeneration++
+		}
 		v.parentPeerID = parent.PeerID
 		v.upstreamRev = int64(message.Revision)
 		v.upstreamID = message.Candidate.ConnectionID
@@ -452,19 +459,39 @@ func (v *Viewer) handlePeerSignal(message protocol.ServerSignalMessage) {
 		if err != nil {
 			return
 		}
+		if v.isPresentationConnection(payload.ConnectionID) {
+			v.AddPresentationCandidate(payload.ConnectionID, candidate)
+			return
+		}
 		v.mu.Lock()
-		receiver := v.upstreamConn
-		parent := v.parentPeerID
+		edge := v.edges[payload.ConnectionID]
+		isUpstream := payload.ConnectionID == v.upstreamConn || payload.ConnectionID == v.upstreamID
+		receiverCreated := payload.ConnectionID == v.upstreamConn
+		upstreamID := v.upstreamID
 		v.mu.Unlock()
-		if message.FromPeerID == parent && payload.ConnectionID == v.upstreamID && receiver == "" {
+		if edge != nil && !edge.closed {
+			if err := v.native.AddCandidate(payload.ConnectionID, candidate); err != nil {
+				v.manager.logger.Slog().Warn("viewer downstream candidate rejected", "connection", payload.ConnectionID, "error", err)
+			}
+			return
+		}
+		if isUpstream {
+			if receiverCreated {
+				if err := v.native.AddReceiverCandidate(payload.ConnectionID, candidate); err != nil {
+					// Missing receiver is not proof of application; keep the
+					// candidate in its exact-connection queue.
+					v.mu.Lock()
+					v.candidates[payload.ConnectionID] = append(v.candidates[payload.ConnectionID], candidate)
+					v.mu.Unlock()
+				}
+				return
+			}
 			v.mu.Lock()
-			v.candidates[payload.ConnectionID] = append(v.candidates[payload.ConnectionID], candidate)
+			v.candidates[upstreamID] = append(v.candidates[upstreamID], candidate)
 			v.mu.Unlock()
 			return
 		}
-		if err := v.native.AddReceiverCandidate(payload.ConnectionID, candidate); err != nil {
-			v.manager.logger.Slog().Warn("viewer candidate rejected", "connection", payload.ConnectionID, "error", err)
-		}
+		v.manager.logger.Slog().Warn("viewer candidate dropped", "connection", payload.ConnectionID, "reason", "unknown-owner")
 	}
 }
 
@@ -473,49 +500,63 @@ func (v *Viewer) acceptUpstream(connectionID string, offer protocol.SessionDescr
 		return
 	}
 	v.mu.Lock()
+	generation := v.upstreamGeneration
+	if v.upstreamAccepting == connectionID {
+		v.mu.Unlock()
+		return
+	}
+	v.upstreamAccepting = connectionID
 	ice := append([]protocol.IceServer{}, v.iceServers...)
 	pending := append([]*webrtc.ICECandidateInit{}, v.candidates[connectionID]...)
 	delete(v.candidates, connectionID)
+	outgoing := append([]*webrtc.ICECandidateInit{}, v.upstreamCandidateQueue[connectionID]...)
+	delete(v.upstreamCandidateQueue, connectionID)
 	delete(v.offers, connectionID)
 	delete(v.offerPunched, connectionID)
+	parent := v.parentPeerID
 	punch := v.upstreamPunch
 	v.upstreamPunch = nil
 	v.mu.Unlock()
 	if punch != nil {
 		_ = punch // preparation ownership transfers through TakePunchedSocket.
 	}
-	v.manager.logger.Slog().Info("viewer accepting offer", "connection", connectionID, "parent", v.parentPeerID)
+	v.manager.logger.Slog().Info("viewer accepting offer", "connection", connectionID, "parent", parent)
 	result, err := v.native.AcceptOffer(connectionID, webrtc.SessionDescription{
 		Type: webrtc.SDPTypeOffer, SDP: offer.SDP,
 	}, protocolICEServers(ice), false, punched)
 	if err != nil {
 		v.mu.Lock()
 		v.lastError = err.Error()
+		v.upstreamAccepting = ""
 		v.mu.Unlock()
 		v.emit("module.error", map[string]any{"code": "MEDIA_OFFER_FAILED", "message": err.Error()})
 		return
 	}
 	answer := &protocol.SessionDescription{Type: "answer", SDP: result.Answer.SDP}
-	parent := v.parentPeerID
 	if err = v.signal.sendDescription(parent, connectionID, answer, punched); err != nil {
+		v.mu.Lock()
+		v.upstreamAccepting = ""
+		v.mu.Unlock()
 		v.manager.logger.Slog().Warn("viewer answer send failed", "connection", connectionID, "error", err)
 		v.emit("module.error", map[string]any{"code": "SIGNALING_FAILED", "message": err.Error()})
 		return
 	}
 	v.manager.logger.Slog().Info("viewer answer sent", "connection", connectionID, "parent", parent, "punched", punched)
-	// Candidates can arrive while AcceptOffer is constructing the receiver;
-	// drain the queue again after that negotiation so no trickled candidate is
-	// lost between the first queue read and receiver publication.
+	// A newer prepare may have arrived while AcceptOffer ran. Do not install a
+	// superseded receiver.
 	v.mu.Lock()
+	if v.upstreamGeneration != generation || v.upstreamID != connectionID {
+		v.upstreamAccepting = ""
+		v.mu.Unlock()
+		v.native.CloseReceiver(connectionID)
+		return
+	}
+	// Candidates can arrive while AcceptOffer is constructing the receiver;
+	// re-read both incoming and locally generated queues after publication.
 	pending = append(pending, v.candidates[connectionID]...)
 	delete(v.candidates, connectionID)
-	v.mu.Unlock()
-	for _, candidate := range pending {
-		if candidateErr := v.native.AddReceiverCandidate(connectionID, candidate); candidateErr != nil {
-			v.manager.logger.Slog().Warn("viewer queued candidate rejected", "connection", connectionID, "error", candidateErr)
-		}
-	}
-	v.mu.Lock()
+	outgoing = append(outgoing, v.upstreamCandidateQueue[connectionID]...)
+	delete(v.upstreamCandidateQueue, connectionID)
 	old := v.upstreamConn
 	if old != "" && old != connectionID {
 		v.previousUpstream = old
@@ -528,7 +569,16 @@ func (v *Viewer) acceptUpstream(connectionID string, offer protocol.SessionDescr
 	v.decoderReady = false
 	v.firstFramePresented = false
 	v.playbackInterrupted = false
+	v.upstreamAccepting = ""
 	v.mu.Unlock()
+	for _, candidate := range outgoing {
+		_ = v.signal.sendCandidate(parent, connectionID, protocolIceCandidate(candidate))
+	}
+	for _, candidate := range pending {
+		if candidateErr := v.native.AddReceiverCandidate(connectionID, candidate); candidateErr != nil {
+			v.manager.logger.Slog().Warn("viewer queued candidate rejected", "connection", connectionID, "error", candidateErr)
+		}
+	}
 	if old != "" && old != connectionID {
 		// Make-before-break: the old receiver stays until the new candidate
 		// proves encoded video, then the first-packet handler retires it.
@@ -604,9 +654,26 @@ func (v *Viewer) runNativeEvents() {
 					v.sendPresentationCandidate(event.ConnectionID, event.Candidate)
 					continue
 				}
+				v.mu.Lock()
+				isUpstream := event.ConnectionID == v.upstreamConn || event.ConnectionID == v.upstreamID
+				receiverCreated := event.ConnectionID == v.upstreamConn
+				parent := v.parentPeerID
+				v.mu.Unlock()
+				if isUpstream {
+					if receiverCreated {
+						_ = v.signal.sendCandidate(parent, event.ConnectionID, protocolIceCandidate(event.Candidate))
+					} else {
+						v.mu.Lock()
+						v.upstreamCandidateQueue[event.ConnectionID] = append(v.upstreamCandidateQueue[event.ConnectionID], event.Candidate)
+						v.mu.Unlock()
+					}
+					continue
+				}
 				edge := v.childEdge(event.ConnectionID)
 				if edge != nil {
 					_ = v.signal.sendCandidate(edge.childPeerID, edge.connectionID, protocolIceCandidate(event.Candidate))
+				} else {
+					v.manager.logger.Slog().Warn("viewer candidate dropped", "connection", event.ConnectionID, "reason", "unknown-owner")
 				}
 			case "edge-state":
 				v.manager.logger.Slog().Info("viewer edge state", "connection", event.ConnectionID, "state", event.State)
@@ -889,6 +956,24 @@ func (v *Viewer) failChild(edge *viewerEdge) {
 		Type: "route-failed", Revision: protocol.Int(edge.revision), Phase: "prepare",
 		ConnectionID: &connectionID,
 	})
+}
+
+func (v *Viewer) candidateDispatchKind(connectionID string) string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if isPresentationConnectionID(connectionID) {
+		return "presentation"
+	}
+	if _, ok := v.edges[connectionID]; ok {
+		return "downstream"
+	}
+	if connectionID == v.upstreamConn {
+		return "upstream-active"
+	}
+	if connectionID == v.upstreamID {
+		return "upstream-pending"
+	}
+	return "unknown"
 }
 
 func (v *Viewer) childEdge(connectionID string) *viewerEdge {
