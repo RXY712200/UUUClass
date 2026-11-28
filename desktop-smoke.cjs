@@ -14,13 +14,13 @@ const fs = require("node:fs"),
       () => typeof classroom !== "undefined" && typeof h !== "undefined",
     );
     await teacher.evaluate(async () => {
-      await classroom.act("create", { title: "Desktop synthetic" });
+      await classroom.act("create", { title: "本地教学演示" });
       await classroom.act("roster", { text: "001,002" });
       await classroom.act("attendance");
       await classroom.act("publish", {
-        title: "Build a page",
+        title: "练习：设置标题颜色",
         minutes: 3,
-        html: "<h1>Template",
+        html: "<h1>课堂练习",
         css: "",
       });
       await classroom.student();
@@ -50,8 +50,10 @@ const fs = require("node:fs"),
       await save("draft");
     });
     await student.evaluate(async () => {
-      h.setValue("<h1>Submitted</h1><script>parent.hacked=true</script>");
-      s.setValue("h1{color:red}");
+      h.setValue(
+        "<h1>我的课堂练习</h1><p>使用 CSS 设置文字颜色与间距。</p><script>parent.hacked=true</script>",
+      );
+      s.setValue("h1{color:#286449;margin:24px} p{margin:24px;color:#555}");
       await save("draft");
     });
     await student
@@ -116,13 +118,13 @@ const fs = require("node:fs"),
       await classroom.act("end");
     });
     await teacher.evaluate(async () => {
-      await classroom.act("create", { title: "106 synthetic works" });
+      await classroom.act("create", { title: "课堂作品展示" });
       const ids = Array.from({ length: 106 }, (_, i) =>
         String(i + 1).padStart(3, "0"),
       );
       await classroom.act("roster", { text: ids.join(",") });
       await classroom.act("publish", {
-        title: "Gallery workload",
+        title: "网页布局练习",
         minutes: 3,
         html: "",
         css: "",
@@ -135,7 +137,7 @@ const fs = require("node:fs"),
           id,
           token: id,
           exercise,
-          html: "<h1>Work " + id + "</h1><div>Actual rendered content</div>",
+          html: "<h1>作品 " + id + "</h1><div>网页渲染内容</div>",
           css: "h1 {color:navy}",
         });
       }

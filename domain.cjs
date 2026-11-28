@@ -169,6 +169,8 @@ class Classroom {
           throw Error("ID already has a session");
         c.sessions[a.id] = a.token;
       } else if (op === "disconnect") {
+        if (a.token && c.sessions[a.id] !== a.token)
+          throw Error("Session mismatch");
         delete c.sessions[a.id];
       } else if (op === "attendance") {
         for (const check of c.attendance)

@@ -142,3 +142,12 @@ test("failed persistence rolls back in-memory mutation", (t) => {
   assert.throws(() => d.act("attendance"));
   assert.deepEqual(d.s, before);
 });
+
+test("closing revoked old window cannot disconnect replacement session", (t) => {
+  const { d, g } = fixture(t);
+  g.command("student", "old", "join", { id: "001", token: "old" });
+  g.command("teacher", "teacher", "disconnect", { id: "001" });
+  g.command("student", "new", "join", { id: "001", token: "new" });
+  g.release("old");
+  assert.equal(d.current().sessions["001"], "new");
+});

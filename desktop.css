@@ -368,3 +368,7 @@ body.student #error {
     grid-row: 7;
   }
 }
+
+body.teacher #answer::before {
+  content: "练习编辑与作品预览";
+}
