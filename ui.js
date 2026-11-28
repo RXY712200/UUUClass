@@ -262,7 +262,7 @@ function gallery() {
         .thumbnail({ classroom: c.id, exercise: e.id, student: sid })
         .then((result) => {
           f.src = result.image;
-          rendering.textContent = "网页缩略图已渲染（允许 HTML 容错）";
+          rendering.textContent = "网页缩略图已渲染";
         })
         .catch(() => {
           rendering.textContent = "缩略图生成失败；仍可查看源码与网页";
