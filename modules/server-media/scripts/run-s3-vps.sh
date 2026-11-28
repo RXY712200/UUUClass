@@ -14,5 +14,5 @@ if [ ! -f "$CONFIG" ]; then
   exit 1
 fi
 
-# Hard external cap; the relay also enforces its own MAX_SECONDS deadline.
-exec timeout --signal=TERM --kill-after=10s 75s "$BIN" --config "$CONFIG"
+# Hard external cap. Keep relay MAX_SECONDS below 60 so cleanup has headroom.
+exec timeout --signal=TERM --kill-after=3s 60s "$BIN" --config "$CONFIG" --allow-live

@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstdint>
 #include <iostream>
+#include <thread>
 #include <vector>
 
 using namespace uuuclass::s3;
@@ -74,8 +75,8 @@ int main() {
     assert(idr && sps && pps);
     assert(validate_video_payload(make_au(false, true), error, idr, sps, pps));
     assert(!idr && sps && pps);
-    assert(!validate_video_payload(make_au(true, false), error, idr, sps, pps));
-    assert(error == "video access unit is missing SPS or PPS");
+    assert(validate_video_payload(make_au(false, false), error, idr, sps, pps));
+    assert(!idr && !sps && !pps);
 
     Frame hello;
     hello.type = FrameType::Hello;
@@ -85,6 +86,7 @@ int main() {
 
     BoundedQueue queue(2, 1024);
     Frame first;
+    first.flags = kFlagIdr;
     first.payload = std::vector<uint8_t>(300, 1);
     Frame second;
     second.payload = std::vector<uint8_t>(300, 2);
@@ -93,23 +95,55 @@ int main() {
     assert(queue.push(first, error));
     assert(queue.push(second, error));
     assert(queue.push(third, error));
-    assert(queue.size() == 2);
-    assert(queue.dropped_frames() == 1);
+    assert(queue.size() == 0);
+    assert(queue.dropped_frames() == 3);
     assert(queue.needs_keyframe());
-    assert(queue.bytes() == 600);
+    assert(queue.bytes() == 0);
 
+    Frame recovery;
+    recovery.flags = kFlagIdr;
+    recovery.payload = std::vector<uint8_t>(200, 4);
+    assert(queue.push(recovery, error));
+    assert(queue.size() == 1);
+    assert(!queue.needs_keyframe());
     Frame popped;
     assert(queue.pop(popped));
-    assert(popped.payload[0] == 2);
-    assert(queue.pop(popped));
-    assert(popped.payload[0] == 3);
+    assert(popped.payload[0] == 4);
     assert(!queue.pop(popped));
 
     BoundedQueue too_small(1, 100);
     Frame large;
     large.payload = std::vector<uint8_t>(101, 0);
-    assert(!too_small.push(large, error));
-    assert(error == "frame exceeds maximum payload" || error == "queue cannot fit one frame");
+    assert(too_small.push(large, error));
+    assert(too_small.size() == 0);
+    assert(too_small.needs_keyframe());
+    Frame oversized_frame;
+    oversized_frame.payload = std::vector<uint8_t>(kMaxPayloadBytes + 1, 0);
+    assert(!too_small.push(oversized_frame, error));
+    assert(error == "frame exceeds maximum payload");
+
+    BoundedQueue concurrent(8, 4096);
+    std::thread writer([&]() {
+        for (int i = 0; i < 200; ++i) {
+            Frame f;
+            f.flags = (i % 10 == 0) ? kFlagIdr : 0;
+            f.payload = std::vector<uint8_t>(20, static_cast<uint8_t>(i));
+            std::string e;
+            concurrent.push(std::move(f), e);
+        }
+    });
+    std::thread reader([&]() {
+        Frame f;
+        int count = 0;
+        for (int i = 0; i < 200; ++i) {
+            if (concurrent.pop(f)) ++count;
+            std::this_thread::yield();
+        }
+    });
+    writer.join();
+    reader.join();
+    assert(concurrent.size() <= 8);
+    assert(concurrent.bytes() <= 4096);
 
     std::cout << "s3_wire_test: PASS\n";
     return 0;

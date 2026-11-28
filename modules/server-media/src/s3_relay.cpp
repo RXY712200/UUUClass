@@ -8,6 +8,7 @@
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -96,6 +97,11 @@ bool load_config(const std::string& path, Config& c, std::string& error) {
         error = "invalid port or MAX_SECONDS";
         return false;
     }
+    if (c.max_queue_frames == 0 || c.max_queue_frames > uuuclass::s3::kMaxQueueFrames ||
+        c.max_queue_bytes == 0 || c.max_queue_bytes > 16 * 1024 * 1024) {
+        error = "invalid queue cap (max frames 1..120, max bytes <=16 MiB)";
+        return false;
+    }
     return true;
 }
 
@@ -150,19 +156,16 @@ private:
 
 class EncoderEvents final : public bytertc::IExternalVideoEncoderEventHandler {
 public:
-    explicit EncoderEvents(TlsPeer* peer) : peer_(peer) {}
+    EncoderEvents() = default;
     void onStart(const char*, const bytertc::StreamInfo&) override { started_.store(true); }
     void onStop(const char*, const bytertc::StreamInfo&) override { started_.store(false); }
     void onRateUpdate(const char*, const bytertc::StreamInfo&, int32_t, bytertc::VideoRateInfo) override {}
     void onRequestKeyFrame(const char*, const bytertc::StreamInfo&, int32_t) override {
         keyframe_requested_.store(true);
-        peer_->send_control(uuuclass::s3::FrameType::KeyframeRequest);
     }
     void onActiveVideoLayer(const char*, const bytertc::StreamInfo&, int32_t, bool) override {}
     std::atomic<bool> started_{false};
     std::atomic<bool> keyframe_requested_{false};
-private:
-    TlsPeer* peer_;
 };
 
 class EngineEvents final : public bytertc::IRTCEngineEventHandler {
@@ -184,11 +187,15 @@ public:
 
 int main(int argc, char** argv) {
     std::string config_path;
+    bool check_only = false;
+    bool allow_live = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--config") == 0 && i + 1 < argc) config_path = argv[++i];
+        else if (std::strcmp(argv[i], "--check") == 0) check_only = true;
+        else if (std::strcmp(argv[i], "--allow-live") == 0) allow_live = true;
     }
     if (config_path.empty()) {
-        std::cerr << "usage: s3_relay --config <path>\n";
+        std::cerr << "usage: s3_relay --config <path> [--check] [--allow-live]\n";
         return 2;
     }
     Config config;
@@ -196,6 +203,19 @@ int main(int argc, char** argv) {
     if (!load_config(config_path, config, error)) {
         std::cerr << "config invalid: " << error << "\n";
         return 3;
+    }
+    if (check_only) {
+        for (const auto& path : {config.tls_cert, config.tls_key, config.tls_ca}) {
+            std::ifstream file(path);
+            if (!file) { std::cerr << "check: missing TLS input file\n"; return 4; }
+        }
+        std::cout << "relay check: config and TLS files present; no socket or RTC initialization\n";
+        return 0;
+    }
+    const char* live = std::getenv("UUUCLASS_S3_LIVE");
+    if (!allow_live || live == nullptr || std::strcmp(live, "1") != 0) {
+        std::cerr << "live run refused: pass --allow-live and set UUUCLASS_S3_LIVE=1 exactly\n";
+        return 4;
     }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(config.max_seconds);
 
@@ -226,9 +246,18 @@ int main(int argc, char** argv) {
         return 7;
     }
     std::cout << "relay: listening on TLS port " << config.port << "\n";
+    const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
+        deadline - std::chrono::steady_clock::now()).count();
+    if (remaining <= 0) { std::cerr << "accept deadline expired\n"; close(listener); SSL_CTX_free(ctx); return 8; }
+    pollfd pfd{listener, POLLIN, 0};
+    const int poll_status = poll(&pfd, 1, static_cast<int>(remaining));
+    if (poll_status <= 0) { std::cerr << "accept timeout\n"; close(listener); SSL_CTX_free(ctx); return 8; }
     const int client = accept(listener, nullptr, nullptr);
     close(listener);
     if (client < 0) { std::cerr << "accept failed\n"; SSL_CTX_free(ctx); return 8; }
+    if (std::chrono::steady_clock::now() >= deadline) {
+        std::cerr << "deadline expired before TLS handshake\n"; close(client); SSL_CTX_free(ctx); return 8;
+    }
     timeval tv{1, 0};
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
@@ -281,7 +310,7 @@ int main(int argc, char** argv) {
     bytertc::EngineConfig engine_config;
     engine_config.app_id = config.app_id.c_str();
     EngineEvents engine_events;
-    EncoderEvents encoder_events(&peer);
+    EncoderEvents encoder_events;
     bytertc::IRTCEngine* engine = bytertc::IRTCEngine::createRTCEngine(engine_config, &engine_events);
     if (engine == nullptr) { std::cerr << "createRTCEngine failed\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); return 16; }
     if (engine->setVideoSourceType(bytertc::kVideoSourceTypeEncodedWithoutAutoSimulcast) != 0 ||
@@ -331,7 +360,7 @@ int main(int argc, char** argv) {
     std::atomic<int> push_error{0};
 
     std::thread writer([&]() {
-        while (!stopping.load() && std::chrono::steady_clock::now() < deadline) {
+        while (!stopping.load() && push_error.load() == 0 && std::chrono::steady_clock::now() < deadline) {
             uuuclass::s3::Frame frame;
             if (!queue.pop(frame)) {
                 std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -364,7 +393,9 @@ int main(int argc, char** argv) {
     uint64_t last_sequence = 0;
     int64_t last_timestamp = -1;
     bool got_video = false;
-    while (!stopping.load() && std::chrono::steady_clock::now() < deadline &&
+    bool synchronized = false;
+    bool keyframe_request_sent = false;
+    while (!stopping.load() && push_error.load() == 0 && std::chrono::steady_clock::now() < deadline &&
            room_events.state_.load() > -2 && engine_events.error_.load() == 0) {
         if (!peer.read_exact(header.data(), header.size())) break;
         if (std::memcmp(header.data(), uuuclass::s3::kMagic.data(), 4) != 0) { std::cerr << "bad ingest magic\n"; break; }
@@ -386,9 +417,16 @@ int main(int argc, char** argv) {
         }
         std::string au_error;
         bool idr = false, sps = false, pps = false;
-        if (!uuuclass::s3::validate_video_payload(frame.payload, au_error, idr, sps, pps) || !sps || !pps) {
+        if (!uuuclass::s3::validate_video_payload(frame.payload, au_error, idr, sps, pps)) {
             std::cerr << "invalid video access unit: " << au_error << "\n"; break;
         }
+        if (idr && (!sps || !pps)) {
+            std::cerr << "IDR access unit is missing SPS/PPS\n"; break;
+        }
+        if (!idr && !synchronized) {
+            std::cerr << "inter access unit received before IDR/SPS/PPS synchronization\n"; break;
+        }
+        if (idr) synchronized = true;
         if (idr != ((frame.flags & uuuclass::s3::kFlagIdr) != 0) ||
             sps != ((frame.flags & uuuclass::s3::kFlagSps) != 0) ||
             pps != ((frame.flags & uuuclass::s3::kFlagPps) != 0)) {
@@ -402,14 +440,21 @@ int main(int argc, char** argv) {
             peer.send_control(uuuclass::s3::FrameType::KeyframeRequest);
             break;
         }
-        if (queue.needs_keyframe()) {
-            queue.clear_keyframe_request();
-            peer.send_control(uuuclass::s3::FrameType::KeyframeRequest);
+        const bool need_key = encoder_events.keyframe_requested_.exchange(false) || queue.needs_keyframe();
+        if (need_key && !keyframe_request_sent) {
+            if (!peer.send_control(uuuclass::s3::FrameType::KeyframeRequest)) {
+                std::cerr << "keyframe request send failed\n";
+                break;
+            }
+            keyframe_request_sent = true;
+        } else if (!need_key) {
+            keyframe_request_sent = false;
         }
     }
 
     stopping.store(true);
     writer.join();
+    const int final_room_state = room_events.state_.load();
     room->publishStreamVideo(false);
     room->leaveRoom();
     engine->setExternalVideoEncoderEventHandler(nullptr);
@@ -421,7 +466,9 @@ int main(int argc, char** argv) {
 
     std::cout << "relay: pushed=" << pushed.load() << " dropped=" << queue.dropped_frames()
               << " hash_mismatch=" << hash_mismatch.load()
-              << " push_error=" << push_error.load() << " got_video=" << got_video << "\n";
-    if (!got_video || pushed.load() == 0 || push_error.load() != 0 || hash_mismatch.load() != 0) return 23;
+              << " push_error=" << push_error.load() << " room_state=" << final_room_state
+              << " got_video=" << got_video << "\n";
+    if (!got_video || pushed.load() < 30 || push_error.load() != 0 ||
+        hash_mismatch.load() != 0 || final_room_state != 0) return 23;
     return 0;
 }

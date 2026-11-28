@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <mutex>
 #include <string>
 
 namespace uuuclass::s3 {
@@ -15,14 +16,15 @@ public:
     BoundedQueue(size_t max_frames, size_t max_bytes);
     bool push(Frame frame, std::string& error);
     bool pop(Frame& frame);
-    size_t size() const { return queue_.size(); }
-    size_t bytes() const { return bytes_; }
-    uint64_t dropped_frames() const { return dropped_frames_; }
-    bool needs_keyframe() const { return needs_keyframe_; }
-    void clear_keyframe_request() { needs_keyframe_ = false; }
+    size_t size() const;
+    size_t bytes() const;
+    uint64_t dropped_frames() const;
+    bool needs_keyframe() const;
+    void clear_keyframe_request();
     void clear();
 
 private:
+    mutable std::mutex mutex_;
     std::deque<Frame> queue_;
     size_t max_frames_;
     size_t max_bytes_;

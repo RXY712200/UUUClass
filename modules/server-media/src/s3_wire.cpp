@@ -102,10 +102,6 @@ bool validate_video_payload(const std::vector<uint8_t>& payload, std::string& er
         error = "video access unit has no VCL slice";
         return false;
     }
-    if (!has_sps || !has_pps) {
-        error = "video access unit is missing SPS or PPS";
-        return false;
-    }
     return true;
 }
 

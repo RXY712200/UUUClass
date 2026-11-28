@@ -154,6 +154,7 @@ if (args.dryRun) {
   process.exit(0);
 }
 
+const deadline = Date.now() + args.seconds * 1000;
 let idrCursor = 0;
 const socket = connect({
   host: args.host,
@@ -200,7 +201,6 @@ socket.on("secureConnect", async () => {
     while (!ready && Date.now() - waitStart < 10000) await new Promise((r) => setTimeout(r, 20));
     if (!ready) throw new Error("relay READY timeout");
 
-    const deadline = Date.now() + args.seconds * 1000;
     let sequence = 1;
     let sent = 0;
     while (Date.now() < deadline) {

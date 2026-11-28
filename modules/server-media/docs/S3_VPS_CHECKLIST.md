@@ -15,12 +15,16 @@ package/budget and a fresh participant-minute cap.
 
 ## Local preflight
 
-1. Build the relay on Ubuntu with `scripts/build-s3-linux.sh`; require `ldd` to
-   resolve `libVolcEngineRTC.so`, `libbytenn.so`, OpenSSL and all system
-   libraries.
+1. Build the relay on Ubuntu with `scripts/build-s3-linux.sh`; the script fails
+   on any `ldd` "not found" entry and runs the relay `--check` mode when
+   `CONFIG` is set. Require `libVolcEngineRTC.so`, `libbytenn.so`, OpenSSL and
+   all system libraries to resolve.
 2. Run `s3_wire_test` on Ubuntu; expect PASS.
 3. Generate test certificates under `.local/s3-certs`; verify client CN
-   `teacher-test` and relay SAN/hostname. Test certificates are not production.
+   `teacher-test` and relay SAN. Use `IP:` SAN for an IP address and `DNS:` SAN
+   for a verified DNS identity. Test certificates are not production. Copy only
+   the relay cert/key and CA public cert to the server; never copy the CA signing
+   key or teacher private key.
 4. Run `s3_relay --config <path>` only with a TLS listener bound to the selected
    address/port; confirm no plaintext listener.
 5. Confirm the sender dry-run: 60 access units, 4 IDR/SPS/PPS.
@@ -36,7 +40,9 @@ package/budget and a fresh participant-minute cap.
 
 ## One bounded run
 
-- Start the relay under `scripts/run-s3-vps.sh` with a 75-second external cap.
+- Start the relay under `scripts/run-s3-vps.sh` with a 60-second external hard
+  cap; relay `MAX_SECONDS=55` reserves cleanup margin. Refuse to run without
+  `--allow-live` and `UUUCLASS_S3_LIVE=1` exactly.
 - Start the Windows receiver first, then the Windows sender.
 - Capture relay counters, sender counters, receiver counts, decoded frames and
   sanitized logs.

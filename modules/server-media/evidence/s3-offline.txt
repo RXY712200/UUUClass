@@ -10,27 +10,32 @@ Build: exit 0.
 Run: `s3_wire_test: PASS`, exit 0.
 
 Covered: header round-trip, little-endian u64, truncated header/payload, bad
-magic, unknown type, oversize, SPS/PPS/IDR validation, bounded queue, drop
-accounting and keyframe-required flag.
+magic, unknown type, oversize, VCL validation, IDR/SPS/PPS metadata, synchronized
+queue bounds, overflow/drop-to-IDR recovery, concurrent push/pop and teardown.
+
+## Actual fixture policy test
+
+Command: `cl ... tests/s3_fixture_test.cpp src/s3_wire.cpp`
+Run: `fixture policy: access_units=60 idr=4 inter=56 sps=4 pps=4`, exit 0.
+
+This uses the actual 60-AU fixture and the shared ingest validation policy. It
+allows ordinary inter AUs after IDR synchronization, requires SPS/PPS on IDR, and
+does not reject the 56 P pictures.
 
 ## Sender dry-run
 
-Command: `node src/s3_sender.mjs --fixture .local/fixture/s2-code-text.h264 --dry-run`
+`node src/s3_sender.mjs --fixture .local/fixture/s2-code-text.h264 --dry-run`
 Result: `access_units=60 idr=4 sps=4 pps=4`, exit 0.
 
 ## Loopback mutual-TLS sender test
 
-Generated test-only CA/server/client certificates under `.local/s3-certs`
-(ignored). Mock relay used TLS 1.3, client certificate verification and the S.3
-framing; it did not use the RTC SDK.
+Test-only CA/server/client certificates under `.local/s3-certs` (ignored). Mock
+relay used TLS 1.3, client certificate verification and the S.3 framing; it did
+not use the RTC SDK.
 
-Command result:
 - sender: `relay ready`, `relay requested keyframe`, `sent_frames=72`
 - mock relay: `hello=true videos=72 keyframe_requested=true`
 - sender exit: 0
-
-This validates the sender, TLS 1.3 mutual authentication and wire framing. It
-does not validate the relay SDK path or RTC media.
 
 ## Not executed
 
