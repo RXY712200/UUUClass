@@ -372,3 +372,10 @@ body.student #error {
 body.teacher #answer::before {
   content: "练习编辑与作品预览";
 }
+.editors > div {
+  min-width: 0;
+}
+.CodeMirror {
+  width: 100%;
+  max-width: 100%;
+}
