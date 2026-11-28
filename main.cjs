@@ -44,7 +44,10 @@ app.whenReady().then(() => {
       roles.get(event.sender.id) !== "teacher"
     )
       throw Error("Teacher only");
+    const importClassroom = service.current().id;
     const records = await require("./roster-import.cjs").parseRoster(bytes);
+    if (service.current().id !== importClassroom)
+      throw Error("Classroom changed during import");
     return gateway.command("teacher", event.sender.id, "importRoster", {
       records,
     });

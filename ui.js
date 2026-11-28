@@ -1,4 +1,6 @@
 const errorMessages = {
+  "Classroom changed during import":
+    "导入期间课堂已切换，请在目标课堂重新导入名单",
   "Roster name unavailable; ask teacher to complete roster":
     "名单缺少姓名，请联系教师补全后再加入",
   "Student ID and name do not match": "学号与姓名不匹配，请核对教师名单",
