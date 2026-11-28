@@ -12,7 +12,8 @@
   "dependencies": {
     "codemirror": "5.65.21",
     "electron": "^45.5.0",
-    "exceljs": "^4.4.0"
+    "exceljs": "^4.4.0",
+    "parse5": "8.1.1"
   },
   "devDependencies": {
     "playwright": "^1.65.1",

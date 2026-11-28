@@ -1,0 +1,140 @@
+# Phase A corrections — roadmap section 21.1
+
+Continues `phase-a/local-teaching` / draft PR #1 from the reviewed baseline
+`021f0e2d69b41d6800cd02068f0dd4a0f8d96c12`. The worktree was clean before work.
+Assignment: PROJECT_ROADMAP.md at `306d846973b521f423c55f8439feb61629bc66ee`,
+sections 10 and 21.1. Existing implementation and reviewed historical evidence
+are retained. The final committed head is recorded in PR #1 and the completion
+report; this document belongs to that source revision.
+
+This remains one local teaching authority. No C.1 transport, cloud/RTC service,
+P2P integration, deployment, merge, tag or release is implemented here. P2P
+branches and PRs #2/#4/#6 remain deferred under the server-first release plan.
+
+## Corrections
+
+| Finding | Delivered behavior | Evidence |
+| --- | --- | --- |
+| F13 | 120 active known/unknown sessions share one capacity limit. History does not consume seats. Repeated joins are idempotent. Full admission can reclaim eligible unknown sessions, with current-session rechecks, protection for pending saves/submissions and atomic rollback if persistence fails. Known participants are never automatically evicted. | `sessions.test.cjs`: known/unknown/mixed capacity, excess rejection, presence response, protection, concurrent arrivals, replacement and failed-write rollback. |
+| F14 | Every student command/view validates current classroom and session binding. Revoked windows lose private work access. Closing an old window cannot release a replacement. Released and pre-restart session tokens are fenced; rejoining rotates reused tokens. | `security.test.cjs`, `sessions.test.cjs`; actual desktop reload and restart. |
+| F15 | Current roster, historical unknown records, active known/unknown sessions, total and remaining capacity are independent. Student management includes unknown records and supports generation-scoped manual release. Attendance rounds retain an explicit participant denominator. | Member dialog, current desktop screenshots and session tests. |
+| F16 | Replacing a roster replaces its current name map. Participation identity snapshots preserve historical attribution. Text/long IDs and leading zeros remain strings; unsafe numeric XLSX IDs remain rejected. | Roster/history tests and actual portable XLSX import. |
+| F17 | Blank/built-in/ordinary-new/classroom changes clear correction provenance; library loading restores its own source. The authority accepts only real immutable submission references, including protection against inherited-property fake keys. Student responses omit provenance. | Source validation tests and actual desktop reset workflow. |
+| F18 | Immutable submission keys share an exact pending Promise. Rendering reuses one isolated window, clears its document afterward, and remains serial. Pending work is capped at 240, cache at 120, render time at 10 seconds. Timeout/failure clears pending work and destroys the failed renderer; shutdown destroys the reusable window. | Thumbnail tests and actual Electron 120-submission/120-thumbnail run. |
+| F19 | Teacher state exposes backup recovery; the UI gives a persistent Chinese warning that recent records may be missing. Corrupt-primary evidence is retained. | Actual desktop corruption/relaunch test. |
+| F20 | App-managed 256-bit opaque credentials recover unknown records across restart; only their hashes are stored in teaching state. Claims alone never select an old unknown record. Credentials are classroom scoped, duplicate active recovery is rejected even with the same supplied token, and revocation/full-room limits apply. | Credential tests, reload/crash tests and actual desktop recovery. |
+
+Unknown admission uses configurable authority defaults: five minutes of inactivity
+and a 15-second presence opportunity for a connected candidate. Liveness polling
+is not meaningful activity. Editing, saving, submitting, attendance and explicit
+presence responses are activity. Among eligible unknown sessions, stale/disconnected
+seats precede never-active seats and other inactive seats, ordered by inactivity.
+A waiting confirmation holds no transaction. The next admission revalidates state
+before removal and replacement. Windows closing normally release their seat
+immediately. These are local session semantics, not a physical-person identity
+or network-presence guarantee.
+
+`classroom.events` retains durable removal records with a unique event ID,
+classroom ID, opaque media participant ID, session generation, reason and time.
+`recordId` is private teaching bookkeeping; a future adapter must not forward it
+as a media identity. A future transport/media adapter can consume the durable
+records without becoming a second admission authority. Delivery/acknowledgment to
+that adapter is deliberately not implemented in this A task.
+
+## Requested teaching interface and editing behavior
+
+- Native window menus and titles are Chinese. Excel import and format instructions
+  live in the top Classroom menu / import dialog. There is no permanent Excel or
+  names block in the left sidebar. A student-status dialog shows roster totals,
+  active known/unknown sessions, ever-joined records, named attendance/submission
+  rows and manual seat release.
+- The supplied `#C9E4D0`, `#CEF7A0`, `#94B8CB` palette is used as small accents,
+  not full-page color fills. Editor and preview remain white for readability.
+- Students author complete HTML, including doctype/head/meta/body. Teachers choose
+  blank, the supplied complete-document skeleton or their own editable template;
+  custom templates can be saved in the existing library. Stored/submitted source
+  is not normalized or rewritten by preview rendering.
+- Internal CSS is the default single-editor view. Round radio options select
+  internal CSS or an independent CSS file. Teachers can permit choice or lock
+  either method. Locked policy is enforced in the authority using parse5, not
+  merely by hiding controls. Forced modes reject conflicting style tags,
+  inline style attributes or stylesheet links as appropriate.
+- An independent CSS file must be named. The virtual file is loaded only when
+  authored HTML contains a matching stylesheet reference. Missing/mismatched
+  references do not implicitly load the CSS. No real filesystem or remote URL
+  is exposed. Nonempty independent CSS cannot be hidden by switching back to
+  internal mode; the contents and filename remain intact.
+- Student preview starts collapsed and is controlled by a slider switch. Expanding
+  restores code/preview side by side; collapsing frees the code area and pauses
+  preview rendering. A fresh sandboxed iframe is mounted when reopening, avoiding
+  the observed blank painted document after restoring a hidden preview. The
+  desktop test checks actual native pixels after opening and after further edits,
+  in addition to DOM state. Teacher preview remains available.
+- Saves freeze classroom, identity, session, exercise, version, CSS mode and
+  filename. Queued submissions cannot target a new exercise or replacement
+  identity. Deadline collection uses acknowledged content only; unsynchronized
+  work is explicitly identified and retained locally in the current window.
+
+The student-uploaded screenshot proposal is not substituted for authoritative
+rendering. A screenshot could differ from the submitted source. The existing
+teacher renderer was optimized by removing per-thumbnail window startup; it
+continues to render the immutable submitted code.
+
+## Reuse and dependencies
+
+Existing Electron, CodeMirror and ExcelJS paths remain. Shared `preview.js` uses
+the browser's DOMParser for full-document preview and named virtual stylesheets.
+`css-policy.cjs` uses **parse5 8.1.1 (MIT)** for authority-side HTML inspection;
+its locked transitive dependency **entities 9.0.0 is BSD-2-Clause**. Package
+versions/integrities are in `package-lock.json`; copyright/license texts and the
+dependency inventory are retained under `notices/`. No project-wide license was
+selected or changed. No second HTML parser or teaching authority was written.
+
+Legacy immutable submissions retain their previous CSS-rendering behavior;
+new named-file submissions require the explicit authored reference.
+
+## Validation and reproducibility
+
+Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under
+`evidence/final-local/` remains historical and is not renamed from 106 to 120.
+
+- `npm test`: 34 tests passed; the current unit suite covers domain, roster, gateway privacy, sessions,
+  policy enforcement, credentials, persistence and bounded thumbnail work.
+- `node desktop-smoke.cjs`: real offline Electron teacher/student flow, headerless
+  XLSX import, immutable work, preview isolation, correction publication, 120
+  authoritative submissions and 120 actual 320x180 rendered thumbnails, restart.
+- `node desktop-recovery-smoke.cjs`: Chinese native menus/title, import/member
+  dialogs, unknown resume, same-window reload, delayed draft/queued submission
+  across exercise change, read-only access to retained unsent code, correction reset and corrupt-file recovery warning.
+- `node desktop-editing-smoke.cjs`: complete/blank/custom starting content,
+  default single editor, collapsed preview switch, native painted preview and
+  further live updates, round CSS choices, naming/reference behavior, nonempty
+  CSS protection, teacher-enforced styles and unchanged submitted source.
+- `node build-demo.cjs` and `node portable-smoke.cjs`: Windows portable build,
+  bundled Chinese UI launch and XLSX import without a separately installed Node.
+- `npm audit --audit-level=high`: dependency audit; result is in `audit.log`.
+
+The updated Windows workflow runs these checks and publishes the portable app
+and evidence. CI status must be read from the exact pushed commit's run; local
+results or the old reviewed run are not a claim that a new CI run passed.
+
+## Limits and acceptance boundary
+
+The 120-session tests are logical local sessions; the desktop gallery injects
+120 submissions through the authorized teacher API. This is not 120 independent
+networked computers. There is no server-media, RTC, cross-device classroom
+transport or cloud deployment in this branch. The portable build is a local
+demonstration, not the final installer or a stable server-mode release.
+
+Resume credentials represent possession on the local app profile, not exam-grade
+identity. Unsynchronized work retained in sessionStorage belongs to the current
+window and does not become an acknowledged submission or a promise of crash
+recovery. JSON persistence still rewrites the classroom history on mutations;
+no-write polling and the tested 120-session workload do not prove arbitrary
+history size or power-loss durability. Student-provided scripts remain disabled
+in preview. The virtual external CSS feature currently represents one named
+CSS file per answer, not an unrestricted filesystem.
+
+The A correction candidate still requires independent review and owner
+acceptance. Draft PR #1 is left unmerged. Deferred P2P candidates and their
+success/failure evidence are unchanged.

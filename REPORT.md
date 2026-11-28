@@ -1,3 +1,5 @@
+> Current continuation: roadmap section 21.1 / F13–F20 and the subsequent owner-requested editing/interface changes are documented in [A_CORRECTIONS.md](A_CORRECTIONS.md), with current evidence under [evidence/a-stage-120](evidence/a-stage-120/). The report below describes the historical reviewed baseline; its 106-viewer observations are historical facts, not the current capacity limit.
+
 # Phase A continuation engineering report
 
 ## Status and revisions

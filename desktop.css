@@ -1,12 +1,14 @@
 /* Desktop teaching workbench: restrained surfaces, explicit controls, content first. */
 :root {
   color-scheme: light;
-  --canvas: #f3f4f5;
+  --canvas: #f7f8f6;
   --surface: #fff;
-  --ink: #24292f;
-  --muted: #626b73;
-  --line: #d6dadd;
-  --accent: #286449;
+  --ink: #1d2b27;
+  --muted: #445952;
+  --line: #dce3df;
+  --accent: #cef7a0;
+  --mint: #c9e4d0;
+  --blue: #94b8cb;
 }
 * {
   box-sizing: border-box;
@@ -32,8 +34,8 @@ nav {
   gap: 18px;
   height: 56px;
   padding: 0 24px;
-  background: #fff;
-  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  border-bottom: 3px solid var(--blue);
 }
 nav h1 {
   font-size: 18px;
@@ -44,7 +46,7 @@ nav h1 {
 nav b {
   font-size: 13px;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--ink);
   border-left: 1px solid var(--line);
   padding-left: 18px;
 }
@@ -68,7 +70,7 @@ nav span {
   grid-row: 2 / span 5;
   min-width: 0;
   padding: 20px 16px;
-  background: #fafbfc;
+  background: var(--surface);
   border-right: 1px solid var(--line);
 }
 #controls > input:not([type="file"]),
@@ -114,8 +116,8 @@ button {
   font-size: 13px;
   line-height: 20px;
   padding: 6px 10px;
-  color: #30383f;
-  background: white;
+  color: var(--ink);
+  background: var(--surface);
   border: 1px solid #c9cfd4;
   border-radius: 4px;
   margin: 4px 6px 4px 0;
@@ -123,26 +125,26 @@ button {
   box-shadow: none;
 }
 button:hover {
-  background: #edf0f2;
+  background: #edf5f0;
   border-color: #9aa5ad;
 }
 button:active {
-  background: #e0e5e8;
+  background: #bee78e;
 }
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid #385c65;
   outline-offset: 2px;
 }
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--ink);
 }
 button.primary:hover {
-  background: #20543d;
+  background: #bee78e;
 }
 button.danger {
   color: #a12d2d;
@@ -152,7 +154,7 @@ button.danger {
   padding: 14px 24px;
   color: #525c65;
   font-size: 12px;
-  background: #fff;
+  background: var(--surface);
   border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
@@ -384,4 +386,221 @@ body.teacher #answer::before {
   overflow: auto;
   color: var(--muted);
   line-height: 1.7;
+}
+
+.teaching-dialog {
+  width: min(960px, 92vw);
+  max-height: 82vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 24px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.teaching-dialog::backdrop {
+  background: rgb(25 32 38 / 35%);
+}
+.teaching-dialog h2 {
+  margin: 0 90px 20px 0;
+  font-size: 19px;
+}
+.teaching-dialog .dialog-close {
+  position: absolute;
+  right: 16px;
+  top: 12px;
+  color: var(--ink);
+  background: #f1f3f5;
+}
+.teaching-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.teaching-dialog th,
+.teaching-dialog td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.teaching-dialog th {
+  background: #f5f7f5;
+  position: sticky;
+  top: 0;
+}
+nav button {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#participantNotices,
+#recoveryWarning {
+  grid-column: 2;
+  margin: 0;
+  padding: 8px 24px;
+  font-size: 12px;
+}
+#participantNotices:empty,
+#recoveryWarning:empty {
+  display: none;
+}
+
+nav b {
+  background: var(--mint);
+  border: 0;
+  border-radius: 3px;
+  padding: 4px 10px;
+}
+nav button:hover {
+  background: var(--blue);
+}
+.teaching-dialog h2 {
+  border-left: 5px solid var(--mint);
+  padding-left: 12px;
+}
+
+#answer {
+  grid-template-areas: "save save" "title title" "tools tools" "note note" "editors preview" "editors refresh" "editors actions";
+}
+#answer::before {
+  grid-area: save;
+}
+#exerciseTitle {
+  grid-area: title;
+}
+.editor-tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#cssModeNote {
+  grid-area: note;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.editors {
+  grid-area: editors;
+  display: block;
+}
+.css-editor {
+  display: none;
+}
+.html-editor .CodeMirror {
+  height: 480px;
+}
+body.external-css .css-editor {
+  display: block;
+  margin-top: 12px;
+}
+body.external-css .CodeMirror {
+  height: 230px;
+}
+#preview {
+  grid-area: preview;
+}
+#refresh {
+  grid-area: refresh;
+}
+#actions {
+  grid-area: actions;
+}
+body.student.preview-collapsed #answer {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "save" "title" "tools" "note" "editors" "actions";
+}
+body.student.preview-collapsed #preview,
+body.student.preview-collapsed #refresh {
+  display: none;
+}
+@media (max-width: 1100px) {
+  #answer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "save" "title" "tools" "note" "editors" "preview" "refresh" "actions";
+  }
+}
+
+.preview-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  cursor: pointer;
+}
+.preview-switch[hidden] {
+  display: none;
+}
+.preview-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+}
+.preview-track {
+  display: inline-block;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border: 1px solid #b1beb7;
+  border-radius: 12px;
+  background: #e0e6e2;
+}
+.preview-track::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border: 1px solid #bdc8c1;
+  border-radius: 50%;
+  transition: transform 0.12s;
+}
+.preview-switch input:checked + .preview-track {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.preview-switch input:checked + .preview-track::before {
+  transform: translateX(18px);
+}
+.preview-switch input:focus-visible + .preview-track {
+  outline: 2px solid #385c65;
+  outline-offset: 2px;
+}
+
+.preview-switch input {
+  left: 0;
+  top: 0;
+  width: 42px;
+  height: 24px;
+  z-index: 1;
+  cursor: pointer;
+}
+.css-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.css-mode-switch input {
+  padding: 0;
+  margin: 0;
+  accent-color: #567f91;
+}
+#cssFilename {
+  display: block;
+  width: 100%;
+  margin: 6px 0 10px;
 }

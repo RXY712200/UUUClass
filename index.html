@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><title>UUUCLASS</title
+  <meta charset="utf-8" /><title>UUU课堂</title
   ><link
     rel="stylesheet"
     href="node_modules/codemirror/lib/codemirror.css"
@@ -70,7 +70,7 @@
     }
   </style>
   <nav>
-    <h1>UUUCLASS</h1>
+    <h1>UUU课堂</h1>
     <b id="role"></b><span>本地演示 · 不涉及跨设备通信</span>
   </nav>
   <p id="error"></p>
@@ -78,9 +78,38 @@
   <div id="status"></div>
   <section id="answer">
     <h2 id="exerciseTitle"></h2>
+    <div class="editor-tools">
+      <label id="previewSwitch" class="preview-switch" hidden
+        ><input
+          id="togglePreview"
+          type="checkbox"
+          role="switch"
+          aria-label="显示网页预览"
+        /><span class="preview-track" aria-hidden="true"></span
+        ><span>网页预览</span></label
+      ><label class="css-mode-switch"
+        ><input type="radio" name="cssMode" id="internalCSS" checked />内部
+        CSS</label
+      ><label class="css-mode-switch"
+        ><input type="radio" name="cssMode" id="externalCSS" />独立 CSS
+        文件</label
+      >
+    </div>
+    <p id="cssModeNote"></p>
     <div class="editors">
-      <div>HTML<textarea id="html"></textarea></div>
-      <div>CSS<textarea id="css"></textarea></div>
+      <div class="html-editor">
+        HTML 完整文档<textarea id="html"></textarea>
+      </div>
+      <div class="css-editor">
+        <label for="cssFilename">CSS 文件名</label
+        ><input
+          id="cssFilename"
+          maxlength="100"
+          placeholder="例如 lesson.css（需在 HTML 中引用）"
+        />
+        <div>CSS 文件内容</div>
+        <textarea id="css"></textarea>
+      </div>
     </div>
     <button id="refresh">刷新预览</button><span id="actions"></span
     ><iframe id="preview" sandbox=""></iframe>
@@ -89,6 +118,7 @@
   <script src="node_modules/codemirror/lib/codemirror.js"></script>
   <script src="node_modules/codemirror/mode/xml/xml.js"></script>
   <script src="node_modules/codemirror/mode/css/css.js"></script>
+  <script src="preview.js"></script>
   <script src="ui.js"></script>
   <style>
     #answer::before {

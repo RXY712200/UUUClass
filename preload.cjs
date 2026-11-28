@@ -4,4 +4,9 @@ contextBridge.exposeInMainWorld("classroom", {
   importRoster: (bytes) => ipcRenderer.invoke("import-roster", bytes),
   thumbnail: (a) => ipcRenderer.invoke("thumbnail", a),
   student: () => ipcRenderer.invoke("student"),
+  onPanel: (callback) => {
+    ipcRenderer.on("show-panel", (_, name) => {
+      if (name === "import" || name === "members") callback(name);
+    });
+  },
 });

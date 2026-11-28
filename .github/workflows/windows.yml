@@ -19,6 +19,8 @@ jobs:
       - run: node --check main.cjs
       - run: npm audit --audit-level=high
       - run: node desktop-smoke.cjs
+      - run: node desktop-recovery-smoke.cjs
+      - run: node desktop-editing-smoke.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -26,8 +28,9 @@ jobs:
           path: |
             workbench-evidence.png
             desktop-evidence.png
-            gallery-106-evidence.png
+            gallery-120-evidence.png
             gallery-measurements.json
+            evidence/a-stage-120/
       - run: node build-demo.cjs
       - run: node portable-smoke.cjs
       - uses: actions/upload-artifact@v4

@@ -33,7 +33,7 @@ async function parseRoster(bytes) {
     if (!id && !name) return;
     records.push({ id: id || null, name: name || null });
   });
-  if (records.length > 106) throw Error("Maximum 106");
+  if (records.length > 120) throw Error("Maximum 120");
   if (!records.length) throw Error("Roster file is empty");
   return records;
 }

@@ -37,7 +37,6 @@ test("all student operations return only own work and no session tokens", (t) =>
     minutes: 1,
     html: "",
     css: "",
-    source: { student: "private-source" },
   });
   const exercise = d.current().exercises[0].id;
   g.command("student", "b", "draft", {

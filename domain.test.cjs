@@ -4,13 +4,13 @@ const { test } = require("node:test"),
   os = require("node:os"),
   path = require("node:path");
 const { Classroom } = require("./domain.cjs");
-test("106 logical sessions, attendance, immutable snapshots, deadlines and restart", () => {
+test("120 logical sessions, attendance, immutable snapshots, deadlines and restart", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-")),
     file = path.join(dir, "state.json");
   let now = 1000;
   let d = new Classroom(file, () => now);
   d.act("create", { title: "Synthetic" });
-  const ids = Array.from({ length: 106 }, (_, i) =>
+  const ids = Array.from({ length: 120 }, (_, i) =>
     String(i + 1).padStart(3, "0"),
   );
   d.act("roster", { text: ids.join("\n") });
@@ -48,7 +48,7 @@ test("106 logical sessions, attendance, immutable snapshots, deadlines and resta
   assert.equal(e.submissions["001"].html, "immutable");
   now += 60001;
   d.tick();
-  assert.equal(Object.keys(e.submissions).length, 106);
+  assert.equal(Object.keys(e.submissions).length, 120);
   d = new Classroom(file, () => now);
   assert.equal(d.current().roster[0], "001");
   assert.equal(d.current().attendance.length, 2);

@@ -17,6 +17,9 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "创建课堂", exact: true })
       .click();
+    await teacher
+      .getByRole("button", { name: "导入名单", exact: true })
+      .click();
     await teacher.locator("summary").click();
     await teacher.locator("#first").fill("202616010410000000001");
     await teacher.locator("#last").fill("202616010410000000003");
@@ -41,6 +44,10 @@ const fs = require("node:fs"),
       .click();
     await teacher.locator("summary").click();
     await teacher
+      .locator("#importDialog")
+      .getByRole("button", { name: "关闭", exact: true })
+      .click();
+    await teacher
       .getByRole("button", { name: "发起签到", exact: true })
       .click();
     const ExcelJS = require("exceljs");
@@ -49,6 +56,9 @@ const fs = require("node:fs"),
     rosterSheet.addRow(["001", "示例学生甲"]);
     rosterSheet.addRow(["002", null]);
     rosterSheet.addRow([null, "示例学生乙"]);
+    await teacher
+      .getByRole("button", { name: "导入名单", exact: true })
+      .click();
     await teacher.locator("#excelRoster").setInputFiles({
       name: "synthetic-roster.xlsx",
       mimeType:
@@ -58,6 +68,10 @@ const fs = require("node:fs"),
     await teacher.waitForFunction(
       () => c?.students?.["001"]?.name === "示例学生甲",
     );
+    await teacher
+      .locator("#importDialog")
+      .getByRole("button", { name: "关闭", exact: true })
+      .click();
     await teacher.locator("#title").fill("练习：设置标题颜色");
     await teacher.evaluate(() => {
       h.setValue("<h1>课堂练习</h1>");
@@ -113,9 +127,11 @@ const fs = require("node:fs"),
       if (!dirty) throw Error("Save acknowledgment erased newer edits");
       await save("draft");
     });
+    await student.locator("#externalCSS").check();
+    await student.locator("#cssFilename").fill("style.css");
     await student.evaluate(async () => {
       h.setValue(
-        "<h1>我的课堂练习</h1><p>使用 CSS 设置文字颜色与间距。</p><script>parent.hacked=true</script>",
+        '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body><h1>我的课堂练习</h1><p>使用 CSS 设置文字颜色与间距。</p><script>parent.hacked=true</script></body></html>',
       );
       s.setValue("h1{color:#286449;margin:24px} p{margin:24px;color:#555}");
       await save("draft");
@@ -177,13 +193,13 @@ const fs = require("node:fs"),
         minutes: 1,
         html: e.submissions["001"].html,
         css: "",
-        source: { student: "001", exercise: e.id },
+        source: { classroom: c.id, student: "001", exercise: e.id },
       });
       await classroom.act("end");
     });
     await teacher.evaluate(async () => {
       await classroom.act("create", { title: "课堂作品展示" });
-      const ids = Array.from({ length: 106 }, (_, i) =>
+      const ids = Array.from({ length: 120 }, (_, i) =>
         String(i + 1).padStart(3, "0"),
       );
       await classroom.act("roster", { text: ids.join(",") });
@@ -201,15 +217,20 @@ const fs = require("node:fs"),
           id,
           token: id,
           exercise,
-          html: "<h1>作品 " + id + "</h1><div>网页渲染内容</div>",
+          html:
+            '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head><body><h1>作品 ' +
+            id +
+            "</h1><div>网页渲染内容</div></body></html>",
+          cssMode: "external",
+          cssFilename: "style.css",
           css: "h1 {color:navy}",
         });
       }
     });
     await teacher.waitForFunction(
       () =>
-        document.querySelectorAll("#gallery article").length === 106 &&
-        Object.keys(e.submissions).length === 106,
+        document.querySelectorAll("#gallery article").length === 120 &&
+        Object.keys(e.submissions).length === 120,
     );
     await teacher.evaluate(() =>
       document.querySelector("#gallery article:last-child").scrollIntoView(),
@@ -222,7 +243,7 @@ const fs = require("node:fs"),
             img.complete &&
             img.naturalWidth === 320 &&
             img.naturalHeight === 180,
-        ).length === 106,
+        ).length === 120,
       {},
       { timeout: 180000 },
     );
@@ -239,8 +260,8 @@ const fs = require("node:fs"),
       "gallery-measurements.json",
       JSON.stringify(measurement, null, 2),
     );
-    assert.equal(measurement.items, 106);
-    await teacher.screenshot({ path: "gallery-106-evidence.png" });
+    assert.equal(measurement.items, 120);
+    await teacher.screenshot({ path: "gallery-120-evidence.png" });
     await app.close();
     app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
     const restarted = await app.firstWindow();
@@ -249,7 +270,7 @@ const fs = require("node:fs"),
     assert.equal(restored.classes.length, 2);
     assert.equal(
       Object.keys(restored.classes[1].exercises[0].submissions).length,
-      106,
+      120,
     );
     assert.deepEqual(restored.classes[1].sessions, {});
     console.log(

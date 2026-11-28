@@ -1,14 +1,46 @@
-const allowed = new Set(["state", "join", "confirm", "draft", "submit"]);
+const allowed = new Set([
+  "state",
+  "join",
+  "confirm",
+  "draft",
+  "submit",
+  "resume",
+  "activity",
+  "heartbeat",
+  "present",
+]);
 class Gateway {
   constructor(domain) {
     this.domain = domain;
     this.bindings = new Map();
   }
-  studentView(state, identity) {
+  valid(identity) {
+    const c = this.domain.s.classes.at(-1);
+    return !!(
+      identity &&
+      c &&
+      !c.ended &&
+      identity.classroom === c.id &&
+      c.sessions[identity.id] === identity.token
+    );
+  }
+  teacherState(result) {
+    if (result?.classes) {
+      result.recoveryWarning = !!this.domain.recovered;
+      for (const c of result.classes) c.capacity = this.domain.counts(c);
+    }
+    return result;
+  }
+  studentView(state, identity, notice) {
     return {
+      notice,
+      challenge: identity
+        ? state.classes.at(-1)?.challenges?.[identity.id]?.id
+        : null,
       identity: identity
         ? {
             id: identity.id,
+            classroom: identity.classroom,
             label:
               state.classes.at(-1)?.unmatched?.[identity.id]?.label || null,
           }
@@ -28,6 +60,8 @@ class Gateway {
           title: e.title,
           html: e.html,
           css: e.css,
+          cssPolicy: e.cssPolicy || "choice",
+          cssFilename: e.cssFilename || "",
           deadline: e.deadline,
           closed: e.closed,
           drafts:
@@ -48,42 +82,70 @@ class Gateway {
     if (role === "teacher") {
       const result = this.domain.act(op, args);
       if (op === "create") this.bindings.clear();
-      return result;
+      return this.teacherState(result);
     }
     if (!allowed.has(op)) throw Error("Teacher operation");
-    const identity = this.bindings.get(client);
-    if (op === "join") {
+    let identity = this.bindings.get(client),
+      notice;
+    if (identity && !this.valid(identity)) {
+      this.bindings.delete(client);
+      identity = null;
+      notice = "会话已释放或课堂已结束；原有记录仍保留，请重新加入。";
+      if (op !== "state") throw Error("Invalid session");
+    }
+    let resumeCredential;
+    if (op === "join" || op === "resume") {
       if (identity) {
         if (
           identity.token !== args.token ||
-          identity.claimedId !== args.id ||
-          identity.claimedName !== (args.name || "").trim()
+          (op === "join" &&
+            (identity.claimedId !== args.id ||
+              identity.claimedName !== (args.name || "").trim()))
         )
           throw Error("Leave current identity before switching");
       } else {
-        const c = this.domain.current(),
-          record = c.students?.[args.id],
-          name = typeof args.name === "string" ? args.name.trim() : "";
-        const matches =
-          record?.name &&
-          record.name === name &&
-          (!c.sessions[args.id] || c.sessions[args.id] === args.token);
-        let id = args.id;
-        if (matches) this.domain.act("join", args);
-        else {
-          const joined = this.domain.act("joinUnknown", {
-            token: args.token,
-            claimedId: args.id,
-            claimedName: name,
-          });
-          id = joined.identityId;
+        if (
+          [...this.bindings.values()].some(
+            (binding) => this.valid(binding) && binding.token === args.token,
+          )
+        ) {
+          if (op === "resume") throw Error("Identity already active");
+          args = { ...args, token: crypto.randomUUID() };
         }
-        this.bindings.set(client, {
+        const c = this.domain.current();
+        if (this.domain.isRetired(c, args.token))
+          args = { ...args, token: crypto.randomUUID() };
+        let id = args.id,
+          joined;
+        if (op === "resume") {
+          joined = this.domain.act("resume", args);
+          id = joined.identityId;
+        } else {
+          const record = c.students?.[args.id],
+            name = typeof args.name === "string" ? args.name.trim() : "";
+          const matches =
+            record?.name && record.name === name && !c.sessions[args.id];
+          if (matches) joined = this.domain.act("join", args);
+          else {
+            joined = this.domain.act("joinUnknown", {
+              token: args.token,
+              claimedId: args.id,
+              claimedName: name,
+            });
+            id = joined.identityId;
+          }
+        }
+        if (joined?.admissionPending)
+          throw Error("Attendance confirmation pending");
+        resumeCredential = joined?.resumeCredential;
+        identity = {
           id,
           token: args.token,
+          classroom: c.id,
           claimedId: args.id,
-          claimedName: name,
-        });
+          claimedName: (args.name || "").trim(),
+        };
+        this.bindings.set(client, identity);
       }
     } else {
       if (
@@ -91,18 +153,42 @@ class Gateway {
         (!identity || identity.id !== args.id || identity.token !== args.token)
       )
         throw Error("Session mismatch");
-      this.domain.act(op, args);
+      if (identity && op === "state") this.domain.act("heartbeat", identity);
+      else {
+        if ((op === "draft" || op === "submit") && args.cssMode === undefined) {
+          const exercise = this.domain
+            .current()
+            .exercises.find((item) => item.id === args.exercise);
+          args = {
+            ...args,
+            cssMode:
+              exercise?.cssPolicy === "external" || args.css
+                ? "external"
+                : "internal",
+          };
+        }
+        this.domain.act(op, args);
+      }
     }
-    return this.studentView(
+    const view = this.studentView(
       this.domain.act("state"),
-      this.bindings.get(client),
+      this.valid(identity) ? identity : null,
+      notice,
     );
+    if (resumeCredential) view.resumeCredential = resumeCredential;
+    if (identity) view.sessionToken = identity.token;
+    return view;
   }
+
   release(client) {
     const identity = this.bindings.get(client);
-    if (identity) {
+    if (this.valid(identity)) {
       try {
-        this.domain.act("disconnect", identity);
+        this.domain.act("disconnect", {
+          ...identity,
+          revoke: false,
+          reason: "window-closed",
+        });
       } catch {}
     }
     this.bindings.delete(client);
