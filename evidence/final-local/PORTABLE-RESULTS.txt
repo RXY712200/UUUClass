@@ -1,0 +1,1 @@
+PASS: portable Windows demo launches bundled Chinese teacher UI

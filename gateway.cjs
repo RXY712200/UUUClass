@@ -6,6 +6,13 @@ class Gateway {
   }
   studentView(state, identity) {
     return {
+      identity: identity
+        ? {
+            id: identity.id,
+            label:
+              state.classes.at(-1)?.unmatched?.[identity.id]?.label || null,
+          }
+        : null,
       classes: state.classes.slice(-1).map((c) => ({
         id: c.id,
         title: c.title,
@@ -46,19 +53,50 @@ class Gateway {
     if (!allowed.has(op)) throw Error("Teacher operation");
     const identity = this.bindings.get(client);
     if (op === "join") {
+      if (identity) {
+        if (
+          identity.token !== args.token ||
+          identity.claimedId !== args.id ||
+          identity.claimedName !== (args.name || "").trim()
+        )
+          throw Error("Leave current identity before switching");
+      } else {
+        const c = this.domain.current(),
+          record = c.students?.[args.id],
+          name = typeof args.name === "string" ? args.name.trim() : "";
+        const matches =
+          record?.name &&
+          record.name === name &&
+          (!c.sessions[args.id] || c.sessions[args.id] === args.token);
+        let id = args.id;
+        if (matches) this.domain.act("join", args);
+        else {
+          this.domain.act("joinUnknown", {
+            token: args.token,
+            claimedId: args.id,
+            claimedName: name,
+          });
+          id = Object.keys(this.domain.current().sessions).find(
+            (key) =>
+              this.domain.current().sessions[key] === args.token &&
+              key.startsWith("unmatched:"),
+          );
+        }
+        this.bindings.set(client, {
+          id,
+          token: args.token,
+          claimedId: args.id,
+          claimedName: name,
+        });
+      }
+    } else {
       if (
-        identity &&
-        (identity.id !== args.id || identity.token !== args.token)
+        op !== "state" &&
+        (!identity || identity.id !== args.id || identity.token !== args.token)
       )
-        throw Error("Leave current identity before switching");
-    } else if (
-      op !== "state" &&
-      (!identity || identity.id !== args.id || identity.token !== args.token)
-    )
-      throw Error("Session mismatch");
-    this.domain.act(op, args);
-    if (op === "join")
-      this.bindings.set(client, { id: args.id, token: args.token });
+        throw Error("Session mismatch");
+      this.domain.act(op, args);
+    }
     return this.studentView(
       this.domain.act("state"),
       this.bindings.get(client),

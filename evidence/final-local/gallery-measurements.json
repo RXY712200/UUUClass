@@ -1,0 +1,62 @@
+{
+  "items": 106,
+  "activePreviewDocuments": 0,
+  "memory": [
+    {
+      "type": "Browser",
+      "memory": {
+        "workingSetSize": 151924,
+        "peakWorkingSetSize": 203116,
+        "privateBytes": 48672
+      }
+    },
+    {
+      "type": "GPU",
+      "memory": {
+        "workingSetSize": 129008,
+        "peakWorkingSetSize": 152736,
+        "privateBytes": 187100
+      }
+    },
+    {
+      "type": "Utility",
+      "memory": {
+        "workingSetSize": 48480,
+        "peakWorkingSetSize": 48620,
+        "privateBytes": 12256
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 128856,
+        "peakWorkingSetSize": 140332,
+        "privateBytes": 66536
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 105044,
+        "peakWorkingSetSize": 105828,
+        "privateBytes": 42596
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 96284,
+        "peakWorkingSetSize": 96312,
+        "privateBytes": 28008
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 100104,
+        "peakWorkingSetSize": 100104,
+        "privateBytes": 27828
+      }
+    }
+  ]
+}

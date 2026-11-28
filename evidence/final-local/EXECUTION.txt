@@ -1,0 +1,10 @@
+Executed locally on Windows against 53c38ae with subsequent evidence-only changes pending:
+node desktop-smoke.cjs
+PASS: actual Electron teacher/student, attendance, publish, immutable submission, denied student teacher action, gallery, correction and classroom end
+node build-demo.cjs
+Built demo/UUUCLASS with bundled Electron runtime and CodeMirror.
+node portable-smoke.cjs
+PASS: portable Windows demo launches bundled Chinese teacher UI
+
+Eleven domain/gateway tests also pass (TEST-RESULTS.txt).
+Playwright and playwright-core local package extraction was repaired using npm-pack registry tarballs before this successful local execution. Earlier local MODULE_NOT_FOUND attempts were failures, not passes. Electron's legitimate runtime installation eventually completed; Windows CI also independently installed and executed it.

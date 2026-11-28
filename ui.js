@@ -1,4 +1,15 @@
 const errorMessages = {
+  "Roster name unavailable; ask teacher to complete roster":
+    "名单缺少姓名，请联系教师补全后再加入",
+  "Student ID and name do not match": "学号与姓名不匹配，请核对教师名单",
+  "Unsafe numeric student ID; store long IDs as text":
+    "Excel 中的长学号已失去精度，请将原始学号按文本保存后重新导入",
+  "Roster cells must contain text or numbers, not formulas":
+    "名单请填写文字或数字，不使用公式",
+  "Invalid student name": "姓名内容无效",
+  "Roster file exceeds 5 MB": "名单文件不能超过 5 MB",
+  "Roster file is empty": "名单文件为空",
+  "Excel workbook has no worksheet": "Excel 文件中没有工作表",
   "Classroom title required": "请填写课堂名称",
   "No active classroom": "当前没有进行中的课堂",
   "End current classroom first": "请先结束当前课堂",
@@ -46,6 +57,7 @@ let state,
   c,
   e,
   id = "",
+  identityLabel = "",
   token = sessionStorage.getItem("sessionToken") || crypto.randomUUID(),
   loaded = "",
   dirty = false;
@@ -137,14 +149,24 @@ if (teacher) {
   button(ctl, "提前结束练习", () => act("stop", { exercise: e.id }));
   button(ctl, "结束课堂", () => act("end"));
 } else {
-  ctl.innerHTML = '<input id="studentId" placeholder="学号">';
+  ctl.innerHTML =
+    '<input id="studentId" placeholder="学号"><input id="studentName" placeholder="姓名">';
   button(ctl, "加入课堂", async () => {
     const candidate = $("studentId").value;
     try {
-      await classroom.act("join", { id: candidate, token });
-      id = candidate;
+      const joined = await classroom.act("join", {
+        id: candidate,
+        name: $("studentName").value.trim(),
+        token,
+      });
+      id = joined.identity?.id || candidate;
+      identityLabel = joined.identity?.label || "";
       loaded = "";
-      $("error").textContent = "";
+      $("error").textContent = joined.identity?.label
+        ? "未匹配名单，已作为" +
+          joined.identity.label +
+          "加入。作答和签到会保留。"
+        : "";
       await update();
     } catch (err) {
       $("error").textContent =
@@ -212,7 +234,10 @@ async function update() {
         "名单 " + c.roster.length + " 人",
         "在线会话 " + Object.keys(c.sessions).length,
       );
-    else status.push("学号 " + (id || "尚未加入"));
+    else
+      status.push(
+        identityLabel ? "身份 " + identityLabel : "学号 " + (id || "尚未加入"),
+      );
     const attendance = c.attendance.at(-1);
     if (attendance)
       status.push(
@@ -268,21 +293,49 @@ async function update() {
   if (
     teacher &&
     e &&
-    $("gallery").dataset.key !== JSON.stringify([e, c.roster])
+    $("gallery").dataset.key !==
+      JSON.stringify([e, c.roster, c.students, c.unmatched])
   ) {
-    $("gallery").dataset.key = JSON.stringify([e, c.roster]);
+    $("gallery").dataset.key = JSON.stringify([
+      e,
+      c.roster,
+      c.students,
+      c.unmatched,
+    ]);
     gallery();
   }
+}
+function studentKeys(classroom) {
+  return [...classroom.roster, ...Object.keys(classroom.unmatched || {})];
+}
+function studentLabel(classroom, key) {
+  if (classroom.unmatched?.[key]) {
+    const record = classroom.unmatched[key];
+    return (
+      record.label +
+      " · 填报学号：" +
+      (record.claimedId || "未知") +
+      " · 填报姓名：" +
+      (record.claimedName || "未知")
+    );
+  }
+  const record = classroom.students?.[key];
+  const studentId = record ? record.studentId : /^\d+$/.test(key) ? key : null;
+  return (
+    (studentId ? "学号 " + studentId : "学号未知") +
+    " · " +
+    (record?.name || "姓名未知")
+  );
 }
 function gallery() {
   const g = $("gallery");
   g.replaceChildren();
   g.className = "gallery";
-  for (const sid of c.roster) {
+  for (const sid of studentKeys(c)) {
     const card = document.createElement("article"),
       d = e.submissions[sid];
     card.textContent =
-      sid +
+      studentLabel(c, sid) +
       " · " +
       (d ? "已提交" : e.drafts[sid] ? "草稿" : "缺失 / 无可用内容");
     if (d) {
@@ -305,7 +358,7 @@ function gallery() {
       button(card, "查看源码与网页", () => {
         h.setValue(d.html);
         s.setValue(d.css);
-        $("exerciseTitle").textContent = "批阅 " + sid;
+        $("exerciseTitle").textContent = "批阅 " + studentLabel(c, sid);
       });
       button(card, "复制为纠错练习", () => {
         h.setValue(d.html);
@@ -363,10 +416,10 @@ if (teacher) {
         " · " +
         (a.closed ? "已结束" : "进行中");
       records.append(heading);
-      for (const sid of c.roster) {
+      for (const sid of studentKeys(c)) {
         const row = document.createElement("p");
         row.textContent =
-          sid +
+          studentLabel(c, sid) +
           " | " +
           (a.confirmations[sid]
             ? "已签到 " + new Date(a.confirmations[sid]).toLocaleTimeString()
@@ -385,7 +438,8 @@ if (teacher) {
     records.replaceChildren();
     for (const sid of c?.roster || []) {
       const row = document.createElement("p");
-      row.textContent = sid + " | " + (c.sessions[sid] ? "已连接" : "未连接");
+      row.textContent =
+        studentLabel(c, sid) + " | " + (c.sessions[sid] ? "已连接" : "未连接");
       if (c.sessions[sid])
         button(row, "释放会话", () => act("disconnect", { id: sid }));
       records.append(row);
@@ -408,7 +462,7 @@ if (teacher) {
           " 份提交";
         card.append(line);
         for (const [sid, d] of Object.entries(exercise.submissions))
-          button(card, "批阅 " + sid, () => {
+          button(card, "批阅 " + studentLabel(historic, sid), () => {
             h.setValue(d.html);
             s.setValue(d.css);
             $("exerciseTitle").textContent =
@@ -476,4 +530,51 @@ if (teacher) {
     text.style.fontSize = "12px";
     field.before(text);
   }
+}
+
+if (teacher) {
+  const section = document.createElement("section");
+  section.className = "excel-import";
+  const heading = document.createElement("h2");
+  heading.className = "control-title";
+  heading.textContent = "Excel 学生名单";
+  const note = document.createElement("p");
+  note.textContent =
+    "创建课堂后导入：首列学号，第二列姓名，无表头。支持 .xlsx。";
+  note.style.fontSize = "12px";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = ".xlsx";
+  file.id = "excelRoster";
+  file.setAttribute("aria-label", "导入 Excel 学生名单");
+  const result = document.createElement("p");
+  result.id = "excelResult";
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try {
+      await classroom.importRoster(
+        new Uint8Array(await file.files[0].arrayBuffer()),
+      );
+      await update();
+      result.textContent = "已导入 " + c.roster.length + " 人";
+      $("error").textContent = "";
+    } catch (error) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "Excel 导入失败，请检查文件格式与名单内容。";
+    }
+  };
+  section.append(heading, note, file, result);
+  ctl.prepend(section);
+  const preview = document.createElement("div");
+  preview.id = "rosterNames";
+  preview.style.fontSize = "12px";
+  section.append(preview);
+  setInterval(() => {
+    if (c)
+      preview.textContent = c.roster
+        .map((sid) => studentLabel(c, sid))
+        .join("； ");
+  }, 1000);
 }

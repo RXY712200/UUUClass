@@ -28,13 +28,11 @@ const fs = require("node:fs"),
         "202616010410000000002",
       ),
     );
-    await teacher
-      .locator("#file")
-      .setInputFiles({
-        name: "synthetic-roster.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("001\n002"),
-      });
+    await teacher.locator("#file").setInputFiles({
+      name: "synthetic-roster.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("001\n002"),
+    });
     await teacher.waitForFunction(
       () => document.getElementById("roster").value === "001\n002",
     );
@@ -45,6 +43,21 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "发起签到", exact: true })
       .click();
+    const ExcelJS = require("exceljs");
+    const rosterBook = new ExcelJS.Workbook(),
+      rosterSheet = rosterBook.addWorksheet("名单");
+    rosterSheet.addRow(["001", "示例学生甲"]);
+    rosterSheet.addRow(["002", null]);
+    rosterSheet.addRow([null, "示例学生乙"]);
+    await teacher.locator("#excelRoster").setInputFiles({
+      name: "synthetic-roster.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: Buffer.from(await rosterBook.xlsx.writeBuffer()),
+    });
+    await teacher.waitForFunction(
+      () => c?.students?.["001"]?.name === "示例学生甲",
+    );
     await teacher.locator("#title").fill("练习：设置标题颜色");
     await teacher.evaluate(() => {
       h.setValue("<h1>课堂练习</h1>");
@@ -65,6 +78,7 @@ const fs = require("node:fs"),
     await student.waitForLoadState();
     await student.setViewportSize({ width: 1440, height: 900 });
     await student.locator("#studentId").fill("001");
+    await student.locator("#studentName").fill("示例学生甲");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
@@ -72,6 +86,25 @@ const fs = require("node:fs"),
     await student
       .getByRole("button", { name: "确认签到", exact: true })
       .click();
+    const unknownWindow = app.waitForEvent("window");
+    await teacher.evaluate(() => classroom.student());
+    const unmatched = await unknownWindow;
+    await unmatched.waitForLoadState();
+    await unmatched.locator("#studentId").fill("999");
+    await unmatched.locator("#studentName").fill("未匹配示例");
+    await unmatched
+      .getByRole("button", { name: "加入课堂", exact: true })
+      .click();
+    await unmatched.waitForFunction(() => identityLabel === "未知1号");
+    await unmatched
+      .getByRole("button", { name: "确认签到", exact: true })
+      .click();
+    await unmatched.evaluate(async () => {
+      h.setValue("<h1>未知学生的作品</h1>");
+      s.setValue("");
+      await save("submit");
+    });
+    await unmatched.waitForFunction(() => Boolean(e?.submissions[id]));
     await student.evaluate(async () => {
       h.setValue("first draft");
       const pending = save("draft");
@@ -116,7 +149,7 @@ const fs = require("node:fs"),
       true,
     );
     await teacher.waitForTimeout(1500);
-    assert.equal(await teacher.locator("#gallery article").count(), 2);
+    assert.equal(await teacher.locator("#gallery article").count(), 4);
     await teacher
       .getByRole("button", { name: "查看源码与网页" })
       .first()

@@ -11,10 +11,14 @@
   },
   "dependencies": {
     "codemirror": "5.65.21",
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "exceljs": "^4.4.0"
   },
   "devDependencies": {
     "playwright": "^1.65.1",
     "prettier": "^3.10.1"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
   }
 }

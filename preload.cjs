@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("classroom", {
   act: (op, a) => ipcRenderer.invoke("command", op, a),
+  importRoster: (bytes) => ipcRenderer.invoke("import-roster", bytes),
   thumbnail: (a) => ipcRenderer.invoke("thumbnail", a),
   student: () => ipcRenderer.invoke("student"),
 });

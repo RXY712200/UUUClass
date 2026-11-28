@@ -38,6 +38,17 @@ app.whenReady().then(() => {
     return gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
+  ipcMain.handle("import-roster", async (event, bytes) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    const records = await require("./roster-import.cjs").parseRoster(bytes);
+    return gateway.command("teacher", event.sender.id, "importRoster", {
+      records,
+    });
+  });
   ipcMain.handle("thumbnail", (event, a) => {
     if (
       event.senderFrame !== event.sender.mainFrame ||

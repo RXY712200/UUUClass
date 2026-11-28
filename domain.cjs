@@ -100,7 +100,9 @@ class Classroom {
       "create",
       "prepare",
       "roster",
+      "importRoster",
       "join",
+      "joinUnknown",
       "disconnect",
       "attendance",
       "closeAttendance",
@@ -139,7 +141,42 @@ class Classroom {
       this.s.library = this.s.library.filter((x) => x.id !== a.definition);
     } else {
       const c = this.current();
-      if (op === "roster") {
+      if (op === "importRoster") {
+        if (!Array.isArray(a.records) || a.records.length > 106)
+          throw Error("Invalid roster records");
+        const ids = new Set(),
+          students = {},
+          keys = [];
+        for (const record of a.records) {
+          const id = record.id == null || record.id === "" ? null : record.id;
+          const name =
+            record.name == null || record.name === "" ? null : record.name;
+          if (id !== null && (typeof id !== "string" || !/^\d{1,32}$/.test(id)))
+            throw Error("Invalid or duplicate student IDs");
+          if (name !== null && (typeof name !== "string" || name.length > 200))
+            throw Error("Invalid student name");
+          if (id !== null && ids.has(id))
+            throw Error("Invalid or duplicate student IDs");
+          if (id !== null) ids.add(id);
+          const key = id || "unknown:" + crypto.randomUUID();
+          keys.push(key);
+          students[key] = { studentId: id, name };
+        }
+        if (
+          c.roster.some(
+            (id) =>
+              !keys.includes(id) &&
+              (c.sessions[id] ||
+                c.exercises.some((e) => e.drafts[id] || e.submissions[id]) ||
+                c.attendance.some((check) =>
+                  Object.hasOwn(check.confirmations, id),
+                )),
+          )
+        )
+          throw Error("Cannot remove IDs with participation records");
+        c.roster = keys;
+        c.students = students;
+      } else if (op === "roster") {
         if (typeof a.text !== "string") throw Error("Roster must be text");
         const ids = a.text.split(/[\s,;]+/).filter(Boolean);
         if (
@@ -161,10 +198,41 @@ class Classroom {
         )
           throw Error("Cannot remove IDs with participation records");
         c.roster = ids;
+      } else if (op === "joinUnknown") {
+        if (typeof a.token !== "string" || !a.token || a.token.length > 256)
+          throw Error("Invalid session token");
+        const claimedId =
+            typeof a.claimedId === "string"
+              ? a.claimedId.trim().slice(0, 200)
+              : "",
+          claimedName =
+            typeof a.claimedName === "string"
+              ? a.claimedName.trim().slice(0, 200)
+              : "";
+        c.unmatched ||= {};
+        const matches = Object.entries(c.unmatched).filter(
+          ([key, record]) =>
+            record.claimedId === claimedId &&
+            record.claimedName === claimedName &&
+            !c.sessions[key],
+        );
+        let key = matches.length === 1 ? matches[0][0] : null;
+        if (!key) {
+          key = "unmatched:" + crypto.randomUUID();
+          const number = Object.keys(c.unmatched).length + 1;
+          c.unmatched[key] = {
+            label: "未知" + number + "号",
+            claimedId,
+            claimedName,
+            created: this.clock(),
+          };
+        }
+        c.sessions[key] = a.token;
       } else if (op === "join") {
         if (typeof a.token !== "string" || !a.token || a.token.length > 256)
           throw Error("Invalid session token");
-        if (!c.roster.includes(a.id)) throw Error("ID is not on roster");
+        if (!/^\d{1,32}$/.test(a.id) || !c.roster.includes(a.id))
+          throw Error("ID is not on roster");
         if (c.sessions[a.id] && c.sessions[a.id] !== a.token)
           throw Error("ID already has a session");
         c.sessions[a.id] = a.token;

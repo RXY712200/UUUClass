@@ -12,6 +12,7 @@ for (const file of [
   "main.cjs",
   "preload.cjs",
   "domain.cjs",
+  "roster-import.cjs",
   "gateway.cjs",
   "thumbnails.cjs",
   "index.html",
@@ -37,3 +38,15 @@ fs.writeFileSync(
   "UUUCLASS Windows local teaching demonstration\r\nDouble-click teacher.cmd or student.cmd. No Node.js setup is required in this portable package.\r\nLocal windows share one authority process. No cross-device communication.\r\nData is stored in the Windows user application-data directory.\r\nThis demonstration is not a production installer or independent acceptance.\r\n",
 );
 console.log(target);
+
+const lock = require("./package-lock.json");
+for (const [location, info] of Object.entries(lock.packages)) {
+  if (
+    !location ||
+    info.dev ||
+    location === "node_modules/electron" ||
+    !fs.existsSync(location)
+  )
+    continue;
+  fs.cpSync(location, path.join(application, location), { recursive: true });
+}

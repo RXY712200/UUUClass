@@ -16,6 +16,15 @@ const fs = require("node:fs"),
       () => document.querySelector("#role")?.textContent === "教师端",
     );
     assert.equal(await page.evaluate(() => typeof classroom.act), "function");
+    const ExcelJS = require("exceljs"),
+      book = new ExcelJS.Workbook();
+    book.addWorksheet("名单").addRow(["001", "示例学生"]);
+    const bytes = Array.from(await book.xlsx.writeBuffer());
+    const imported = await page.evaluate(async (bytes) => {
+      await classroom.act("create", { title: "Portable Excel test" });
+      return classroom.importRoster(new Uint8Array(bytes));
+    }, bytes);
+    assert.equal(imported.classes[0].students["001"].name, "示例学生");
     console.log(
       "PASS: portable Windows demo launches bundled Chinese teacher UI",
     );
