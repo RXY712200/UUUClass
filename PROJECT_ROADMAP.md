@@ -1,8 +1,8 @@
-# UUUCLASS — 当前开发路线与并行集成契约
+# uuu-class — 当前开发路线与并行集成契约
 
 日期：2026-11-29（北京时间）
 上次规划基线：[863b2839](https://github.com/RXY712200/UUUClass/blob/863b283972916cfb02b85a637b7b9dcf19a0f512/PROJECT_ROADMAP.md)。
-**接续入口：先读本文件全篇，尤其第 8–15 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为最新双版本 P 集成任务与 C.1 接续状态。**
+**接续入口：先读本文件全篇，尤其第 8–16 节的最新决策、验收状态与未完成任务。第 13 节覆盖此前 P-F10–P-F12 的任务状态；第 14 节为 C.1 基础施工指令；第 15 节为双版本 P 集成任务与 C.1 接续状态；第 16 节为最新服务器资源与视频目标，覆盖冲突的旧服务器限制及帧率建议。**
 状态：当前项目规划基线；不是产品发布或验收报告。
 历史需求来源：[PROJECT_HANDOFF.md](https://github.com/RXY712200/UUUClass/blob/4bee7f51bdc142b611a7c9714a5b038719e68a78/PROJECT_HANDOFF.md)。
 
@@ -374,3 +374,40 @@ Create a fresh isolated worktree and branch `module/p2p-media-integration` from 
 6. Focused regressions: existing Harness adapter/signal/route/protocol and contract tests, Codex four-package race coverage adapted to actual integrated packages, TLS and removal tests, 120 logical admission/route, actual synthetic 1/3+ viewer encoded-media and live process-loss/forced relay-removal with demonstrably valid alternate routes, transition with delayed/duplicate events, genuine exhaustion, preserved unrelated healthy edges. Capture exact current topology/connection/recovery evidence, not historical JSON. Compare before/after against fixed 972ff57, don't optimize only to one 21s measurement. Native interactive WGC/physical campus/120 physical media not claimed; do not repeat known failed capture setup in this integration task. Report one relevant final validation pass and actual CI links if available, no continuous polling, no Goal or unrelated work.
 
 Deliver an English report with exact base/donor/head, selection manifest, test and evidence paths, known regressions/limitations. If a selected transplant fails real media recovery, retain or restore the proven implementation for that component and document the conflict. No merge, tag, release or root application edits. This integration is a candidate, not final P acceptance.
+
+## 16. 云服务器专项移交、三条媒体路线与最新目标（2026-11-29 北京时间）
+
+来源：所有者提供的《UUUCLASS 云服务器及 RTC 基础设施专项研究交接报告》（685行）及最新明确资源取得确认。以下为架构相关摘要，资源状态为所有者/专项报告确认，不是本窗口登录控制台核验；不得把候选 SDK 接口或理论容量当成实际实现。不公开 AppId 值、AppKey、Token、IP、SSH 登录凭据、个人付款信息。
+
+### 16.1 生效要求与资源
+
+- 正式名称 uuu-class，实际课堂约106学生，系统上限120学生+1教师；Windows 独立客户端，教师可能是较老办公电脑，学生主要个人笔记本。仅屏幕教学、无声音/录像、无长期云端视频存储。
+- **最新统一视频目标 1920×1080，理想15 FPS，正常可接受10–15 FPS**，文字清晰度、低延迟、稳定性优先，不能持续积压旧帧。覆盖 §15.1 以及此前30/60 FPS建议；码率1/1.5/2 Mbps仅估算，非实测或固定帧率换算。教师优先硬件编码，H.264为候选，H.265/AV1为技术对照，不能牺牲低端教师机可用性。既有P VP8不因候选研究而强制重写。
+- 三条独立路线均保留：P2P/打洞、校园网直接分发、服务器中转。服务器实验允许使用当前取得资源，不意味着其他两路线依赖云，不自动授权收费或购买。最终部署可研究学校服务器，长期资源尚未落实。原“停止寻找独立服务器”不再限制已获资源的实验。
+- 火山引擎 RTC 已开通，所有者已创建15个 AppId；新应用创建曾实际增加免费资源包。标称每应用每月10,000参与者分钟，15份合计150,000；尚未逐一核验15份到账和完整账单抵扣，同一课堂分组叠加权益是否合法合规仍须官方确认。100应用上限不等于允许100份同业务免费权益。文档：https://docs.volcengine.com/docs/real-time-communication/resource-package 、https://docs.volcengine.com/docs/real-time-communication/audio-video-call-billing 、https://docs.volcengine.com/docs/real-time-communication/create-app 。报告称普通免费包1080p按1:1时长，付费包通常1080p按1:9折算，须以实际套餐及规则复核。一次性1元25万分钟/12个月、100元100万分钟/6个月优惠未购买，不是长期免费或购买授权。
+- 阿里云轻量应用服务器已领取并运行：华北2北京、2 vCPU、1 GiB RAM、30 GiB系统盘、200 Mbps共享峰值公网带宽、无固定流量包、独立IPv4、Ubuntu24.04 LTS、1台、免费试用1个月，领取订单0元。尚未登录部署、核验持续吞吐、SDK兼容、到期日/自动续费实际状态；不假设永久免费或200 Mbps保证。控制台 https://swas.console.aliyun.com/ 。优先利用有效试用期，先核实续费/费用风险再运行实验。
+- Oracle 免费申请未成功，其他海外免费/开源赞助资源尚未获得；Cloudflare Realtime 仅候选，未确认开通。无必要再为研发前置条件寻找永久服务器。赞助按实际用途申请。
+
+### 16.2 架构与条件性容量
+
+核心约束：教师屏幕采集并编码一次，学生本地解码，VPS仅接收、复制、转发已压缩视频帧，不解码/重新编码，不承担120学生全量分发（独立SFU可作为小规模对照，非默认）。两条 RTC 实验子路线：
+A 教师直接向若干AppId发布同一编码输出；B 教师上传一路至北京VPS，VPS向若干AppId发布，RTC平台向各组学生分发。AppId是逻辑应用而非独立机器；不假设跨AppId官方级联。所有者不采用同AppId跨房间转发来扩展免费资源，也不默认使用额外收费云端拉流/转推。各发布实例仍需正确处理时间戳、关键帧请求、拥塞反馈、队列、丢包、重连，不能假设原始帧可直接无条件复制到任意会话。
+
+按15应用、120学生每组8+1发布端、每应用9000分钟计划阈值、假设实际1:1抵扣且政策许可，9000/9=1000分钟=16小时40分钟/月，约5次180分钟广播+100分钟。106学生固定组按最先耗尽者停止。课程220分钟/次，预计实际广播170–180分钟，未来保守57–69小时/月，远高于此条件性免费容量；不能将15万参与者分钟当成广播分钟。1/1.5/2 Mbps 单路下教师直接15/22.5/30 Mbps，经VPS教师及VPS入站1/1.5/2 Mbps，VPS出站15/22.5/30 Mbps，出站预留20%后18/27/36 Mbps，不含全部实际协议开销。1.5 Mbps、69h理论VPS入站46.58GB、出站698.63GB、双向745.2GB、加20%894.24GB；2 Mbps约1.19TB含余量。120学生聚合下行180 Mbps@1.5 Mbps，校园共享无线瓶颈仍可能存在。1 GiB内存是15 RTC实例并发潜在瓶颈；国内路径不等于延迟保证。争取端到端200ms，关注P95/P99及不积压，仅研究指标。
+
+### 16.3 SDK与费用安全门禁
+
+接口研究线索（实际 Linux 版本/许可证/无头环境仍须核实）：pushExternalEncodedVideoFrame、registerRemoteEncodedVideoFrameObserver、onRemoteEncodedVideoFrame、setVideoDecoderConfig、setVideoSourceType、onRequestKeyFrame、setExternalVideoEncoderEventHandler。官方 https://docs.volcengine.com/docs/real-time-communication/custom-video-codec 、https://docs.volcengine.com/docs/real-time-communication/rtc-windows-api-details 、https://docs.volcengine.com/docs/real-time-communication/rtc-linux-api-overview 。先证明单实例外部H.264帧发布与真实解码、单/多进程是否支持不同AppId、复制开销、SDK分发条件；实际证据优先。
+
+RTC按量后付费，未确认硬性零消费上限，账单告警/滞后余额不是硬停服。未经所有者批准不得产生付费、购买资源包或扩大云消耗。开始实际测试前核对服务规则、套餐、费用上限/停服能力，用户确认实验预算；不以应用拆分规避服务条款。以每AppId实际参与时长进行本地持久化保守计量，8000预警/9000计划停止仅候选，考虑计量延迟、崩溃、重启、并发预留与无法精确观察的计费；停止发布及订阅、阻止重连、强制退房/停用应用须验证官方API、权限与生效时间。额度重置验证后恢复。若无法保证符合已授权预算，停止真实云实验并报告。所有密钥仅本地环境变量/安全凭据存储，不提交公开仓库或原始证据。
+
+### 16.4 服务器专项 S 实验顺序（架构负责人建议，未下达生产施工）
+
+S.1 SDK与环境：确认Linux SDK版本、Ubuntu24.04无头可运行、依赖及许可证、Windows外部帧接口、可用资源与费用约束。
+S.2 单AppId：教师一次编码、外部帧推送、真实学生解码；验证1080p文字、10–15FPS及码率。
+S.3 VPS无转码：接收一路已编码帧并发布，证明不解码/重编码，测试关键帧/重连/拥塞/延迟。
+S.4 多实例：本地或授权实际2/3/5逐级实验，服务规则及预算确认后才扩大到15，不默认使用全额度。测CPU/RSS/网络/丢包/队列；比较教师直发与VPS转发。
+S.5 资源与费用保护：限额、计量、失败恢复、实际账单核对，校园条件下跨路径性能与安全；独立小规模自托管SFU为可选对照。
+S.6 产品集成：统一媒体接口、身份/撤销/状态、采集与编码共享的适配边界（不同SDK编解码兼容性尚待验证），三路线可独立运行，不使教学业务依赖媒体成功。
+
+保持 A/B/C/D/P 原有计划与P集成任务，S并行实验不代替真实校园网调查、C.1/C.2业务通信或P验收。不将临时云服务锁定为永久架构。优先安排真实资源验证，但当前尚未登录VPS、运行RTC或消耗新额度。资源专项窗口负责进一步政策/资源验证，中央架构窗口负责选型、任务指令及验收。
