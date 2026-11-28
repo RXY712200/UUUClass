@@ -1,0 +1,17 @@
+﻿# S.2 offline readiness evidence
+
+Host: Windows x64.
+SDK: Windows 3.60.107.2100 (external, SHA256 3c90a7cb0e57a4e6b1f5eda3fa8dbfdb190635360a149cb739098713623463d7).
+Compiler: MSVC 19.44.35230, Windows SDK 10.0.26100.0.
+Harness: src/s2_rtc_probe.cpp.
+Build: cl /DWIN32 /std:c++17 /EHsc /MD /I <sdk>\include ... /link /LIBPATH:<sdk>\lib\x64 VolcEngineRTC.lib
+Build/link exit: 0.
+Runtime DLL: <sdk>\bin\x64\VolcEngineRTC.dll loaded via PATH for the --check run.
+Config check: exit 0 with an offline synthetic config; output redacted (app_id=present, tokens=present, max_seconds=5).
+Live guard: --publisher without --allow-live/UUUCLASS_S2_LIVE returned 4 before SDK engine creation; no room join.
+Fixture: .local/fixture/s2-code-text.h264
+SHA256: B1DBBD2658FEEEFE0C91CCB8DC34FDA72F4756A1E7C0920C0E84E4E2EBA03201
+Fixture metadata: H.264 High, 1920x1080, yuv420p, 15 fps, 60 frames, 4.0 s; 4 I / 56 P frames per ffprobe.
+Fixture NAL evidence and text frame: evidence/fixture.txt, evidence/fixture-frame-000.png.
+Decode script smoke: fixture decoded to PNG stills; exit 0.
+Not executed: live room join, real token, real remote decode, Linux link/load, VPS, second AppId.

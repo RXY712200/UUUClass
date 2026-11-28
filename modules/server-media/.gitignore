@@ -1,5 +1,7 @@
 sdk/
 build/
+.local/
+
 evidence/build/
 *.o
 *.obj

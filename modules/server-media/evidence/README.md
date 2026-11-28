@@ -15,6 +15,10 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `windows-exports.txt` | Exported factory/builder names, Windows x64 |
 | `header-facts.txt` | Header excerpts for encoded input and callbacks |
 | `terminal-sample.txt` | Official Linux Terminal sample hash and encoded-API absence |
+| `s2-offline.txt` | S.2 MSVC build/link/load/config-check and fixture summary |
+| `s2-toolchains.txt` | S.2 local toolchain availability |
+| `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
+| `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |
 | `probe-linux-syntax.txt` | Raw Linux-header compile output (empty) |
 | `probe-windows-syntax.txt` | Raw Windows-header compile output (empty) |
