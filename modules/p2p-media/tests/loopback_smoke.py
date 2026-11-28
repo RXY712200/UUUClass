@@ -9,6 +9,7 @@ the viewer reports encoded video receipt. It is not a 120-viewer capacity test.
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import queue
 import subprocess
@@ -20,6 +21,7 @@ from typing import Any
 
 
 class ModuleProcess:
+    teacher_trust: dict[str, str] = {}
     def __init__(self, executable: Path, capture: Path, log: Path) -> None:
         self.log = log.open("w", encoding="utf-8")
         self.process = subprocess.Popen(
@@ -57,6 +59,14 @@ class ModuleProcess:
             self.lock.notify_all()
 
     def send(self, request_id: str, method: str, params: dict[str, Any]) -> None:
+        if method == "host.start" and params.get("synthetic"):
+            params = dict(params, testOnlyLoopback=os.environ.get("UUU_CLASS_TEST_TLS") != "1")
+        if method == "viewer.join":
+            endpoint = params.get("endpoint", "")
+            if endpoint.startswith("http://127.0.0.1:"):
+                params = dict(params, testOnlyLoopback=True)
+            elif endpoint in self.teacher_trust:
+                params = dict(params, teacherCertificatePem=self.teacher_trust[endpoint])
         payload = {"version": 1, "id": request_id, "method": method, "params": params}
         assert self.process.stdin is not None
         self.process.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
@@ -70,7 +80,11 @@ class ModuleProcess:
                 if remaining <= 0 or self.closed:
                     raise TimeoutError(f"no response for {request_id}; events={self.events[-8:]}")
                 self.lock.wait(remaining)
-            return self.responses.pop(request_id)
+            response = self.responses.pop(request_id)
+            join = response.get("result", {}).get("join", {})
+            if join.get("teacherCertificatePem"):
+                self.teacher_trust[join["endpoint"]] = join["teacherCertificatePem"]
+            return response
 
     def wait_event(self, name: str, timeout: float = 45.0) -> dict[str, Any]:
         deadline = time.monotonic() + timeout
@@ -119,7 +133,7 @@ def main() -> int:
     dist = Path(args.dist).resolve()
     executable = dist / "uuuclass-p2p.exe"
     capture = dist / "runtime" / "native" / "piik-capture.exe"
-    if not executable.exists() or not capture.exists():
+    if not executable.exists() or (not args.synthetic and not capture.exists()):
         print("build first: scripts\\build.ps1", file=sys.stderr)
         return 2
 

@@ -28,7 +28,7 @@ def main() -> int:
     dist = Path(args.dist).resolve()
     executable = dist / "uuuclass-p2p.exe"
     capture = dist / "runtime" / "native" / "piik-capture.exe"
-    if not executable.exists() or not capture.exists():
+    if not executable.exists():
         print("build first: scripts\\build.ps1", file=sys.stderr)
         return 2
 

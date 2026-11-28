@@ -1,0 +1,6 @@
+{"step": "host.start", "ok": true, "error": null}
+{"step": "viewer.1.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "fZevWxdfv0j9egOZGQcxYw", "presentationUrl": ""}, "error": null}
+{"step": "viewer.2.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "2rlMtEChUtDNJbQfYexKgQ", "presentationUrl": ""}, "error": null}
+{"step": "viewer.3.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "Du5-3yvck_ylByF-c_mggg", "presentationUrl": ""}, "error": null}
+{"step": "media", "received": [true, true, true], "timings": [{"viewer": 1, "joinMs": 97.6, "mediaMs": 898.7}, {"viewer": 2, "joinMs": 79.9, "mediaMs": 680.8}, {"viewer": 3, "joinMs": 353.1, "mediaMs": 3963.9}], "ok": true}
+{"step": "topology", "hostChildren": 2, "parents": ["4ZDOtmKsxHl3Cpq8aS0EMA", "fZevWxdfv0j9egOZGQcxYw", "fZevWxdfv0j9egOZGQcxYw"], "peerIds": ["fZevWxdfv0j9egOZGQcxYw", "2rlMtEChUtDNJbQfYexKgQ", "Du5-3yvck_ylByF-c_mggg"], "relayUsed": true, "viewerStatus": ["media-received", "media-received", "media-received"]}

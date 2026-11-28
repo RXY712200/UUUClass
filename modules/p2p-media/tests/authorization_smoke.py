@@ -131,6 +131,12 @@ def main() -> int:
         if not fourth_result.get("ok"):
             print(json.dumps({"step": "capacity-reclaim", "result": fourth_result}, ensure_ascii=False))
             return 1
+        if not wait_encoded(fourth, args.timeout):
+            raise AssertionError("replacement joined but did not receive encoded media")
+        before_removal = [status(viewer) for viewer in viewers]
+        print(json.dumps({"step": "before-forced-removal", "statuses": before_removal}, ensure_ascii=False))
+        if not any(child.get("connected") for child in before_removal[0]["viewer"].get("children", [])):
+            raise AssertionError("selected participant was not a live forwarding relay")
         print(json.dumps({"step": "capacity-reclaimed", "ok": True}, ensure_ascii=False))
 
         # The first viewer is the root relay in this topology. Removing it must
@@ -141,7 +147,12 @@ def main() -> int:
         relay = host.wait("remove-relay", args.timeout)
         viewers[0].close()
         viewers.pop(0)
-        time.sleep(5.0)
+        deadline = time.monotonic() + args.timeout
+        while time.monotonic() < deadline:
+            remaining = [status(viewer) for viewer in viewers]
+            if all(item.get("viewer", {}).get("encodedMediaReceived") and item.get("state") in ("media-received", "playing") for item in remaining):
+                break
+            time.sleep(1)
         host.send("host-status", "media.getStatus", {})
         host_state = host.wait("host-status", 10)
         print(json.dumps({"step": "host-after-relay-removal",
@@ -156,6 +167,8 @@ def main() -> int:
         print(json.dumps({"step": "relay-removed", "removed": relay,
                           "recovered": recovered, "statuses": remaining}, ensure_ascii=False))
         if not relay.get("ok") or not relay["result"].get("removed"):
+            return 1
+        if not recovered:
             return 1
         # Subtree repair after a forced relay removal is reported separately;
         # the controller's bounded retry may leave a child waiting if the

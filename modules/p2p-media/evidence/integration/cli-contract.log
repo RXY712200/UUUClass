@@ -1,0 +1,1 @@
+unexpected response for sources: {'version': 1, 'id': 'sources', 'ok': False, 'error': {'code': 'CAPTURE_UNAVAILABLE', 'message': 'native capture source list failed', 'details': {'reason': 'native capture source list is unavailable'}}}

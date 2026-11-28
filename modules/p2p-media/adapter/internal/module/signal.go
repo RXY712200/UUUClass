@@ -30,9 +30,10 @@ type signalClient struct {
 
 	closed    chan struct{}
 	closeOnce sync.Once
+	work      chan protocol.ServerMessage
 }
 
-func dialSignaling(parent context.Context, endpoint, origin string, handler func(protocol.ServerMessage)) (*signalClient, error) {
+func dialSignaling(parent context.Context, endpoint, origin string, httpClient *http.Client, handler func(protocol.ServerMessage)) (*signalClient, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Host == "" {
 		return nil, errors.New("teacher endpoint is invalid")
@@ -46,6 +47,7 @@ func dialSignaling(parent context.Context, endpoint, origin string, handler func
 	signalURL := scheme + "://" + parsed.Host + "/signal"
 	ctx, cancel := context.WithCancel(parent)
 	conn, _, err := websocket.Dial(ctx, signalURL, &websocket.DialOptions{
+		HTTPClient: httpClient,
 		HTTPHeader: http.Header{"Origin": []string{origin}},
 	})
 	if err != nil {
@@ -55,8 +57,9 @@ func dialSignaling(parent context.Context, endpoint, origin string, handler func
 	conn.SetReadLimit(protocol.MaxSignalBytes + 8*1024)
 	client := &signalClient{
 		ctx: ctx, cancel: cancel, conn: conn, origin: origin,
-		handler: handler, closed: make(chan struct{}),
+		handler: handler, closed: make(chan struct{}), work: make(chan protocol.ServerMessage, 256),
 	}
+	go client.dispatchLoop()
 	go client.readLoop()
 	return client, nil
 }
@@ -77,8 +80,12 @@ func (c *signalClient) readLoop() {
 			// partial fields or continue with an unknown state transition.
 			return
 		}
-		if c.handler != nil {
-			c.handler(message)
+		select {
+		case c.work <- message:
+		case <-c.ctx.Done():
+			return
+		default:
+			return // bounded overload closes this connection instead of spawning workers
 		}
 	}
 }
@@ -167,4 +174,17 @@ func normalizeOrigin(raw string) (string, error) {
 		return "", errors.New("origin must not contain a path")
 	}
 	return parsed.Scheme + "://" + parsed.Host, nil
+}
+
+func (c *signalClient) dispatchLoop() {
+	for {
+		select {
+		case <-c.ctx.Done():
+			return
+		case message := <-c.work:
+			if c.handler != nil {
+				c.handler(message)
+			}
+		}
+	}
 }

@@ -13,6 +13,7 @@ from pathlib import Path
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", default="dist")
+    parser.add_argument("--allow-missing-capture", action="store_true")
     args = parser.parse_args()
     dist = Path(args.dist).resolve()
     executable = dist / "uuuclass-p2p.exe"
@@ -37,7 +38,7 @@ def main() -> int:
         }},
         {"version": 1, "id": "unreachable", "method": "viewer.join", "params": {
             "classroomId": "bad", "endpoint": "http://127.0.0.1:1", "roomId": "1234",
-            "viewerGrant": "aaaaaaaaaaaaaaaaaaaaaa", "relay": {"enabled": True, "capacity": 2},
+            "viewerGrant": "aaaaaaaaaaaaaaaaaaaaaa", "testOnlyLoopback": True, "relay": {"enabled": True, "capacity": 2},
         }},
         {"version": 1, "id": "remove", "method": "host.removeViewer", "params": {
             "participantId": "student_12345678", "reason": "no host",
@@ -65,10 +66,12 @@ def main() -> int:
         return 1
     by_id = {item.get("id"): item for item in parsed if "id" in item}
     expected = {
-        "info": True, "sources": True, "bad": False, "version": False,
+        "info": True, "sources": not (args.allow_missing_capture and not capture.exists()), "bad": False, "version": False,
         "status": True, "relay": True, "diagnostics": True,
         "badprofile": False, "unreachable": False, "remove": False, "shutdown": True,
     }
+    if args.allow_missing_capture and not capture.exists():
+        assert by_id["sources"].get("error", {}).get("code") == "CAPTURE_UNAVAILABLE"
     for request_id, ok in expected.items():
         response = by_id.get(request_id)
         if response is None or response.get("ok") is not ok:

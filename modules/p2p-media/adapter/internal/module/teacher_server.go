@@ -3,7 +3,9 @@ package module
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -18,26 +20,31 @@ import (
 	serverapp "github.com/TNTcraftHIM/Piik/internal/server/app"
 	serverconfig "github.com/TNTcraftHIM/Piik/internal/server/config"
 	"github.com/TNTcraftHIM/Piik/internal/server/protocol"
+	"github.com/TNTcraftHIM/Piik/internal/tlsconfig"
 )
 
 // teacherServer owns the teacher-hosted HTTP, room-authority and signaling
 // listeners. It binds no external media service and starts no SFU.
 type teacherServer struct {
-	server      *serverapp.Server
-	listener    net.Listener
-	endpoint    string
-	origin      string
-	localOrigin string
-	roomID      string
-	hostToken   string
-	viewerGrant string
-	inviteURL   string
-	config      serverconfig.Config
-	client      *http.Client
-	authorizer  *participantAuthorizer
+	certificatePEM string
+	controlToken   string
+	server         *serverapp.Server
+	listener       net.Listener
+	endpoint       string
+	origin         string
+	localOrigin    string
+	roomID         string
+	hostToken      string
+	viewerGrant    string
+	inviteURL      string
+	config         serverconfig.Config
+	client         *http.Client
+	authorizer     *participantAuthorizer
 }
 
 type serverStartConfig struct {
+	TestOnlyLoopback                bool
+	Synthetic                       bool
 	Bind                            BindParams
 	ClassroomID                     string
 	NAT                             NATParams
@@ -63,13 +70,29 @@ func startTeacherServer(ctx context.Context, options serverStartConfig) (*teache
 		return nil, fmt.Errorf("teacher signaling listener: %w", err)
 	}
 	actualPort := listener.Addr().(*net.TCPAddr).Port
-	endpoint := "http://" + net.JoinHostPort(advertised, strconv.Itoa(actualPort))
-	localOrigin := "http://127.0.0.1:" + strconv.Itoa(actualPort)
-	allowed := map[string]struct{}{
-		localOrigin: {},
-		"http://localhost:" + strconv.Itoa(actualPort): {},
-		endpoint: {},
+	certificatePEM := ""
+	scheme := "https://"
+	client := &http.Client{Timeout: 8 * time.Second}
+	// Plaintext is restricted to the explicit synthetic loopback fixture.
+	if options.Synthetic && options.TestOnlyLoopback && net.ParseIP(advertised).IsLoopback() && net.ParseIP(bindAddress).IsLoopback() {
+		scheme = "http://"
+	} else {
+		configuration, certErr := tlsconfig.SelfSigned(advertised)
+		if certErr != nil {
+			_ = listener.Close()
+			return nil, certErr
+		}
+		certificatePEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: configuration.Certificates[0].Certificate[0]}))
+		client, err = teacherTrustClient(certificatePEM)
+		if err != nil {
+			_ = listener.Close()
+			return nil, err
+		}
+		listener = tls.NewListener(listener, configuration)
 	}
+	endpoint := scheme + net.JoinHostPort(advertised, strconv.Itoa(actualPort))
+	localOrigin := endpoint
+	allowed := map[string]struct{}{endpoint: {}}
 	stunURLs, stunListeners, predictionEnabled, predictionURLs, err := stunComposition(options.NAT, advertised)
 	if err != nil {
 		_ = listener.Close()
@@ -93,9 +116,14 @@ func startTeacherServer(ctx context.Context, options serverStartConfig) (*teache
 		NATPredictionEnabled:      predictionEnabled,
 		NATPredictionSTUNURLs:     predictionURLs,
 	}
+	controlToken, err := randomOpaqueID("control")
+	if err != nil {
+		_ = listener.Close()
+		return nil, err
+	}
 	authorizer := newParticipantAuthorizer()
 	serverOptions := serverapp.Options{
-		Config: configuration, Listeners: []net.Listener{listener},
+		Config: configuration, Listeners: []net.Listener{listener}, MediaOnly: true, ModuleControlToken: controlToken,
 	}
 	if options.RequireParticipantAuthorization {
 		serverOptions.AuthorizeViewer = authorizer.authorize
@@ -117,7 +145,7 @@ func startTeacherServer(ctx context.Context, options serverStartConfig) (*teache
 	teacher := &teacherServer{
 		server: server, listener: listener, endpoint: endpoint, origin: endpoint,
 		localOrigin: localOrigin, config: configuration, authorizer: authorizer,
-		client: &http.Client{Timeout: 8 * time.Second},
+		client: client, certificatePEM: certificatePEM, controlToken: controlToken,
 	}
 	created, err := teacher.createRoom(ctx, options.ClassroomID)
 	if err != nil {
@@ -209,6 +237,7 @@ func (t *teacherServer) createRoom(ctx context.Context, classroomID string) (pro
 	if err != nil {
 		return protocol.CreateRoomResponse{}, err
 	}
+	request.Header.Set("X-Uuu-Class-Control", t.controlToken)
 	request.Header.Set("Origin", t.localOrigin)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json")

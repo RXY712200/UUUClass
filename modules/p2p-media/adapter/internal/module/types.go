@@ -53,14 +53,15 @@ type NATParams struct {
 }
 
 type HostStartParams struct {
-	ClassroomID  string                      `json:"classroomId"`
-	Source       nativecapture.CaptureTarget `json:"source"`
-	Bind         BindParams                  `json:"bind"`
-	Video        VideoParams                 `json:"video"`
-	Relay        RelayPolicy                 `json:"relay"`
-	NAT          NATParams                   `json:"nat"`
-	Presentation *bool                       `json:"presentation"`
-	DisplayName  string                      `json:"displayName"`
+	TestOnlyLoopback bool                        `json:"testOnlyLoopback"`
+	ClassroomID      string                      `json:"classroomId"`
+	Source           nativecapture.CaptureTarget `json:"source"`
+	Bind             BindParams                  `json:"bind"`
+	Video            VideoParams                 `json:"video"`
+	Relay            RelayPolicy                 `json:"relay"`
+	NAT              NATParams                   `json:"nat"`
+	Presentation     *bool                       `json:"presentation"`
+	DisplayName      string                      `json:"displayName"`
 	// RequireParticipantAuthorization enables the per-participant admission
 	// credential in addition to the shared room grant.
 	RequireParticipantAuthorization bool `json:"requireParticipantAuthorization"`
@@ -70,16 +71,18 @@ type HostStartParams struct {
 }
 
 type ViewerJoinParams struct {
-	ClassroomID      string      `json:"classroomId"`
-	Endpoint         string      `json:"endpoint"`
-	RoomID           string      `json:"roomId"`
-	ViewerGrant      string      `json:"viewerGrant"`
-	InviteURL        string      `json:"inviteUrl"`
-	DisplayName      string      `json:"displayName"`
-	ParticipantID    string      `json:"participantId"`
-	ParticipantToken string      `json:"participantToken"`
-	Relay            RelayPolicy `json:"relay"`
-	Presentation     *bool       `json:"presentation"`
+	TeacherCertificatePEM string      `json:"teacherCertificatePem"`
+	TestOnlyLoopback      bool        `json:"testOnlyLoopback"`
+	ClassroomID           string      `json:"classroomId"`
+	Endpoint              string      `json:"endpoint"`
+	RoomID                string      `json:"roomId"`
+	ViewerGrant           string      `json:"viewerGrant"`
+	InviteURL             string      `json:"inviteUrl"`
+	DisplayName           string      `json:"displayName"`
+	ParticipantID         string      `json:"participantId"`
+	ParticipantToken      string      `json:"participantToken"`
+	Relay                 RelayPolicy `json:"relay"`
+	Presentation          *bool       `json:"presentation"`
 }
 
 type CapabilityClass string

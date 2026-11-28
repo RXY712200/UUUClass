@@ -17,21 +17,28 @@ import (
 )
 
 type viewerEdge struct {
-	connectionID string
-	childPeerID  string
-	revision     int64
-	phase        string
-	punched      bool
-	connected    bool
-	closed       bool
+	answerApplied      bool
+	sourceConnectionID string
+	connectionID       string
+	childPeerID        string
+	revision           int64
+	phase              string
+	punched            bool
+	connected          bool
+	closed             bool
 }
 
 type Viewer struct {
-	manager *Manager
-	ctx     context.Context
-	cancel  context.CancelFunc
-	signal  *signalClient
-	native  *nativeviewer.Session
+	prepareQueue         chan protocol.RouteUpdatePrepareMessage
+	upstreamConnRevision int64
+	activeRevision       int64
+	upstreamOwners       map[string]string
+	offerOwners          map[string]string
+	manager              *Manager
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	signal               *signalClient
+	native               *nativeviewer.Session
 
 	events chan nativeviewer.Event
 
@@ -106,6 +113,10 @@ func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Vi
 	if err != nil {
 		return nil, moduleError("INVALID_ENDPOINT", err.Error())
 	}
+	client, err := viewerTrustClient(origin, params.TeacherCertificatePEM, params.TestOnlyLoopback)
+	if err != nil {
+		return nil, moduleError("INVALID_TEACHER_TRUST", err.Error())
+	}
 	params.Relay.applyDefaults()
 	if err := params.Relay.validateViewer(); err != nil {
 		return nil, moduleError("INVALID_RELAY_POLICY", err.Error())
@@ -123,6 +134,8 @@ func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Vi
 	ctx, cancel := context.WithCancel(ctx)
 	viewer := &Viewer{
 		manager: m, ctx: ctx, cancel: cancel,
+		prepareQueue:   make(chan protocol.RouteUpdatePrepareMessage, 8),
+		upstreamOwners: make(map[string]string), offerOwners: make(map[string]string),
 		events:      make(chan nativeviewer.Event, 512),
 		classroomID: params.ClassroomID, endpoint: origin,
 		participantID: params.ParticipantID, participantToken: params.ParticipantToken,
@@ -154,8 +167,9 @@ func (m *Manager) startViewer(ctx context.Context, params ViewerJoinParams) (*Vi
 		return nil, moduleErrorDetails("MEDIA_ENGINE_UNAVAILABLE", "native viewer engine could not start", map[string]any{"reason": err.Error()})
 	}
 	viewer.native = native
+	go viewer.runPrepareLoop()
 	go viewer.runNativeEvents()
-	signal, err := dialSignaling(ctx, origin, origin, viewer.handleSignal)
+	signal, err := dialSignaling(ctx, origin, origin, client, viewer.handleSignal)
 	if err != nil {
 		_ = native.Close()
 		cancel()
@@ -285,8 +299,22 @@ func (v *Viewer) handleSignal(message protocol.ServerMessage) {
 		v.shareID = message.ShareGeneration
 		v.mu.Unlock()
 	case protocol.RouteUpdatePrepareMessage:
-		go v.handlePrepare(message)
+		select {
+		case v.prepareQueue <- message:
+		case <-v.ctx.Done():
+		default:
+			v.cancel()
+		}
 	case protocol.RouteUpdateActiveMessage:
+		v.mu.Lock()
+		staleUpdate := int64(message.Revision) < v.activeRevision
+		if !staleUpdate {
+			v.activeRevision = int64(message.Revision)
+		}
+		v.mu.Unlock()
+		if staleUpdate {
+			return
+		}
 		allowed := make(map[string]struct{}, len(message.Assignment.ChildPeerIDs))
 		for _, peerID := range message.Assignment.ChildPeerIDs {
 			allowed[peerID] = struct{}{}
@@ -310,7 +338,7 @@ func (v *Viewer) handleSignal(message protocol.ServerMessage) {
 			v.native.CloseEdge(connectionID)
 		}
 	case protocol.ServerSignalMessage:
-		go v.handlePeerSignal(message)
+		v.handlePeerSignal(message)
 	case protocol.RouteStatusMessage:
 		if message.State == "failed" {
 			v.mu.Lock()
@@ -346,13 +374,33 @@ func (v *Viewer) handlePrepare(message protocol.RouteUpdatePrepareMessage) {
 			return
 		}
 		v.mu.Lock()
+		if int64(message.Revision) < v.upstreamRev {
+			v.mu.Unlock()
+			return
+		}
 		if v.upstreamRev != int64(message.Revision) || v.upstreamID != message.Candidate.ConnectionID {
 			v.upstreamGeneration++
+		}
+		if int64(message.Revision) < v.upstreamRev {
+			v.mu.Unlock()
+			return
+		}
+		if v.upstreamOwners == nil {
+			v.upstreamOwners = make(map[string]string)
+		}
+		v.upstreamOwners[message.Candidate.ConnectionID] = parent.PeerID
+		if len(v.upstreamOwners) > 8 {
+			for id := range v.upstreamOwners {
+				if id != v.upstreamConn && id != v.upstreamID && id != message.Candidate.ConnectionID {
+					delete(v.upstreamOwners, id)
+				}
+			}
 		}
 		v.parentPeerID = parent.PeerID
 		v.upstreamRev = int64(message.Revision)
 		v.upstreamID = message.Candidate.ConnectionID
 		pending, hasOffer := v.offers[message.Candidate.ConnectionID]
+		hasOffer = hasOffer && v.offerOwners[message.Candidate.ConnectionID] == parent.PeerID
 		punched := v.offerPunched[message.Candidate.ConnectionID]
 		nat := v.natEnabled
 		survey := append([]string{}, v.survey...)
@@ -381,7 +429,7 @@ func (v *Viewer) prepareChild(message protocol.RouteUpdatePrepareMessage) {
 	}
 	connectionID := message.Candidate.ConnectionID
 	childPeerID := message.Candidate.ChildPeerID
-	edge := &viewerEdge{connectionID: connectionID, childPeerID: childPeerID, revision: int64(message.Revision), phase: "prepare"}
+	edge := &viewerEdge{sourceConnectionID: sourceID, connectionID: connectionID, childPeerID: childPeerID, revision: int64(message.Revision), phase: "prepare"}
 	stale := make([]string, 0)
 	v.mu.Lock()
 	if _, exists := v.edges[connectionID]; exists {
@@ -419,6 +467,19 @@ func (v *Viewer) prepareChild(message protocol.RouteUpdatePrepareMessage) {
 
 func (v *Viewer) handlePeerSignal(message protocol.ServerSignalMessage) {
 	payload := message.Payload
+	v.mu.Lock()
+	owner := v.upstreamOwners[payload.ConnectionID]
+	edgeOwner := v.edges[payload.ConnectionID]
+	if edgeOwner != nil && !edgeOwner.closed {
+		owner = edgeOwner.childPeerID
+	}
+	// Offers may precede prepare; buffer them by sender and validate at prepare.
+	earlyOffer := payload.Kind == "description" && payload.Description != nil && payload.Description.Type == "offer" && owner == ""
+	allowed := owner != "" && owner == message.FromPeerID
+	v.mu.Unlock()
+	if !allowed && !earlyOffer {
+		return
+	}
 	switch payload.Kind {
 	case "punch":
 		v.mu.Lock()
@@ -436,16 +497,44 @@ func (v *Viewer) handlePeerSignal(message protocol.ServerSignalMessage) {
 		}
 		if payload.Description.Type == "offer" {
 			v.mu.Lock()
+			if payload.ConnectionID == v.upstreamConn {
+				v.mu.Unlock()
+				return
+			}
+			if len(v.offers) >= 8 {
+				// A failed/retired early offer must not permanently fill the buffer and
+				// prevent a later valid recovery offer. Preserve the current planned one.
+				for id := range v.offers {
+					if id != v.upstreamID && id != v.upstreamConn {
+						delete(v.offers, id)
+						delete(v.offerOwners, id)
+						delete(v.offerPunched, id)
+						break
+					}
+				}
+			}
+			if v.offerOwners == nil {
+				v.offerOwners = make(map[string]string)
+			}
+			v.offerOwners[payload.ConnectionID] = message.FromPeerID
 			v.offers[payload.ConnectionID] = *payload.Description
 			v.offerPunched[payload.ConnectionID] = payload.Punched
 			parent := v.parentPeerID
 			v.mu.Unlock()
-			if parent == message.FromPeerID {
+			if parent == message.FromPeerID && owner != "" {
 				v.acceptUpstream(payload.ConnectionID, *payload.Description, payload.Punched)
 			}
 			return
 		}
 		if payload.Description.Type == "answer" {
+			v.mu.Lock()
+			edge := v.edges[payload.ConnectionID]
+			if edge == nil || edge.closed || edge.answerApplied {
+				v.mu.Unlock()
+				return
+			}
+			edge.answerApplied = true
+			v.mu.Unlock()
 			_ = v.native.SetAnswer(payload.ConnectionID, webrtc.SessionDescription{
 				Type: webrtc.SDPTypeAnswer, SDP: payload.Description.SDP,
 			}, "")
@@ -481,13 +570,13 @@ func (v *Viewer) handlePeerSignal(message protocol.ServerSignalMessage) {
 					// Missing receiver is not proof of application; keep the
 					// candidate in its exact-connection queue.
 					v.mu.Lock()
-					v.candidates[payload.ConnectionID] = append(v.candidates[payload.ConnectionID], candidate)
+					v.candidates[payload.ConnectionID] = boundedCandidates(v.candidates[payload.ConnectionID], candidate)
 					v.mu.Unlock()
 				}
 				return
 			}
 			v.mu.Lock()
-			v.candidates[upstreamID] = append(v.candidates[upstreamID], candidate)
+			v.candidates[upstreamID] = boundedCandidates(v.candidates[upstreamID], candidate)
 			v.mu.Unlock()
 			return
 		}
@@ -501,6 +590,10 @@ func (v *Viewer) acceptUpstream(connectionID string, offer protocol.SessionDescr
 	}
 	v.mu.Lock()
 	generation := v.upstreamGeneration
+	if connectionID != v.upstreamID || connectionID == v.upstreamConn {
+		v.mu.Unlock()
+		return
+	}
 	if v.upstreamAccepting == connectionID {
 		v.mu.Unlock()
 		return
@@ -513,7 +606,8 @@ func (v *Viewer) acceptUpstream(connectionID string, offer protocol.SessionDescr
 	delete(v.upstreamCandidateQueue, connectionID)
 	delete(v.offers, connectionID)
 	delete(v.offerPunched, connectionID)
-	parent := v.parentPeerID
+	delete(v.offerOwners, connectionID)
+	parent := v.upstreamOwners[connectionID]
 	punch := v.upstreamPunch
 	v.upstreamPunch = nil
 	v.mu.Unlock()
@@ -562,6 +656,7 @@ func (v *Viewer) acceptUpstream(connectionID string, offer protocol.SessionDescr
 		v.previousUpstream = old
 	}
 	v.upstreamConn = connectionID
+	v.upstreamConnRevision = v.upstreamRev
 	v.upstreamReady = false
 	v.upstreamClosed = false
 	v.upstreamFailed = false
@@ -603,12 +698,12 @@ func (v *Viewer) handleFirstPacket(connectionID string) {
 	interrupted := v.wasInterrupted
 	v.wasInterrupted = false
 	v.lastPacketAt = time.Now().UTC()
-	revision := v.upstreamRev
+	revision := v.upstreamConnRevision
 	retire := v.previousUpstream
 	v.previousUpstream = ""
 	v.mu.Unlock()
 	if retire != "" && retire != connectionID {
-		v.native.CloseReceiver(retire)
+		v.closeReceiverAndDependents(retire)
 	}
 	v.manager.logger.Slog().Info("viewer received video packet", "connection", connectionID, "first", first, "revision", revision)
 	if interrupted {
@@ -657,14 +752,14 @@ func (v *Viewer) runNativeEvents() {
 				v.mu.Lock()
 				isUpstream := event.ConnectionID == v.upstreamConn || event.ConnectionID == v.upstreamID
 				receiverCreated := event.ConnectionID == v.upstreamConn
-				parent := v.parentPeerID
+				parent := v.upstreamOwners[event.ConnectionID]
 				v.mu.Unlock()
 				if isUpstream {
 					if receiverCreated {
 						_ = v.signal.sendCandidate(parent, event.ConnectionID, protocolIceCandidate(event.Candidate))
 					} else {
 						v.mu.Lock()
-						v.upstreamCandidateQueue[event.ConnectionID] = append(v.upstreamCandidateQueue[event.ConnectionID], event.Candidate)
+						v.upstreamCandidateQueue[event.ConnectionID] = boundedCandidates(v.upstreamCandidateQueue[event.ConnectionID], event.Candidate)
 						v.mu.Unlock()
 					}
 					continue
@@ -911,7 +1006,7 @@ func (v *Viewer) failUpstream(connectionID string) {
 	v.decoderReady = false
 	v.firstFramePresented = false
 	v.playbackInterrupted = true
-	revision := v.upstreamRev
+	revision := v.upstreamConnRevision
 	phase := "active"
 	if revision == 0 {
 		phase = "prepare"
@@ -927,7 +1022,7 @@ func (v *Viewer) failUpstream(connectionID string) {
 			ConnectionID: &connectionID,
 		})
 	}
-	v.native.CloseReceiver(connectionID)
+	v.closeReceiverAndDependents(connectionID)
 	v.emit("viewer.state", map[string]any{
 		"state": "interrupted", "connectionId": connectionID,
 	})
@@ -942,6 +1037,10 @@ func (v *Viewer) failChild(edge *viewerEdge) {
 		v.mu.Unlock()
 		return
 	}
+	phase := edge.phase
+	if phase != "active" {
+		phase = "prepare"
+	}
 	edge.closed = true
 	delete(v.edges, edge.connectionID)
 	punch := v.relayPunch[edge.connectionID]
@@ -953,7 +1052,7 @@ func (v *Viewer) failChild(edge *viewerEdge) {
 	v.native.CloseEdge(edge.connectionID)
 	connectionID := edge.connectionID
 	_ = v.signal.send(protocol.RouteFailedMessage{
-		Type: "route-failed", Revision: protocol.Int(edge.revision), Phase: "prepare",
+		Type: "route-failed", Revision: protocol.Int(edge.revision), Phase: phase,
 		ConnectionID: &connectionID,
 	})
 }
@@ -1361,5 +1460,49 @@ func (p *viewerPunch) run(remote mediaedge.PunchPrediction) {
 	})
 	if !connected {
 		p.viewer.native.ClosePunch(p.connectionID)
+	}
+}
+
+func boundedCandidates(queue []*webrtc.ICECandidateInit, candidate *webrtc.ICECandidateInit) []*webrtc.ICECandidateInit {
+	if len(queue) >= 256 {
+		return queue
+	}
+	return append(queue, candidate)
+}
+
+// CloseReceiver also closes its forwarding edges. Retire only that source's
+// dependents and tell the existing controller to recover them; new-source and
+// unrelated committed edges remain owned by their existing connections.
+func (v *Viewer) closeReceiverAndDependents(connectionID string) {
+	v.mu.Lock()
+	dependents := make([]*viewerEdge, 0)
+	for _, edge := range v.edges {
+		if edge.sourceConnectionID == connectionID && !edge.closed {
+			dependents = append(dependents, edge)
+		}
+	}
+	delete(v.upstreamOwners, connectionID)
+	delete(v.candidates, connectionID)
+	delete(v.upstreamCandidateQueue, connectionID)
+	delete(v.offers, connectionID)
+	delete(v.offerOwners, connectionID)
+	delete(v.offerPunched, connectionID)
+	v.mu.Unlock()
+	for _, edge := range dependents {
+		v.failChild(edge)
+	}
+	v.native.CloseReceiver(connectionID)
+}
+
+// Native punch preparation can wait for a peer reply. Keep it off the ordered
+// signaling worker so the reply can be dispatched, with one bounded worker.
+func (v *Viewer) runPrepareLoop() {
+	for {
+		select {
+		case <-v.ctx.Done():
+			return
+		case message := <-v.prepareQueue:
+			v.handlePrepare(message)
+		}
 	}
 }

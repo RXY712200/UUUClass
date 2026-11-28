@@ -1,0 +1,3 @@
+{"step": "cycle0", "join": true, "leave": true}
+{"step": "cycle1", "join": true, "leave": true}
+{"step": "restart", "ok": true, "room": "8132"}

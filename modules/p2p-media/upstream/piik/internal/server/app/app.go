@@ -50,6 +50,7 @@ const (
 
 // Options supplies service configuration and optional lifecycle dependencies.
 type Options struct {
+	ModuleControlToken string
 	// Config is the loaded server configuration; cmd owns config.Load / Local.
 	Config config.Config
 	// Listeners transfers prebound HTTP/TLS sockets on successful New. The Local
@@ -76,21 +77,24 @@ type Options struct {
 	// AuthorizeViewer is the UUUCLASS per-participant admission hook. Nil
 	// preserves the upstream shared-grant behavior.
 	AuthorizeViewer func(participantID, participantToken string) bool
+	MediaOnly       bool
 }
 
 // Server owns one shared HTTP, room-authority and media service lifecycle.
 type Server struct {
-	config        config.Config
-	store         *room.Store
-	siteAccess    *siteAccessGate
-	frontend      http.Handler
-	logger        *slog.Logger
-	media         *sfu.Media
-	mediaMux      ice.UDPMux
-	sfuPublicIP   atomic.Pointer[string]
-	stopSFUDNS    func()
-	signalOptions signal.Options
-	httpServer    *http.Server
+	mediaOnly          bool
+	moduleControlToken string
+	config             config.Config
+	store              *room.Store
+	siteAccess         *siteAccessGate
+	frontend           http.Handler
+	logger             *slog.Logger
+	media              *sfu.Media
+	mediaMux           ice.UDPMux
+	sfuPublicIP        atomic.Pointer[string]
+	stopSFUDNS         func()
+	signalOptions      signal.Options
+	httpServer         *http.Server
 	// Listen binds unless New received owned listeners. Shutdown waits for
 	// startupDone before reading them; closing before Listen also releases them.
 	listeners []net.Listener
@@ -144,6 +148,7 @@ func New(options Options) (*Server, error) {
 	}
 
 	server := &Server{
+		mediaOnly: options.MediaOnly, moduleControlToken: options.ModuleControlToken,
 		config:      configuration,
 		store:       store,
 		siteAccess:  siteAccess,
@@ -164,6 +169,7 @@ func New(options Options) (*Server, error) {
 		NATPredictionEnabled: configuration.NATPredictionEnabled,
 		AllowedOrigins:       configuration.AllowedOrigins,
 		AuthorizeViewer:      options.AuthorizeViewer,
+		MediaOnly:            options.MediaOnly,
 		SiteAccessAtUpgrade: func(request *http.Request) bool {
 			return server.siteAccessForRequest(request).isAuthenticated(cookieHeader(request))
 		},

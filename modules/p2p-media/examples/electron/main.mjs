@@ -81,11 +81,19 @@ const hostStart = await request(host, "host.start", {
 if (!hostStart.ok) throw new Error(hostStart.error.code);
 
 const join = hostStart.result.join;
+// This single-process example transfers trust locally. A deployed teaching app
+// must provide certificate and participant credentials through authenticated admission.
+const participantId = "example_media_participant_01";
+const authorized = await request(host, "host.authorizeViewer", { participantId });
+if (!authorized.ok) throw new Error(authorized.error.code);
 const viewerJoin = await request(viewer, "viewer.join", {
   classroomId: join.classroomId,
   endpoint: join.endpoint,
   roomId: join.roomId,
   viewerGrant: join.viewerGrant,
+  teacherCertificatePem: join.teacherCertificatePem,
+  participantId,
+  participantToken: authorized.result.participantToken,
   relay: { enabled: true, capacity: 3, class: "fallback" },
   presentation: true,
 });

@@ -1,0 +1,18 @@
+{
+  "generatedAtUtc": "2026-11-28T21:51:19.804770+00:00",
+  "base": "972ff57b29e0dbded47824dd0fb4fff38ca32b03",
+  "donor": "6238c9d65e97ffa25e668260dd9da75bb95cf446",
+  "go": "go version go1.27.4 windows/amd64",
+  "node": "v24.22.3",
+  "platform": "Windows amd64",
+  "binarySha256": "7f85fa81864901f1f0d381e73c56b98a9ee15b9fe1aae812ad6051fc203d0508",
+  "encodedProcessLossRecoveryMs": 24088.0,
+  "forcedRelayRemovalRecovered": true,
+  "renewedAuthorizationAccepted": true,
+  "nativeInteractiveCaptureValidated": false,
+  "physical120ViewersValidated": false,
+  "authenticatedAdmissionBootstrapIntegrated": false,
+  "fullRaceSuitePassed": false,
+  "raceLimitation": "Initial upstream signal race suite timed out in four password tests. Three also fail on unchanged Harness baseline; the separate focused signal race run excludes all four and passes. No data race was reported.",
+  "rawCredentials": "Redacted from integration JSON evidence; certificate PEM is public."
+}

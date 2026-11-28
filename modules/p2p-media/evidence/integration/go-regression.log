@@ -1,0 +1,8 @@
+ok  	github.com/TNTcraftHIM/Piik/internal/server/app	4.310s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/protocol	0.335s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/route	0.379s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/signal	10.591s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/room	6.826s
+ok  	github.com/TNTcraftHIM/Piik/internal/app/mediaedge	155.189s
+ok  	github.com/TNTcraftHIM/Piik/internal/app/nativehost	46.885s
+ok  	github.com/TNTcraftHIM/Piik/internal/app/nativeviewer	19.603s

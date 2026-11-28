@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,6 +68,7 @@ type SfuFallback struct {
 
 // Options supplies room authority, runtime capabilities and signaling limits.
 type Options struct {
+	MediaOnly                 bool
 	Store                     *room.Store
 	EndpointMediaCopyCapacity int
 	// SfuFallback is nil when embedded SFU media is disabled.
@@ -151,6 +153,7 @@ type graceTimer struct {
 
 // Server owns room signaling and serializes its effects.
 type Server struct {
+	mediaOnly bool
 	// ponytail: global lock, per-room locks if throughput matters
 	mu sync.Mutex
 
@@ -212,6 +215,7 @@ func New(options Options) (*Server, error) {
 		return nil, errors.New("SFU-only routing requires SFU media and resource admission")
 	}
 	s := &Server{
+		mediaOnly:                     options.MediaOnly,
 		store:                         options.Store,
 		endpointMediaCopyCapacity:     options.EndpointMediaCopyCapacity,
 		sfuFallback:                   options.SfuFallback,
@@ -1312,6 +1316,11 @@ func routeParticipant(sess *session, authenticated *authenticatedSession) authen
 }
 
 func (s *Server) handleAuthenticatedMessage(sess *session, authenticated *authenticatedSession, message protocol.ClientMessage) {
+	if s.mediaOnly && !mediaOnlyMessageAllowed(message) {
+		s.sendError(sess, "FORBIDDEN", "uuu-class media module disables audio, remote control and room interactions")
+		return
+	}
+
 	switch m := message.(type) {
 	case protocol.SetRelayVolunteerMessage:
 		s.setRelayVolunteer(sess, authenticated, m)
@@ -1942,4 +1951,21 @@ func authenticationErrorCode(request authRequest, err error) string {
 		return "INVALID_TOKEN"
 	}
 	return string(roomError.Code)
+}
+
+func mediaOnlyMessageAllowed(message protocol.ClientMessage) bool {
+	if signal, ok := message.(protocol.ClientSignalMessage); ok && signal.Payload.Description != nil {
+		sdp := "\n" + strings.ReplaceAll(signal.Payload.Description.SDP, "\r\n", "\n")
+		if strings.Contains(sdp, "\nm=audio ") || strings.Contains(sdp, "\nm=application ") {
+			return false
+		}
+	}
+	switch message.(type) {
+	case protocol.SubscribeRoomVoiceMessage, protocol.RoomVoiceCommandMessage, protocol.RoomVoiceSignalMessage, protocol.RoomVoiceTransportMessage,
+		protocol.SubscribeRemoteInputMessage, protocol.SubscribeAudioPresenceMessage, protocol.SetAudioPresenceMessage,
+		protocol.SubscribeCoPlayPresenceMessage, protocol.SetCoPlayPresenceMessage, protocol.SubscribeRoomInteractionsMessage, protocol.SendRoomInteractionMessage:
+		return false
+	default:
+		return true
+	}
 }

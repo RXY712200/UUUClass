@@ -162,7 +162,7 @@ func TestRouteSimulation120ViewersFanoutTwo(t *testing.T) {
 }
 
 func TestRouteSimulationLogicalViewerCounts(t *testing.T) {
-	for _, count := range []int{10, 30, 60, 100, 120} {
+	for _, count := range []int{1, 10, 30, 60, 100, 120} {
 		t.Run(fmt.Sprintf("%d", count), func(t *testing.T) {
 			sim := newSimulation(t, 3)
 			for index := 0; index < count; index++ {
@@ -319,7 +319,7 @@ func TestNoUsableParentReportsFailure(t *testing.T) {
 			if begin.Accepted && begin.Operation != nil && begin.Operation.Current != nil {
 				sim.routes.CandidateFailed(route.CandidateGuard{
 					ChildPeerID: op.ChildPeerID, ChildSessionID: op.ChildSessionID,
-					Revision: begin.Operation.Current.Revision,
+					Revision:     begin.Operation.Current.Revision,
 					ConnectionID: begin.Operation.Current.ConnectionID,
 				}, sim.now)
 			}

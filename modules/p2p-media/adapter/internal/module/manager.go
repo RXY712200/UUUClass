@@ -247,11 +247,12 @@ func (m *Manager) hostStart(raw json.RawMessage) (any, *ModuleError) {
 	m.mu.Unlock()
 	result := host.statusSnapshot()
 	result["join"] = map[string]any{
-		"classroomId": params.ClassroomID,
-		"roomId":      host.server.roomID,
-		"endpoint":    host.server.endpoint,
-		"viewerGrant": host.server.viewerGrant,
-		"inviteUrl":   host.server.inviteURL,
+		"classroomId":           params.ClassroomID,
+		"roomId":                host.server.roomID,
+		"endpoint":              host.server.endpoint,
+		"viewerGrant":           host.server.viewerGrant,
+		"teacherCertificatePem": host.server.certificatePEM,
+		"inviteUrl":             host.server.inviteURL,
 	}
 	result["nat"] = map[string]any{
 		"predictionEnabled": host.natEnabled,

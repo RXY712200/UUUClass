@@ -1,0 +1,40 @@
+=== RUN   TestRouteSimulation120ViewersFanoutTwo
+    route_sim_test.go:161: route simulation committed 120 viewers with fanout 2
+--- PASS: TestRouteSimulation120ViewersFanoutTwo (0.56s)
+=== RUN   TestRouteSimulationLogicalViewerCounts
+=== RUN   TestRouteSimulationLogicalViewerCounts/1
+=== RUN   TestRouteSimulationLogicalViewerCounts/10
+=== RUN   TestRouteSimulationLogicalViewerCounts/30
+=== RUN   TestRouteSimulationLogicalViewerCounts/60
+=== RUN   TestRouteSimulationLogicalViewerCounts/100
+=== RUN   TestRouteSimulationLogicalViewerCounts/120
+--- PASS: TestRouteSimulationLogicalViewerCounts (1.18s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/1 (0.00s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/10 (0.00s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/30 (0.01s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/60 (0.09s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/100 (0.39s)
+    --- PASS: TestRouteSimulationLogicalViewerCounts/120 (0.69s)
+=== RUN   TestRouteSimulation120ViewersFanoutThree
+    route_sim_test.go:184: route simulation committed 120 viewers with fanout 3
+--- PASS: TestRouteSimulation120ViewersFanoutThree (0.72s)
+=== RUN   TestSaturatedRelayKeepsChildrenUntilGenuineFailure
+--- PASS: TestSaturatedRelayKeepsChildrenUntilGenuineFailure (0.00s)
+=== RUN   TestPreferredAndFallbackOrdering
+--- PASS: TestPreferredAndFallbackOrdering (0.00s)
+=== RUN   TestFallbackStillUsedWhenNoPreferredRelayExists
+--- PASS: TestFallbackStillUsedWhenNoPreferredRelayExists (0.00s)
+=== RUN   TestStalePreferenceIsIgnored
+--- PASS: TestStalePreferenceIsIgnored (0.00s)
+=== RUN   TestNoUsableParentReportsFailure
+--- PASS: TestNoUsableParentReportsFailure (0.00s)
+=== RUN   TestRelayDepartureRepairsItsSubtree
+--- PASS: TestRelayDepartureRepairsItsSubtree (0.00s)
+=== RUN   TestDuplicateCandidateBeginIsRejected
+--- PASS: TestDuplicateCandidateBeginIsRejected (0.00s)
+=== RUN   TestDuplicateCapabilityReportsAreIdempotent
+--- PASS: TestDuplicateCapabilityReportsAreIdempotent (0.00s)
+=== RUN   TestAvailabilityClassDoesNotGrantCapacity
+--- PASS: TestAvailabilityClassDoesNotGrantCapacity (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/tests/uuuclass	2.576s

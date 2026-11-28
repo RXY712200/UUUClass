@@ -104,3 +104,10 @@ Implementation branch: `module/p2p-media`, based on UUUCLASS `main` at
 `4bee7f51bdc142b611a7c9714a5b038719e68a78`. The draft PR targets `main` and
 must not be merged by the implementer. Codex's `phase-a/local-teaching` branch
 is untouched.
+
+
+Section 15.4 integration candidate: see [source selection](docs/INTEGRATION_SELECTION.md)
+and [current integration validation](docs/INTEGRATION_VALIDATION.md). Production
+signaling now requires HTTPS/WSS and caller-supplied teacher certificate trust;
+see the optional module-v1 fields in [the contract](contracts/module-v1.md).
+Authenticated teaching-admission bootstrap is not yet integrated.

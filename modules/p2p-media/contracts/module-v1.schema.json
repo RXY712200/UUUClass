@@ -105,6 +105,7 @@
       "type": "object",
       "required": ["classroomId", "source", "bind", "video", "relay", "nat"],
       "properties": {
+ "testOnlyLoopback": {"type":"boolean"},
         "classroomId": { "type": "string", "minLength": 1, "maxLength": 256 },
         "displayName": { "type": "string", "maxLength": 256 },
         "source": { "$ref": "#/$defs/captureTarget" },
@@ -134,6 +135,8 @@
         { "required": ["inviteUrl"] }
       ],
       "properties": {
+ "teacherCertificatePem": {"type":"string", "maxLength":65536},
+ "testOnlyLoopback": {"type":"boolean"},
         "classroomId": { "type": "string", "minLength": 1, "maxLength": 256 },
         "endpoint": { "type": "string" },
         "roomId": { "type": "string" },

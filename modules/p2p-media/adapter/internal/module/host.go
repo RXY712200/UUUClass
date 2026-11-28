@@ -17,24 +17,28 @@ import (
 )
 
 type hostEdge struct {
-	connectionID string
-	childPeerID  string
-	revision     int64
-	phase        string
-	childSession string
-	punched      bool
-	offerSent    bool
-	connected    bool
-	closed       bool
+	answerApplied bool
+	connectionID  string
+	childPeerID   string
+	revision      int64
+	phase         string
+	childSession  string
+	punched       bool
+	offerSent     bool
+	connected     bool
+	closed        bool
 }
 
 type Host struct {
-	manager *Manager
-	ctx     context.Context
-	cancel  context.CancelFunc
-	server  *teacherServer
-	signal  *signalClient
-	native  *nativehost.Session
+	prepareQueue   chan protocol.RouteUpdatePrepareMessage
+	activeRevision int64
+	admissionMu    sync.Mutex
+	manager        *Manager
+	ctx            context.Context
+	cancel         context.CancelFunc
+	server         *teacherServer
+	signal         *signalClient
+	native         *nativehost.Session
 
 	events chan nativehost.Event
 
@@ -116,6 +120,7 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 
 	ctx, cancel := context.WithCancel(ctx)
 	server, err := startTeacherServer(ctx, serverStartConfig{
+		Synthetic: params.Synthetic, TestOnlyLoopback: params.TestOnlyLoopback,
 		Bind: params.Bind, ClassroomID: params.ClassroomID, NAT: params.NAT,
 		Video: params.Video, MaxViewers: 120, Relay: params.Relay,
 		RequireParticipantAuthorization: params.RequireParticipantAuthorization,
@@ -125,7 +130,8 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 		return nil, moduleErrorDetails("SIGNALING_UNAVAILABLE", "teacher signaling could not start", map[string]any{"reason": err.Error()})
 	}
 	host := &Host{
-		manager: m, ctx: ctx, cancel: cancel, server: server,
+		manager: m, ctx: ctx, cancel: cancel,
+		prepareQueue: make(chan protocol.RouteUpdatePrepareMessage, 8), server: server,
 		events: make(chan nativehost.Event, 512),
 		peerID: "", classroomID: params.ClassroomID,
 		video: params.Video, profile: params.Video.status(""), startedAt: time.Now().UTC(),
@@ -182,7 +188,7 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 	host.codec = native.Codec()
 	host.profile = params.Video.status(host.codec)
 
-	signal, err := dialSignaling(ctx, server.localOrigin, server.localOrigin, host.handleSignal)
+	signal, err := dialSignaling(ctx, server.localOrigin, server.localOrigin, server.client, host.handleSignal)
 	if err != nil {
 		_ = native.Close()
 		_ = server.close(ctx)
@@ -205,6 +211,7 @@ func (m *Manager) startHost(ctx context.Context, params HostStartParams) (*Host,
 		host.Close()
 		return nil, moduleErrorDetails("SIGNALING_FAILED", "host relay policy was not accepted", map[string]any{"reason": err.Error()})
 	}
+	go host.runPrepareLoop()
 	go host.runNativeEvents()
 	if params.Presentation == nil || *params.Presentation {
 		presentation, presentationErr := startPresentation(ctx, m, host)
@@ -277,8 +284,22 @@ func (h *Host) handleSignal(message protocol.ServerMessage) {
 		h.shareID = message.ShareGeneration
 		h.mu.Unlock()
 	case protocol.RouteUpdatePrepareMessage:
-		go h.handlePrepare(message)
+		select {
+		case h.prepareQueue <- message:
+		case <-h.ctx.Done():
+		default:
+			h.cancel()
+		}
 	case protocol.RouteUpdateActiveMessage:
+		h.mu.Lock()
+		staleUpdate := int64(message.Revision) < h.activeRevision
+		if !staleUpdate {
+			h.activeRevision = int64(message.Revision)
+		}
+		h.mu.Unlock()
+		if staleUpdate {
+			return
+		}
 		allowed := make(map[string]struct{}, len(message.Assignment.ChildPeerIDs))
 		for _, peerID := range message.Assignment.ChildPeerIDs {
 			allowed[peerID] = struct{}{}
@@ -305,7 +326,7 @@ func (h *Host) handleSignal(message protocol.ServerMessage) {
 			h.native.CloseEdge(connectionID)
 		}
 	case protocol.ServerSignalMessage:
-		go h.handlePeerSignal(message)
+		h.handlePeerSignal(message)
 	case protocol.RouteStatusMessage:
 		if message.State == "failed" {
 			h.emit("module.error", map[string]any{
@@ -344,12 +365,23 @@ func (h *Host) handlePrepare(message protocol.RouteUpdatePrepareMessage) {
 		connectionID: connectionID, childPeerID: childPeerID,
 		revision: revision, phase: "prepare",
 	}
+	// Piik has one room operation. A newer prepare supersedes an older
+	// unconnected candidate, but never an established or committed child.
+	stale := make([]string, 0)
+	for id, previous := range h.edges {
+		if id != connectionID && previous.phase == "prepare" && !previous.connected && previous.revision < revision {
+			stale = append(stale, id)
+		}
+	}
 	h.edges[connectionID] = edge
 	ice := append([]protocol.IceServer{}, h.iceServers...)
 	survey := append([]string{}, h.survey...)
 	nat := h.natEnabled
 	h.mu.Unlock()
 
+	for _, id := range stale {
+		h.closeEdge(id, "superseded-prepare")
+	}
 	h.logger().Info("host preparing edge", "connection", connectionID, "child", childPeerID, "retry", message.Candidate.ConnectionAttempt != nil)
 	punched := false
 	if nat && message.Candidate.ConnectionAttempt != nil &&
@@ -358,6 +390,7 @@ func (h *Host) handlePrepare(message protocol.RouteUpdatePrepareMessage) {
 	}
 	offer, err := h.native.PrepareEdge(connectionID, protocolICEServers(ice), punched)
 	if err != nil {
+		h.logger().Warn("host edge preparation failed", "connection", connectionID, "error", err)
 		h.emit("module.error", map[string]any{"code": "EDGE_PREPARE_FAILED", "message": err.Error()})
 		h.failEdge(edge, "prepare")
 		return
@@ -403,6 +436,13 @@ func (h *Host) preparePunch(edge *hostEdge, survey []string) bool {
 
 func (h *Host) handlePeerSignal(message protocol.ServerSignalMessage) {
 	payload := message.Payload
+	h.mu.Lock()
+	edge := h.edges[payload.ConnectionID]
+	allowed := edge != nil && !edge.closed && edge.childPeerID == message.FromPeerID
+	h.mu.Unlock()
+	if !allowed {
+		return
+	}
 	switch payload.Kind {
 	case "punch":
 		h.mu.Lock()
@@ -419,6 +459,13 @@ func (h *Host) handlePeerSignal(message protocol.ServerSignalMessage) {
 		if edge == nil {
 			return
 		}
+		h.mu.Lock()
+		if edge.answerApplied || edge.closed {
+			h.mu.Unlock()
+			return
+		}
+		edge.answerApplied = true
+		h.mu.Unlock()
 		if err := h.native.SetAnswer(payload.ConnectionID, webrtc.SessionDescription{
 			Type: webrtc.SDPTypeAnswer, SDP: payload.Description.SDP,
 		}, ""); err != nil {
@@ -641,6 +688,7 @@ func (h *Host) statusSnapshot() map[string]any {
 		"classroomId":           h.classroomID,
 		"roomId":                h.server.roomID,
 		"endpoint":              h.server.endpoint,
+		"teacherCertificatePem": h.server.certificatePEM,
 		"inviteUrl":             h.server.inviteURL,
 		"presentationUrl":       presentationURL(h.presentation),
 		"shareGeneration":       h.shareID,
@@ -655,6 +703,8 @@ func (h *Host) statusSnapshot() map[string]any {
 }
 
 func (h *Host) authorizeParticipant(participantID string) (string, error) {
+	h.admissionMu.Lock()
+	defer h.admissionMu.Unlock()
 	if h.authorizer == nil || !h.requireAuth {
 		return "", errors.New("per-participant authorization is not enabled for this host")
 	}
@@ -671,6 +721,8 @@ func (h *Host) authorizeParticipant(participantID string) (string, error) {
 // current session. Revocation is durable for the classroom lifetime, so a
 // removed participant cannot silently re-enter with the old credential.
 func (h *Host) removeParticipant(participantID, reason string) bool {
+	h.admissionMu.Lock()
+	defer h.admissionMu.Unlock()
 	h.mu.Lock()
 	if _, already := h.removed[participantID]; already {
 		h.mu.Unlock()
@@ -962,3 +1014,16 @@ func (p *hostPunch) finish(success bool) {
 }
 
 func (p *hostPunch) abort() { p.finish(false) }
+
+// Native punch preparation can wait for a peer reply. Keep it off the ordered
+// signaling worker so the reply can be dispatched, with one bounded worker.
+func (h *Host) runPrepareLoop() {
+	for {
+		select {
+		case <-h.ctx.Done():
+			return
+		case message := <-h.prepareQueue:
+			h.handlePrepare(message)
+		}
+	}
+}

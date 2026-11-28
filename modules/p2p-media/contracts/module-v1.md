@@ -154,13 +154,13 @@ Result:
 ```json
 {
   "role":"host", "classroomId":"...", "roomId":"1234",
-  "endpoint":"http://192.0.2.10:8787",
-  "inviteUrl":"http://192.0.2.10:8787/r/1234#v=...",
+  "endpoint":"https://192.0.2.10:8787",
+  "inviteUrl":"https://192.0.2.10:8787/r/1234#v=...",
   "shareGeneration":"...", "codec":"h264",
   "profile":{"width":1920,"height":1080,"framerate":10,"bitrate":1000000,"codec":"h264","degradationPreference":"maintain-resolution"},
   "natPrediction":false, "children":[], "authorizationRequired":true,
   "presentationUrl":"http://127.0.0.1:.../?token=...",
-  "join":{"classroomId":"...","roomId":"1234","endpoint":"http://192.0.2.10:8787","viewerGrant":"...","inviteUrl":"..."},
+  "join":{"classroomId":"...","roomId":"1234","endpoint":"https://192.0.2.10:8787","viewerGrant":"...","inviteUrl":"..."},
   "nat":{"predictionEnabled":false,"localStun":true}
 }
 ```
@@ -203,9 +203,10 @@ Params:
 ```json
 {
   "classroomId": "opaque-classroom-token",
-  "endpoint": "http://192.0.2.10:8787",
+  "endpoint": "https://192.0.2.10:8787",
   "roomId": "1234",
   "viewerGrant": "...",
+  "teacherCertificatePem": "-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n",
   "displayName": "student-1",
   "participantId": "opaque-classroom-scoped-id",
   "participantToken": "host-issued-per-participant-token",
@@ -215,7 +216,7 @@ Params:
 ```
 
 `inviteUrl` may replace `endpoint`/`roomId`/`viewerGrant`. The endpoint is an
-HTTP(S) origin; `wss` is used automatically for an HTTPS origin. `classroomId`
+HTTPS origin; verified `wss` is used automatically. `classroomId`
 must be the value issued by `host.start`; it is used for correlation, while the
 viewer grant is the media authorization.
 
@@ -345,3 +346,35 @@ would create a second host/viewer role while one is active returns `CONFLICT`.
 - The presentation page must be loaded in a sandboxed Electron view with no
   preload, `nodeIntegration: false`, `contextIsolation: true` and `sandbox: true`.
 - The module does not disable TLS verification, firewall rules or authentication.
+
+
+### Integration TLS extension (optional module-v1 fields)
+
+Production `host.start` now serves HTTPS/WSS with a fresh in-memory ECDSA key
+and an IP SAN matching its advertised address; TLS 1.2 is the minimum on both
+ends. `host.start` and host status include public `teacherCertificatePem`, also
+included in the host-only `join` descriptor. No private key, control token or
+host authorization is returned to viewers. The teaching application must deliver
+this public certificate to `viewer.join.teacherCertificatePem` through its
+future authenticated admission channel. That bootstrap is **not integrated**.
+The module never downloads a certificate to establish trust and never disables
+certificate or hostname verification. Missing or malformed material fails with
+`INVALID_TEACHER_TRUST`; an untrusted certificate or wrong SAN fails the WSS dial.
+The trust pool contains only caller-supplied teacher certificate material.
+Restart rotates the key/certificate, so old trust cannot authorize a new host.
+
+The optional boolean `testOnlyLoopback` defaults to false on both `host.start`
+and `viewer.join`. Plain HTTP is available only when the host explicitly sets
+both `synthetic:true` and `testOnlyLoopback:true`, and both bind and advertised
+addresses are loopback IPs. A plaintext viewer must independently opt in and
+name a loopback IP. Synthetic capture alone still uses HTTPS by default.
+The test harness transfers the public host certificate between local processes;
+this is test plumbing, not the missing production admission channel.
+
+The module's teacher service enables the scoped Piik `MediaOnly` option:
+voice/microphone, remote input, audio/co-play presence, room interactions, and
+SDP audio/data-channel negotiation are rejected in signaling. Capability flags
+reflect the disabled services. Extra HTTP routes are disabled; room creation
+requires a process-local control credential, never included in module status.
+The health/capabilities endpoints and authenticated `/signal` remain available.
+General Piik behavior is unchanged when the option is absent.

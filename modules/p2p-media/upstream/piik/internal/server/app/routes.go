@@ -61,6 +61,12 @@ func (s *Server) route(
 	signaling *signal.Server,
 ) {
 	path := requestPath(request)
+	if s.mediaOnly && path != "/healthz" && path != "/api/capabilities" {
+		if path != "/api/rooms" || request.Method != http.MethodPost || s.moduleControlToken == "" || request.Header.Get("X-Uuu-Class-Control") != s.moduleControlToken {
+			sendJSON(writer, http.StatusForbidden, errorBody{"uuu-class module route disabled"})
+			return
+		}
+	}
 
 	if path == "/healthz" {
 		writer.Header().Set("Cache-Control", "no-store")
@@ -80,17 +86,17 @@ func (s *Server) route(
 			Sfu:                        s.config.SFU != nil,
 			SfuOnly:                    s.config.SFU != nil && s.config.SFU.Only,
 			NatPrediction:              s.config.NATPredictionEnabled && !(s.config.SFU != nil && s.config.SFU.Only),
-			RoomInteractions:           true,
-			RoomVoice:                  true,
-			RoomVoiceListeningPresence: true,
-			RoomVoiceBitrate:           true,
+			RoomInteractions:           !s.mediaOnly,
+			RoomVoice:                  !s.mediaOnly,
+			RoomVoiceListeningPresence: !s.mediaOnly,
+			RoomVoiceBitrate:           !s.mediaOnly,
 			RelayVolunteer:             true,
 			RoomRelayCapacity:          true,
-			RoomReactionIDs:            protocol.RoomReactionIDs,
-			RemoteInput:                true,
+			RoomReactionIDs:            moduleReactionIDs(s.mediaOnly),
+			RemoteInput:                !s.mediaOnly,
 			ViewerRouteSelection:       true,
-			AudioPresence:              true,
-			CoPlayPresence:             true,
+			AudioPresence:              !s.mediaOnly,
+			CoPlayPresence:             !s.mediaOnly,
 			HostRoomSession:            true,
 		})
 		return
@@ -464,4 +470,11 @@ func creationFailure(err error) (int, string, bool) {
 		return http.StatusBadRequest, "Invalid room request", true
 	}
 	return 0, "", false
+}
+
+func moduleReactionIDs(mediaOnly bool) []string {
+	if mediaOnly {
+		return []string{}
+	}
+	return protocol.RoomReactionIDs
 }
