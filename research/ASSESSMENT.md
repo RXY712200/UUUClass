@@ -7,3 +7,5 @@ Source retrieval used GitHub Contents API at pinned revisions, bypassing the sta
 - Popcode 88ba7280bfa937350221f5196d845883dad53f5a: retrieved MIT license and manifest. Educational playground candidate; implementation inspection remains outstanding.
 
 Actual reuse remains unchanged: CodeMirror and Electron. Dependency and maintenance comparisons, attendance/module candidates and additional implementation inspection remain outstanding. No overall project license selected.
+
+Popcode implementation inspection: src/components/PreviewFrame.jsx at 88ba7280bfa937350221f5196d845883dad53f5a is preserved with its original license. It uses React/Immutable records and jschannel; sandboxOptions explicitly permit scripts, forms, popups escaping sandbox and top navigation. The component also evaluates console expressions. Direct reuse would import an inappropriate execution policy and application-specific dependencies. No Popcode runtime code was incorporated.

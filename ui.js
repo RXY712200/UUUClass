@@ -173,19 +173,30 @@ if (teacher) {
 async function save(op) {
   if (!e || !id || saving) return;
   const sentRevision = revision,
-    sentExercise = e.id;
+    sentExercise = e.id,
+    sentHTML = h.getValue(),
+    sentCSS = s.getValue();
   saving = true;
   try {
     const ok = await act(op, {
       exercise: sentExercise,
       id,
       token,
-      html: h.getValue(),
-      css: s.getValue(),
+      html: sentHTML,
+      css: sentCSS,
       version: (e.drafts[id]?.version || 0) + 1,
     });
-    if (ok && revision === sentRevision && e?.id === sentExercise)
+    const acknowledged = e?.submissions[id] || e?.drafts[id];
+    if (
+      ok &&
+      revision === sentRevision &&
+      e?.id === sentExercise &&
+      acknowledged?.html === sentHTML &&
+      acknowledged?.css === sentCSS
+    )
       dirty = false;
+    else if (ok && e?.closed && dirty)
+      $("error").textContent = "练习已结束：当前未保存改动不属于已提交快照。";
   } finally {
     saving = false;
   }
@@ -198,6 +209,14 @@ async function update() {
     ? `${c.title} | ${c.ended ? "已结束" : "进行中"} | 名单 ${(c.roster || []).join(", ")} | 在线会话 ${Object.keys(c.sessions || {}).length} | 签到 ${c.attendance.map((a) => (a.confirmations ? Object.keys(a.confirmations).length + "/" + c.roster.length : a.confirmed ? "已签到" : "等待签到")).join(", ")} | ${e ? e.title + " | " + (e.closed ? "已结束" : Math.max(0, Math.ceil((e.deadline - Date.now()) / 1000)) + " 秒剩余") + " | 已提交 " + Object.keys(e.submissions).length : ""}`
     : "请先创建课堂";
   if (!teacher && e && loaded !== e.id) {
+    if (dirty && loaded) {
+      sessionStorage.setItem(
+        "pending:" + loaded + ":" + id,
+        JSON.stringify({ html: h.getValue(), css: s.getValue() }),
+      );
+      $("error").textContent =
+        "上一练习的未保存改动已暂存于本窗口，未计入提交。";
+    }
     loaded = e.id;
     const d = e.submissions[id] || e.drafts[id] || e;
     h.setValue(d.html);

@@ -1,44 +1,78 @@
-# Phase A engineering report — incomplete prototype
+# Phase A continuation engineering report
 
-Starting revision: 4bee7f51bdc142b611a7c9714a5b038719e68a78.
+## Status and revisions
 
-This branch is a reviewable implementation prototype, not completed Phase A or independent acceptance.
+The existing Phase A branch and draft PR #1 are retained. Original repository baseline: `4bee7f51bdc142b611a7c9714a5b038719e68a78`. Continuation baseline: `1d0bbfb1a2af3baf71a3d6ed7095e850a1c986e7`. See Git history for the final revision containing this report. No main merge, tag, release, overall license selection, network transport or media implementation was performed. Independent acceptance is pending. This report does not declare full Phase A acceptance.
+
+## Implemented behavior
+
+Electron provides independently launchable teacher/student roles sharing a local authoritative process. Product interface labels and business errors are Simplified Chinese; engineering documents remain English. CodeMirror provides local HTML/CSS editing, syntax highlighting and line numbers. Browser preview uses an opaque sandbox, no Node integration and restrictive CSP. Malformed HTML is rendered with browser recovery, not automatically reported as failure.
+
+Teacher workflows include creating/ending classrooms, importing digit-string rosters from TXT/CSV, appending BigInt-generated ranges, duplicate/invalid ID rejection, releasing sessions, multiple attendance rounds with closing and detailed attendance-versus-work results, reusable exercise selection/deletion, empty/example templates, publishing timed exercises, early closure, gallery review, correction copies and readable historical submission review.
+
+Student workflows include ID-only join, attendance, exercise/template reception, editing/preview, automatic and manual draft saving, early submission and authoritative deadline collection. Every student IPC operation returns the same explicit projection: own answers only, no roster, other confirmations, sessions, library or source provenance. Windows cannot rebind IDs. Window close releases identity; process restart clears transient presence while retaining classroom records and drafts. Rejoin restores acknowledged work. Unlisted IDs are rejected reversibly; teacher may extend roster. Removing an ID with participation records is rejected.
+
+Drafts use monotonically increasing versions. UI saves are serialized and edit generations plus acknowledged content determine whether pending edits may be cleared. Submitted snapshots are immutable; duplicate finalization returns existing data. Deadline collection includes acknowledged drafts only; students without acknowledged content remain missing. Correction publication copies code into a separate exercise and persists teacher-only source references.
+
+Persistence uses JSON with flushed temporary-file writes and rename, one previous-version backup, corrupt-primary preservation/recovery, and in-memory rollback after failed mutation writes. Polling and unchanged deadline ticks perform no file writes. Historical state remains local. Data resides in Electron userData; no private student data is in this repository.
+
+## Findings F01–F12
+
+| Finding | Change and evidence |
+|---|---|
+| F01 | Unified student gateway projects responses from every permitted operation; negative test checks secret leakage. |
+| F02 | Gateway rejects identity rebinding; close releases session; teacher can release conflicting presence. |
+| F03 | Restart drops transient sessions; rejoining loads acknowledged drafts; restart test preserves records. |
+| F04 | Serialized saves, edit-generation checks, exact-content acknowledgments, draft versions; desktop student controls execute saving and submission. Exhaustive delayed IPC scheduling is not tested. |
+| F05 | No-write polling/ticks verified; persistence only on changed commands/deadlines. JSON still rewrites complete history on mutation. |
+| F06 | Open/close attendance lifecycle, idempotent confirmations, readable participation results. |
+| F07 | Gallery key includes complete exercise/roster state. |
+| F08 | Persistent correction source is teacher-only and omitted from every student response. |
+| F09 | Exercise selection and deletion controls added. |
+| F10 | Range arithmetic uses BigInt; IDs remain strings. |
+| F11 | Readable classroom/exercise/submission history controls added. |
+| F12 | Actual PNG thumbnails rasterized serially in isolated Electron windows; cache bounded to 106; Windows desktop validates all 106 loaded images. |
+
+## Reuse investigation
+
+`research/ASSESSMENT.md`, license/source snapshots and JSON manifests record fixed revisions. teacher-workbench submission modules, LiveCodes core preview and Popcode PreviewFrame were inspected. Their default late/resubmission policies or script-enabled preview capabilities do not match this phase without substantial changes. Retaining the existing small domain and restrictive preview avoids embedding a second Python service or script-oriented runtime. CodeMirror and Electron are actual unchanged reused components; licenses are preserved under notices. Playwright supplies desktop automation, Prettier source formatting. No project-wide license was assigned.
+
+Additional GitHub searches for attendance management and HTML/CSS playgrounds returned biometric/cloud applications, GPL applications and candidates without identified licenses. These were not copied. This is a bounded investigation, not a complete dependency-license audit of rejected projects. Production binary redistribution still needs Electron/Chromium bundled notices. The current delivery is source plus test evidence.
+
+## Executed validation
+
+Ten local domain/gateway tests pass. Coverage includes 106 logical sessions/submissions, repeated attendance, duplicate roster/session rejection, leading zeros, immutable duplicate submission, authoritative deadlines, restart, correction isolation, unauthorized roles and operations, student response secrecy, unchanged polling write counts, closed attendance rejection, stale drafts, malformed operations, corrupt-storage recovery and failed-write rollback. `TEST-RESULTS.txt` records the actual local run.
+
+Windows CI runs npm ci, tests, syntax checks, dependency audit and an actual Electron/Playwright desktop test. A successful actual-runtime run is https://github.com/RXY712200/UUUClass/actions/runs/46159704310 at `44b0845`. It verified teacher/student operations, script nonexecution, absent native bridge in preview, 106 real loaded PNG thumbnails and application restart. Renderer offline mode is enabled after installation. A later successful run at `3281f0b` additionally uses Chinese student join/attendance/submit controls. CI artifacts and committed evidence include screenshots and process memory snapshots. No human-operated manual classroom session is claimed.
+
+The earlier iframe-gallery run observed 106 items with six active preview documents and substantial memory use. It is preserved as adverse evidence. The raster-gallery run observed 106 loaded thumbnails, zero gallery iframe documents, and summed process working sets of 686188 KiB (about 670 MiB). Summed working sets include shared pages and are not unique physical memory. This is a single Windows runner snapshot after workload, not a guaranteed capacity or peak-memory bound. The later renderer queue allows at most one active raster job and caches at most 106 outputs. Latest-commit CI must be consulted separately from these fixed historical runs.
+
+A previous CI desktop run failed on a detached element during gallery refresh; the test was repaired to wait for all 106 submissions before scrolling/capture. That failure is not hidden or represented as a product capacity pass.
 
 ## Reproduction
-Windows: install Node.js 24 and npm, run `npm ci`, then `npm run teacher` or `npm run student`. Teacher can open student windows. Electron binaries must be downloaded during setup; classroom operation has no intended external service dependency. `npm test` runs the deterministic domain validation. Data is JSON in Electron's userData directory, written through a temporary file and rename. Keep this directory to preserve history. Production installers are not provided.
 
-## Architecture and actual reuse
-Electron hosts independent teacher/student entry points in a single authoritative process. Node domain logic is separate from renderer code. CodeMirror 5.65.21 supplies HTML/XML and CSS editing, syntax highlighting and line numbers from locally installed resources, unchanged. MIT notices are in notices/. Electron 45.5.0 supplies the desktop runtime. No overall project license has been selected. Dependency lockfile pins packages. Distribution must additionally preserve Chromium/Electron bundled third-party notices; this branch is source distribution only.
+Windows with Node.js 24 and npm:
 
-Classroom domain and UI orchestration were independently implemented because no compatible teaching module has yet been established through a complete source/license comparison. This is a gap against the mandatory reuse investigation, not evidence that reuse is impossible.
+```
+npm ci
+npm test
+npm run teacher
+npm run student
+node desktop-smoke.cjs
+```
 
-## Coverage
-| Step | Implemented | Remaining |
-|---|---|---|
-| A.1 | Local CodeMirror license inspected; Electron dependency audit | Broad candidate/source/license/maintenance comparison incomplete |
-| A.2 | Separate editors, embedded CSS, templates, live sandboxed srcdoc preview | Browser security and rendering behavior not executed |
-| A.3 | Definitions, publish, drafts, early/deadline submission, immutable snapshots, early close, clock injection | Session restart UX, unsaved failure reporting and full UI validation |
-| A.4 | Roster gallery, lazy actual iframe previews, source inspection, code copy for correction | Bounded thumbnail cache/renderer eviction, rendering status/errors and internal correction attribution |
-| A.5 | String IDs, text/CSV import, appendable ranges, duplicate rejection, sessions, multiple attendance records, history JSON | Session management UI, attendance closing/detail UI, reconciliation view |
-| A.6 | Teacher/student entry points and deterministic domain test | Full desktop/manual/security/offline/gallery validation and runnable artifact |
+Open additional student windows from the teacher interface. Create a classroom, generate/import a roster, save it, initiate attendance and publish an exercise. Join with roster IDs, confirm attendance, edit and submit. Inspect gallery items, copy one as correction, end the current exercise and publish the correction. End the classroom and use the history browser. Keep userData to retain records. Desktop test uses temporary synthetic storage and removes it on exit. Setup downloads dependencies; runtime has no external classroom service. Production installers remain excluded.
 
-## Actual evidence
-`TEST-RESULTS.txt`: one passing integration test exercises 106 logical sessions, 106 saved answers/submissions, two attendance checks, duplicate roster/session rejection, leading zeros, early submission, duplicate immutable submission, deadline collection, restart, correction source preservation and classroom history. It does not prove 106-device or gallery rendering capacity. The observed run took approximately 0.7 seconds; this is not a controlled performance benchmark. Syntax checks passed for ui.js and domain.cjs. `npm audit` after upgrading Electron to 45.5.0 reported zero vulnerabilities. No manual desktop workflow, screenshot, browser security test, resource benchmark or offline runtime test has been completed.
+## Remaining limitations
 
-## Research evidence and limits
-GitHub API identified teacher-workbench HEAD 85b48962a107ad54b75cca4d88766748b4188bdc and enumerated app/submission-system containing server.py, courseware.py, enhance.py and public assets. GitHub license classification returned NOASSERTION. The clone stalled; actual source/license inspection is incomplete and no code was copied from that project. CodeMirror's installed source and MIT license are available under node_modules/codemirror; the package supplies the actual editor used. Monaco, LiveCodes and further complete teaching applications still require source investigation. No claim of broad research completion is made.
+- UI is functional but basic, and still needs independent usability review. Not every requirement has a separate automated assertion.
+- Reuse research does not yet cover a deeply inspected independent attendance implementation or every rejected application's transitive dependency license.
+- JSON storage rewrites growing history on mutations; no large multi-semester performance test or retention/export UI is provided.
+- Backup recovery restores the previous valid version; it cannot reconstruct writes never durably acknowledged. Power-loss behavior beyond fsync/rename is not independently fault-injected.
+- Delayed IPC race permutations, forced renderer crashes, extremely pathological CSS/resource exhaustion and comprehensive preview escape testing remain unexecuted.
+- Thumbnail diagnostics report rendering completion/failure, not HTML validity or grading. External resources and scripts are intentionally unavailable.
+- Unsaved edits at an exercise transition are retained in per-window temporary storage and reported as not submitted; no pending-edit recovery browser is provided.
+- Local runtime download attempts through npm and official release CLI stalled/failed; legitimate Windows GitHub Actions installation and execution succeeded. This is not evidence of successful local desktop installation.
+- No production installer, real cross-device communication, network capacity, campus investigation, media, audio, camera, screen capture, remote control or automatic grading is included.
 
-## Security and persistence limitations
-Preview iframe has an empty sandbox and CSP blocking scripts, external resources, forms and base URLs. Parent navigation/popups are denied. Electron uses context isolation, renderer sandbox and no Node integration. IPC denies subframe calls and teacher operations from student windows; student answer maps are filtered. These controls require adversarial browser testing. Student metadata privacy filtering is incomplete (roster/attendance remain visible). Malformed HTML is passed to browser recovery rather than classified as failure. Rendering status UI is missing. Intersection observers clear offscreen preview documents; retained iframe element count is at most the 106-item roster. Runtime memory behavior still requires measurement. JSON writes lack backup recovery/fsync and write on every poll. A restart preserves records but session-token recovery is incomplete. Rejected saves preserve the dirty flag; overlapping asynchronous save races still require validation. Correction copying lacks persisted attribution. Teacher content is plain text in management UI.
-
-## Exclusions
-No network transport, media, screen capture, microphone, camera, remote control, grading, cloud integration, discovery, NAT or real-device capacity investigation was implemented. Local student windows share a process and are explicitly labeled as demonstration. No release or main merge is authorized or performed.
-
-This report records substantial remaining work and does not satisfy final Phase A acceptance.
-
-
-## Continuation checkpoint
-
-Security gateway now projects every student operation through the same whitelist view, omitting other answers, roster, teacher library, session secrets and correction provenance. It rejects unknown roles and identity rebinding. Startup clears transient session presence. Added tests cover these behaviors, unchanged polling/tick write counts and attendance idempotency/closure. Six domain/gateway tests pass locally. Serialized UI saves use edit-generation checks before clearing dirty state; this is not yet desktop race-test evidence. Range generation now uses BigInt. Added selection of saved exercises, attendance/participation details, session release and readable history controls. Correction publishing carries persistent teacher-only source metadata. Windows CI workflow added; execution remains to be inspected. Full Phase A remains incomplete; prior limitations should be read with these repairs applied.
-
-Additional continuation validation: nine local tests pass, including stale draft rejection, unknown-operation nonmutation and backup recovery with preserved corrupt-file evidence. Persistence now flushes temporary-file data before rename and keeps the preceding primary as backup. Failed mutation persistence does not yet roll back in-memory state; this remains a known limitation. Window close releases its local identity. Actual Electron smoke test is now in Windows CI; inspect its result before claiming desktop execution. The earlier Windows domain-only run succeeded: https://github.com/RXY712200/UUUClass/actions/runs/46158733509 .
+This implementation and its test report require independent review; they are not independent acceptance and do not eliminate the remaining validation/research gaps.
