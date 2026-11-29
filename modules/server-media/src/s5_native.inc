@@ -2,11 +2,12 @@
 // The Python scheduler is the only memory/demand/quota authority in this mode.
 int s5_main(int argc,char**argv) {
     using namespace std::chrono;
-    int fd=-1,port=0,seconds=60; bool allow_live=false;
+    int fd=-1,port=0,seconds=60; bool allow_live=false; bool formal=false;
     std::string binary,cert,key,ca,run;
     for(int i=1;i<argc;++i) {
         std::string a=argv[i];
         if(a=="--allow-live")allow_live=true;
+        else if(a=="--formal")formal=true;
         else if(i+1<argc) {
             std::string v=argv[++i];
             if(a=="--s5-control-fd")fd=std::atoi(v.c_str());
@@ -58,7 +59,7 @@ int s5_main(int argc,char**argv) {
                     else if(lease<1 || lease>seconds)status="LEASE";
                     else {
                         bool live=cfg!="-";bool allowed=!live;
-                        if(live){struct stat s{};const char* e=std::getenv("UUUCLASS_S4_LIVE");allowed=allow_live && e && std::string(e)=="1" && !stat(cfg.c_str(),&s) && S_ISREG(s.st_mode) && s.st_uid==getuid() && !(s.st_mode&0077) && live_config_ok({cfg},std::min(60,lease));}
+                        if(live){struct stat s{};const char* e=std::getenv("UUUCLASS_S4_LIVE");allowed=allow_live && e && std::string(e)=="1" && !stat(cfg.c_str(),&s) && S_ISREG(s.st_mode) && s.st_uid==getuid() && !(s.st_mode&0077) && live_config_ok({cfg},formal?seconds:std::min(60,lease),formal,false);}
                         if(!allowed)status="LIVE_REFUSED";
                         else {
                             generations[id]=gen;w=std::make_shared<Worker>();w->id=id;

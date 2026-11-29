@@ -114,9 +114,13 @@ class ConfigStore:
         candidate = {}
         for a in data['apps']:
             if type(a) is not dict or set(a) != self.FIELDS: raise ValueError('strict app fields')
-            for k in ('app_id','room_id','publisher_uid','subscriber_uid'):
+            for k in ('app_id','room_id','publisher_uid'):
                 if type(a[k]) is not str or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', a[k]) or a[k].upper().startswith('REPLACE'):
                     raise ValueError('invalid identifier')
+            # subscriber_uid is a legacy placeholder; real receiver identities are
+            # issued per authenticated session by the server, never shared here.
+            if type(a['subscriber_uid']) is not str or (a['subscriber_uid'] and not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', a['subscriber_uid'])):
+                raise ValueError('invalid subscriber placeholder')
             if a['app_id'] in candidate: raise ValueError('duplicate app')
             if a['status'] not in ('provisioned','disabled','unknown'): raise ValueError('invalid status')
             if type(a['capacity']) is not int or not 0 <= a['capacity'] <= 120: raise ValueError('invalid capacity')
