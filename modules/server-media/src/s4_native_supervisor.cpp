@@ -369,7 +369,7 @@ std::string config_value(const std::string& path, const std::string& key) {
     }
     return {};
 }
-bool live_config_ok(const std::vector<std::string>& configs, int max_seconds) {
+bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bool formal) {
     const char* allowed_env = std::getenv("UUUCLASS_S4_ALLOWED_APP_IDS");
     if (!allowed_env || !*allowed_env) { std::cerr << "live refused: UUUCLASS_S4_ALLOWED_APP_IDS missing\n"; return false; }
     const std::string allowed = allowed_env;
@@ -386,6 +386,14 @@ bool live_config_ok(const std::vector<std::string>& configs, int max_seconds) {
     };
     int total_budget = 0;
     std::vector<std::string> ids;
+    const bool formal_mode = formal;
+    int formal_max_seconds = 3600;
+    int formal_total_budget = 100000;
+    if (const char* v = std::getenv("UUUCLASS_FORMAL_MAX_SECONDS")) formal_max_seconds = std::atoi(v);
+    if (const char* v = std::getenv("UUUCLASS_FORMAL_TOTAL_BUDGET")) formal_total_budget = std::atoi(v);
+    if (formal_mode && (configs.size() != 15 || formal_max_seconds < 10 || formal_max_seconds > 3600 || formal_total_budget <= 0)) {
+        std::cerr << "live refused: formal 15-slot policy invalid\n"; return false;
+    }
     for (const auto& path : configs) {
         if (access(path.c_str(), R_OK) != 0) { std::cerr << "live refused: unreadable config\n"; return false; }
         const std::string id = config_value(path, "APP_ID");
@@ -394,12 +402,14 @@ bool live_config_ok(const std::vector<std::string>& configs, int max_seconds) {
         ids.push_back(id);
         const std::string sec = config_value(path, "MAX_SECONDS");
         const std::string bud = config_value(path, "BUDGET_PARTICIPANT_MINUTES");
-        if (sec.empty() || bud.empty() || std::atoi(sec.c_str()) <= 0 ||
-            std::atoi(sec.c_str()) > max_seconds || std::atoi(bud.c_str()) <= 0 ||
-            std::atoi(bud.c_str()) > 8) {
+        const int sec_v = std::atoi(sec.c_str());
+        const int bud_v = std::atoi(bud.c_str());
+        const int session_cap = formal_mode ? formal_max_seconds : max_seconds;
+        if (sec.empty() || bud.empty() || sec_v <= 0 || sec_v > session_cap || bud_v <= 0 ||
+            (!formal_mode && bud_v > 8)) {
             std::cerr << "live refused: invalid config budget/scope\n"; return false;
         }
-        total_budget += std::atoi(bud.c_str());
+        total_budget += bud_v;
     }
     if (total_budget > 8) { std::cerr << "live refused: aggregate budget above 8\n"; return false; }
     return true;
@@ -427,6 +437,7 @@ int main(int argc, char** argv) {
     uint64_t floor_kb = 200 * 1024;
     uint64_t startup_reserve_kb = 40 * 1024;
     bool allow_live = false;
+    bool formal = false;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--cert") && i + 1 < argc) cert = argv[++i];
         else if (!std::strcmp(argv[i], "--key") && i + 1 < argc) key = argv[++i];
@@ -441,6 +452,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--client-cn") && i + 1 < argc) client_cn = argv[++i];
         else if (!std::strcmp(argv[i], "--allow-live")) allow_live = true;
+        else if (!std::strcmp(argv[i], "--formal")) formal = true;
         else if (!std::strcmp(argv[i], "--worker1-delay-ms") && i + 1 < argc) delay1_ms = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--worker2-delay-ms") && i + 1 < argc) delay2_ms = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--floor-kb") && i + 1 < argc) floor_kb = std::strtoull(argv[++i], nullptr, 10);
@@ -490,7 +502,7 @@ int main(int argc, char** argv) {
             return 3;
         }
         if (max_seconds <= 0 || max_seconds > 60) { std::cerr << "live refused: deadline\n"; return 3; }
-        if (!live_config_ok(configs, max_seconds)) return 3;
+        if (!live_config_ok(configs, max_seconds, formal)) return 3;
     }
     if (floor_kb < 200 * 1024) { std::cerr << "floor below fixed 200 MiB refused\n"; return 3; }
     uint64_t watch_total = 0, watch_avail = 0;

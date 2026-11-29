@@ -1,0 +1,55 @@
+"use strict";
+// Versioned formal host contract. The existing authenticated teacher<->server
+// link carries these frames unchanged; no new public listener or issuer.
+import {EventEmitter} from "node:events";
+
+const VERSION = "uuuclass.media-host/2";
+const OPS = new Set(["start", "demand", "renew", "retire", "status", "grantIssue", "grantClaim", "grantRetire", "usage"]);
+
+function validateRequest(frame) {
+  if (!frame || typeof frame !== "object" || Array.isArray(frame)) throw new Error("host frame object required");
+  if (frame.v !== VERSION) throw new Error("host protocol version required");
+  if (typeof frame.request !== "string" || !frame.request || Buffer.byteLength(frame.request) > 128)
+    throw new Error("bounded request id required");
+  if (!OPS.has(frame.op)) throw new Error("unsupported host operation");
+  if (!frame.body || typeof frame.body !== "object" || Array.isArray(frame.body))
+    throw new Error("host body required");
+  if (Buffer.byteLength(JSON.stringify(frame.body)) > 16384) throw new Error("host body bound");
+  return frame;
+}
+
+function response(ok, result, reason) {
+  const envelope = { v: VERSION, ok: ok === true };
+  if (result !== undefined) envelope.result = result;
+  if (reason) envelope.reason = String(reason).slice(0, 300);
+  return envelope;
+}
+
+class FormalMediaAgent extends EventEmitter {
+  constructor({ runtime, agent }) {
+    super();
+    if (!runtime || typeof runtime.handle !== "function") throw new Error("formal runtime required");
+    this.runtime = runtime;
+    this.agent = agent || runtime.agent;
+    this.version = VERSION;
+    if (this.agent && typeof this.agent.on === "function")
+      this.agent.on("event", (event) => this.emit("event", { v: VERSION, ...event }));
+  }
+  async handle(frame) {
+    try {
+      const request = validateRequest(frame);
+      return response(true, await this.runtime.handle(request));
+    } catch (error) {
+      return response(false, undefined, error.message);
+    }
+  }
+  lost() {
+    if (this.agent && typeof this.agent.lost === "function") this.agent.lost();
+    this.emit("event", { v: VERSION, data: { event: "formalHostLost" } });
+  }
+  readiness() {
+    return this.runtime.grants.readiness();
+  }
+}
+
+export { VERSION, OPS, validateRequest, response, FormalMediaAgent };

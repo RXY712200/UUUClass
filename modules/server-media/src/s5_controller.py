@@ -33,6 +33,9 @@ def main():
     ap.add_argument('--seconds',type=int,default=60)
     ap.add_argument('--period',default='owner-allocation')
     ap.add_argument('--allow-live',action='store_true')
+    ap.add_argument('--formal',action='store_true')
+    ap.add_argument('--formal-max-seconds',type=int,default=int(os.environ.get('UUUCLASS_FORMAL_MAX_SECONDS','3600')))
+    ap.add_argument('--formal-total-budget',type=int,default=int(os.environ.get('UUUCLASS_FORMAL_TOTAL_BUDGET','100000')))
     ap.add_argument('--credential-map')
     ap.add_argument('--s6-break-before-make',action='store_true')
     ap.add_argument('--classroom');ap.add_argument('--broadcast');ap.add_argument('--broadcast-generation',type=int)
@@ -42,7 +45,13 @@ def main():
     if any(x is not None for x in (args.classroom,args.broadcast,args.broadcast_generation)):
         if not all(type(x) is str and 0<len(x)<=128 for x in (args.classroom,args.broadcast)) or type(args.broadcast_generation) is not int or args.broadcast_generation<1:raise ValueError('explicit broadcast scope required')
         scope=dict(classroom=args.classroom,broadcast=args.broadcast,broadcastGeneration=args.broadcast_generation)
-    if not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
+    if args.formal:
+        provisioned=[a for a in cfg.apps.values() if a['status']=='provisioned']
+        if len(provisioned)!=15:raise ValueError('formal pool requires 15 provisioned slots')
+        if not args.allow_live:raise ValueError('formal mode requires explicit live gate')
+        if not 10<=args.seconds<=args.formal_max_seconds:raise ValueError('formal session duration out of policy')
+        if sum(a['budget_minutes'] for a in provisioned)>args.formal_total_budget:raise ValueError('formal total allowance above policy')
+    elif not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
     if platform.system()!='Linux' or not Path('/proc/meminfo').exists():
         print('BLOCKED: native S5 needs Linux /proc, SO_PEERCRED, posix_spawn and OpenSSL',file=sys.stderr);return 3
     authority=socket.socket(fileno=args.authority_fd)
@@ -71,6 +80,7 @@ def main():
     command=[args.supervisor,'--s5-control-fd',str(child.fileno()),'--run',run,'--worker-binary',args.worker_binary,
              '--cert',args.cert,'--key',args.key,'--ca',args.ca,'--seconds',str(args.seconds),'--port','0']
     if args.allow_live: command+=['--allow-live']
+    if args.formal: command+=['--formal']
     control=WorkerControl(parent,run)
     scheduler=Scheduler(cfg,ledger,control,emit,args.seconds,args.period,live=args.allow_live,resolver=resolver,break_before_make=True,scope=scope)
     native=subprocess.Popen(command,pass_fds=(child.fileno(),),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
