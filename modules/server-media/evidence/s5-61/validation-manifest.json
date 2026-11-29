@@ -1,0 +1,175 @@
+{
+  "base": "419acb01b54d9e76396b9ffda02af7bfbc23838a",
+  "roadmap": "8329711cf531ecec8e8e5ca3c06d367d0fcb0286",
+  "implementationHead": "7c4d6265f6bca4b4a38846622e6698a94d116d75",
+  "linuxRun": 46237325998,
+  "linuxPassed": true,
+  "linuxPolicyTests": 22,
+  "windowsPolicyTests": 22,
+  "windowsPassed": 20,
+  "windowsSkipped": [
+    "POSIX permission enforcement",
+    "Linux SOCK_SEQPACKET exact-ACK fixture"
+  ],
+  "nativeScenarios": [
+    {
+      "ok": true,
+      "scenario": "actual-controller-demand-multiple-retire-reuse",
+      "memorySamples": 43,
+      "assignments": 3
+    },
+    {
+      "ok": true,
+      "scenario": "replay",
+      "supervisorExit": 0
+    },
+    {
+      "ok": true,
+      "scenario": "stall",
+      "supervisorExit": 16
+    },
+    {
+      "ok": true,
+      "scenario": "crash",
+      "supervisorExit": 16
+    },
+    {
+      "ok": true,
+      "scenario": "malformed",
+      "supervisorExit": 16
+    },
+    {
+      "ok": true,
+      "scenario": "partial-frame-lease-and-concurrent-stalled-cleanup",
+      "elapsed": 15.362729384999994,
+      "supervisorExit": 16
+    }
+  ],
+  "confirmedDrains": [
+    {
+      "event": "workerReceipt",
+      "at": 46.102085341,
+      "sequence": 44,
+      "ok": true,
+      "status": "STOPPED",
+      "run": "d2623bd288a44dc8a809ab976fdaa03f",
+      "request": 7,
+      "op": "DRAIN",
+      "worker": "a",
+      "generation": 1,
+      "pid": 2218,
+      "frames": 254,
+      "exit": 0
+    },
+    {
+      "event": "workerReceipt",
+      "at": 57.128812636,
+      "sequence": 72,
+      "ok": true,
+      "status": "STOPPED",
+      "run": "d2623bd288a44dc8a809ab976fdaa03f",
+      "request": 13,
+      "op": "DRAIN",
+      "worker": "b",
+      "generation": 1,
+      "pid": 2225,
+      "frames": 301,
+      "exit": 0
+    },
+    {
+      "event": "workerReceipt",
+      "at": 58.131408154,
+      "sequence": 76,
+      "ok": true,
+      "status": "STOPPED",
+      "run": "d2623bd288a44dc8a809ab976fdaa03f",
+      "request": 14,
+      "op": "DRAIN",
+      "worker": "a",
+      "generation": 2,
+      "pid": 2233,
+      "frames": 151,
+      "exit": 0
+    }
+  ],
+  "controllerFinal": [
+    {
+      "event": "controllerFinal",
+      "ok": true,
+      "nativeExit": 0,
+      "workers": 0,
+      "at": 65.458821562
+    }
+  ],
+  "allSourceMatchesLinuxTestedHead": true,
+  "sourceHashesLF": {
+    "src/s2_rtc_probe.cpp": "2fd05b108973aa39d53787c6767e956921195b078d489a5698ad8459b7543c4c",
+    "src/s3_queue.cpp": "5bd54ac4dfdc41359521fccb14c05f6cbbceb6dca6b4f8e67790283fae245052",
+    "src/s3_queue.h": "380d184386f91d287959dc9f789f53282228a165fe6c4087ff3d8fb2e929d7c7",
+    "src/s3_relay.cpp": "19e911294663819235e725429052cd9539f1cf1bd6600d023cda88b2e884ab17",
+    "src/s3_sender.mjs": "1fee4bd8c029f3e8c138a55dcaa65a7c7b575e64d2454971d80992b0b8666623",
+    "src/s3_wire.cpp": "a379562c9da6a044deac4e65adb63b2235aa482af8f7f10c1b6fca8b6ff2f85f",
+    "src/s3_wire.h": "980590cb637908628980c13c66d00ed1f7ec440d3ba489892280052ef3babc9c",
+    "src/s4_controller.mjs": "de7b33a59efc8694ba33c0a1e448f432fd8f67521ab60268228288edd7d6441f",
+    "src/s4_engine_probe.cpp": "d9beec80f5b9e9aa247120e17e5607f0e3ec999f4e8dd45a613f8e97158106da",
+    "src/s4_fanout.mjs": "e8e0642d775801938840cdc6c738d22e2f6bc5dd7f6fe87dd11c08fd4afe4e1d",
+    "src/s4_native_supervisor.cpp": "2cb7c5490fa02db11357514d13c43d17c5985ee0cb03b19951cbe53a16272f8f",
+    "src/s4_supervisor.mjs": "0eb30d4927d2f87e0c180f9ff62e24908c7c9c98e726098d9880b019fcb918d3",
+    "src/s4_worker.cpp": "e6fb7ad39f7ea96b2233f783992b259a934789722e581db131768868344f85b9",
+    "src/s5_controller.py": "fd5bff53470d8ecf26376b00baf9d4ecc65c9466bf6c48dd7989759e2a13b036",
+    "src/s5_native.inc": "31d55d1dd02c7170eaac3c2fefa2ee39afc3447e3c135f7a3f99a47151748253",
+    "src/s5_runtime.py": "b779733cf6a4b90599625893fdbf07e9c7929337316f202d7f592dc46c638758",
+    "src/s5_scheduler.py": "6c17ec7d358dfda9c77a80234d93b382977c526299025a2b7f042bbd417f6b58",
+    "tests/fake-s4-worker.mjs": "2b091c6606d649e708db5fa197264de85a33cd35d8936bd527d353568c5b402a",
+    "tests/mock-s3-relay.mjs": "1a96c35fafbc3e0b2f139f8605145cb366daf8d230c06683f14afbedeafbb399",
+    "tests/s3_fixture_test.cpp": "9db1d669fd024d04bb3444437ca61df93504da51b3485701b88469e42e73530f",
+    "tests/s3_wire_test.cpp": "646a2074982d479049442b1c736bd43559ad8d3c93a3f1d217a1e3b18032db0c",
+    "tests/s4_controller.test.mjs": "56618f18a2051075698b77d62030b3b6bdd0cf4150c86878a7343a372efa3925",
+    "tests/s4_fanout.test.mjs": "0ca898e884d2e0280bb0983912e2eb86a6d0359af7831bf911dd22d76e6c584d",
+    "tests/s4_supervisor.test.mjs": "bd946dad79a839e308cf5ba37dd619bce7eba885686bc162b30a63d3ac45bd35",
+    "tests/s5_offline.py": "e18513dafb390cc11dff671d0b83635ef77e21760b8e8b27e22645849d0543d5",
+    "tests/test_s5_runtime.py": "296d439589f00d4efc8793e65860d15a768f8cab7bf46f36de1a2b3f9b97d532",
+    "tests/fixtures/s5.h264.b64": "64cc1bb24c221ccea06b1f4969646958c8d9e8188bf33ee4523c018782a622cc",
+    "tests/fixtures/s5.json": "a540d490ec71ecaa42cc84c9a617f901a0dedb741d90160e4d33780238938fa2",
+    "scripts/build-linux-probe.sh": "f7e0e0ddfeb98848caa4548ad012048afcf50cef49b1df9b05fbf31b6444b4c1",
+    "scripts/build-s2-linux.sh": "74dc0a0c9b4be606474ab87e1aa737149595db0063bc1e0de6a44053b1de56e5",
+    "scripts/build-s2-windows.ps1": "25f320e4f8ea32555d89c2ad9218ce8f1934c82c31ff6f7dde7fa075947db68a",
+    "scripts/build-s3-linux.sh": "923559b229d454f9d07ccdaf02b2fd290a0211e25ce50a226572d3330c671dd7",
+    "scripts/build-s4-linux.sh": "962d316a654364367f7f9363dedf5f6488a8c1186a812a489260460792500d3e",
+    "scripts/build-s4-native.sh": "da0f61c459501244e893c4064f3af3dffd99cd8aa481b615949cff9ed8286d64",
+    "scripts/build-s5-offline.sh": "22f948cb2434c37f99211f6e22730a3351acf46ecb2232184cdc2b8a88f8633d",
+    "scripts/check-s2-toolchains.ps1": "30100ee4e8863f007ace466a2e22bdc2503057a245da1f1abe1d00ed59400f40",
+    "scripts/check-sdk.ps1": "4273065ccc3d79b404753edd5521582803bada081f02efb042e49120a832a852",
+    "scripts/decode-received.ps1": "54f84ae0f5f46148f2dde8792a458ee5c68fe12f38b60af0174fba98f41a432f",
+    "scripts/fetch-sdk.ps1": "6df69ea9e4c1c1405d57f8ffc09314dc15e0954f39871718a26828997c24d3ab",
+    "scripts/generate-fixture.ps1": "10ba11141974f69c693bae109a6bba6c6faca124fe2fdf7adae79e052f9c83f5",
+    "scripts/generate-s3-certs.ps1": "45f389805f132e7544586c2f51d95e55bd9de1546199d69b439a81d65adcc2f1",
+    "scripts/run-s3-vps.sh": "78c3f4dc6c469767ea19ac4294d108ca7d843d15beee84686cae393983053fa9",
+    "scripts/run-s4-supervisor-test.sh": "4c70116f351ff5c5b0edb9ba9fdc23c320bcf41e5bd66555934eb08ac3b04cb3",
+    "scripts/run-s5-offline.sh": "973fe5e67e24ee529ec292da162c6c8673aa28a073fb47417fed195e0361bb2b",
+    "scripts/s4-external-guard.sh": "7f5738461179689ab067f9d86ac768fcb6ef72969cb81d4b0e3847dc07260322",
+    "scripts/s4-live-preflight-remote-3.sh": "81f734c4bdec7c9c7f85540e4707d1cf9eee13d0242c93c0600ef20ce77a395d",
+    "scripts/s4-live-preflight-remote.sh": "ba3b843efc790033000db640bf5fc06b1be9b0a9fcfb236fb2689152ebd6cb06",
+    "scripts/s4-live-run-supervisor-3.sh": "fd85cd0ed8d5d4ff3caad7b67ef76f6d6a07421a2b1b9ef69979da5f2482dea2",
+    "scripts/s4-live-run-supervisor.sh": "d1623263fd216911835c1d1845b01a55eb5a9660885cb327787136dec096cb86",
+    "scripts/s4-receiver-guard.ps1": "b5f380d9e54dde5a3d59999d37238107aea215b665decff0513a872cbe1ccce9",
+    "scripts/s4-three-app-preflight.ps1": "27e67c0e0cfb7e185b6587e889eb5126a742f75c02c86590090e29b0a3874fa7",
+    "scripts/s4-two-app-preflight.ps1": "f29ef8db1401e8d4b51fd3849b5db9ba92587b071dccc03762c2de8c696ea41f",
+    "scripts/s4_resource_probe.sh": "fe7adcc51918435cd4b9355f09356a3751e93afea27e66d0667a1372e5605a82",
+    "scripts/s4_supervisor.sh": "290b2c88eb4f75a459aaac6dc47061f9e1d189b17b600a4190216b52d614546c"
+  },
+  "noRoom": true,
+  "noRealCredential": true,
+  "ownedWorkerPidsGone": [
+    2218,
+    2225,
+    2233,
+    2242,
+    2251,
+    2260,
+    2275,
+    2292,
+    2307,
+    2309
+  ]
+}

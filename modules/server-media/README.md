@@ -53,3 +53,8 @@ SDK=/opt/volcengine-rtc/VolcEngineRTC_Linux_3.60.107.700_x86_64_Release \
 ## Status
 
 S.1 SDK archives, headers and exports were verified. S.2 offline build/link/load and deterministic fixture are verified on Windows MSVC. No live room, AppId, token, real media, Linux link/load or VPS execution was performed. A successful offline build is not media success. Vendor files and local credentials are not committed; see `docs/S2.md` for the ignored config path and live gate.
+
+## S.5 operational continuation (§61.1)
+
+The current executable is src/s5_controller.py. See docs/S5.md for the private host/native contract and scripts/run-s5-offline.sh for the self-contained Linux no-room test. docs/S61_REPORT.md and evidence/s5-61 separate actual final-source Linux proof from historical S1-S4 research. The original status text above is historical; no live S5/SDK/provider or S6 composition acceptance is claimed.
+
