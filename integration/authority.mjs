@@ -486,7 +486,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if (!["draft", "submit", "confirm", "present"].includes(operation))
+      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
       // already committed operation must return its durable outcome or a

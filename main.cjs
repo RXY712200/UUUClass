@@ -249,6 +249,8 @@ app.whenReady().then(async () => {
         if (String(op) !== "state")
           diagnostics.log(result?.ok === false ? "warn" : "info", "student", "command", {
             operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
+            correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
+            classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
           });
         return result;
       } catch (error) {
@@ -334,6 +336,8 @@ app.whenReady().then(async () => {
     if (String(op) !== "state")
       diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
         operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
+        correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
+        classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
       });
     if (op === "end") await stopOwnedRelay();
     if (op === "create" && result?.ok !== false) await startOwnedRelay();

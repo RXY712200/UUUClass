@@ -705,7 +705,11 @@ class Classroom {
       } else if (op === "check") {
         const now = this.clock();
         c.checks ||= [];
-        const participants = [...new Set([...c.roster, ...Object.keys(c.sessions)])];
+        const current = [...new Set([...c.roster, ...Object.keys(c.sessions)])];
+        const participants = Array.isArray(a.participants)
+          ? current.filter((id) => a.participants.includes(id))
+          : current;
+        if (!participants.length) throw Error("Classroom check has no current targets");
         const record = {
           id: crypto.randomUUID(),
           started: now,
@@ -717,7 +721,6 @@ class Classroom {
           declined: {},
         };
         c.checks.push(record);
-        c.checks = c.checks.slice(-50);
       } else if (op === "checkAck" || op === "checkRespond") {
         if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
         c.checks ||= [];
@@ -727,13 +730,11 @@ class Classroom {
         if (!check || check.until <= this.clock()) throw Error("Classroom check expired");
         if (!check.participants.includes(a.id)) throw Error("Classroom check not addressed");
         check.delivered[a.id] ||= this.clock();
-        if (op === "checkRespond") {
+        if (op === "checkRespond" && !check.confirmed[a.id] && !check.declined[a.id]) {
           if (a.decision === "confirm") check.confirmed[a.id] = this.clock();
           else if (a.decision === "decline") check.declined[a.id] = this.clock();
           else throw Error("Invalid classroom-check decision");
         }
-        this.save();
-        return structuredClone(check);
       } else if (op === "publish") {
         this.validateDefinition(a);
         this.validateSource(a.source);

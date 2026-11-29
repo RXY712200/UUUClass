@@ -325,7 +325,7 @@ function checkCounts(c, sid) {
     if (check.delivered?.[sid]) bucket.delivered += 1;
     if (check.confirmed?.[sid]) bucket.confirmed += 1;
     if (check.declined?.[sid]) bucket.declined += 1;
-    if (check.delivered?.[sid] && check.until <= Date.now() && !check.confirmed?.[sid] && !check.declined?.[sid]) bucket.missed += 1;
+    if (check.delivered?.[sid] && check.until <= Date.now() && c.sessions?.[sid] && !check.confirmed?.[sid] && !check.declined?.[sid]) bucket.missed += 1;
   }
   return result;
 }
@@ -342,7 +342,7 @@ function renderMembers() {
   summary.textContent = `名单共 ${count.roster} 人 · 当前在线 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮签到 ${Object.keys(check?.confirmations || {}).length}/${(check?.participants || c.roster).length} · 本次交卷 ${Object.keys(e?.submissions || {}).length}/${(e?.participants || c.roster).length}`;
   content.append(summary);
   const table = document.createElement("table"), head = document.createElement("tr");
-  for (const label of ["学号与姓名", "状态", "本轮签到", "本次作答", "手动抽查（送达/确认/未应/拒绝）", "自动抽查（送达/确认/未应/拒绝）", "抽查合计", "操作"]) {
+  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝）", "自动抽查（送达/确认/未应/拒绝）", "抽查合计", "操作"]) {
     const th = document.createElement("th"); th.textContent = label; head.append(th);
   }
   table.append(head);
@@ -350,8 +350,16 @@ function renderMembers() {
     const row = document.createElement("tr");
     const counts = checkCounts(c, sid);
     const total = { delivered: counts.manual.delivered + counts.automatic.delivered, confirmed: counts.manual.confirmed + counts.automatic.confirmed, missed: counts.manual.missed + counts.automatic.missed, declined: counts.manual.declined + counts.automatic.declined };
-    const state = c.sessions[sid] ? "在线" : c.identityArchive?.[sid] ? "曾加入，当前离线" : "从未加入";
-    for (const text of [studentLabel(c, sid), state, check?.confirmations[sid] ? "已签到" : "未签到", e?.submissions[sid] ? "已交卷" : e?.drafts[sid] ? "草稿" : "未交", checkCell(counts.manual), checkCell(counts.automatic), checkCell(total)]) {
+    const presence = c.presence?.[sid];
+    const recentlySeen = presence?.lastSeen && Date.now() - presence.lastSeen < 30000;
+    const state = c.sessions[sid]
+      ? recentlySeen ? "在线" : "已加入（连接可能中断）"
+      : c.identityArchive?.[sid] ? "曾加入，当前离线" : "从未加入";
+    const attendanceRounds = c.attendance.filter((a) => a.participants?.includes(sid));
+    const attendanceYes = attendanceRounds.filter((a) => a.confirmations?.[sid]).length;
+    const workRounds = c.exercises.filter((x) => x.participants?.includes(sid));
+    const workSubmitted = workRounds.filter((x) => x.submissions?.[sid]).length;
+    for (const text of [studentLabel(c, sid), state, `${attendanceYes}/${attendanceRounds.length}`, `${workSubmitted}/${workRounds.length}`, checkCell(counts.manual), checkCell(counts.automatic), checkCell(total)]) {
       const td = document.createElement("td"); td.textContent = text; row.append(td);
     }
     const actions = document.createElement("td");
@@ -836,17 +844,18 @@ async function update() {
     if (result.check && result.check.until > Date.now()) {
       prompt.hidden = false;
       const line = document.createElement("p");
-      line.textContent = "课堂抽查：" + Math.max(0, Math.ceil((result.check.until - Date.now()) / 1000)) + " 秒内确认";
+      line.textContent = (result.check.trigger === "automatic" ? "随机抽查：" : "课堂抽查：") + Math.max(0, Math.ceil((result.check.until - Date.now()) / 1000)) + " 秒内确认";
       const yes = document.createElement("button");
       yes.textContent = "已确认";
-      yes.onclick = () => act("checkRespond", { id, token, check: result.check.id, decision: "confirm" });
+      yes.onclick = async () => { if (await act("checkRespond", { id, token, check: result.check.id, decision: "confirm" })) $("error").textContent = "抽查结果已记录"; };
       const no = document.createElement("button");
       no.textContent = "无法确认";
-      no.onclick = () => act("checkRespond", { id, token, check: result.check.id, decision: "decline" });
+      no.onclick = async () => { if (await act("checkRespond", { id, token, check: result.check.id, decision: "decline" })) $("error").textContent = "抽查结果已记录"; };
       prompt.append(line, yes, no);
       if (!acknowledgedChecks.has(result.check.id)) {
-        acknowledgedChecks.add(result.check.id);
-        classroom.act("checkAck", { id, token, check: result.check.id }).catch(() => {});
+        classroom.act("checkAck", { id, token, check: result.check.id })
+          .then(() => acknowledgedChecks.add(result.check.id))
+          .catch(() => {});
       }
     } else prompt.hidden = true;
   }

@@ -6,13 +6,19 @@ const { randomUUID } = require("node:crypto");
 
 const MAX_BYTES = 512 * 1024;
 const KEEP = 3;
-const ALLOWED = new Set(["operation", "phase", "classroomId", "relayReady", "ok", "code", "error", "durationMs"]);
+const ALLOWED = new Set(["operation", "phase", "classroomId", "relayReady", "ok", "code", "error", "durationMs", "correlationId"]);
 
+function sanitize(value) {
+  return String(value)
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/(token|credential|secret|password|admission)\s*[:=]\s*\S+/gi, "$1=[redacted]")
+    .slice(0, 120);
+}
 function safeMeta(meta = {}) {
   const out = {};
   for (const [key, value] of Object.entries(meta)) {
     if (!ALLOWED.has(key)) continue;
-    if (typeof value === "string") out[key] = value.slice(0, 120);
+    if (typeof value === "string") out[key] = sanitize(value);
     else if (typeof value === "number" || typeof value === "boolean") out[key] = value;
   }
   return out;
@@ -35,8 +41,8 @@ class Diagnostics {
         component,
         severity: level,
         event,
-        correlationId: randomUUID(),
         ...safeMeta(meta),
+        correlationId: safeMeta(meta).correlationId || randomUUID(),
       };
       fs.appendFileSync(this.file, JSON.stringify(record) + "\n", "utf8");
     } catch {
@@ -56,7 +62,11 @@ class Diagnostics {
   folder() { return this.dir; }
   exportTo(destination) {
     fs.mkdirSync(path.dirname(destination), { recursive: true });
-    fs.copyFileSync(this.file, destination);
+    for (const [from, to] of [
+      [this.file, destination],
+      [this.file + ".1", destination + ".1"],
+      [this.file + ".2", destination + ".2"],
+    ]) if (fs.existsSync(from)) fs.copyFileSync(from, to);
     return destination;
   }
 }
