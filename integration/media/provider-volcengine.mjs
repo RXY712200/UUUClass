@@ -70,6 +70,7 @@ async function callOpenApi({ action, version, body = undefined, query = {}, meth
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let response;
+  let json;
   try {
     response = await fetchImpl(signed.url, {
       method,
@@ -77,11 +78,11 @@ async function callOpenApi({ action, version, body = undefined, query = {}, meth
       body: method === "GET" ? undefined : signed.body,
       signal: controller.signal,
     });
+    if (!response || response.status !== 200) throw new Error("provider http " + (response?.status ?? "none"));
+    json = await response.json();
   } finally {
     clearTimeout(timer);
   }
-  if (!response || response.status !== 200) throw new Error("provider http " + (response?.status ?? "none"));
-  const json = await response.json();
   const meta = json?.ResponseMetadata;
   if (meta && meta.Error) throw new Error("provider error " + (meta.Error.Code || "unknown"));
   return json?.Result ?? json;

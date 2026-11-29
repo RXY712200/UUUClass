@@ -77,7 +77,13 @@ accepts `Result.message="success"`; absence confirmation uses the documented
 GET `GetRoomUsersProperty` Version=2023-11-01 with repeated UserIds query, and
 malformed/unrecognized status is uncertainty, never confirmed absence. Formal caps:
 `UUUCLASS_FORMAL_MAX_SECONDS` (≤3600) and `UUUCLASS_FORMAL_TOTAL_BUDGET`;
-non-formal 60 s/8 min experimental caps are unchanged.
+non-formal 60 s/8 min experimental caps are unchanged. Formal per-app/total
+budgets are bounded by `UUUCLASS_FORMAL_MAX_BUDGET_PER_APP` and
+`UUUCLASS_FORMAL_TOTAL_BUDGET`; formal grant coverage is bounded by
+`UUUCLASS_FORMAL_GRANT_COVERAGE_MS` (default 3600000) while non-formal keeps
+100000 ms. Publisher credential placeholders are bootstrapped owner-only and
+replaced by freshly issued per-broadcast tokens after a successful start; a
+failed start aborts the host scope.
 
 ## Python/native policy
 

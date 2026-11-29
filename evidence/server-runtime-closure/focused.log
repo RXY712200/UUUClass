@@ -1,16 +1,16 @@
-✔ all 15 provisioned slots validate; missing slots are reported (1.8732ms)
-✔ disabled slots are legal but provisioned slots require refs and budget (0.144ms)
-✔ the full pool converts to the existing S5 15-app config (0.2214ms)
-✔ the owner's protected operator file is read-only and reports missing labels (0.4955ms)
-✔ formal runtime requires all 15 slots plus explicit approvals (0.6744ms)
-✔ grants derive scope/worker from the server; clients cannot pass booleans or functions (1.706ms)
-✔ unique identities, claim, renewal and confirmed retirement (0.6229ms)
-✔ serialized host frames expose stop/command and preserve the existing agent envelope (0.4018ms)
-✔ wire-serialized frames preserve scope and contain no client functions (0.2613ms)
-✔ official token tool is invoked through stdin and returns a bound grant (52.8019ms)
-✔ retirement uses the documented BanRoomUser action; usage keeps the delayed API (4.8276ms)
-✔ v4 signing is deterministic and exposes only the signed header set (0.2527ms)
-✔ retirement is unconfirmed without local stop/status evidence (2.2579ms)
+✔ all 15 provisioned slots validate; missing slots are reported (1.9755ms)
+✔ disabled slots are legal but provisioned slots require refs and budget (0.1466ms)
+✔ the full pool converts to the existing S5 15-app config (0.2297ms)
+✔ the owner's protected operator file is read-only and reports missing labels (0.4857ms)
+✔ formal runtime requires all 15 slots plus explicit approvals (0.7149ms)
+✔ grants derive scope/worker from the server; clients cannot pass booleans or functions (1.7105ms)
+✔ unique identities, claim, renewal and confirmed retirement (0.6437ms)
+✔ serialized host frames expose stop/command and preserve the existing agent envelope (0.4215ms)
+✔ wire-serialized frames preserve scope and contain no client functions (0.2738ms)
+✔ official token tool is invoked through stdin and returns a bound grant (54.6915ms)
+✔ retirement uses the documented BanRoomUser action; usage keeps the delayed API (4.5938ms)
+✔ v4 signing is deterministic and exposes only the signed header set (0.266ms)
+✔ retirement is unconfirmed without local stop/status evidence (2.5048ms)
 ℹ tests 13
 ℹ suites 0
 ℹ pass 13
@@ -18,4 +18,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 121.9
+ℹ duration_ms 120.4944

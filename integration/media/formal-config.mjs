@@ -136,10 +136,17 @@ function materializeControllerConfig(pool, { dir, references = {}, fsImpl = fs }
   for (const app of normalized.apps.filter((item) => item.status === "provisioned")) {
     const file = references[app.publisherCredentialRef];
     if (!file) throw new Error("unresolved publisher credential " + app.slot);
-    const stat = fsImpl.statSync(file);
-    if (!stat.isFile()) throw new Error("publisher credential must be a regular file: " + app.slot);
-    if (process.platform !== "win32" && (stat.uid !== process.getuid() || (stat.mode & 0o077)))
-      throw new Error("publisher credential must be owner-only: " + app.slot);
+    if (!fsImpl.existsSync(file)) {
+      // Bootstrap an empty owner-only placeholder; the runtime overwrites it
+      // with a freshly issued per-broadcast publisher token before demand.
+      fsImpl.mkdirSync(path.dirname(file), { recursive: true });
+      fsImpl.writeFileSync(file, "", { mode: 0o600 });
+    } else {
+      const stat = fsImpl.statSync(file);
+      if (!stat.isFile()) throw new Error("publisher credential must be a regular file: " + app.slot);
+      if (process.platform !== "win32" && (stat.uid !== process.getuid() || (stat.mode & 0o077)))
+        throw new Error("publisher credential must be owner-only: " + app.slot);
+    }
     resolved.set(app.publisherCredentialRef, path.resolve(file));
   }
   const s5Config = path.join(dir, "formal-s5-apps.json");

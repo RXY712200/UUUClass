@@ -411,7 +411,9 @@ bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bo
         }
         total_budget += bud_v;
     }
-    if (total_budget > 8) { std::cerr << "live refused: aggregate budget above 8\n"; return false; }
+    if ((formal_mode ? total_budget > formal_total_budget : total_budget > 8)) {
+        std::cerr << "live refused: aggregate budget above policy\n"; return false;
+    }
     return true;
 }
 bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {

@@ -66,3 +66,18 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - grantRenew accepts issued or claimed grants, retires with a local-stop proof, and issues a fresh grant/token with a new issuance identity (break-before-make); no banned-UID rejoin or silent extension.
 - Provider contract corrected: BanRoomUser 2020-12-01 accepts Result.message=success; absence uses GET GetRoomUsersProperty Version=2023-11-01 with repeated UserIds query; malformed/unknown status is uncertainty, never confirmed absence; ListUsages remains delayed/reconciled=false.
 - Tests: JS 13/13 and Python 41/41 (2 platform skips) with raw logs focused.log/python.log. The JS suite exercises serialized frames, server-derived scope/worker, unique identities, claimed renewal, stop/command and refusal envelopes; the Python suite exercises the real Scheduler/ConfigStore policy. Native compilation/Linux execution remains unavailable here and is explicitly NOT claimed.
+
+## §162.1 corrections
+
+- Native aggregate cap fixed: the supervisor uses the formal total budget when `formal_mode`, not unconditional 8; per-app/total policy is enforced in Scheduler (`UUUCLASS_FORMAL_MAX_BUDGET_PER_APP`, `UUUCLASS_FORMAL_TOTAL_BUDGET`) and the worker uses the same bounded env. Experimental 60 s/8 min remains unchanged.
+- Formal grant coverage is bounded by `UUUCLASS_FORMAL_GRANT_COVERAGE_MS` (default 3,600,000 ms); non-formal stays 100,000 ms.
+- Renewal now issues a fresh receiver identity (issuance counter folded into the hash); the mock provider tracks bans and refuses the old UID, and the test asserts different UIDs.
+- Scope state is explicit: active/stopping/lost/finalized; stop no longer clears scope, finishStop finalizes after success, loss (including teacherLeaseExpired/serverEnded) fences grants; workers are added only on `workerReady`.
+- Publisher credentials are bootstrapped owner-only before demand and refreshed after successful start; a failed start aborts the scope. Provider JSON body is read before clearing the deadline timer.
+- Raw JS 13/13 and Python 41/41 (2 skips) logs updated. Native C++ remains uncompiled; no Linux SDK/supervisor execution on this Windows host, so the representative cross-language native fixture remains the exact external prerequisite.
+
+## §162.1 verification
+
+- JS focused: 13/13 (`focused.log`). Python: 41 tests, 39 passed, 2 platform skips (`python.log`).
+- Native worker syntax check with the locally available MSYS2 g++ 16.2.0 and -DUUUCLASS_NO_SDK: exit 0 (`native-worker-syntax.log`). The supervisor cannot be compiled on Windows because it requires Linux headers (arpa/inet.h, sys/prctl.h, sys/socket.h); no Linux/WSL native environment is available here.
+- No representative serialized host-to-real Python scheduler/controller fixture was executed; the Python scheduler/config tests and JS serialized host tests are separate. The exact remaining prerequisite is an authorized Linux (or WSL) environment with the existing SDK-free native fixture to compile/run supervisor + worker and drive the serialized host through start/demand/ready/claim/renew/stop/finishStop/loss.

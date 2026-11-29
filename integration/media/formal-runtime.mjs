@@ -28,10 +28,10 @@ const OPS = new Set([
 ]);
 const SCOPED = new Set(["start", "demand", "renew", "retire", "stop", "finishStop", "command", "status"]);
 
-function ephemeralUser(binding, role) {
+function ephemeralUser(binding, role, issuance = 0) {
   const digest = crypto
     .createHash("sha256")
-    .update([binding.participantId, binding.sessionId, binding.broadcastGeneration, role].join("\u0000"))
+    .update([binding.participantId, binding.sessionId, binding.broadcastGeneration, binding.subscriptionGeneration, binding.workerGeneration, role, String(issuance)].join("\u0000"))
     .digest("base64url")
     .slice(0, 40);
   return "u" + digest;
@@ -64,6 +64,8 @@ class FormalPoolRuntime {
     this.approvals = Object.freeze({ ...approvals });
     this.byApp = new Map(this.pool.apps.map((app) => [app.appId, app]));
     this.active = null;
+    this.scopeState = "idle";
+    this.issuance = 0;
     this.workers = new Set();
     this.credentialDir = null;
     this.materialized = null;
@@ -71,12 +73,13 @@ class FormalPoolRuntime {
     if (typeof agent.on === "function") {
       agent.on("event", (event) => {
         const data = event?.data || event;
-        if (data?.event === "workerOperation" && data.op === "ADD" && typeof data.worker === "string")
-          this.workers.add(data.worker);
         if (data?.event === "workerRetired" && typeof data.worker === "string") this.workers.delete(data.worker);
-        if (["serverEnded", "teacherLost", "mediaHostFailed", "formalHostLost"].includes(data?.event)) {
-          this.active = null;
-          this.workers.clear();
+        if (["serverEnded", "teacherLeaseExpired", "teacherLost", "mediaHostFailed", "formalHostLost"].includes(data?.event)) {
+          if (this.scopeState === "active") this.scopeState = "lost";
+          if (this.scopeState !== "stopping") {
+            this.active = null;
+            this.workers.clear();
+          }
         }
       });
     }
@@ -123,6 +126,7 @@ class FormalPoolRuntime {
   #assertCurrent(binding) {
     const active = this.active;
     if (!active) throw new Error("No active authenticated broadcast");
+    if (this.scopeState !== "active") throw new Error("Broadcast is stopping/lost/finalized");
     if (this.now() >= active.expiresAtMs) throw new Error("Broadcast lease expired");
     if (
       binding.classroomId !== active.classroom ||
@@ -142,7 +146,7 @@ class FormalPoolRuntime {
     return this.provider.issue({
       appId: slot.appId,
       roomId: slot.room,
-      userId: ephemeralUser(request.binding, request.role),
+      userId: ephemeralUser(request.binding, request.role, this.issuance++),
       role: request.role,
       expiresAtMs: request.expiresAtMs,
       issuerRef: slot.tokenIssuerRef,
@@ -186,38 +190,60 @@ class FormalPoolRuntime {
   }
   async start({ request, body }) {
     const scope = this.#assertScope(body);
-    await this.refreshPublisherCredentials();
     const result = await this.agent.handle({
       request,
       op: "start",
       body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
     });
     if (!result || result.ok !== true) throw new Error(result?.reason || "formal start refused");
+    try {
+      await this.refreshPublisherCredentials();
+    } catch (error) {
+      try {
+        await this.agent.handle({ request: request + "-abort", op: "stop", body: { ...body } });
+      } catch {}
+      throw error;
+    }
     this.active = {
       classroom: scope.classroom,
       broadcast: scope.broadcast,
       generation: scope.generation,
       expiresAtMs: this.now() + (body.leaseMs || this.leaseMs),
     };
+    this.scopeState = "active";
     this.workers.clear();
     return result;
   }
   async forward({ request, op, body }) {
     if (SCOPED.has(op)) {
       if (op !== "start") {
-        this.#assertCurrent({
+        const scopeCheck = {
           classroomId: body?.classroom,
           broadcastId: body?.broadcast,
           broadcastGeneration: body?.broadcastGeneration,
-        });
+        };
+        if (op === "stop" || op === "finishStop") {
+          if (!this.active) throw new Error("No active authenticated broadcast");
+          if (
+            scopeCheck.classroomId !== this.active.classroom ||
+            scopeCheck.broadcastId !== this.active.broadcast ||
+            scopeCheck.broadcastGeneration !== this.active.generation
+          )
+            throw new Error("Scope does not match the current broadcast");
+        } else {
+          this.#assertCurrent(scopeCheck);
+        }
         if (this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
-        if (op === "renew") this.active.expiresAtMs = this.now() + (body.leaseMs || this.leaseMs);
       }
     }
     if (op === "retire") return this.agent.handle({ request, op: "command", body: { ...body, op: "release" } });
+    if (op === "stop") this.scopeState = "stopping";
     const result = await this.agent.handle({ request, op, body });
+    if (op === "renew" && result?.ok === true && this.active)
+      this.active.expiresAtMs = this.now() + (body.leaseMs || this.leaseMs);
     if (op === "finishStop" && result?.ok === true) {
       this.active = null;
+      this.scopeState = "finalized";
       this.workers.clear();
     }
     return result;

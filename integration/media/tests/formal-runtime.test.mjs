@@ -48,10 +48,12 @@ function fixture() {
   let time = 100000;
   const issued = [];
   const settled = [];
+  const banned = new Set();
   const forwarded = [];
   const provider = {
     kind: "verified-volcengine-server",
     async issue(request) {
+      if (banned.has(request.userId)) throw new Error("banned UID reissued");
       issued.push(request);
       return {
         appId: request.appId,
@@ -64,6 +66,7 @@ function fixture() {
       };
     },
     async retire(request) {
+      if (request.providerIdentity?.userId) banned.add(request.providerIdentity.userId);
       return { operationId: request.operationId, confirmed: true, reentryBlockedUntilMs: request.banUntilMs };
     },
     async usage() {
@@ -153,7 +156,7 @@ test("unique identities, claim, renewal and confirmed retirement", async (t) => 
     op: "grantRenew",
     body: { id: second.id, binding: { ...binding, sessionId: "b", participantId: "participant-b" }, workerId: "worker-1", appId: "app-01", role: "viewer", authorityUntilMs: 160000, localStopped: true },
   });
-  assert.equal(renewed.rtc.userId, second.rtc.userId);
+  assert.notEqual(renewed.rtc.userId, second.rtc.userId, "break-before-make uses a fresh receiver identity");
   const retired = await f.runtime.handle({
     request: "g-x",
     op: "grantRetire",
