@@ -11,8 +11,6 @@ files:
 extraResources:
   - from: packaging/windows/app/version.txt
     to: version.txt
-extraMetadata:
-  role: ${env.UUUCLASS_ROLE}
 win:
   signAndEditExecutable: false
   target:
