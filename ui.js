@@ -522,9 +522,13 @@ function renderMembers() {
     const total = { delivered: counts.manual.delivered + counts.automatic.delivered, confirmed: counts.manual.confirmed + counts.automatic.confirmed, missed: counts.manual.missed + counts.automatic.missed, declined: counts.manual.declined + counts.automatic.declined, unknown: counts.manual.unknown + counts.automatic.unknown };
     const presence = c.presence?.[sid];
     const recentlySeen = presence?.lastSeen && Date.now() - presence.lastSeen < 30000;
-    const state = c.sessions[sid]
+    const administered = c.adminConnection?.[sid]?.status;
+    const actualState = c.sessions[sid]
       ? recentlySeen ? "在线" : "已加入（连接可能中断）"
       : c.identityArchive?.[sid] ? "曾加入，当前离线" : "从未加入";
+    const state = administered
+      ? actualState + "（维护记录：" + (administered === "connected" ? "在线" : "离线") + "）"
+      : actualState;
     const attendanceRounds = c.attendance.filter((a) => a.participants?.includes(sid));
     const attendanceYes = attendanceRounds.filter((a) => a.confirmations?.[sid]).length;
     const workRounds = c.exercises.filter((x) => x.participants?.includes(sid));
@@ -553,6 +557,55 @@ function renderMembers() {
   content.append(table);
 }
 
+let maintenanceDialog = null;
+async function openMaintenanceDialog() {
+  if (!maintenanceDialog) {
+    maintenanceDialog = document.createElement("dialog");
+    maintenanceDialog.id = "maintenanceDialog";
+    const title = document.createElement("h2"); title.textContent = "维护与关于";
+    const status = document.createElement("p"); status.id = "maintenanceStatus";
+    const password = document.createElement("input"); password.type = "password"; password.placeholder = "维护密码"; password.id = "maintenancePassword";
+    const activate = document.createElement("button"); activate.textContent = "启用维护";
+    const deactivate = document.createElement("button"); deactivate.textContent = "退出维护";
+    const audit = document.createElement("div"); audit.id = "maintenanceAudit";
+    const action = document.createElement("select"); action.id = "maintenanceAction";
+    for (const [value, label] of [["window", "窗口豁免"], ["connection", "连接状态校正"], ["attendance", "签到校正"], ["check", "抽查结果校正"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label; action.append(option);
+    }
+    const student = document.createElement("input"); student.id = "maintenanceStudent"; student.placeholder = "学号";
+    const valueInput = document.createElement("input"); valueInput.id = "maintenanceValue"; valueInput.placeholder = "值/状态/抽查ID";
+    const decision = document.createElement("select"); decision.id = "maintenanceDecision";
+    for (const [value, label] of [["confirm", "签到：确认"], ["undo", "签到：撤销"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label; decision.append(option);
+    }
+    const reason = document.createElement("input"); reason.id = "maintenanceReason"; reason.placeholder = "必填原因";
+    const apply = document.createElement("button"); apply.textContent = "应用校正";
+    const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => maintenanceDialog.close();
+    async function refresh() {
+      const info = await classroom.maintenanceStatus();
+      status.textContent = info.provisioned ? (info.active ? "维护已启用（当前课堂）" : "维护未启用") : "维护未配置";
+      audit.textContent = (info.audit || []).map((item) => `${new Date(item.at).toLocaleTimeString()} ${item.action} ${item.studentId} ${item.before}→${item.after}`).join("\n");
+    }
+    activate.onclick = async () => { try { await classroom.maintenanceToggle(password.value, true); password.value = ""; await refresh(); } catch (e) { status.textContent = e.message; } };
+    deactivate.onclick = async () => { try { await classroom.maintenanceToggle(password.value, false); password.value = ""; await refresh(); } catch (e) { status.textContent = e.message; } };
+    apply.onclick = async () => {
+      try {
+        const p = maintenancePayload(action.value, {
+          studentId: student.value, reason: reason.value, value: valueInput.value,
+          decision: decision.value,
+        });
+        await classroom.maintenanceCorrect(action.value, p);
+        await refresh();
+      } catch (e) { status.textContent = e.message; }
+    };
+    maintenanceDialog.append(title, status, password, activate, deactivate, audit, action, student, valueInput, decision, reason, apply, close);
+    document.body.append(maintenanceDialog);
+  }
+  maintenanceDialog.showModal();
+  const info = await classroom.maintenanceStatus();
+  maintenanceDialog.querySelector("#maintenanceStatus").textContent = info.provisioned ? (info.active ? "维护已启用（当前课堂）" : "维护未启用") : "维护未配置";
+  maintenanceDialog.querySelector("#maintenanceAudit").textContent = (info.audit || []).map((item) => `${new Date(item.at).toLocaleTimeString()} ${item.action} ${item.studentId} ${item.before}→${item.after}`).join("\n");
+}
 if (teacher) {
   importDialog = teachingDialog("导入学生名单");
   importDialog.id = "importDialog";
@@ -564,6 +617,7 @@ if (teacher) {
   const nav = document.querySelector("nav");
   button(nav, "导入名单", () => showTeachingPanel("import"));
   button(nav, "学生名单", () => showTeachingPanel("members"));
+  button(nav, "维护与关于", () => openMaintenanceDialog());
   classroom.onPanel(showTeachingPanel);
   const reviewPanel = document.createElement("p");
   reviewPanel.id = "reviewDiagnostics";

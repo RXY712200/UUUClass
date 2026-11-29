@@ -14,6 +14,7 @@ test("both feature scripts and staged modules are present", () => {
   const index = read("index.html");
   for (const script of [
     "window-policy-client.js",
+    "maintenance-payload.js",
     "local-document.cjs",
     "ui.js",
   ])
@@ -25,6 +26,9 @@ test("both feature scripts and staged modules are present", () => {
     "statistics.cjs",
     "local-source.cjs",
     "local-document.cjs",
+    "maintenance.cjs",
+    "maintenance-ipc.cjs",
+    "maintenance-payload.js",
   ])
     assert.ok(build.includes(`"${module}"`), `missing staged module ${module}`);
 });
@@ -59,6 +63,10 @@ test("each feature IPC handler is registered exactly once", () => {
       .length;
     assert.equal(count, 1, `${channel} must be registered once, got ${count}`);
   }
+  assert.ok(main.includes("registerMaintenanceIpc"));
+  const ipc = read("maintenance-ipc.cjs");
+  for (const channel of ["maintenance-status", "maintenance-toggle", "maintenance-correct"])
+    assert.ok(ipc.includes(channel), `missing maintenance IPC ${channel}`);
 });
 
 test("the combined teacher menu keeps both the statistics entry and its exact labels", () => {

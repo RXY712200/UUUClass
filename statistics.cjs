@@ -63,13 +63,19 @@ function checkCounts(c, sid) {
   return result;
 }
 
-function recordedStatus(c, sid, now) {
+function actualStatus(c, sid, now) {
   const presence = c.presence?.[sid];
   if (c.sessions?.[sid]) {
     const recentlySeen = presence?.lastSeen && now - presence.lastSeen < 30000;
     return recentlySeen ? "online" : "joined";
   }
   return c.identityArchive?.[sid] ? "offline-after-join" : "never-joined";
+}
+function recordedStatus(c, sid, now) {
+  const correction = c.adminConnection?.[sid]?.status;
+  if (correction === "connected") return "corrected-connected";
+  if (correction === "disconnected") return "corrected-disconnected";
+  return actualStatus(c, sid, now);
 }
 
 function buildStatistics(c, { now = Date.now() } = {}) {
@@ -102,6 +108,7 @@ function buildStatistics(c, { now = Date.now() } = {}) {
       claimedId: identity.claimedId || "",
       claimedName: identity.claimedName || "",
       recordedStatus: recordedStatus(c, sid, now),
+      actualStatus: actualStatus(c, sid, now),
       attendance: {
         confirmedRounds: attendanceConfirmed,
         totalRounds: attendanceRounds.length,
@@ -273,6 +280,8 @@ function escapeHtml(value) {
 }
 
 const STATUS_LABELS = {
+  "corrected-connected": "维护记录：在线",
+  "corrected-disconnected": "维护记录：离线",
   online: "在线",
   joined: "已加入（连接可能中断）",
   "offline-after-join": "曾加入，当前离线",
@@ -282,6 +291,14 @@ function checkCell(bucket) {
   if (!bucket || (!bucket.delivered && !bucket.unknown)) return "未抽查";
   return `${bucket.delivered}/${bucket.confirmed}/${bucket.missed}/${bucket.declined}/${bucket.unknown}`;
 }
+function statusText(student) {
+  const recorded = STATUS_LABELS[student.recordedStatus] || student.recordedStatus;
+  if (!student.actualStatus) return recorded;
+  const actual = STATUS_LABELS[student.actualStatus] || student.actualStatus;
+  return student.recordedStatus?.startsWith("corrected-") && student.actualStatus !== student.recordedStatus
+    ? recorded + "（快照实际：" + actual + "）"
+    : recorded;
+}
 function renderStatisticsHtml(statistics) {
   const rows = statistics.students
     .map((student) => {
@@ -289,7 +306,7 @@ function renderStatisticsHtml(statistics) {
         "<tr>" +
         [
           student.label,
-          STATUS_LABELS[student.recordedStatus] || student.recordedStatus,
+          statusText(student),
           `${student.attendance.confirmedRounds}/${student.attendance.totalRounds}`,
           `${student.exerciseSummary.submitted}/${student.exerciseSummary.total}`,
           checkCell(student.checks.manual),
@@ -323,4 +340,5 @@ module.exports = {
   createStatisticsScheduler,
   createPromptBookkeeper,
   studentKeys,
+  statusText,
 };
