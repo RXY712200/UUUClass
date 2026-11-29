@@ -102,6 +102,30 @@ async function openStatisticsDialog(win) {
   showStatisticsWindow(statistics);
   return { opened: true, path: result.filePaths[0] };
 }
+async function confirmDirtyForUpdate(win) {
+  if (!win || !win.__localDirty) return true;
+  const { response } = await dialog.showMessageBox(win, {
+    type: "question",
+    title: "更新前保存",
+    message: "当前学生草稿尚未保存。更新前必须保存或放弃更改。",
+    buttons: ["保存并继续", "放弃更改并继续", "取消更新"],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (response === 2) return false;
+  if (response === 1) return true;
+  return await new Promise((resolve) => {
+    win.__updateSaveResolve = resolve;
+    win.webContents.send("local-save-and-close");
+    setTimeout(() => {
+      if (win.__updateSaveResolve === resolve) {
+        win.__updateSaveResolve = null;
+        resolve(false);
+      }
+    }, 60_000).unref?.();
+  });
+}
 async function promptStatisticsSave(win) {
   const current = currentClassroom();
   if (!current || !statsPrompted.shouldPrompt(current.id)) return "skipped";
@@ -185,6 +209,11 @@ function registerLocalSourceIpc() {
   ipcMain.on("local-save-done", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) return;
     const win = BrowserWindow.fromWebContents(event.sender);
+    if (win?.__updateSaveResolve) {
+      const resolve = win.__updateSaveResolve;
+      win.__updateSaveResolve = null;
+      resolve(true);
+    }
     if (win?.__pendingClose) {
       win.__forceClose = true;
       win.__pendingClose = false;
@@ -194,7 +223,14 @@ function registerLocalSourceIpc() {
   ipcMain.on("local-save-cancelled", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) return;
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win) win.__pendingClose = false;
+    if (win) {
+      win.__pendingClose = false;
+      if (win.__updateSaveResolve) {
+        const resolve = win.__updateSaveResolve;
+        win.__updateSaveResolve = null;
+        resolve(false);
+      }
+    }
   });
 }
 function open(role) {
@@ -627,7 +663,12 @@ app.whenReady().then(async () => {
         const phase = studentProxy?.status?.()?.phase;
         return ["unconfigured", "error", "disconnected", "revoked"].includes(phase);
       },
-      prepareQuit: async () => { studentProxy?.close(); return true; },
+      prepareQuit: async () => {
+        const studentWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "student");
+        if (!(await confirmDirtyForUpdate(studentWindow))) return false;
+        studentProxy?.close();
+        return true;
+      },
     });
     globalThis.__uuuclassCanUpdate = studentUpdateHooks.canUpdate;
     globalThis.__uuuclassReserveUpdate = studentUpdateHooks.reserveUpdate;

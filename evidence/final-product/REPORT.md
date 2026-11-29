@@ -54,3 +54,26 @@ Remaining concrete defects/limits:
   AppId/provider pool, allowance and rights remain external.
 - Imported `frpcPath` is stored/displayed as a protected reference but not
   auto-executed; operator must explicitly supply/verify the executable via CLI.
+
+
+## §152.1 private trial readiness
+
+- Clean portable Windows x64 trial zip:
+  `C:\Users\rxy71\.uuuclass\UUUCLASS-private-trial-x64.zip`
+  (177,430,530 bytes), extracted folder
+  `C:\Users\rxy71\.uuuclass\trial`.
+- Launch without Node: `teacher.cmd` or `student.cmd`. Teacher's explicit
+  “打开学生端” button is the local demo; a remote roommate launches
+  `student.cmd` and imports the teacher-provided join file.
+- Trial scan found no `.uuuconfig`, `.pem`, `.key`, `.env`, `.local` or
+  `server-profiles.json` in the copied app. Private owner/operator files remain
+  outside the trial.
+- Actual Electron launched both trial roles successfully.
+- Student update preparation now has a Save / Don't Save / Cancel dirty-editor
+  dialog and waits for the renderer save handshake before closing the proxy.
+  Save cancellation aborts update; no duplicate close prompt.
+- Packaged fixed-role entry remains single-instance owner; main skips its
+  duplicate lock under `UUUCLASS_PACKAGED_ENTRY`.
+- Formal media/RTC remains disabled and absent from the trial; the private trial
+  is a local business/classroom demonstration unless the owner separately
+  provisions live media.
