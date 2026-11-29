@@ -59,3 +59,26 @@ Do not start an update while a classroom is active or its state is unknown
 and do not open a second update attempt: the packaged controller is single-flight
 and owns the startup attempt. The installer path calls `app.quit()`, so existing
 `before-quit`/window close handlers still run.
+
+
+## 5. Update reservation and shutdown handshake (final composition)
+
+The packaged controller exposes the same instance as `globalThis.__uuuclassUpdates`.
+D1 owns the last safe pre-handoff decision:
+
+1. `globalThis.__uuuclassCanUpdate` returns true only when no classroom is active,
+   no media/broadcast is running, and no unknown/transitional state exists.
+2. Immediately before the executable handoff the controller re-invokes that
+   function; false or an exception cancels the attempt and deletes the verified
+   package without installing.
+3. On acceptance the installer path calls `app.quit()`, so D1's ordinary
+   `before-quit`/window close handlers stop relay/media, flush statistics and
+   prompt for unsaved work. Do not bypass or replace those handlers.
+4. A reservation (for example a short-lived "update pending" flag that blocks a
+   new classroom from starting) should be set by D1 in the same handler chain and
+   cleared on cancellation; packaging never edits shared source for this.
+5. If shutdown is not confirmed (quit cancelled by a dialog), the helper never
+   receives the committed go signal and no install occurs; the app keeps running.
+
+Exact interface: one controller (`globalThis.__uuuclassUpdates`), one state probe
+(`globalThis.__uuuclassCanUpdate`), no second controller and no global accelerator.

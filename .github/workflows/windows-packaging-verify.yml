@@ -130,7 +130,7 @@ jobs:
           $artifact = (Get-ChildItem dist/windows/*${{ inputs.target_version }}*$role*.exe | Select-Object -First 1).FullName
           $exeName = "UUUCLASS-${{ inputs.target_version }}-$role-x64.exe"
           $url = "http://127.0.0.1:$port/v${{ inputs.target_version }}/attach_files/$exeName/download"
-          $manifestPath = "$feed\v${{ inputs.target_version }}\attach_files\UUUCLASS-${{ inputs.target_version }}-$role-x64.manifest.json\download"
+          $manifestPath = "$feed\v${{ inputs.target_version }}\attach_files\UUUCLASS-${{ inputs.target_version }}-$role-x64.manifest.json"
           node packaging/windows/make-test-manifest.cjs --artifact $artifact --version "${{ inputs.target_version }}" --role $role --url $url --artifact-name $exeName --out $manifestPath --public-key-out "$feed\public.pem" --private-key "$feed\key.pem"
           if ($LASTEXITCODE -ne 0) { throw "test manifest generation failed" }
           "${{ inputs.target_version }}" | Set-Content -Path "$feed\version.txt" -Encoding ascii -NoNewline
