@@ -10,25 +10,31 @@
 - Generic teacher IPC/Gateway reject `admin*`; corrections use only the
   owner-authorized `maintenance.applyCorrection` boundary. Removal/disable of
   provisioning invalidates an active session.
+- `maintenance.bindClassroom` subscribes to actual domain change events. Direct
+  `service.act("end")` used by media authority loss/shutdown and any classroom
+  identity change immediately clears the grant; status and corrections reflect
+  revocation immediately. A new class remains inactive. Main also clears on
+  generic end/new class/quit.
 - Correction allowlist on existing identities/records: window exemption,
   recorded connection status, attendance and historical check outcome, each
   with reason and before/after audit. Live checks cannot be modified; transport
   liveness and submissions are untouched.
-- Statistics keep `actualStatus` separate from clearly labeled maintenance
-  recorded status. Attendance supports confirm and undo; check outcomes support
-  both directions.
-- Main clears maintenance on classroom end, new classroom and application quit.
+- Statistics keep `actualStatus` and clearly labeled corrected historical
+  `recordedStatus` separate. Teacher roster shows actual live state plus
+  `（维护记录：…）`; offline statistics show recorded correction plus
+  `（快照实际：…）`; older snapshots without `actualStatus` render recorded only.
+- Attendance supports confirm and undo; check outcomes support both directions.
 - `maintenance.cjs`, `maintenance-ipc.cjs`, `maintenance-payload.js` and the
-  existing media integration closure are staged by `stageApplication`; the
-  maintenance payload script loads before `ui.js` alongside `media-ui.js`.
-- Tests: `node --test classroom-maintenance.test.cjs` — 6 passed / 0 failed:
+  existing media integration closure are staged by `stageApplication`; payload
+  script loads before `ui.js` alongside `media-ui.js`.
+- Tests: `node --test classroom-maintenance.test.cjs` — 7 passed / 0 failed:
   provisioning/password/current-classroom/removal revocation; staging;
   corrections/audit/statistics/persistence; renderer confirm/undo payload;
-  production maintenance IPC registration with denied/ungranted, authorized
-  confirm/undo, non-teacher denial, persistence result and config removal; actual
-  `stageApplication` closure. Composition test — 5 passed / 0 failed.
-- Prior focused C2 baseline 34/34 was not rerun for this composition merge.
-- Raw logs: `evidence/maintenance-test.log`.
+  production maintenance IPC fixture; actual `stageApplication` closure; direct
+  `service.act("end")` grant clearing and actual-vs-recorded offline status.
+  Composition test — 5 passed / 0 failed.
+- Prior focused C2 baseline 34/34 was not rerun for this merge.
+- Raw logs: `evidence/maintenance-test.log`, `evidence/composition-test.log`.
 - Limitations/blockers: local host-owner facility only. Student-side/remote
   administrator entry and exact owner grant/credential/command contract remain
   pending explicit host-owner authorization. No actual classroom records changed.

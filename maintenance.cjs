@@ -32,6 +32,23 @@ function createMaintenance({ userData }) {
   let active = false;
   let classroomId = "";
   let attempts = [];
+  let unsubscribe = null;
+  function inspectClassroom(classroom) {
+    if (!active) return;
+    const current = classroom?.s?.classes?.at(-1);
+    if (!current || current.ended || current.id !== classroomId) {
+      active = false;
+      classroomId = "";
+    }
+  }
+  function bindClassroom(classroom) {
+    if (unsubscribe) unsubscribe();
+    unsubscribe = classroom.subscribe((event) => {
+      if (event.kind === "change") inspectClassroom(classroom);
+    });
+    inspectClassroom(classroom);
+    return () => { unsubscribe?.(); unsubscribe = null; };
+  }
   function status() {
     return {
       provisioned: !!loadProvisioning(userData),
@@ -83,6 +100,6 @@ function createMaintenance({ userData }) {
     const current = classroom.current();
     return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
   }
-  return { status, activate, deactivate, clear, requireActive, applyCorrection, correct };
+  return { status, activate, deactivate, clear, requireActive, applyCorrection, correct, bindClassroom };
 }
 module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };

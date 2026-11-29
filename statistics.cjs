@@ -291,6 +291,14 @@ function checkCell(bucket) {
   if (!bucket || (!bucket.delivered && !bucket.unknown)) return "未抽查";
   return `${bucket.delivered}/${bucket.confirmed}/${bucket.missed}/${bucket.declined}/${bucket.unknown}`;
 }
+function statusText(student) {
+  const recorded = STATUS_LABELS[student.recordedStatus] || student.recordedStatus;
+  if (!student.actualStatus) return recorded;
+  const actual = STATUS_LABELS[student.actualStatus] || student.actualStatus;
+  return student.recordedStatus?.startsWith("corrected-") && student.actualStatus !== student.recordedStatus
+    ? recorded + "（快照实际：" + actual + "）"
+    : recorded;
+}
 function renderStatisticsHtml(statistics) {
   const rows = statistics.students
     .map((student) => {
@@ -298,7 +306,7 @@ function renderStatisticsHtml(statistics) {
         "<tr>" +
         [
           student.label,
-          STATUS_LABELS[student.recordedStatus] || student.recordedStatus,
+          statusText(student),
           `${student.attendance.confirmedRounds}/${student.attendance.totalRounds}`,
           `${student.exerciseSummary.submitted}/${student.exerciseSummary.total}`,
           checkCell(student.checks.manual),
@@ -332,4 +340,5 @@ module.exports = {
   createStatisticsScheduler,
   createPromptBookkeeper,
   studentKeys,
+  statusText,
 };

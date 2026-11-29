@@ -7,7 +7,7 @@ const crypto = require("node:crypto");
 const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
 const { createMaintenance, configPath } = require("./maintenance.cjs");
-const { buildStatistics } = require("./statistics.cjs");
+const { buildStatistics, renderStatisticsHtml, statusText } = require("./statistics.cjs");
 const { maintenancePayload } = require("./maintenance-payload.js");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
 
@@ -168,6 +168,34 @@ test("stageApplication includes maintenance and media closure", () => {
       assert.ok(fs.existsSync(path.join(dir, file)), `missing staged ${file}`);
     }
     assert.match(fs.readFileSync(path.join(dir, "index.html"), "utf8"), /maintenance-payload\.js[\s\S]*ui\.js/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("direct classroom end clears grant and offline status keeps correction separate", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-maint-end-"));
+  try {
+    const domain = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    domain.act("create", { title: "end" });
+    domain.act("importRoster", { records: [{ id: "001", name: "alpha" }] });
+    const gateway = new Gateway(domain);
+    gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
+    provision(dir, "owner-test-password");
+    const maintenance = createMaintenance({ userData: dir });
+    maintenance.bindClassroom(domain);
+    maintenance.activate("owner-test-password", domain.current().id);
+    domain.act("end");
+    assert.equal(maintenance.status().active, false);
+    assert.throws(() => maintenance.requireActive(domain.s.classes.at(-1).id), /not active/);
+    domain.act("create", { title: "next" });
+    assert.equal(maintenance.status().active, false);
+    const snapshot = { recordedStatus: "corrected-disconnected", actualStatus: "online" };
+    assert.equal(statusText(snapshot), "维护记录：离线（快照实际：在线）");
+    const old = { recordedStatus: "corrected-disconnected" };
+    assert.equal(statusText(old), "维护记录：离线");
+    const html = renderStatisticsHtml({ schema: 1, generatedAt: "t", classroom: { title: "x", id: "c", ended: true }, students: [{ identityId: "001", label: "alpha", recordedStatus: "corrected-disconnected", actualStatus: "online", attendance: { confirmedRounds: 0, totalRounds: 0 }, exerciseSummary: { submitted: 0, total: 0 }, checks: { manual: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 }, automatic: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 }, total: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 } } }] });
+    assert.match(html, /维护记录：离线（快照实际：在线）/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

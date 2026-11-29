@@ -581,6 +581,7 @@ app.whenReady().then(async () => {
     return;
   }
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
+  maintenance.bindClassroom(service);
   gateway = new (require("./gateway.cjs").Gateway)(service);
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");

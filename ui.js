@@ -523,11 +523,12 @@ function renderMembers() {
     const presence = c.presence?.[sid];
     const recentlySeen = presence?.lastSeen && Date.now() - presence.lastSeen < 30000;
     const administered = c.adminConnection?.[sid]?.status;
+    const actualState = c.sessions[sid]
+      ? recentlySeen ? "在线" : "已加入（连接可能中断）"
+      : c.identityArchive?.[sid] ? "曾加入，当前离线" : "从未加入";
     const state = administered
-      ? "维护记录：" + (administered === "connected" ? "在线" : "离线")
-      : c.sessions[sid]
-        ? recentlySeen ? "在线" : "已加入（连接可能中断）"
-        : c.identityArchive?.[sid] ? "曾加入，当前离线" : "从未加入";
+      ? actualState + "（维护记录：" + (administered === "connected" ? "在线" : "离线") + "）"
+      : actualState;
     const attendanceRounds = c.attendance.filter((a) => a.participants?.includes(sid));
     const attendanceYes = attendanceRounds.filter((a) => a.confirmations?.[sid]).length;
     const workRounds = c.exercises.filter((x) => x.participants?.includes(sid));
