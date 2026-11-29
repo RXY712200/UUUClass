@@ -77,3 +77,26 @@ test("remote student status and first frame ACK survive the actual main IPC path
   assert.equal(acks, 1);
   assert.ok(statuses.every((value) => !JSON.stringify(value).includes("t".repeat(20))));
 });
+
+
+test("remote media watchdog preserves business authority while connected", async (t) => {
+  let age = 0, phase = "ready", expired = 0;
+  const remote = await installRemoteStudentMedia({
+    ipcMain: {handle() {}},
+    proxy: {
+      authorityAge: () => age,
+      info: () => ({phase}),
+      expireTeacherAuthority() { expired += 1; phase = "revoked"; },
+    },
+    roles: new Map(),
+    privateLive: null,
+  });
+  t.after(() => remote.close());
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  age = 31000; phase = "ready";
+  await wait(650);
+  assert.equal(expired, 0, "media-only failure with healthy business authority must not revoke");
+  phase = "disconnected";
+  await wait(650);
+  assert.equal(expired, 1, "sustained business authority loss retires the session");
+});

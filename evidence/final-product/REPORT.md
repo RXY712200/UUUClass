@@ -352,3 +352,64 @@ Remaining limits: D2 server runtime/provider/SDK/VPS/RTC and full 15-slot owner
 provisioning remain external; no physical 3–5 computer trial; no installer,
 signing, deployment, manual CI, merge/tag/release, or new distribution zip. The
 shared generic application remains stale until the coordinator's single refresh.
+
+
+## Round1 — combined product completion (PR33)
+
+Existing candidate branch `integration/complete-product-candidate` was taken from
+frozen server head `f844e9ebaa2daeadf7899bad1d293913eda0130a`. Accepted client
+donor PR34 at `77965da345afb348acfd3c41445d20b5406daf1c` was incorporated once by
+a normal two-parent merge commit
+`4b0c3ef31acc70a2291ee084591584b984d109b1` (parents f844e9e and 77965da). No
+donor PR was merged or closed through GitHub, no history was rewritten, and no
+server-owned donor files beyond the accepted composition were edited.
+
+### Teacher-authority loss correction
+
+The PR34 client watchdog had removed `expireTeacherAuthority()` entirely to avoid
+media-only failures revoking a healthy classroom. That left no bounded retirement
+for a genuinely unreachable teacher. The combined client restores a bounded
+business-authority retirement in `integration/media/app-main.mjs`:
+
+- media heartbeat expiry alone only stops receivers and leaves business usable;
+- successful authenticated business commands keep the business connection live;
+- a sustained loss (`authorityAge > 30 s`, the existing reconnect grace) with a
+  non-ready proxy retires the classroom/session, stops receivers and preserves
+  local drafts/history through the existing revoked-view path;
+- a ready proxy at the media-only expiry is never retired.
+
+Focused verification: `round1-combined/authority-loss.log` (media-only loss and
+renewal failure do not end the classroom) and
+`round1-combined/remote-frame-watchdog.log` (media expiry with ready business
+does not revoke; sustained non-ready authority loss does).
+
+### Combined practical verification
+
+- Ordinary local teacher/student flow, attendance, publish, submit, gallery,
+  correction and end: passed (`round1-combined/desktop-smoke.log`).
+- Remote authenticated relay: join, submission, automatic 1280×720 student
+  thumbnail upload, no student local authority, wrong-identity refusal and actual
+  revocation: passed (`round1-combined/transport.log`).
+- Existing accepted client evidence remains in
+  `evidence/final-product/client-round1/` and
+  `evidence/final-product/gui-owner/`.
+
+### Generic application refresh
+
+The existing owner generic application at
+`C:\Users\rxy71\.uuuclass\UUUCLASS-generic` was refreshed once from this combined
+candidate with `stageApplication`. Its `teacher.cmd` and `student.cmd` are present
+and were launched with isolated `UUUCLASS_TEST_USER_DATA`; both opened the actual
+refreshed `UUU课堂 · 教师端` and `UUU课堂 · 学生端` BrowserWindows. Current source
+hashes match the combined candidate for `ui.js`, `main.cjs`, `preview.js` and
+`thumbnails.cjs`; details are in
+`round1-combined/generic-launchers.txt`. Owner private configuration and user
+data were not copied, replaced or deleted, and no synthetic acceptance data was
+written to owner storage.
+
+### Remaining gates
+
+Real provider/SDK/VPS/RTC credentials, full 15-slot owner provisioning, provider
+allowance/rights and physical 3–5-computer acceptance remain external. Round2
+joint media demand/stop/loss/capacity proof, installer/signing, deployment,
+manual CI, merge/tag/release and public Stable release remain outside this round.

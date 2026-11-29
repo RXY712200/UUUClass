@@ -142,6 +142,10 @@ async function waitFor(fn, timeout = 20000) {
       const card = document.querySelector("#gallery article");
       return card?.dataset.thumbnailSource === "uploaded";
     }, null, {timeout: 20000});
+    await teacher.waitForFunction(() => {
+      const img = document.querySelector("#gallery article img");
+      return img && img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720;
+    }, null, {timeout: 10000});
     const remoteThumb = await teacher.evaluate(() => {
       const img = document.querySelector("#gallery article img");
       return {source: img?.closest("article")?.dataset.thumbnailSource, src: img?.src, width: img?.naturalWidth, height: img?.naturalHeight};
