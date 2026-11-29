@@ -23,10 +23,12 @@ test("memory-only admission: healthy, maintain, block, emergency, unknown", () =
   d = policy.evaluate(sample(300), 6000); // 33.6% => maintain
   assert.equal(d.state, "maintain");
   assert.equal(d.expand, false);
-  d = policy.evaluate(sample(200), 7000); // 22.4% => pressure
+  d = policy.evaluate(sample(200), 7000); // 22.4% => pressure, not yet sustained
   assert.equal(d.state, "pressure");
+  assert.equal(d.reclaim, false);
+  d = policy.evaluate(sample(200), 17000);
   assert.equal(d.reclaim, true);
-  d = policy.evaluate(sample(100), 8000); // 11.2% => emergency
+  d = policy.evaluate(sample(100), 18000); // 11.2% => emergency
   assert.equal(d.emergency, true);
   assert.equal(d.reclaim, true);
   d = policy.evaluate(sample(500, false), 9000);
@@ -150,10 +152,11 @@ test("sequential startup permits one pending worker and rolls back a failed post
   admission.evaluate(sample(500), 0);
   const gate = new StartGate({}, admission);
   assert.equal(gate.begin(1000).ok, true);
-  assert.equal(gate.begin(1001).reason, "start-already-pending-or-ready");
+  assert.equal(gate.begin(1001).reason, "start-already-pending");
   assert.equal(gate.confirmReady(6000, sample(500), 100 * MB).ok, true);
   assert.equal(gate.canStartNext(10000), false);
   assert.equal(gate.canStartNext(11000), true);
+  assert.equal(gate.begin(11000).ok, true);
 
   const failing = new StartGate({}, admission);
   failing.begin(20000);

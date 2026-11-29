@@ -14,6 +14,7 @@ export const DEFAULT_POLICY = Object.freeze({
   postReadyMs: 5000,
   recoveryMs: 30000,
   idleMs: 30000,
+  pressureReclaimMs: 10000,
   challengeMs: 10000,
 });
 
@@ -31,14 +32,15 @@ export class MemoryAdmission {
     this.lastState = "unknown";
   }
 
-  reserveBytes() {
-    const proportional = Math.ceil(this.policy.memTotalBytes * this.policy.reserveRatio);
+  reserveBytes(totalBytes = this.policy.memTotalBytes) {
+    const proportional = Math.ceil(totalBytes * this.policy.reserveRatio);
     return Math.max(this.policy.absoluteFloorBytes, proportional);
   }
 
   evaluate(sample, nowMs) {
     if (!sample || !sample.valid || !Number.isFinite(sample.availableBytes) ||
-        !Number.isFinite(sample.totalBytes) || sample.totalBytes <= 0) {
+        !Number.isFinite(sample.totalBytes) || sample.totalBytes <= 0 ||
+        sample.availableBytes < 0 || sample.availableBytes > sample.totalBytes) {
       this.lastState = "unknown";
       this.healthySince = null;
       return { expand: false, reclaim: false, emergency: false, state: "unknown", reason: "invalid-or-missing-telemetry" };
@@ -53,7 +55,7 @@ export class MemoryAdmission {
       state = "emergency"; emergency = true; reclaim = true;
       this.healthySince = null;
     } else if (availableRatio < this.policy.blockRatio) {
-      state = "pressure"; reclaim = true; this.healthySince = null;
+      state = "pressure"; this.healthySince = null;
     } else if (availableRatio <= this.policy.startRatio) {
       state = "maintain"; this.healthySince = null;
     } else {
@@ -66,6 +68,10 @@ export class MemoryAdmission {
       if (this.pressureSince === null) this.pressureSince = nowMs;
     } else {
       this.pressureSince = null;
+    }
+    if (state === "pressure" && this.pressureSince !== null &&
+        nowMs - this.pressureSince >= this.policy.pressureReclaimMs) {
+      reclaim = true;
     }
     this.lastState = state;
     return { expand, reclaim, emergency, state, availableRatio, atFloor, reason: state };
@@ -81,7 +87,7 @@ export class MemoryAdmission {
     const state = this.evaluate(sample, nowMs);
     if (!state.expand) return { ok: false, reason: state.reason };
     const projected = sample.availableBytes - estimateBytes;
-    if (projected < this.reserveBytes()) return { ok: false, reason: "projected-below-reserve" };
+    if (projected < this.reserveBytes(sample.totalBytes)) return { ok: false, reason: "projected-below-reserve" };
     const projectedRatio = ratio(projected, sample.totalBytes);
     if (projectedRatio === null || projectedRatio < this.policy.blockRatio) {
       return { ok: false, reason: "projected-below-block" };
@@ -113,6 +119,8 @@ export function selectRunningWorker(workers, nowMs) {
   const eligible = workers
     .filter((w) => w && w.state === "ready" && w.acceptsViewers !== false)
     .filter((w) => w.currentViewers < w.maxViewers)
+    .filter((w) => w.stale !== true && w.allowanceVerified !== false && w.hardBudgetReached !== true)
+    .filter((w) => Number.isFinite(w.remainingNormalized) && w.remainingNormalized > 0)
     .sort((a, b) => {
       if (b.remainingNormalized !== a.remainingNormalized) return b.remainingNormalized - a.remainingNormalized;
       return a.workerId.localeCompare(b.workerId);
@@ -151,7 +159,11 @@ export class StartGate {
   }
 
   begin(nowMs) {
-    if (this.pending || this.readyAtMs !== null) return { ok: false, reason: "start-already-pending-or-ready" };
+    if (this.pending) return { ok: false, reason: "start-already-pending" };
+    if (this.readyAtMs !== null) {
+      if (!this.canStartNext(nowMs)) return { ok: false, reason: "start-already-pending-or-ready" };
+      this.readyAtMs = null;
+    }
     this.pending = { startedAtMs: nowMs };
     return { ok: true };
   }
