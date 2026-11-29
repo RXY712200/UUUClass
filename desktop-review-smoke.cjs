@@ -9,6 +9,22 @@ const NO_REFERENCE =
   '<!doctype html><html><head><meta charset="utf-8"><title>没有引用</title></head><body><h1>乙的作品</h1></body></html>';
 const LEGACY =
   '<!doctype html><html><head><meta charset="utf-8"><title>旧格式</title></head><body><h1>丙的作品</h1></body></html>';
+async function previewFrame(page, marker) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const frame = page.frames().find((item) => item.url() === "about:srcdoc");
+    if (frame) {
+      const text = await frame
+        .evaluate(
+          () =>
+            document.readyState + "|" + (document.body?.textContent || ""),
+        )
+        .catch(() => "");
+      if (text.includes("complete") && text.includes(marker)) return frame;
+    }
+    await page.waitForTimeout(100);
+  }
+  throw Error("sandboxed preview frame did not load: " + marker);
+}
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-review-"));
   let app;
@@ -114,7 +130,7 @@ const LEGACY =
     await teacher.waitForFunction(() =>
       document.getElementById("preview").srcdoc.includes("甲的作品"),
     );
-    const frame = teacher.frames().find((f) => f.url() === "about:srcdoc");
+    const frame = await previewFrame(teacher, "甲的作品");
     await frame.waitForFunction(
       () => {
         const heading = document.querySelector("h1");
@@ -156,7 +172,8 @@ const LEGACY =
     assert.equal(legacy.legacy, true);
     assert.equal(legacy.external, true);
     assert.equal(legacy.css, "h1{color:purple}");
-    await frame.waitForFunction(
+    const legacyFrame = await previewFrame(teacher, "丙的作品");
+    await legacyFrame.waitForFunction(
       () => {
         const heading = document.querySelector("h1");
         return (
