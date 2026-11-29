@@ -9,6 +9,7 @@ Finite research module for the server-first RTC route. It does not implement a p
 - `docs/S3.md` — Linux encoded relay design, TLS ingest, VPS/live gate.
 - `docs/S4.md` — measured multi-engine capacity, memory-only controller and next gate.
 - `docs/S4_TWO_APP_RUN.md` — bounded two-AppId lifecycle plan and inputs.
+- `docs/S4_SCALE_PLAN.md` — configurable N-worker staged 3/5 AppId plan.
 - `docs/INGEST_PROTOCOL.md` — S.3 framing and handshake.
 - `docs/S3_VPS_CHECKLIST.md` — bounded deployment and resource checklist.
 - `docs/INTEGRATION.md` — S.2 readiness gates and P module mapping.

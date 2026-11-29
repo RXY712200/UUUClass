@@ -31,6 +31,7 @@
 #include <iostream>
 #include <memory>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -70,6 +71,7 @@ struct Worker {
     std::atomic<bool> needs_keyframe{false};
     std::mutex write_mutex;
     int exit_status = -1;
+    uint64_t pss_kb = 0, rss_kb = 0, cpu_ticks_start = 0, cpu_ticks_end = 0;
     ~Worker() { stop_worker(*this); }
 };
 
@@ -325,6 +327,46 @@ bool memory_gate(const char* phase, uint64_t floor_kb, bool require_start_ratio)
     return true;
 }
 
+
+bool sample_worker_resources(Worker& w, bool start) {
+    if (w.pid <= 0) return false;
+    {
+        std::ifstream sm("/proc/" + std::to_string(w.pid) + "/smaps_rollup");
+        std::string key; uint64_t value = 0; std::string unit;
+        std::string line;
+        while (sm >> key >> value >> unit) {
+            if (key == "Pss:") w.pss_kb = value;
+            if (key == "Rss:") w.rss_kb = value;
+        }
+        if (w.rss_kb == 0) {
+            std::ifstream status("/proc/" + std::to_string(w.pid) + "/status");
+            while (std::getline(status, line)) {
+                if (line.rfind("VmRSS:", 0) == 0) {
+                    std::istringstream vs(line.substr(6));
+                    vs >> w.rss_kb;
+                }
+            }
+        }
+    }
+    std::ifstream st("/proc/" + std::to_string(w.pid) + "/stat");
+    std::string line;
+    if (!std::getline(st, line)) return false;
+    std::istringstream iss(line);
+    std::string token;
+    uint64_t ticks = 0;
+    for (int field = 1; field <= 15 && iss >> token; ++field) {
+        if (field == 14 || field == 15) ticks += std::strtoull(token.c_str(), nullptr, 10);
+    }
+    if (start) w.cpu_ticks_start = ticks; else w.cpu_ticks_end = ticks;
+    return true;
+}
+bool read_net(uint64_t& rx, uint64_t& tx) {
+    std::ifstream in("/sys/class/net/eth0/statistics/rx_bytes");
+    if (!(in >> rx)) return false;
+    std::ifstream out("/sys/class/net/eth0/statistics/tx_bytes");
+    return static_cast<bool>(out >> tx);
+}
+
 std::string config_value(const std::string& path, const std::string& key) {
     std::ifstream in(path);
     std::string line;
@@ -335,13 +377,10 @@ std::string config_value(const std::string& path, const std::string& key) {
     }
     return {};
 }
-bool live_config_ok(const std::string& a, const std::string& b, int max_seconds) {
+bool live_config_ok(const std::vector<std::string>& configs, int max_seconds) {
     const char* allowed_env = std::getenv("UUUCLASS_S4_ALLOWED_APP_IDS");
     if (!allowed_env || !*allowed_env) { std::cerr << "live refused: UUUCLASS_S4_ALLOWED_APP_IDS missing\n"; return false; }
     const std::string allowed = allowed_env;
-    const std::string a_id = config_value(a, "APP_ID");
-    const std::string b_id = config_value(b, "APP_ID");
-    if (a_id.empty() || b_id.empty() || a_id == b_id) { std::cerr << "live refused: distinct AppIds required\n"; return false; }
     auto listed = [&](const std::string& id) {
         std::string::size_type pos = 0;
         while (pos <= allowed.size()) {
@@ -353,15 +392,14 @@ bool live_config_ok(const std::string& a, const std::string& b, int max_seconds)
         }
         return false;
     };
-    if (!listed(a_id) || !listed(b_id)) { std::cerr << "live refused: AppId not allowed\n"; return false; }
     int total_budget = 0;
-    for (const std::string& path : {a, b}) {
-        const std::string sub_user = config_value(path, "SUBSCRIBER_USER_ID");
-        const std::string sub_token = config_value(path, "SUBSCRIBER_TOKEN");
-        // Publisher-only temporary configs are allowed on the VPS; subscriber
-        // credentials are validated at the local receiver preflight and never
-        // copied here. If either subscriber field is present, both must be.
-        if (sub_user.empty() != sub_token.empty()) { std::cerr << "live refused: partial subscriber config\n"; return false; }
+    std::vector<std::string> ids;
+    for (const auto& path : configs) {
+        if (access(path.c_str(), R_OK) != 0) { std::cerr << "live refused: unreadable config\n"; return false; }
+        const std::string id = config_value(path, "APP_ID");
+        if (id.empty() || !listed(id)) { std::cerr << "live refused: AppId missing/not allowed\n"; return false; }
+        for (const auto& prior : ids) if (prior == id) { std::cerr << "live refused: duplicate AppId\n"; return false; }
+        ids.push_back(id);
         const std::string sec = config_value(path, "MAX_SECONDS");
         const std::string bud = config_value(path, "BUDGET_PARTICIPANT_MINUTES");
         if (sec.empty() || bud.empty() || std::atoi(sec.c_str()) <= 0 ||
@@ -374,7 +412,6 @@ bool live_config_ok(const std::string& a, const std::string& b, int max_seconds)
     if (total_budget > 8) { std::cerr << "live refused: aggregate budget above 8\n"; return false; }
     return true;
 }
-
 bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
     size_t done = 0;
     while (done < size) {
@@ -387,91 +424,131 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::string cert, key, ca, worker1, worker2, worker1_config, worker2_config, client_cn = "teacher-test", ready_file;
-    int port = 19449, delay1_ms = 0, delay2_ms = 0, max_seconds = 60;
+    std::string cert, key, ca, client_cn = "teacher-test", ready_file;
+    std::string worker_binary, worker_configs_csv, worker1_config, worker2_config;
+    std::string worker1, worker2;
+    int port = 19449, max_seconds = 60, worker_count = 0;
+    int delay1_ms = 0, delay2_ms = 0;
     uint64_t floor_kb = 200 * 1024;
+    uint64_t startup_reserve_kb = 20 * 1024;
     bool allow_live = false;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--cert") && i + 1 < argc) cert = argv[++i];
         else if (!std::strcmp(argv[i], "--key") && i + 1 < argc) key = argv[++i];
         else if (!std::strcmp(argv[i], "--ca") && i + 1 < argc) ca = argv[++i];
+        else if (!std::strcmp(argv[i], "--worker-binary") && i + 1 < argc) worker_binary = argv[++i];
         else if (!std::strcmp(argv[i], "--worker1") && i + 1 < argc) worker1 = argv[++i];
         else if (!std::strcmp(argv[i], "--worker2") && i + 1 < argc) worker2 = argv[++i];
+        else if (!std::strcmp(argv[i], "--worker-configs") && i + 1 < argc) worker_configs_csv = argv[++i];
         else if (!std::strcmp(argv[i], "--worker1-config") && i + 1 < argc) worker1_config = argv[++i];
         else if (!std::strcmp(argv[i], "--worker2-config") && i + 1 < argc) worker2_config = argv[++i];
+        else if (!std::strcmp(argv[i], "--workers") && i + 1 < argc) worker_count = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--port") && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--client-cn") && i + 1 < argc) client_cn = argv[++i];
         else if (!std::strcmp(argv[i], "--allow-live")) allow_live = true;
         else if (!std::strcmp(argv[i], "--worker1-delay-ms") && i + 1 < argc) delay1_ms = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--worker2-delay-ms") && i + 1 < argc) delay2_ms = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--floor-kb") && i + 1 < argc) floor_kb = std::strtoull(argv[++i], nullptr, 10);
+        else if (!std::strcmp(argv[i], "--startup-reserve-kb") && i + 1 < argc) startup_reserve_kb = std::strtoull(argv[++i], nullptr, 10);
         else if (!std::strcmp(argv[i], "--seconds") && i + 1 < argc) max_seconds = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ready-file") && i + 1 < argc) ready_file = argv[++i];
     }
-    if (cert.empty() || key.empty() || ca.empty() || worker1.empty() || worker2.empty()) {
-        std::cerr << "usage: --cert --key --ca --worker1 --worker2 [--worker1-config --worker2-config] [--port] [--client-cn]\n";
+    std::vector<std::string> configs;
+    if (!worker_configs_csv.empty()) {
+        std::string::size_type pos = 0;
+        while (pos <= worker_configs_csv.size()) {
+            const auto comma = worker_configs_csv.find(',', pos);
+            configs.push_back(worker_configs_csv.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos));
+            if (comma == std::string::npos) break;
+            pos = comma + 1;
+        }
+    }
+    if (!worker1_config.empty()) configs.push_back(worker1_config);
+    if (!worker2_config.empty()) configs.push_back(worker2_config);
+    if (worker_binary.empty()) worker_binary = !worker1.empty() ? worker1 : worker2;
+    if (configs.empty()) {
+        if (worker_count == 0) worker_count = 2;
+    } else {
+        if (worker_count != 0 && worker_count != static_cast<int>(configs.size())) {
+            std::cerr << "worker count/config mismatch\n"; return 2;
+        }
+        worker_count = static_cast<int>(configs.size());
+    }
+    if (worker_count < 1 || worker_count > 15) { std::cerr << "worker count must be 1..15\n"; return 2; }
+    if (cert.empty() || key.empty() || ca.empty() || worker_binary.empty()) {
+        std::cerr << "usage: --cert --key --ca --worker-binary [--workers N | --worker-configs a,b,...] [--port] [--allow-live] [--ready-file]\n";
         return 2;
     }
 
     signal(SIGPIPE, SIG_IGN);
     const auto supervisor_start = std::chrono::steady_clock::now();
-    const bool live = !worker1_config.empty() || !worker2_config.empty();
+    const bool live = !configs.empty();
     if (live) {
         const char* env = std::getenv("UUUCLASS_S4_LIVE");
         if (!allow_live || !env || std::string(env) != "1") {
             std::cerr << "live refused: requires --allow-live and UUUCLASS_S4_LIVE=1\n";
             return 3;
         }
-        if (worker1_config.empty() || worker2_config.empty() ||
-            access(worker1_config.c_str(), R_OK) != 0 || access(worker2_config.c_str(), R_OK) != 0) {
-            std::cerr << "live refused: two readable configs required\n";
-            return 3;
-        }
         if (max_seconds <= 0 || max_seconds > 60) { std::cerr << "live refused: deadline\n"; return 3; }
-        if (!live_config_ok(worker1_config, worker2_config, max_seconds)) return 3;
+        if (!live_config_ok(configs, max_seconds)) return 3;
     }
-    if (floor_kb < 200 * 1024) {
-        std::cerr << "floor below fixed 200 MiB refused\n";
-        return 3;
-    }
+    if (floor_kb < 200 * 1024) { std::cerr << "floor below fixed 200 MiB refused\n"; return 3; }
     uint64_t watch_total = 0, watch_avail = 0;
-    if (!read_mem(watch_total, watch_avail) || watch_avail < floor_kb) {
+    if (!read_mem(watch_total, watch_avail) || watch_avail < floor_kb + startup_reserve_kb) {
         std::cerr << "memory admission failed before startup\n"; return 3;
     }
     MemoryWatch watchdog(floor_kb, watch_total);
-    Worker w1{"worker-1"}, w2{"worker-2"};
+    uint64_t net_rx_start = 0, net_tx_start = 0, net_rx_end = 0, net_tx_end = 0;
+    read_net(net_rx_start, net_tx_start);
+
+    std::vector<std::unique_ptr<Worker>> workers;
+    workers.reserve(static_cast<size_t>(worker_count));
+    for (int i = 0; i < worker_count; ++i) {
+        auto w = std::make_unique<Worker>();
+        w->id = "worker-" + std::to_string(i + 1);
+        workers.push_back(std::move(w));
+    }
+    auto stop_all = [&]() { for (auto& w : workers) stop_worker(*w); };
+    auto any_keyframe = [&]() {
+        bool need = false;
+        for (auto& w : workers) need = w->needs_keyframe.exchange(false) || need;
+        return need;
+    };
     const auto hard_deadline = supervisor_start + std::chrono::seconds(max_seconds);
     auto start_workers = [&]() -> bool {
-        // Sequential startup with admission and post-READY observation.
-        if (std::chrono::steady_clock::now() >= hard_deadline) { std::cerr << "hard deadline before worker start\n"; return false; }
-        if (watchdog.low.load() || !memory_gate("before-worker-1", floor_kb, true) ||
-            !spawn_worker(w1, worker1, worker1_config, live, delay1_ms)) {
-            std::cerr << "worker-1 READY failed\n";
-            return false;
+        for (int i = 0; i < worker_count; ++i) {
+            if (std::chrono::steady_clock::now() >= hard_deadline) { std::cerr << "hard deadline before worker start\n"; return false; }
+            uint64_t total = 0, avail = 0;
+            if (watchdog.low.load() || !read_mem(total, avail) || avail < floor_kb + startup_reserve_kb ||
+                static_cast<double>(avail) / static_cast<double>(total) < 0.35) {
+                std::cerr << "memory reserve/start-ratio admission failed for " << workers[i]->id << "\n";
+                return false;
+            }
+            const int delay = i == 0 ? delay1_ms : (i == 1 ? delay2_ms : 0);
+            const std::string cfg = live ? configs[static_cast<size_t>(i)] : std::string();
+            if (!spawn_worker(*workers[i], worker_binary, cfg, live, delay)) {
+                std::cerr << workers[i]->id << " READY failed\n";
+                return false;
+            }
+            sample_worker_resources(*workers[i], true);
+            // Sequential post-READY observation: 5s live, shorter offline.
+            usleep(live ? 5 * 1000 * 1000 : 300 * 1000);
+            if (watchdog.low.load()) { std::cerr << "memory watchdog low after " << workers[i]->id << "\n"; return false; }
         }
-        usleep(300000);
-        if (!memory_gate("after-worker-1", floor_kb, false) ||
-            !memory_gate("before-worker-2", floor_kb, true) ||
-            !spawn_worker(w2, worker2, worker2_config, live, delay2_ms)) {
-            std::cerr << "worker-2 READY failed\n";
-            return false;
-        }
-        usleep(300000);
-        if (watchdog.low.load() || !memory_gate("after-worker-2", floor_kb, false)) return false;
-        std::cout << "supervisor: both workers READY live=" << (live ? "1" : "0") << "\n";
+        std::cout << "supervisor: workers READY=" << worker_count << " live=" << (live ? "1" : "0") << "\n";
         return true;
     };
-    if (!live && !start_workers()) return 3;
+    if (!live && !start_workers()) { stop_all(); return 3; }
 
     SSL_CTX* ctx = SSL_CTX_new(TLS_server_method());
-    if (!ctx) return 4;
+    if (!ctx) { stop_all(); return 4; }
     SSL_CTX_set_min_proto_version(ctx, TLS1_3_VERSION);
     if (SSL_CTX_use_certificate_file(ctx, cert.c_str(), SSL_FILETYPE_PEM) != 1 ||
         SSL_CTX_use_PrivateKey_file(ctx, key.c_str(), SSL_FILETYPE_PEM) != 1 ||
         SSL_CTX_check_private_key(ctx) != 1 ||
         SSL_CTX_load_verify_locations(ctx, ca.c_str(), nullptr) != 1) {
         std::cerr << "TLS inputs invalid\n";
-        SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 5;
+        SSL_CTX_free(ctx); stop_all(); return 5;
     }
     SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER | SSL_VERIFY_FAIL_IF_NO_PEER_CERT, nullptr);
     const int listener = socket(AF_INET, SOCK_STREAM, 0);
@@ -484,58 +561,54 @@ int main(int argc, char** argv) {
     if (bind(listener, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
         listen(listener, 1) != 0) {
         std::cerr << "bind failed\n";
-        close(listener); SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 6;
+        close(listener); SSL_CTX_free(ctx); stop_all(); return 6;
     }
     if (!ready_file.empty()) { std::ofstream rf(ready_file); rf << "LISTENER_READY\n"; }
     pollfd pfd{listener, POLLIN, 0};
     const int accept_remaining = static_cast<int>(std::max<int64_t>(1, std::chrono::duration_cast<std::chrono::milliseconds>(hard_deadline - std::chrono::steady_clock::now()).count()));
-    if (poll(&pfd, 1, std::min(30000, accept_remaining)) <= 0) { close(listener); SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 7; }
+    if (poll(&pfd, 1, std::min(30000, accept_remaining)) <= 0) { close(listener); SSL_CTX_free(ctx); stop_all(); return 7; }
     const int client = accept(listener, nullptr, nullptr);
     close(listener);
-    if (client < 0) { SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 8; }
+    if (client < 0) { SSL_CTX_free(ctx); stop_all(); return 8; }
     timeval tv{2, 0};
     setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
     setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     SSL* ssl = SSL_new(ctx);
     SSL_set_fd(ssl, client);
-    if (SSL_accept(ssl) != 1) { std::cerr << "TLS accept failed\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 9; }
+    if (SSL_accept(ssl) != 1) { std::cerr << "TLS accept failed\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 9; }
     X509* peer = SSL_get_peer_certificate(ssl);
     char cn[256]{};
-    if (!peer) return 10;
+    if (!peer) { SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 10; }
     X509_NAME_get_text_by_NID(X509_get_subject_name(peer), NID_commonName, cn, sizeof(cn));
     X509_free(peer);
-    if (client_cn != cn) { std::cerr << "client CN mismatch\n"; return 11; }
+    if (client_cn != cn) { std::cerr << "client CN mismatch\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 11; }
 
     std::array<uint8_t, uuuclass::s3::kHeaderSize> header{};
-    if (!read_exact_ssl(ssl, header.data(), header.size())) return 12;
+    if (!read_exact_ssl(ssl, header.data(), header.size())) { SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 12; }
     const uint32_t hello_size = uuuclass::s3::read_u32(header.data() + 24);
-    if (hello_size != 16) { std::cerr << "HELLO size rejected\n"; return 13; }
+    if (hello_size != 16) { std::cerr << "HELLO size rejected\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 13; }
     std::vector<uint8_t> hello_bytes(header.begin(), header.end());
     hello_bytes.resize(hello_bytes.size() + hello_size);
-    if (hello_size && !read_exact_ssl(ssl, hello_bytes.data() + uuuclass::s3::kHeaderSize, hello_size)) return 13;
+    if (hello_size && !read_exact_ssl(ssl, hello_bytes.data() + uuuclass::s3::kHeaderSize, hello_size)) { SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 13; }
     uuuclass::s3::Frame hello;
     if (!uuuclass::s3::decode(hello_bytes.data(), hello_bytes.size(), hello).ok ||
         hello.type != uuuclass::s3::FrameType::Hello || hello.payload.size() != 16) {
-        std::cerr << "HELLO malformed\n"; return 14;
+        std::cerr << "HELLO malformed\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 14;
     }
     if (hello.sha256 != sha256_bytes(hello.payload.data(), hello.payload.size())) {
-        std::cerr << "HELLO hash mismatch\n"; return 14;
+        std::cerr << "HELLO hash mismatch\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 14;
     }
     const uint32_t width = uuuclass::s3::read_u32(hello.payload.data());
     const uint32_t height = uuuclass::s3::read_u32(hello.payload.data() + 4);
     const uint32_t fps = uuuclass::s3::read_u32(hello.payload.data() + 8);
     const uint32_t codec = uuuclass::s3::read_u32(hello.payload.data() + 12);
     if (width != 1920 || height != 1080 || fps < 5 || fps > 30 || codec != 1) {
-        std::cerr << "HELLO fields rejected\n"; return 14;
+        std::cerr << "HELLO fields rejected\n"; SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 14;
     }
-    // Live workers must not initialize the SDK until mTLS and HELLO have been
-    // authenticated and validated.
-    if (live && !start_workers()) return 3;
+    if (live && !start_workers()) { SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 3; }
 
-    auto ready = uuuclass::s3::encode([] {
-        uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::Ready; return f;
-    }());
-    if (SSL_write(ssl, ready.data(), static_cast<int>(ready.size())) <= 0) return 15;
+    auto ready = uuuclass::s3::encode([] { uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::Ready; return f; }());
+    if (SSL_write(ssl, ready.data(), static_cast<int>(ready.size())) <= 0) { SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 15; }
 
     uint64_t last_sequence = 0;
     int64_t last_timestamp = -1;
@@ -545,7 +618,7 @@ int main(int argc, char** argv) {
     bool stop_received = false;
     const auto run_deadline = supervisor_start + std::chrono::seconds(max_seconds);
     while (std::chrono::steady_clock::now() < run_deadline) {
-        if (watchdog.low.load() || !memory_gate("runtime", floor_kb, false)) { protocol_failed = true; break; }
+        if (watchdog.low.load()) { std::cerr << "memory watchdog low during run\n"; protocol_failed = true; break; }
         if (!read_exact_ssl(ssl, header.data(), header.size())) break;
         const uint32_t size = uuuclass::s3::read_u32(header.data() + 24);
         if (size > uuuclass::s3::kMaxPayloadBytes) { std::cerr << "oversize frame\n"; protocol_failed = true; break; }
@@ -575,46 +648,43 @@ int main(int argc, char** argv) {
         if (idr) synchronized = true;
         last_sequence = frame.sequence;
         last_timestamp = frame.timestamp_us;
-        for (Worker* w : {&w1, &w2}) {
-            if (!w->alive.load()) continue;
-            enqueue(*w, bytes, frame.sequence, frame.sha256, idr);
-        }
-        if (w1.needs_keyframe.exchange(false) || w2.needs_keyframe.exchange(false)) {
-            auto kf = uuuclass::s3::encode([] {
-                uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::KeyframeRequest; return f;
-            }());
+        for (auto& w : workers) if (w->alive.load()) enqueue(*w, bytes, frame.sequence, frame.sha256, idr);
+        if (any_keyframe()) {
+            auto kf = uuuclass::s3::encode([] { uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::KeyframeRequest; return f; }());
             if (SSL_write(ssl, kf.data(), static_cast<int>(kf.size())) <= 0) { protocol_failed = true; break; }
             std::cerr << "keyframe requested after bounded queue drop\n";
         }
         accepted++;
     }
     SSL_shutdown(ssl); SSL_free(ssl); close(client); SSL_CTX_free(ctx);
-    // Give healthy writer queues a bounded chance to drain before termination.
     const auto drain_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (std::chrono::steady_clock::now() < drain_deadline) {
         bool busy = false;
-        for (Worker* w : {&w1, &w2}) {
-            std::lock_guard<std::mutex> lock(w->mutex);
-            if (!w->queue.empty()) busy = true;
-        }
+        for (auto& w : workers) { std::lock_guard<std::mutex> lock(w->mutex); if (!w->queue.empty()) busy = true; }
         if (!busy) break;
         usleep(50000);
     }
-    const uint64_t r1 = w1.received.load();
-    const uint64_t r2 = w2.received.load();
-    const uint64_t d1 = w1.dropped.load();
-    const uint64_t d2 = w2.dropped.load();
-    const bool alive1 = w1.alive.load();
-    const bool alive2 = w2.alive.load();
-    stop_worker(w1); stop_worker(w2);
-    const bool exit_ok = w1.exit_status == 0 && w2.exit_status == 0;
-    std::cout << "supervisor: accepted=" << accepted << " worker1=" << r1 << " worker2=" << r2
-              << " dropped1=" << d1 << " dropped2=" << d2
-              << " recovery1=" << w1.recovery_idrs.load() << " recovery2=" << w2.recovery_idrs.load()
-              << " alive1=" << alive1 << " alive2=" << alive2
-              << " exit1=" << w1.exit_status << " exit2=" << w2.exit_status
-              << " stop=" << stop_received
-              << " protocol_failed=" << protocol_failed << "\n";
-    return (accepted > 0 && r1 == accepted && r2 == accepted && alive1 && alive2 &&
-            exit_ok && stop_received && !protocol_failed) ? 0 : 16;
+    bool all_alive = true;
+    for (auto& w : workers) { if (!w->alive.load()) all_alive = false; sample_worker_resources(*w, false); }
+    read_net(net_rx_end, net_tx_end);
+    stop_all();
+    bool all_exact = true;
+    bool all_exit = true;
+    for (auto& w : workers) {
+        std::cout << "worker " << w->id << " received=" << w->received.load()
+                  << " dropped=" << w->dropped.load()
+                  << " recovery=" << w->recovery_idrs.load()
+                  << " exit=" << w->exit_status
+                  << " pss_kb=" << w->pss_kb << " rss_kb=" << w->rss_kb
+                  << " cpu_ticks=" << (w->cpu_ticks_end >= w->cpu_ticks_start ? w->cpu_ticks_end - w->cpu_ticks_start : 0)
+                  << "\n";
+        if (w->received.load() != accepted) all_exact = false;
+        if (w->exit_status != 0) all_exit = false;
+    }
+    std::cout << "supervisor: net_rx_delta=" << (net_rx_end >= net_rx_start ? net_rx_end - net_rx_start : 0)
+              << " net_tx_delta=" << (net_tx_end >= net_tx_start ? net_tx_end - net_tx_start : 0) << "\n";
+    std::cout << "supervisor: accepted=" << accepted << " workers=" << worker_count
+              << " all_exact=" << all_exact << " all_exit=" << all_exit
+              << " stop=" << stop_received << " protocol_failed=" << protocol_failed << "\n";
+    return (accepted > 0 && all_exact && all_exit && all_alive && stop_received && !protocol_failed) ? 0 : 16;
 }
