@@ -110,3 +110,44 @@ test("profile accepts full 15-slot pool and rejects a reduced overflow", () => {
 });
 
 
+
+
+test("ordinary profile save and public merge preserve main-owned protected values", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-protected-preserve-"));
+  try {
+    const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    const handlers = new Map(), roles = new Map([[1, "teacher"]]);
+    registerServerProfileIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom, storeFile: storePath(dir), startupSelectedId: "" });
+    const frame = {}, event = { senderFrame: frame, sender: { id: 1, mainFrame: frame } };
+    const first = handlers.get("server-profiles-save")(event, {
+      name: "Protected", mode: "volcengine-vps", endpoint: "https://p.example.test",
+      relayConfigPath: "C:\\protected\\frpc.toml", tlsKeyPath: "C:\\protected\\key.pem",
+      hostCapability: "x".repeat(48), liveIngress: { host: "127.0.0.1", port: 9000 },
+    });
+    const id = first.profiles[0].id;
+    assert.doesNotMatch(JSON.stringify(first), /frpc\.toml|key\.pem|x{48}|127\.0\.0\.1/);
+    handlers.get("server-profiles-save")(event, {
+      id, name: "Protected renamed", mode: "volcengine-vps", endpoint: "https://p2.example.test",
+    });
+    const stored = loadStore(storePath(dir)).profiles[0];
+    assert.equal(stored.relayConfigPath, "C:\\protected\\frpc.toml");
+    assert.equal(stored.tlsKeyPath, "C:\\protected\\key.pem");
+    assert.equal(stored.hostCapability.length, 48);
+    assert.deepEqual(stored.liveIngress, { host: "127.0.0.1", port: 9000 });
+    const exported = handlers.get("server-profiles-export")(event);
+    assert.doesNotMatch(exported, /frpc\.toml|key\.pem|x{48}|127\.0\.0\.1/);
+    handlers.get("server-profiles-import")(event, exported, true);
+    const merged = loadStore(storePath(dir)).profiles[0];
+    assert.equal(merged.relayConfigPath, "C:\\protected\\frpc.toml");
+    assert.equal(merged.hostCapability.length, 48);
+    handlers.get("server-profiles-save")(event, {
+      id, name: "Protected renamed", mode: "volcengine-vps", endpoint: "https://p2.example.test",
+      clearProtected: ["relayConfigPath", "tlsKeyPath", "hostCapability", "liveIngress"],
+    });
+    const cleared = loadStore(storePath(dir)).profiles[0];
+    assert.equal(cleared.relayConfigPath, "");
+    assert.equal(cleared.tlsKeyPath, "");
+    assert.equal(cleared.hostCapability, "");
+    assert.equal(cleared.liveIngress, null);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

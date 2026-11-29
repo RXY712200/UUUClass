@@ -31,6 +31,7 @@ require(path.join(application,'main.cjs'));
    const teacher=activeWindow;const created=await api.act('create',{title:'D1 staged closure'});assert.equal(created.classes.at(-1).teacherVersion,'0.1.0');
    assert.equal((await api.media('state')).state,'stopped');await assert.rejects(api.media('start',{sourceToken:'missing'}),/not provisioned/);
    await api.student();activeWindow=windows[1];assert.ok(activeWindow);
+   const joined=await api.act('join',{id:'001',name:'Synthetic',token:'synthetic-token'});assert.ok(joined.identity);
    const saved=await api.saveLocalSource({filePath:path.join(data,'local-work.html'),html:'<!doctype html><h1>Local</h1>',cssMode:'external',cssFilename:'lesson.css',css:'h1{color:red}'});
    assert.match(fs.readFileSync(saved.path,'utf8'),/Local/);assert.equal(fs.readFileSync(saved.cssPath,'utf8'),'h1{color:red}');
    await assert.rejects(api.media('start',{sourceToken:'x'}),/Teacher/);

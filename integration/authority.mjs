@@ -468,6 +468,26 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       try {
         classroom.act("heartbeat", bound);
       } catch {}
+      if (["mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation)) {
+        if (!media)
+          return { ok: false, error: { code: "MEDIA_UNAVAILABLE", message: "Media not provisioned" }, revision: revision() };
+        try {
+          if (operation === "mediaGrantClaim") {
+            const grant = await media.grantForStudent(record);
+            // The private grant is returned only over this authenticated student
+            // transport; it is never placed in the classroom snapshot/renderer.
+            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
+          }
+          if (operation === "mediaGrantRenew") {
+            const grant = await media.grantRenew(record, args || {});
+            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
+          }
+          const retirement = await media.grantRetire(record, args || {});
+          return { ok: true, readOnly: true, result: retirement, revision: revision() };
+        } catch (error) {
+          return { ok: false, error: { code: "MEDIA_REFUSED", message: error.message }, revision: revision() };
+        }
+      }
       if (operation === "state") {
         // Bounded, validated save hints ride the read-only poll so remote seat
         // protection matches the local A behaviour. Liveness stays distinct.

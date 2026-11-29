@@ -16,6 +16,7 @@ const {
   renderStatisticsHtml,
   createStatisticsScheduler,
   createPromptBookkeeper,
+  hasStatisticsWork,
 } = require("./statistics.cjs");
 const { readSourceFile, writeSourceFile } = require("./local-source.cjs");
 const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
@@ -53,6 +54,8 @@ let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 let transportRoute = argValue("route", "UUUCLASS_ROUTE");
 let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
+const mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
+const mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
 let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
 const statsPrompted = createPromptBookkeeper();
 function statisticsTempDir() {
@@ -64,6 +67,9 @@ function currentClassroom() {
   } catch {
     return null;
   }
+}
+function shouldPromptStatistics(c) {
+  return !!c && hasStatisticsWork(c) && statsPrompted.shouldPrompt(c.id);
 }
 async function saveStatisticsDialog(win) {
   const current = currentClassroom();
@@ -115,7 +121,8 @@ async function confirmDirtyForUpdate(win) {
   });
   if (response === 2) return false;
   if (response === 1) {
-    win.__localDirty = false;
+    // Do not erase the dirty flag before shutdown is actually committed. If
+    // the update aborts while this window stays alive, the edits still count.
     return true;
   }
   return await new Promise((resolve) => {
@@ -131,7 +138,7 @@ async function confirmDirtyForUpdate(win) {
 }
 async function promptStatisticsSave(win) {
   const current = currentClassroom();
-  if (!current || !statsPrompted.shouldPrompt(current.id)) return "skipped";
+  if (!shouldPromptStatistics(current)) return "skipped";
   const { response } = await dialog.showMessageBox(win || undefined, {
     type: "question",
     title: "保存学生统计",
@@ -212,6 +219,7 @@ function registerLocalSourceIpc() {
   ipcMain.on("local-save-done", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) return;
     const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) win.__localDirty = false;
     if (win?.__updateSaveResolve) {
       const resolve = win.__updateSaveResolve;
       win.__updateSaveResolve = null;
@@ -373,7 +381,7 @@ function open(role) {
   roles.set(client, role);
   if (role === "student") {
     w.on("close", async (event) => {
-      if (w.__forceClose || !w.__localDirty) return;
+      if (w.__forceClose || w.__updateQuitConfirmed || !w.__localDirty) return;
       event.preventDefault();
       const { response } = await dialog.showMessageBox(w, {
         type: "question",
@@ -397,7 +405,7 @@ function open(role) {
     w.on("close", async (event) => {
       if (w.__forceClose) return;
       const current = currentClassroom();
-      if (!current || !statsPrompted.shouldPrompt(current.id)) return;
+      if (!shouldPromptStatistics(current)) return;
       event.preventDefault();
       const decision = await promptStatisticsSave(w);
       if (decision === "cancel" || decision === "error") return;
@@ -593,7 +601,21 @@ app.whenReady().then(async () => {
         diagnostics?.log("warn", "student", "join", { phase: "rejected", error: error.message });
       }
     }
-    remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles});
+    let privateLive = null;
+    if (mediaSdkDirectory && mediaHelperPath) {
+      privateLive = {
+        sdkDirectory: mediaSdkDirectory,
+        approved: true,
+        fixture: false,
+        port: {
+          ready: () => studentProxy.info().phase === "ready",
+          acquire: (binding) => studentProxy.claimMediaGrant(binding),
+          renew: (id, binding, proof) => studentProxy.renewMediaGrant(id, binding, proof),
+          retire: (id, binding, proof) => studentProxy.retireMediaGrant(id, binding, proof),
+        },
+      };
+    }
+    remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles,privateLive,helperPath:mediaHelperPath});
     ipcMain.handle("command", async (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw Error("Frame access denied");
@@ -669,8 +691,14 @@ app.whenReady().then(async () => {
       prepareQuit: async () => {
         const studentWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "student");
         if (!(await confirmDirtyForUpdate(studentWindow))) return false;
+        if (studentWindow) studentWindow.__updateQuitConfirmed = true;
         studentProxy?.close();
         return true;
+      },
+      onCancel: () => {
+        for (const w of BrowserWindow.getAllWindows()) {
+          w.__updateQuitConfirmed = false;
+        }
       },
     });
     globalThis.__uuuclassCanUpdate = studentUpdateHooks.canUpdate;
@@ -737,7 +765,7 @@ app.whenReady().then(async () => {
   // fail-closed until an actual backend is provisioned.
   // No live media configuration is invented for an unavailable backend.
   const mediaConfigPath = argValue("media-config");
-  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath});
+  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath,profile:serverProfileStartup});
   registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
   registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "", dialog });
   const updateHooks = createUpdateHooks({
@@ -755,7 +783,14 @@ app.whenReady().then(async () => {
       await mediaMain.shutdown().catch(() => {});
       await stopOwnedRelay();
       maintenance.clear();
+      for (const w of BrowserWindow.getAllWindows()) w.__updateQuitConfirmed = true;
       return true;
+    },
+    onCancel: () => {
+      for (const w of BrowserWindow.getAllWindows()) {
+        w.__updateQuitConfirmed = false;
+        w.__updateDirtyDiscard = false;
+      }
     },
   });
   globalThis.__uuuclassCanUpdate = updateHooks.canUpdate;
@@ -943,7 +978,7 @@ app.whenReady().then(async () => {
   registerLocalSourceIpc();
   open(process.argv.includes("student") || explicitStudent ? "student" : "teacher");
 });
-app.on("second-instance", (_, args) => {
+if (!process.env.UUUCLASS_PACKAGED_ENTRY) app.on("second-instance", (_, args) => {
   const packaged = process.env.UUUCLASS_PACKAGED_ENTRY === "1";
   const requested = packaged
     ? (explicitStudent ? "student" : "teacher")

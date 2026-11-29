@@ -103,7 +103,8 @@ test("the renderer and main process wire the tested helpers and scheduler", () =
   const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   assert.match(main, /statisticsScheduler\.tick\(currentClassroom\(\)\)/);
   assert.match(main, /decision === "cancel"/);
-  assert.match(main, /shouldPrompt\(current\.id\)\) return;/);
+  assert.match(main, /shouldPromptStatistics\(current\)\) return;/);
+  assert.match(main, /hasStatisticsWork\(c\)/);
   assert.equal(
     /if \(!current \|\| current\.ended \|\| !statsPrompted\.shouldPrompt/.test(main),
     false,

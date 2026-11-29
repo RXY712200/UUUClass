@@ -3,7 +3,7 @@ import {timingSafeEqual,randomUUID} from 'node:crypto';
 import {io} from 'socket.io-client';
 
 const NS='/uuu-media-host-v1';
-const bounded=x=>Buffer.byteLength(JSON.stringify(x))<=8192;
+const bounded=(x,max=8192)=>Buffer.byteLength(JSON.stringify(x))<=max;
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 // Private host credential is NEVER part of a classroom join bundle or renderer state.
 export class TeacherServerLink extends EventEmitter {
@@ -19,15 +19,22 @@ export class TeacherServerLink extends EventEmitter {
   }
   async rpc(op,body={}){
     if(!this.socket?.connected)throw Error('Configured Linux media host is not connected');
-    if(this.pending>=128||!bounded(body))throw Error('Media host request bound');
+    const limit=op.startsWith('grant')?16384:8192;
+    if(this.pending>=128||!bounded(body,limit))throw Error('Media host request bound');
     this.pending++;
     try{return await new Promise((resolve,reject)=>this.socket.timeout(op==='stop'?30000:8000).emit('media:control',{request:randomUUID(),op,body},(error,result)=>error?reject(Error('Media host ACK deadline')):result?.ok===false?reject(Error(result.reason||'Media host refused')):resolve(result)));}
     finally{this.pending--;}
   }
-  async start(scope){const result=await this.rpc('start',scope);return {ingress:{...result.ingress,...this.ingressConfig},noRoom:true};}
+  async start(scope){const result=await this.rpc('start',scope);if(!result?.ingress||typeof result.ingress!=='object')throw Error('Media host did not return an ingress');return {ingress:{...result.ingress,...this.ingressConfig},noRoom:scope?.mode==='no-room'};}
   request(body){return this.rpc('command',body);}
   renew(body){return this.rpc('renew',body);}
   finishStop(body){return this.rpc('finishStop',body);}
+  async status(body={}){return (await this.rpc('status',body))?.result||null;}
+  async grantIssue(body){return (await this.rpc('grantIssue',body))?.result;}
+  async grantClaim(body){return (await this.rpc('grantClaim',body))?.result;}
+  async grantRenew(body){return (await this.rpc('grantRenew',body))?.result;}
+  async grantRetire(body){return (await this.rpc('grantRetire',body))?.result;}
+  async retire(body){return (await this.rpc('retire',body))?.result;}
   stop(body){return this.socket?.connected?this.rpc('stop',body):Promise.reject(Error('Server cleanup unconfirmed; server lease must expire'));}
 }
 

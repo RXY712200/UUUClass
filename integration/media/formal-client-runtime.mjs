@@ -23,6 +23,6 @@ export function createFormalTeacherLink({transport, profile}) {
   return new TeacherServerLink({transport, hostCapability: profile.hostCapability, ingressConfig: profile.liveIngress});
 }
 
-export function createFormalReceiver({port, bridgeFactory, sdkDirectory, fixture = false, now = Date.now} = {}) {
-  return new GrantedReceiver({port, bridgeFactory, sdkDirectory, approved: true, fixture, now});
+export function createFormalReceiver({port, bridgeFactory, sdkDirectory, approved = false, fixture = false, now = Date.now} = {}) {
+  return new GrantedReceiver({port, bridgeFactory, sdkDirectory, approved: approved === true, fixture, now});
 }

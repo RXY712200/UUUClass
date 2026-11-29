@@ -1,5 +1,45 @@
 "use strict";
-const { loadStore, saveStore, validateProfile, readiness, publicExport, publicProfile } = require("./server-profiles.cjs");
+const {
+  loadStore,
+  saveStore,
+  validateProfile,
+  readiness,
+  publicExport,
+  publicProfile,
+} = require("./server-profiles.cjs");
+
+function uniqueById(profiles) {
+  const seen = new Set();
+  for (const profile of profiles) {
+    if (seen.has(profile.id)) throw Error("服务器配置包含重复标识");
+    seen.add(profile.id);
+  }
+  return profiles;
+}
+function validateWithExisting(input, store, options = {}) {
+  const existing = store.profiles.find((item) => item.id === input?.id) || null;
+  return validateProfile(input, { ...options, existing });
+}
+function mergeProfiles(base, incoming, selectedId) {
+  const merged = [...base.profiles];
+  for (const profile of incoming) {
+    const index = merged.findIndex((item) => item.id === profile.id);
+    if (index >= 0) {
+      merged[index] = validateProfile(profile, { existing: merged[index] });
+    } else {
+      merged.push(profile);
+    }
+  }
+  if (merged.length > 50) throw Error("服务器配置最多支持 50 项");
+  return {
+    schema: "uuuclass.server-profile/1",
+    selectedId:
+      (selectedId && merged.some((item) => item.id === selectedId)
+        ? selectedId
+        : "") || base.selectedId,
+    profiles: merged,
+  };
+}
 
 function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog }) {
   let store = loadStore(storeFile);
@@ -29,12 +69,21 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
     "server-profiles-status"(event) { teacher(event); return status(); },
     "server-profiles-save"(event, input) {
       teacher(event);
-      const profile = validateProfile(input);
+      if (!input || typeof input !== "object" || Array.isArray(input))
+        throw Error("服务器配置无效");
+      const clearProtected = Array.isArray(input.clearProtected)
+        ? input.clearProtected
+        : [];
+      const raw = { ...input };
+      delete raw.clearProtected;
+      const existing = store.profiles.find((p) => p.id === raw.id) || null;
+      const profile = validateProfile(raw, { existing, clearProtected });
       if (activeClassroom() && profile.id === store.selectedId)
         throw Error("请先结束当前课堂，再修改当前选中的服务器配置");
-      const existing = store.profiles.findIndex((p) => p.id === profile.id);
-      if (existing >= 0) store.profiles[existing] = profile;
+      const index = store.profiles.findIndex((p) => p.id === profile.id);
+      if (index >= 0) store.profiles[index] = profile;
       else store.profiles.push(profile);
+      if (store.profiles.length > 50) throw Error("服务器配置最多支持 50 项");
       store = saveStore(storeFile, store);
       dirty = true;
       return status();
@@ -67,13 +116,15 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Teacher configuration", extensions: ["uuuconfig", "json"] }] });
       if (picked.canceled || !picked.filePaths?.[0]) return null;
       const stat = require("node:fs").statSync(picked.filePaths[0]);
-      if (stat.size <= 0 || stat.size > 64 * 1024) throw Error("Configuration file is empty or too large");
+      if (stat.size <= 0 || stat.size > 64 * 1024) throw Error("服务器配置文件为空或过大");
       const value = require("node:fs").readFileSync(picked.filePaths[0], "utf8");
       let parsed;
-      try { parsed = JSON.parse(value); } catch { throw Error("Configuration file is not JSON"); }
-      if (parsed?.schema !== "uuuclass.server-profile/1" || !Array.isArray(parsed.profiles) || parsed.profiles.length > 50)
-        throw Error("Configuration schema is invalid");
-      const profiles = parsed.profiles.map(validateProfile);
+      try { parsed = JSON.parse(value); } catch { throw Error("服务器配置文件不是有效的 JSON"); }
+      if (parsed?.schema !== "uuuclass.server-profile/1" || !Array.isArray(parsed.profiles) || parsed.profiles.length < 1 || parsed.profiles.length > 50)
+        throw Error("服务器配置格式无效");
+      const profiles = uniqueById(
+        parsed.profiles.map((profile) => validateWithExisting(profile, store)),
+      );
       const selectedId = profiles.some((profile) => profile.id === parsed.selectedId) ? parsed.selectedId : "";
       pendingFile = { schema: parsed.schema, profiles, selectedId };
       return { profiles: profiles.map(publicProfile), selectedId, bytes: stat.size };
@@ -83,21 +134,23 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       teacher(event);
       if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
       if (!pendingFile) throw Error("No configuration file selected");
-      let next = pendingFile;
-      if (replace !== true) {
-        const merged = [...store.profiles];
-        for (const profile of pendingFile.profiles) {
-          const index = merged.findIndex((item) => item.id === profile.id);
-          if (index >= 0) merged[index] = profile; else merged.push(profile);
-        }
-        next = { schema: pendingFile.schema, selectedId: pendingFile.selectedId || store.selectedId, profiles: merged };
+      let next;
+      if (replace === true) {
+        const profiles = uniqueById(pendingFile.profiles);
+        next = {
+          schema: "uuuclass.server-profile/1",
+          selectedId: pendingFile.selectedId || "",
+          profiles,
+        };
+      } else {
+        next = mergeProfiles(store, pendingFile.profiles, pendingFile.selectedId);
       }
       store = saveStore(storeFile, next);
       pendingFile = null;
       dirty = true;
       return status();
     },
-    "server-profiles-import"(event, value, confirmed, replace) {
+    "server-profiles-import"(event, value, confirmed, replace, clearProtected) {
       teacher(event);
       if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
       if (confirmed !== true) throw Error("请确认导入内容可信");
@@ -105,17 +158,19 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       let parsed;
       try { parsed = JSON.parse(value); } catch { throw Error("Server profile bundle is not JSON"); }
       if (parsed?.schema !== "uuuclass.server-profile/1" || !Array.isArray(parsed.profiles) || parsed.profiles.length < 1 || parsed.profiles.length > 50)
-        throw Error("Server profile bundle schema is invalid");
-      const profiles = parsed.profiles.map(validateProfile);
+        throw Error("服务器配置格式无效");
+      const clear = Array.isArray(clearProtected) ? clearProtected : [];
+      const profiles = uniqueById(
+        parsed.profiles.map((profile) =>
+          validateWithExisting(profile, store, { clearProtected: clear }),
+        ),
+      );
       const selectedId = profiles.some((profile) => profile.id === parsed.selectedId) ? parsed.selectedId : "";
-      let next = { schema: parsed.schema, selectedId: selectedId || store.selectedId, profiles };
-      if (replace !== true) {
-        const merged = [...store.profiles];
-        for (const profile of profiles) {
-          const index = merged.findIndex((item) => item.id === profile.id);
-          if (index >= 0) merged[index] = profile; else merged.push(profile);
-        }
-        next = { schema: "uuuclass.server-profile/1", selectedId: selectedId || store.selectedId, profiles: merged };
+      let next;
+      if (replace === true) {
+        next = { schema: parsed.schema, selectedId, profiles };
+      } else {
+        next = mergeProfiles(store, profiles, selectedId);
       }
       store = saveStore(storeFile, next);
       dirty = true;

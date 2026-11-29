@@ -140,7 +140,7 @@ dialog blocked the automation, so no false end-to-end claim is made.
   explicit `replace:true`.
 - Dirty update “Don’t Save” now clears the ordinary dirty-close state, preventing
   a duplicate prompt; save still waits for renderer confirmation.
-- Added `integration/media/formal-runtime.mjs` using the existing real
+- Added `integration/media/formal-client-runtime.mjs` using the existing real
   `TeacherServerLink`, `GrantedReceiver`, `LiveGrantAuthority` boundaries:
   formal readiness, authenticated teacher link factory and receiver factory.
   Readiness is fail-closed until full 15 AppIds, endpoint/route, protected host
@@ -158,7 +158,7 @@ provider issuance/retirement, full-pool server admission) and external provider
 rights/keys/VPS; the desktop factories do not fake a live call.
 
 
-## §159.1 source corrections
+## §159.1 source corrections (historical; GUI/formal status superseded by §161.1)
 
 - Renamed D1 client factory to `integration/media/formal-client-runtime.mjs`
   and its test; build-demo now stages only this client file, never D2's
@@ -169,12 +169,103 @@ rights/keys/VPS; the desktop factories do not fake a live call.
 - Live ingress is now a bounded flat object (1–8 keys, scalar values, no
   secret-like keys, 2 KB max). Legacy import is byte-bounded (256 KB), exact
   schema, 1–50 profiles, merges by default and uses Chinese user-visible errors.
-- Dirty update “Don’t Save” still clears the ordinary dirty flag only after the
-  user chooses discard; Save remains bounded by renderer acknowledgement.
+- Dirty update discard is deferred until shutdown is confirmed; cancelling the
+  update restores the dirty state. Save remains bounded by renderer acknowledgement.
 - Actual local Electron trial verified: teacher create, explicit demo student
   window, student join using the local authority. This is local proof; remote
   join/live media is not claimed.
-- Pending owner GUI corrections not completed in this pass: consolidated student
-  join dialog, attendance/presence dialog and upper media control placement,
-  teacher list/policy polish, phantom-record/statistics-prompt investigation.
-  These require UI changes beyond the current source correction pass.
+- Owner GUI corrections are completed and evidenced in §161.1 below.
+
+
+## §161.1 owner GUI corrections and formal desktop closure (current)
+
+### Owner GUI — actual Electron evidence
+
+- Student now has one clear **加入课堂** action. The dialog contains identity,
+  teacher join-file import, current join status, join/recovery actions and no
+  teacher/operator private server fields. The top toolbar no longer has permanent
+  confirm-attendance/presence/import controls.
+- Attendance is a context dialog opened from the current open round; “稍后” is
+  available and a state-specific pending button remains only while the round is
+  open. Presence challenges use a modal with “我仍在课堂”/“稍后”. Classroom checks
+  use a ten-second deadline dialog with confirm/decline, delivery acknowledgement,
+  deduplication and automatic deadline close.
+- The teacher-screen media bar is now inserted after the status line with
+  padding, a status label, a watch/start/stop affordance and a hidden canvas until
+  playback; it does not sit at the bottom edge. Empty materials controls are
+  hidden.
+- The teacher list is a full-size responsive panel (`members-dialog`), with a
+  scrollable wide table, non-wrapping column headers, readable state/identity
+  columns, working window-policy selector/actions and a history toggle. Fresh
+  classrooms and ended classes do not display archived unknown identities as
+  current admissions; historical identities remain available without deletion.
+  Rerendering pauses during interaction instead of resetting the table every
+  second.
+- Statistics prompt now requires actual student/attendance/exercise work, not
+  merely a created classroom or roster. Fresh open/close does not prompt; a real
+  joined/attempted classroom still prompts on end/exit.
+- Actual Electron screenshots and behavioral assertions:
+  `evidence/final-product/gui-owner/` (`teacher-fresh`, `teacher-members-empty`,
+  `teacher-members-joined`, `teacher-members-1024`, `student-before-join`,
+  `student-join-dialog`, `student-attendance-dialog`, `student-check-dialog`,
+  `student-1024`) and `gui-owner-check.log`. The script also asserts the member
+  panel dimensions, zero rows on a fresh class, upper media-bar position, dialog
+  presence/actions, join/attendance/check flow and 1024×700 overflow bounds.
+  Teacher-left sidebar grouping remains explicitly deferred by owner direction.
+
+### Private configuration
+
+- Ordinary profile save preserves `relayConfigPath`, `frpcPath`, `tlsCertPath`,
+  `tlsKeyPath`, `hostCapability` and `liveIngress` unless explicit
+  `clearProtected` is supplied. Public-only import/merge preserves them by id;
+  explicit replacement changes the profile list, not hidden credentials.
+- Save/import refresh the profile chooser immediately. Duplicate ids and merged
+  totals are rejected; the UI explains that blank protected fields mean “keep”.
+  Status/preview/export remain public-only; protected values never enter renderer
+  state or logs.
+- Update discard no longer clears the dirty flag before shutdown is committed.
+  A terminal update cancellation releases the reservation and restores the
+  pending-save state; confirmed save clears it. Packaged second-instance handling
+  is owned by the packaged entry when `UUUCLASS_PACKAGED_ENTRY=1`.
+
+### Formal desktop integration
+
+- `app-main` now consumes the selected 15-slot profile, builds the authenticated
+  `TeacherServerLink` only when profile/transport dependencies are present, and
+  starts `ClassroomMedia` in `formal` mode. Readiness remains fail-closed.
+- `coordinator` supports formal start/demand/status, private receiver bindings,
+  grant issue/claim/renew/retire, normal-duration (up to one hour) receiver grants,
+  break-before-make renewal and retention of the original binding through
+  broadcast stop/retirement. `server-link` exposes the D2 v2 grant operations.
+- Remote student transport has main-only `mediaGrantClaim`,
+  `mediaGrantRenew` and `mediaGrantRetire` operations. Grants return only through
+  the authenticated student transport to main; they are not placed in the
+  classroom snapshot, renderer, logs or join bundle. `installRemoteStudentMedia`
+  starts `StudentMedia` only when a real SDK/helper/private port is supplied and
+  fails closed otherwise without breaking ordinary classroom work.
+- Normal-duration native bridge bounds were widened from 60 s to one hour while
+  keeping short experimental callers unchanged. The serialized fixture exercises
+  actual Socket.IO host frames, authenticated teacher transport, student demand,
+  private claim, receiver start, renewal and retirement.
+- Exact remaining D2 integration gate: the current D2 `mediaAssignment` event
+  carries viewer/worker/generation but no `appId`, while `grantIssue` requires a
+  provisioned per-slot `appId`. D2 `status` also does not publish a full-pool/
+  approval readiness object. D1 therefore fails closed with “Media server has not
+  assigned a worker and AppId” rather than inventing a slot. The vendor SDK/native
+  receiver helper is not shipped or available locally, so the real native
+  playback path is not claimed.
+
+### Verification
+
+- Full Node suite: **277/277 pass**, `full-tests.log` (46.5 s).
+- GUI owner script: passed, `gui-owner-check.log`; actual Electron at 1440×900
+  and 1024×700.
+- Formal wire fixture: 2/2 in the full suite, including serialized host/grant
+  lifecycle and app-main composition.
+- Focused D1 source tests: profile preservation 8/8, update hooks, statistics,
+  staging and both-role main/preload; all included in the 277.
+- No live provider/VPS/RTC call, token minting, installer, signing, manual CI,
+  merge/tag/release or new distribution zip. Existing generic app is refreshed;
+  private trial zip is not regenerated. The owner’s private 15-slot pool is not
+  complete (only three AppIds), so full 15-slot and 3–5-computer acceptance
+  remain external. D2 §160.1 remains the server-runtime lane.

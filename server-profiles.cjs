@@ -8,6 +8,26 @@ const SCHEMA = "uuuclass.server-profile/1";
 const MODES = new Set(["volcengine-vps", "self-hosted-experimental"]);
 const EXPERIMENTAL = "实验性功能：未经真实服务器测试，不保证实际可用性。";
 const FORBIDDEN = /secret|token|password|private.?key|credential|api.?key/i;
+const PRIVATE_FIELDS = ["relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress"];
+
+// Public profile updates and public-only imports omit protected main-only
+// values. Preserve them unless the caller explicitly asks to clear a field.
+function preserveProtected(input, existing, clearProtected = []) {
+  const source = { ...input };
+  const clear = new Set(Array.isArray(clearProtected) ? clearProtected : []);
+  for (const field of PRIVATE_FIELDS) {
+    if (clear.has(field)) {
+      source[field] = field === "liveIngress" ? null : "";
+      continue;
+    }
+    const supplied = Object.prototype.hasOwnProperty.call(input, field)
+      ? input[field]
+      : undefined;
+    if ((supplied === undefined || supplied === "" || supplied === null) && existing)
+      source[field] = existing[field];
+  }
+  return source;
+}
 
 function storePath(userData) { return path.join(userData, "server-profiles.json"); }
 function startupRouting(profile, { endpoint = "", route = "" } = {}) {
@@ -30,8 +50,9 @@ function publicProfile(profile) {
     trust: profile.trust || "",
   };
 }
-function validateProfile(input) {
+function validateProfile(input, { existing = null, clearProtected = [] } = {}) {
   if (!input || typeof input !== "object") throw Error("Invalid server profile");
+  input = preserveProtected(input, existing, clearProtected);
   const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress"]);
   for (const key of Object.keys(input)) {
     if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
@@ -115,4 +136,4 @@ function readiness(profile) {
 function publicExport(store) {
   return JSON.stringify({ schema: SCHEMA, selectedId: store.selectedId, profiles: store.profiles.map(publicProfile) }, null, 2);
 }
-module.exports = { SCHEMA, MODES, EXPERIMENTAL, storePath, validateProfile, loadStore, saveStore, readiness, publicExport, publicProfile, startupRouting };
+module.exports = { SCHEMA, MODES, EXPERIMENTAL, PRIVATE_FIELDS, storePath, validateProfile, preserveProtected, loadStore, saveStore, readiness, publicExport, publicProfile, startupRouting };

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {EventEmitter} from "node:events";
 import {formalReadiness, createFormalTeacherLink, createFormalReceiver} from "./formal-client-runtime.mjs";
+import {receiverGrant} from "./live-grants.mjs";
 
 const binding = {
   classroomId: "class-1", sessionId: "session-1", participantId: "participant-1",
@@ -52,7 +53,7 @@ test("receiver uses the existing grant claim/retire lifecycle", async () => {
     async start() { this.emit("nativeState", {code: 101}); this.emit("presented"); }
     async stop() {}
   }
-  const receiver = createFormalReceiver({port, bridgeFactory: () => new Bridge(), sdkDirectory: "C:\\sdk", now: Date.now});
+  const receiver = createFormalReceiver({port, bridgeFactory: () => new Bridge(), sdkDirectory: "C:\\sdk", approved: true, now: Date.now});
   await receiver.start(binding);
   assert.equal(receiver.status, "playing");
   await receiver.stop();
@@ -62,3 +63,17 @@ test("receiver uses the existing grant claim/retire lifecycle", async () => {
 
 
 
+
+
+test("normal-duration receiver grants are bounded and synthetic approval is explicit", async () => {
+  const at = Date.now();
+  const delivery = {
+    id: "grant-long", binding, role: "viewer", fixture: false,
+    expiresAtMs: at + 3600000, stopAtMs: at + 3598000,
+    rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", streamId: "stream-1", token: "t".repeat(20), maxSeconds: 3598},
+  };
+  assert.equal(receiverGrant(delivery, binding, at).id, "grant-long");
+  assert.throws(() => receiverGrant({...delivery, rtc: {...delivery.rtc, maxSeconds: 3601}}, binding, at), /RTC grant/);
+  const unapproved = createFormalReceiver({port: {ready: () => true}, bridgeFactory: () => ({}), sdkDirectory: "C:\\sdk"});
+  await assert.rejects(() => unapproved.start(binding), /unavailable|refused/i);
+});

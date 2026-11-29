@@ -469,6 +469,22 @@ export function createStudentTransportProxy({
     if (response.result) lastView = response.result;
     return lastView;
   }
+  async function grantCommand(operation, args) {
+    requireConfigured();
+    if (!(await ensureReady())) throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
+    const scopeClient = client, scopeBundle = bundle, scopeEpoch = authorityEpoch;
+    const inScope = () => client === scopeClient && bundle === scopeBundle && authorityEpoch === scopeEpoch && !revoked;
+    if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作已取消");
+    const response = await scopeClient.command({
+      operation,
+      args: args && typeof args === "object" ? structuredClone(args) : {},
+      operationId: randomUUID(),
+    });
+    if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作结果不确定");
+    if (!response.ok) throw Error(response.error?.message || "媒体凭据操作失败");
+    lastAuthorityContact = performance.now();
+    return response.result || {};
+  }
   function status() {
     const state = client?.getState();
     let phase = "unconfigured",
@@ -564,6 +580,9 @@ export function createStudentTransportProxy({
       if (op === "heartbeat") return { ok: true };
       return send(op, args);
     },
+    async claimMediaGrant(binding){return (await grantCommand("mediaGrantClaim", {binding})).grant;},
+    async renewMediaGrant(id, binding, proof){return (await grantCommand("mediaGrantRenew", {id, binding, localStopped:proof?.localStopped===true})).grant;},
+    async retireMediaGrant(id, binding, proof){return await grantCommand("mediaGrantRetire", {id, binding, proof:{localStopped:proof?.localStopped===true}});},
     authorityAge(){return lastAuthorityContact ? performance.now()-lastAuthorityContact : 0;},
     expireTeacherAuthority(){retireView("课堂已结束：教师连接超时，未发送内容仍在本机");client?.close();lastError=notice;return revokedView();},
     info() {
