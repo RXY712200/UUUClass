@@ -113,7 +113,7 @@ class ConfigStore:
         self.path = Path(path)
         self.apps = {}
     def load(self):
-        data = json.loads(self.path.read_text(encoding="utf-8"))
+        data = json.loads(self.path.read_text(encoding="utf-8-sig"))
         apps = data.get("apps", [])
         if not isinstance(apps, list):
             raise ValueError("apps must be a list")

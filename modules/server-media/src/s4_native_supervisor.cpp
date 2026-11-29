@@ -668,7 +668,7 @@ int main(int argc, char** argv) {
                 ack(gen, "DRAIN", id, found ? "STOPPED" : "UNKNOWN");
             } else if (cmd == "STOP") {
                 control_stop = true;
-                ack(gen, "STOP", id, "OK");
+                ack(gen, "STOP", "-", "OK");
             } else {
                 ack(gen, "UNKNOWN", id, "ERROR");
             }

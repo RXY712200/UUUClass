@@ -37,6 +37,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s4-live-three-20261129T1112/` | Three-AppId live: 117/117/117, three 109-frame decodes, graceful receiver exits |
 | `s5-dynamic-lifecycle.txt` | No-room zero->one->three demand starts, drain, resources and limits |
 | `s5-integrated.txt` | S.5 policy tests, native generation ACK/slot reuse and limits |
+| `s5-run-controller.txt` | Runnable controller command, local check/blocker log and hashes |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |
