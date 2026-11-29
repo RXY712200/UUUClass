@@ -31,6 +31,18 @@ async function freePort() {
     s.on("error", reject);
   });
 }
+async function freePortInRange(lo, hi) {
+  for (let i = 0; i < 40; i += 1) {
+    const p = lo + Math.floor(Math.random() * (hi - lo + 1));
+    const ok = await new Promise((resolve) => {
+      const s = net.createServer();
+      s.once("error", () => resolve(false));
+      s.listen(p, "127.0.0.1", () => s.close(() => resolve(true)));
+    });
+    if (ok) return p;
+  }
+  throw new Error("no free route port in approved range");
+}
 async function waitPort(port, timeout = 8000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
@@ -81,8 +93,8 @@ test("actual frp loopback relay carries C2 join, draft and submit", async (t) =>
   assert.ok(fs.existsSync(frpsExe) && fs.existsSync(frpcExe), "frp binaries missing at FRP_DIR");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-frp-"));
   const controlPort = await freePort();
-  const remotePort = await freePort();
-  const badRemote = await freePort();
+  const remotePort = await freePortInRange(45000, 45999);
+  const badRemote = await freePortInRange(45000, 45999);
   const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
   classroom.act("create", { title: "frp C2" });
   classroom.act("importRoster", { records: [{ id: "001", name: "test" }] });
@@ -91,7 +103,7 @@ test("actual frp loopback relay carries C2 join, draft and submit", async (t) =>
   const host = await startTeacherTransport({ authority, port: 0, tls });
   const token = "frp-test-token";
   const frpsCfg = path.join(dir, "frps.toml");
-  fs.writeFileSync(frpsCfg, `bindAddr = "127.0.0.1"\nbindPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.force = true\ntransport.tls.certFile = "${path.resolve(CONTROL_TLS, "control-server.pem").replaceAll("\\", "/")}"\ntransport.tls.keyFile = "${path.resolve(CONTROL_TLS, "control-server-key.pem").replaceAll("\\", "/")}"\nallowPorts = [{ start = ${remotePort}, end = ${remotePort} }]\n`);
+  fs.writeFileSync(frpsCfg, `bindAddr = "127.0.0.1"\nbindPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.force = true\ntransport.tls.certFile = "${path.resolve(CONTROL_TLS, "control-server.pem").replaceAll("\\", "/")}"\ntransport.tls.keyFile = "${path.resolve(CONTROL_TLS, "control-server-key.pem").replaceAll("\\", "/")}"\nallowPorts = [{ start = ${Math.min(remotePort, badRemote)}, end = ${Math.max(remotePort, badRemote)} }]\n`);
   const frpcCfg = path.join(dir, "frpc.toml");
   fs.writeFileSync(frpcCfg, `serverAddr = "127.0.0.1"\nserverPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.enable = true\ntransport.tls.trustedCaFile = "${path.resolve(CONTROL_TLS, "control-ca.pem").replaceAll("\\", "/")}"\ntransport.tls.serverName = "127.0.0.1"\n\n[[proxies]]\nname = "c2-route"\ntype = "tcp"\nlocalIP = "127.0.0.1"\nlocalPort = ${host.port}\nremotePort = ${remotePort}\n`);
   const frps = start("frps", frpsExe, frpsCfg);

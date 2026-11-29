@@ -1,4 +1,4 @@
-# frp relay test evidence — 2026-11-29
+# frp relay test evidence 鈥?2026-11-29
 
 - Target branch: `prep/d2-business-relay`
 - Donor: `8730e323c228c4c0cea15b4108f4422da44e863f`
@@ -6,11 +6,11 @@
 - Environment: Windows, Node v24.21.0, loopback only
 - Command:
   `node --test --test-timeout=60000 deployment\business-relay\frp-relay.e2e.mjs`
-- Result: **1 test passed / 0 failed**, duration ~30.9 s with full cleanup.
+- Result: **1 test passed / 0 failed**, duration ~30.3 s with full cleanup.
 - Actual components: `frps.exe`, `frpc.exe`, real C2 authority, teacher TLS
   transport, real Socket.IO student.
 - Verified: join/draft/submit through frp; wrong teacher cert refused;
-  wrong registration token did not publish a route; frpc stop/restart on the
+  wrong registration token did not publish a route within an allowed route port; frpc stop/restart on the
   same route; admission retry after reconnect; committed submission retained.
 - No public listener, VPS, production token, real student record, RTC or
   external network.
