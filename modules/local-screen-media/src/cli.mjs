@@ -5,7 +5,7 @@ const [command,...argv] = process.argv.slice(2);
 const options = {};
 for (let i=0;i<argv.length;i+=2) {
   const key = argv[i]?.replace(/^--/,'');
-  if (!['source','display','hwnd','seconds','fps','bitrate','backend','dropAt','slowMs'].includes(key) || argv[i+1] === undefined) throw Error('Unknown/missing option');
+  if (!['source','adapter','display','hwnd','seconds','fps','bitrate','backend','dropAt','slowMs'].includes(key) || argv[i+1] === undefined) throw Error('Unknown/missing option');
   options[key] = ['source','hwnd','backend'].includes(key) ? argv[i+1] : Number(argv[i+1]);
 }
 try {

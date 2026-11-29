@@ -12,7 +12,7 @@ try {
   const broken=Buffer.from([0,0,0,1,9,0xf0,0,0,0,1,7,0xff,0,0,0,1,8,0xff,0,0,0,1,5,0xff]);
   await player.accept({payload:broken,flags:7});
   const error=await deadline(failure,4000); assert.ok(error); console.log(JSON.stringify({event:'expectedInvalidCodecFailure',message:error.message}));
-} finally { await player.stop(); }
+} finally { await player.stop({abort:true}).catch(e=>assert.match(e.message,/3-second startup bound/)); }
 // Missing executable and owned-process timeout both terminate within the bound.
 const missing=await boundedRun('UUUCLASS_NONEXISTENT_EXECUTABLE',[],1000); assert.ok(missing.error);
 const controller=new AbortController(); const timer=setTimeout(()=>controller.abort(),1000);

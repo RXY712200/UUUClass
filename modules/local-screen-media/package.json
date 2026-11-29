@@ -1,1 +1,18 @@
-{"name":"uuuclass-local-screen-media","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs","probe":"node src/cli.mjs probe","synthetic":"node src/cli.mjs run --source synthetic --seconds 6"},"engines":{"node":">=24"}}
+{
+  "name": "uuuclass-local-screen-media",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "probe": "node src/cli.mjs probe",
+    "synthetic": "node src/cli.mjs run --source synthetic --seconds 6",
+    "demo": "node .local/electron/node_modules/electron/cli.js demo"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "playwright": "1.65.1"
+  }
+}

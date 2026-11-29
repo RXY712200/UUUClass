@@ -1,5 +1,9 @@
 # B.1–B.3 completion candidate
 
+Historical accepted feasibility report for head 2527630. Current Section 37.1
+changes/evidence are in [B37_REPORT.md](B37_REPORT.md); statements below about
+unexecuted whole-display capture describe that earlier head.
+
 Base / assignment: `f398f85966e669b1ed168da2839856c6cf09516c`, §31.1.
 Branch: `module/local-screen-media`. This is a finite local component candidate,
 not independent acceptance, a server-mode release or B.4 integration.

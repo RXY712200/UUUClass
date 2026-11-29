@@ -14,15 +14,33 @@
 #include <algorithm>
 #include <sstream>
 #include <iomanip>
+#include <cstring>
 
 constexpr UINT FrameMessage = WM_APP + 1;
 std::vector<unsigned char> pixels;
 std::mutex pixelsMutex;
 std::atomic<bool> pending{false}, quitting{false};
+std::atomic<bool> messageQueued{false};
 std::atomic<DWORD> inputThread{0};
 int width = 1920, height = 1080;
 bool fixture = false;
 unsigned long long received = 0, presented = 0, tick = 0;
+uint64_t pixelGeneration = 0, decodedOrdinal = 0;
+HWND watchedWindow = nullptr;
+std::atomic<bool> watchedDestroyed{false};
+void CALLBACK SourceEvent(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD) {
+  if (window == watchedWindow && object == OBJID_WINDOW && child == CHILDID_SELF) watchedDestroyed = true;
+}
+std::string WindowIdentity(HWND window) {
+  DWORD pid = 0; DWORD tid = GetWindowThreadProcessId(window, &pid);
+  HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+  FILETIME born{}, exited{}, kernel{}, user{};
+  bool valid = process && GetProcessTimes(process, &born, &exited, &kernel, &user);
+  if (process) CloseHandle(process);
+  if (!valid || !IsWindow(window)) return "";
+  ULARGE_INTEGER created{}; created.LowPart=born.dwLowDateTime; created.HighPart=born.dwHighDateTime;
+  return std::to_string(pid)+":"+std::to_string(tid)+":"+std::to_string(created.QuadPart)+":"+std::to_string(GetClassLongPtrW(window, GCW_ATOM));
+}
 struct BackBuffer {
   HDC dc = nullptr; HBITMAP bitmap = nullptr; HGDIOBJ original = nullptr;
   int width = 0, height = 0;
@@ -44,6 +62,7 @@ struct BackBuffer {
   ~BackBuffer() { clear(); }
 } backBuffer;
 LRESULT CALLBACK WindowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+  if (m == FrameMessage) messageQueued = false;
   if (m == WM_DESTROY) { quitting = true; PostQuitMessage(0); return 0; }
   // Every paint supplies the entire client image through one completed blit.
   if (m == WM_ERASEBKGND) return 1;
@@ -86,7 +105,7 @@ LRESULT CALLBACK WindowProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             ++presented;
             uint32_t hash = 2166136261u;
             for (size_t i = 0; i < pixels.size(); i += 4096) hash = (hash ^ pixels[i]) * 16777619u;
-            std::cout << "{\"event\":\"presented\",\"frame\":" << presented << ",\"received\":" << received << ",\"pixelSampleHash\":" << hash << ",\"stride\":" << width*4 << ",\"doubleBuffered\":true,\"frontPixel\":" << GetPixel(target,r.right/2,r.bottom/2) << "}" << std::endl;
+            std::cout << "{\"event\":\"presented\",\"frame\":" << presented << ",\"received\":" << received << ",\"generation\":" << pixelGeneration << ",\"decodedOrdinal\":" << decodedOrdinal << ",\"pixelSampleHash\":" << hash << ",\"stride\":" << width*4 << ",\"doubleBuffered\":true,\"frontPixel\":" << GetPixel(target,r.right/2,r.bottom/2) << "}" << std::endl;
           }
         }
       }
@@ -111,7 +130,7 @@ BOOL CALLBACK Enumerate(HWND h, LPARAM) {
       else if (c < 32) json << "\\u" << std::hex << std::setw(4) << std::setfill('0') << static_cast<unsigned>(c);
       else json << c;
     }
-    std::cout << "{\"hwnd\":\"" << reinterpret_cast<uintptr_t>(h) << "\",\"title\":\"" << json.str() << "\",\"width\":" << r.right << ",\"height\":" << r.bottom << "}" << std::endl;
+    std::cout << "{\"hwnd\":\"" << reinterpret_cast<uintptr_t>(h) << "\",\"identity\":\"" << WindowIdentity(h) << "\",\"title\":\"" << json.str() << "\",\"width\":" << r.right << ",\"height\":" << r.bottom << "}" << std::endl;
   }
   return TRUE;
 }
@@ -133,6 +152,13 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (mode == "--sources") { EnumWindows(Enumerate, 0); return 0; }
+  if (mode == "--window-info" && argc == 3) {
+    HWND target = reinterpret_cast<HWND>(std::stoull(argv[2])); RECT r{};
+    const auto identity = WindowIdentity(target);
+    if (identity.empty() || !GetClientRect(target, &r) || !IsWindowVisible(target) || IsIconic(target)) return 4;
+    std::cout << "{\"hwnd\":\"" << argv[2] << "\",\"identity\":\"" << identity << "\",\"width\":" << r.right << ",\"height\":" << r.bottom << "}" << std::endl;
+    return 0;
+  }
   if (mode == "--displays") {
     IDXGIFactory1* factory = nullptr;
     HRESULT hr = CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory));
@@ -141,28 +167,34 @@ int main(int argc, char** argv) {
     for (UINT a = 0; factory->EnumAdapters1(a, &adapter) == S_OK; ++a) {
       IDXGIOutput* output = nullptr;
       for (UINT i = 0; adapter->EnumOutputs(i, &output) == S_OK; ++i) {
-        DXGI_OUTPUT_DESC d{}; output->GetDesc(&d);
-        std::cout << "{\"adapter\":" << a << ",\"output\":" << i << ",\"width\":" << d.DesktopCoordinates.right-d.DesktopCoordinates.left << ",\"height\":" << d.DesktopCoordinates.bottom-d.DesktopCoordinates.top << "}" << std::endl;
+        DXGI_OUTPUT_DESC d{}; output->GetDesc(&d); DXGI_ADAPTER_DESC1 ad{}; adapter->GetDesc1(&ad);
+        std::string device; for (const wchar_t* c=d.DeviceName; *c; ++c) { if (*c==L'\\') device+='\\'; device+=static_cast<char>(*c); }
+        std::string identity=std::to_string(ad.AdapterLuid.HighPart)+":"+std::to_string(ad.AdapterLuid.LowPart)+":"+std::to_string(reinterpret_cast<uintptr_t>(d.Monitor));
+        std::cout << "{\"adapter\":" << a << ",\"output\":" << i << ",\"identity\":\"" << identity << "\",\"device\":\"" << device << "\",\"attached\":" << (d.AttachedToDesktop?"true":"false") << ",\"width\":" << d.DesktopCoordinates.right-d.DesktopCoordinates.left << ",\"height\":" << d.DesktopCoordinates.bottom-d.DesktopCoordinates.top << "}" << std::endl;
         output->Release();
       }
       adapter->Release();
     }
     factory->Release(); return 0;
   }
-  if (mode == "--watch" && argc == 3) {
+  if (mode == "--watch" && argc == 4) {
     HWND target = reinterpret_cast<HWND>(std::stoull(argv[2]));
-    RECT prior{}; bool first = true;
+    const std::string expected = argv[3]; watchedWindow = target;
+    DWORD pid=0, tid=GetWindowThreadProcessId(target,&pid);
+    HWINEVENTHOOK hook=SetWinEventHook(EVENT_OBJECT_DESTROY,EVENT_OBJECT_DESTROY,nullptr,SourceEvent,pid,tid,WINEVENT_OUTOFCONTEXT);
+    if (!hook || WindowIdentity(target)!=expected) { if(hook)UnhookWinEvent(hook); return 4; }
     for (;;) {
-      RECT r{}; bool valid = IsWindow(target), minimized = valid && IsIconic(target);
+      MSG message; while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)) { TranslateMessage(&message); DispatchMessageW(&message); }
+      RECT r{}; bool valid = !watchedDestroyed && WindowIdentity(target)==expected && IsWindowVisible(target), minimized = valid && IsIconic(target);
       if (valid) GetClientRect(target, &r);
-      if (first || !valid || minimized || r.right != prior.right || r.bottom != prior.bottom)
-        std::cout << "{\"event\":\"source\",\"valid\":" << (valid?"true":"false") << ",\"minimized\":" << (minimized?"true":"false") << ",\"width\":" << r.right << ",\"height\":" << r.bottom << "}" << std::endl;
-      if (!valid || minimized) return 0;
-      first = false; prior = r; Sleep(200);
+      std::cout << "{\"event\":\"source\",\"identity\":\"" << expected << "\",\"valid\":" << (valid?"true":"false") << ",\"minimized\":" << (minimized?"true":"false") << ",\"width\":" << r.right << ",\"height\":" << r.bottom << "}" << std::endl;
+      if (!valid || minimized) { UnhookWinEvent(hook); return 4; }
+      Sleep(200);
     }
   }
   fixture = mode == "--fixture";
-  if (!fixture && mode != "--present") return 2;
+  bool framed = mode == "--present-framed";
+  if (!fixture && mode != "--present" && !framed) return 2;
   if (!fixture && argc == 4) { width = std::stoi(argv[2]); height = std::stoi(argv[3]); }
   if (width < 2 || height < 2 || width > 1920 || height > 1080) return 2;
   if (!fixture) pixels.resize(static_cast<size_t>(width)*height*4);
@@ -174,7 +206,7 @@ int main(int argc, char** argv) {
   ShowWindow(h, SW_SHOW); ShowWindow(h, SW_SHOWNORMAL); UpdateWindow(h);
   std::cout << "{\"event\":\"ready\",\"hwnd\":\"" << reinterpret_cast<uintptr_t>(h) << "\",\"width\":" << width << ",\"height\":" << height << "}" << std::endl;
   if (fixture) SetTimer(h, 1, 100, nullptr);
-  std::thread input([h]() {
+  std::thread input([h,framed]() {
     inputThread = GetCurrentThreadId();
     if (fixture) {
       std::string command;
@@ -187,10 +219,22 @@ int main(int argc, char** argv) {
       _setmode(_fileno(stdin), _O_BINARY);
       std::vector<unsigned char> next(static_cast<size_t>(width)*height*4);
       for (;;) {
+        uint64_t generation=0, ordinal=received+1;
+        if (framed) {
+          unsigned char header[32]{}; std::cin.read(reinterpret_cast<char*>(header),sizeof(header));
+          if (std::cin.gcount()!=sizeof(header)) break;
+          uint32_t type=0,size=0,reserved=0; std::memcpy(&type,header+4,4); std::memcpy(&generation,header+8,8); std::memcpy(&ordinal,header+16,8); std::memcpy(&size,header+24,4); std::memcpy(&reserved,header+28,4);
+          if (std::memcmp(header,"UBF1",4) || reserved || (type!=0 && type!=1) || (type==0?size!=0:size!=next.size())) break;
+          if (type==0) {
+            std::lock_guard<std::mutex> guard(pixelsMutex); if(generation<=pixelGeneration)continue;pixelGeneration=generation; pending=false;
+            std::cout << "{\"event\":\"reset\",\"generation\":" << generation << "}" << std::endl;
+            continue;
+          }
+        }
         std::cin.read(reinterpret_cast<char*>(next.data()), next.size());
         if (std::cin.gcount() != static_cast<std::streamsize>(next.size())) break;
-        { std::lock_guard<std::mutex> guard(pixelsMutex); pixels.swap(next); ++received; pending = true; }
-        PostMessageW(h, FrameMessage, 0, 0);
+        { std::lock_guard<std::mutex> guard(pixelsMutex); if (generation < pixelGeneration) continue; pixels.swap(next); ++received; pixelGeneration=generation; decodedOrdinal=ordinal; pending = true; }
+        if (!messageQueued.exchange(true)) PostMessageW(h, FrameMessage, 0, 0);
       }
     }
     PostMessageW(h, WM_CLOSE, 0, 0);

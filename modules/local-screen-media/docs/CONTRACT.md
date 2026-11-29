@@ -1,5 +1,10 @@
 # Version 1 local source/playback contract
 
+Historical initial contract. [B4_INTEGRATION.md](B4_INTEGRATION.md) describes the
+current serialized receiver, native generation framing, mTLS source adapter,
+source identity binding and Electron adapter. It supersedes conflicting v1
+statements below; the baseline version remains in Git history.
+
 This is a B component contract, not a replacement S/P/teaching authority.
 
 ## Source
