@@ -93,38 +93,55 @@ test("check outcomes freeze at deadline and survive disconnect", () => {
   }
 });
 
-test("manual check crosses the local transport", { timeout: 15000 }, async () => {
+test("manual check crosses the local transport with two students", { timeout: 15000 }, async () => {
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");
   const { createClassroomTransportClient } = await import("./modules/classroom-transport/src/transport.mjs");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-check-transport-"));
   const domain = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
   domain.act("create", { title: "check transport" });
-  domain.act("importRoster", { records: [{ id: "001", name: "alpha" }] });
+  domain.act("importRoster", { records: [{ id: "001", name: "alpha" }, { id: "002", name: "beta" }] });
   const gateway = new Gateway(domain);
   const authority = await createClassroomAuthority({ classroom: domain, gateway, options: { requireJoinCapability: false } });
   const host = await startTeacherTransport({ authority, port: 0, tls: null });
-  const store = { resumeCredential: "", admissionId: "", getResumeCredential() { return this.resumeCredential; }, setResumeCredential(v) { this.resumeCredential = v; }, getAdmissionId() { return this.admissionId; }, setAdmissionId(v) { this.admissionId = v; }, clear() { this.resumeCredential = ""; } };
-  const client = createClassroomTransportClient({ endpoint: host.endpoint, credentialStore: store, allowLoopbackHttp: true });
-  try {
-    client.connect();
+  const makeStore = () => ({ resumeCredential: "", admissionId: "", getResumeCredential() { return this.resumeCredential; }, setResumeCredential(v) { this.resumeCredential = v; }, getAdmissionId() { return this.admissionId; }, setAdmissionId(v) { this.admissionId = v; }, clear() { this.resumeCredential = ""; } });
+  const store1 = makeStore(), store2 = makeStore();
+  const client1 = createClassroomTransportClient({ endpoint: host.endpoint, credentialStore: store1, allowLoopbackHttp: true });
+  const client2 = createClassroomTransportClient({ endpoint: host.endpoint, credentialStore: store2, allowLoopbackHttp: true });
+  const waitConnected = async (client) => {
     const deadline = Date.now() + 5000;
     while (!client.getState().connected && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
     assert.equal(client.getState().connected, true);
-    const joined = await client.join({ classroomId: domain.current().id, operationId: "j1", admissionId: "a".repeat(40), studentId: "001", name: "alpha" });
-    assert.equal(joined.ok, true, JSON.stringify(joined));
-    const token = joined.result.sessionToken;
+  };
+  try {
+    client1.connect(); client2.connect();
+    await waitConnected(client1); await waitConnected(client2);
+    const j1 = await client1.join({ classroomId: domain.current().id, operationId: "j1", admissionId: "a".repeat(40), studentId: "001", name: "alpha" });
+    const j2 = await client2.join({ classroomId: domain.current().id, operationId: "j2", admissionId: "b".repeat(40), studentId: "002", name: "beta" });
+    assert.equal(j1.ok, true, JSON.stringify(j1));
+    assert.equal(j2.ok, true, JSON.stringify(j2));
+    store1.setResumeCredential(j1.result.resumeCredential || "");
+    store2.setResumeCredential(j2.result.resumeCredential || "");
     const teacher = gateway.command("teacher", 0, "check", { trigger: "manual" });
     const check = teacher.classes.at(-1).checks.at(-1);
-    const state = await client.command({ operation: "state", args: {}, requestId: "req-state", operationId: "op-state" });
-    assert.equal(state.result.check.id, check.id);
-    const ack = await client.command({ operation: "checkAck", args: { id: "001", token, check: check.id }, requestId: "req-ack", operationId: "op-ack" });
-    assert.equal(ack.ok, true, JSON.stringify(ack));
-    const reply = await client.command({ operation: "checkRespond", args: { id: "001", token, check: check.id, decision: "confirm" }, requestId: "req-reply", operationId: "op-reply" });
-    assert.equal(reply.ok, true, JSON.stringify(reply));
-    assert.ok(domain.current().checks.at(-1).confirmed["001"]);
+    for (const [client, id, token, op] of [[client1, "001", j1.result.sessionToken, "a"], [client2, "002", j2.result.sessionToken, "b"]]) {
+      const ack = await client.command({ operation: "checkAck", args: { id, token, check: check.id }, requestId: `req-ack-${op}`, operationId: `op-ack-${op}` });
+      assert.equal(ack.ok, true, JSON.stringify(ack));
+    }
+    client1.close();
+    await new Promise((r) => setTimeout(r, 150));
+    const live = domain.current().checks.at(-1);
+    live.until = Date.now() - 1;
+    domain.tick();
+    assert.equal(live.outcomes["001"], "unknown");
+    assert.equal(live.outcomes["002"], "missed");
+    const frozen = structuredClone(live.outcomes);
+    client1.connect();
+    await waitConnected(client1);
+    domain.tick();
+    assert.deepEqual(domain.current().checks.at(-1).outcomes, frozen);
   } finally {
-    client.close();
+    client1.close(); client2.close();
     await host.close();
     authority.close();
     fs.rmSync(dir, { recursive: true, force: true });

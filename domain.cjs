@@ -381,6 +381,13 @@ class Classroom {
       check[event === "leave" ? "lastDisconnectAt" : "lastJoinAt"][id] = this.clock();
     }
   }
+  markCheckPresence(id, event) {
+    const c = this.s.classes.at(-1);
+    if (!c || c.ended || !id) return;
+    this.finalizeChecks(c);
+    this.noteCheckPresence(c, id, event === "leave" ? "leave" : "join");
+    this.save();
+  }
   finalizeChecks(c) {
     let changed = false;
     for (const check of c.checks || []) {

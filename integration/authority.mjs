@@ -143,6 +143,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       revoked: false,
     };
     sessions.set(record.sessionId, record);
+    try { classroom.markCheckPresence(identityId, "join"); } catch {}
     return record;
   }
   function resultFor(record, extra = {}) {
@@ -356,6 +357,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         if (live && !live.revoked) {
           live.connected = true;
           live.socketId = socketId || live.socketId;
+          try { classroom.markCheckPresence(live.identityId, "join"); } catch {}
           clearTimer(live.sessionId);
           return resultFor(live, { idempotent: true });
         }
@@ -609,6 +611,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       // A replaced socket must not release the seat that its replacement now
       // owns; only the current socket may mark the session disconnected.
       if (socketId && record.socketId && socketId !== record.socketId) return;
+      try { classroom.markCheckPresence(record.identityId, "leave"); } catch {}
       record.connected = false;
       record.socketId = "";
       clearTimer(record.sessionId);
