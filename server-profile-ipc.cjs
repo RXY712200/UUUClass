@@ -97,17 +97,26 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       dirty = true;
       return status();
     },
-    "server-profiles-import"(event, value, confirmed) {
+    "server-profiles-import"(event, value, confirmed, replace) {
       teacher(event);
-      if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
-      if (confirmed !== true) throw Error("请确认导入内容可信");
+      if (activeClassroom()) throw Error("End the active classroom before importing server configuration");
+      if (confirmed !== true) throw Error("Confirm the imported configuration is trusted");
       let parsed;
       try { parsed = JSON.parse(value); } catch { throw Error("Server profile bundle is not JSON"); }
-      if (!Array.isArray(parsed?.profiles)) throw Error("Server profile bundle is invalid");
+      if (parsed?.schema !== "uuuclass.server-profile/1" || !Array.isArray(parsed.profiles) || parsed.profiles.length < 1 || parsed.profiles.length > 50)
+        throw Error("Server profile bundle schema is invalid");
       const profiles = parsed.profiles.map(validateProfile);
-      if (profiles.length > 50) throw Error("Too many server profiles");
       const selectedId = profiles.some((profile) => profile.id === parsed.selectedId) ? parsed.selectedId : "";
-      store = saveStore(storeFile, { schema: parsed.schema || "uuuclass.server-profile/1", selectedId, profiles });
+      let next = { schema: parsed.schema, selectedId: selectedId || store.selectedId, profiles };
+      if (replace !== true) {
+        const merged = [...store.profiles];
+        for (const profile of profiles) {
+          const index = merged.findIndex((item) => item.id === profile.id);
+          if (index >= 0) merged[index] = profile; else merged.push(profile);
+        }
+        next = { schema: "uuuclass.server-profile/1", selectedId: selectedId || store.selectedId, profiles: merged };
+      }
+      store = saveStore(storeFile, next);
       dirty = true;
       return status();
     },

@@ -1,4 +1,4 @@
-const test = require("node:test");
+﻿const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -59,7 +59,7 @@ test("profile export/import is explicit, secret-free and bounded", () => {
     handlers.get("server-profiles-save")(event, { name: "A", mode: "volcengine-vps", endpoint: "https://a.example.test" });
     const exported = handlers.get("server-profiles-export")(event);
     assert.doesNotMatch(exported, /secret|token|password/i);
-    assert.throws(() => handlers.get("server-profiles-import")(event, exported, false), /确认/);
+    assert.throws(() => handlers.get("server-profiles-import")(event, exported, false), /Confirm/);
     const imported = handlers.get("server-profiles-import")(event, exported, true);
     assert.equal(imported.profiles.length, 1);
     assert.equal(imported.selectedId, "");
@@ -108,3 +108,4 @@ test("profile accepts full 15-slot pool and rejects a reduced overflow", () => {
   assert.equal(validateProfile({ name: "Pool", mode: "volcengine-vps", appIdPool: pool }).appIdPool.length, 15);
   assert.throws(() => validateProfile({ name: "Pool", mode: "volcengine-vps", appIdPool: [...pool, "app-16"] }), /15/);
 });
+

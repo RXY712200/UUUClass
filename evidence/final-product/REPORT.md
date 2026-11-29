@@ -126,3 +126,33 @@ student dirty Save/Don't Save/Cancel before proxy teardown, role-correct About,
 student hidden maintenance verifier path. Actual local GUI verified teacher and
 student role launch/About; full classroom automation was stopped when a native
 dialog blocked the automation, so no false end-to-end claim is made.
+
+
+## §157.1 final source pass
+
+- Fixed packaged second-instance dispatch: packaged role is fixed; incoming argv
+  cannot switch it; existing role window is focused, otherwise the fixed role is
+  opened. Standalone incoming role is still honored.
+- Fixed `build-demo` student launcher to pass `--role=student`, so ordinary
+  student launch enters remote client/join-import mode instead of local demo.
+- Legacy profile import now requires exact `uuuclass.server-profile/1`, bounded
+  1–50 profiles, strict validation, and merges by default; replacement requires
+  explicit `replace:true`.
+- Dirty update “Don’t Save” now clears the ordinary dirty-close state, preventing
+  a duplicate prompt; save still waits for renderer confirmation.
+- Added `integration/media/formal-runtime.mjs` using the existing real
+  `TeacherServerLink`, `GrantedReceiver`, `LiveGrantAuthority` boundaries:
+  formal readiness, authenticated teacher link factory and receiver factory.
+  Readiness is fail-closed until full 15 AppIds, endpoint/route, protected host
+  capability, live ingress, transport, grant port and pinned SDK exist.
+- Added focused fixture tests for formal readiness, authenticated teacher link
+  construction and receiver grant claim/retire lifecycle.
+- Actual local Electron flow verified against the private trial copy:
+  teacher create classroom succeeded; explicit local demo student window opened;
+  student joined with identity and teacher/class status. This is local desktop
+  proof, not remote/live RTC proof.
+
+Current focused evidence: D1 **16/16**, D2 updater **27/27**, staged both-role
+**1/1**. Formal live remains gated by D2 server contract (real grant delivery,
+provider issuance/retirement, full-pool server admission) and external provider
+rights/keys/VPS; the desktop factories do not fake a live call.

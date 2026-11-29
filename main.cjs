@@ -114,7 +114,10 @@ async function confirmDirtyForUpdate(win) {
     noLink: true,
   });
   if (response === 2) return false;
-  if (response === 1) return true;
+  if (response === 1) {
+    win.__localDirty = false;
+    return true;
+  }
   return await new Promise((resolve) => {
     win.__updateSaveResolve = resolve;
     win.webContents.send("local-save-and-close");
@@ -940,6 +943,16 @@ app.whenReady().then(async () => {
   registerLocalSourceIpc();
   open(process.argv.includes("student") || explicitStudent ? "student" : "teacher");
 });
-app.on("second-instance", (_, args) =>
-  open(args.includes("student") || args.includes("--role=student") ? "student" : "teacher"),
-);
+app.on("second-instance", (_, args) => {
+  const packaged = process.env.UUUCLASS_PACKAGED_ENTRY === "1";
+  const requested = packaged
+    ? (explicitStudent ? "student" : "teacher")
+    : (args.includes("student") || args.includes("--role=student") ? "student" : "teacher");
+  const existing = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === requested && !w.isDestroyed());
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+  open(requested);
+});

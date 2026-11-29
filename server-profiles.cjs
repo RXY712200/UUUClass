@@ -32,7 +32,7 @@ function publicProfile(profile) {
 }
 function validateProfile(input) {
   if (!input || typeof input !== "object") throw Error("Invalid server profile");
-  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath"]);
+  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress"]);
   for (const key of Object.keys(input)) {
     if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
     if (!allowed.has(key)) throw Error("Unknown server profile field");
@@ -61,11 +61,16 @@ function validateProfile(input) {
       throw Error("Protected local reference must be an absolute filesystem path");
     return value;
   };
+  if (input.hostCapability !== undefined && input.hostCapability !== "" && (typeof input.hostCapability !== "string" || input.hostCapability.length < 43 || input.hostCapability.length > 256))
+    throw Error("Protected host capability is invalid");
+  if (input.liveIngress !== undefined && input.liveIngress !== null && (typeof input.liveIngress !== "object" || input.liveIngress === null || JSON.stringify(input.liveIngress).length > 4096))
+    throw Error("Live ingress is invalid");
   return {
     id: typeof input.id === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(input.id) ? input.id : crypto.randomUUID(),
     name, mode: input.mode, endpoint, port, route, appIdPool, trust,
     relayConfigPath: localRef(input.relayConfigPath), frpcPath: localRef(input.frpcPath),
     tlsCertPath: localRef(input.tlsCertPath), tlsKeyPath: localRef(input.tlsKeyPath),
+    hostCapability: input.hostCapability || "", liveIngress: input.liveIngress || null,
   };
 }
 function emptyStore() { return { schema: SCHEMA, selectedId: "", profiles: [] }; }

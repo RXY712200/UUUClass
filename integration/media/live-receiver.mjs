@@ -39,7 +39,8 @@ export class GrantedReceiver {
       this.statusChanged('helper-starting');
       await bridge.start({mode:'sdk',allowRoomJoin:true,sdkDirectory:this.sdkDirectory,sessionConfig:grant.rtc});
       if(!current())throw Error('Receiver start retired');
-    }catch{
+    }catch(error){
+      this.lastFailure=error instanceof Error?error.message:'Receiver failure';
       await this.retire();throw Error('Private media receiver start refused');
     }
   }
