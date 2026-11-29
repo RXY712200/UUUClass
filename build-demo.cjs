@@ -27,6 +27,7 @@ for (const file of [
   "css-policy.cjs",
   "diagnostics.cjs",
   "material-cache.cjs",
+  "window-policy-client.js",
 ])
   fs.copyFileSync(file, path.join(application, file));
 fs.cpSync(

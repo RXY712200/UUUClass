@@ -505,6 +505,7 @@ class Classroom {
       "checkRespond",
       "addMaterial",
       "getMaterial",
+      "windowPolicy",
       "publish",
       "end",
       "stop",
@@ -544,6 +545,7 @@ class Classroom {
         attendance: [],
         checks: [],
         materials: [],
+        windowPolicy: { global: false, onTop: false, overrides: {} },
         exercises: [],
       });
     } else if (op === "prepare") {
@@ -745,6 +747,16 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op === "windowPolicy") {
+        c.windowPolicy ||= { global: false, onTop: false, overrides: {} };
+        if (a.studentId) {
+          if (a.mode === "follow") delete c.windowPolicy.overrides[a.studentId];
+          else if (a.mode === "enable" || a.mode === "exempt") c.windowPolicy.overrides[a.studentId] = a.mode;
+          else throw Error("Invalid window policy override");
+        } else {
+          if (a.global !== undefined) c.windowPolicy.global = a.global === true;
+          if (a.onTop !== undefined) c.windowPolicy.onTop = a.onTop === true;
+        }
       } else if (op === "addMaterial") {
         const types = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
         if (!types.includes(a.type)) throw Error("Unsupported image type");
@@ -835,6 +847,7 @@ class Classroom {
           if (!check.closed) check.closed = this.clock();
         for (const id of Object.keys(c.sessions))
           this.recordRemoval(c, id, "classroom-ended");
+        c.windowPolicy = { global: false, onTop: false, overrides: {} };
         // Ending a classroom revokes its teacher-issued join capabilities.
         for (const capability of Object.values(this.s.joinCapabilities || {}))
           if (capability.classroomId === c.id) capability.revoked = true;

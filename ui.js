@@ -388,8 +388,16 @@ function renderMembers() {
   const count = c.capacity, check = c.attendance.at(-1), summary = document.createElement("p");
   summary.textContent = `名单共 ${count.roster} 人 · 当前在线 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮签到 ${Object.keys(check?.confirmations || {}).length}/${(check?.participants || c.roster).length} · 本次交卷 ${Object.keys(e?.submissions || {}).length}/${(e?.participants || c.roster).length}`;
   content.append(summary);
+  const policy = c.windowPolicy || { global: false, onTop: false, overrides: {} };
+  const policyRow = document.createElement("p");
+  const fullscreen = document.createElement("input"); fullscreen.type = "checkbox"; fullscreen.checked = policy.global === true;
+  const onTop = document.createElement("input"); onTop.type = "checkbox"; onTop.checked = policy.onTop === true;
+  fullscreen.onchange = () => act("windowPolicy", { global: fullscreen.checked });
+  onTop.onchange = () => act("windowPolicy", { onTop: onTop.checked });
+  policyRow.append("全班全屏 ", fullscreen, " 全班置顶 ", onTop);
+  content.append(policyRow);
   const table = document.createElement("table"), head = document.createElement("tr");
-  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "操作"]) {
+  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "窗口策略", "操作"]) {
     const th = document.createElement("th"); th.textContent = label; head.append(th);
   }
   table.append(head);
@@ -409,6 +417,14 @@ function renderMembers() {
     for (const text of [studentLabel(c, sid), state, `${attendanceYes}/${attendanceRounds.length}`, `${workSubmitted}/${workRounds.length}`, checkCell(counts.manual), checkCell(counts.automatic), checkCell(total)]) {
       const td = document.createElement("td"); td.textContent = text; row.append(td);
     }
+    const policyCell = document.createElement("td");
+    const select = document.createElement("select");
+    for (const [value, label] of [["follow", "跟随全班"], ["enable", "强制启用"], ["exempt", "明确豁免"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label;
+      option.selected = (policy.overrides?.[sid] || "follow") === value; select.append(option);
+    }
+    select.onchange = () => act("windowPolicy", { studentId: sid, mode: select.value }).then(() => renderMembers());
+    policyCell.append(select); row.append(policyCell);
     const actions = document.createElement("td");
     if (c.sessions[sid]) {
       const classroomId = c.id, sessionToken = c.sessions[sid];
@@ -873,7 +889,7 @@ async function save(op, queued) {
 }
 const acknowledgedChecks = new Set();
 const materialCache = new Map();
-let lastJoinPhase = "";
+let lastJoinPhase = "", currentJoinInfo = null, lastAppliedWindowPolicy = { active: false, onTop: false }, remoteStudentMode = null;
 async function syncMaterials(materials = []) {
   for (const material of materials) {
     if (materialCache.get(material.id)?.status === "available") continue;
@@ -930,6 +946,9 @@ async function update() {
     if ($("excelResult")) $("excelResult").textContent = "";
   }
   if (!teacher) {
+    if (remoteStudentMode === null && classroom.isRemoteStudent) {
+      try { remoteStudentMode = await classroom.isRemoteStudent(); } catch { remoteStudentMode = false; }
+    }
     if (result.sessionToken) {
       token = result.sessionToken;
       sessionStorage.setItem("sessionToken", token);
@@ -959,6 +978,7 @@ async function update() {
     if (classroom.joinStatus) {
       try {
         const info = await classroom.joinStatus();
+        currentJoinInfo = info;
         if ($("joinStatus")) $("joinStatus").textContent = info.message;
         if (info.phase === "ready" && lastJoinPhase !== "ready") {
           for (const [key, item] of materialCache) if (item.status === "failed") materialCache.delete(key);
@@ -998,6 +1018,20 @@ async function update() {
           .catch(() => {});
       }
     } else prompt.hidden = true;
+  }
+  if (!teacher && classroom.applyWindowPolicy && windowPolicyFor) {
+    if (request === appliedRequest) {
+      const policy = windowPolicyFor({
+        result,
+        joinInfo: currentJoinInfo,
+        hasJoinStatus: remoteStudentMode === true,
+        ended: result.classes?.at(-1)?.ended,
+      });
+      if (policy.active !== lastAppliedWindowPolicy.active || policy.onTop !== lastAppliedWindowPolicy.onTop) {
+        lastAppliedWindowPolicy = policy;
+        classroom.applyWindowPolicy(policy).catch(() => {});
+      }
+    }
   }
   if (!teacher && result.classes?.at(-1)?.materials) syncMaterials(result.classes.at(-1).materials);
   e = c?.exercises.at(-1);

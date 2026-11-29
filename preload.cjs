@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld("classroom", {
   sendImage: (payload) => ipcRenderer.invoke("send-image", payload),
   retrieveMaterial: (material) => ipcRenderer.invoke("retrieve-material", material),
   readLocalImage: () => ipcRenderer.invoke("read-local-image"),
+  applyWindowPolicy: (policy) => ipcRenderer.invoke("apply-window-policy", policy),
+  isRemoteStudent: () => ipcRenderer.invoke("is-remote-student"),
   joinBundle: () => ipcRenderer.invoke("join-bundle"),
   exportJoin: () => ipcRenderer.invoke("export-join"),
   importJoin: (value) => ipcRenderer.invoke("import-join", value),
