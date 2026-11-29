@@ -31,8 +31,11 @@ if (privateKeyPath && fs.existsSync(privateKeyPath)) {
   const pair = crypto.generateKeyPairSync("ed25519");
   privateKey = pair.privateKey;
   if (privateKeyPath) fs.writeFileSync(privateKeyPath, privateKey.export({ type: "pkcs8", format: "pem" }));
-  fs.writeFileSync(publicKeyPath, pair.publicKey.export({ type: "spki", format: "pem" }));
 }
+fs.writeFileSync(
+  publicKeyPath,
+  crypto.createPublicKey(privateKey).export({ type: "spki", format: "pem" }),
+);
 
 const artifact = fs.readFileSync(artifactPath);
 const manifest = {
