@@ -9,12 +9,15 @@ sys.path.insert(0,str(ROOT/'modules/server-media/src'))
 from s5_runtime import protected
 
 def main():
-    ap=argparse.ArgumentParser();ap.add_argument('--config',required=True);a=ap.parse_args()
+    ap=argparse.ArgumentParser();ap.add_argument('--config',required=True)
+    for field in ('classroom','broadcast','broadcast-generation'):ap.add_argument('--'+field,required=True)
+    a=ap.parse_args()
     cfg=json.loads(protected(a.config).read_text())
     if cfg.get('mode')!='no-room':raise ValueError('Live mode not provisioned/authorized')
     os.umask(0o077)
     parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
     command=[sys.executable,str(ROOT/'modules/server-media/src/s5_controller.py'),'--authority-fd',str(child.fileno()),'--s6-break-before-make']
+    command+=['--classroom',a.classroom,'--broadcast',a.broadcast,'--broadcast-generation',a.broadcast_generation]
     for key in ('config','ledger','supervisor','worker-binary','cert','key','ca','trace','seconds'):
         command+=['--'+key,str(cfg[key])]
     p=subprocess.Popen(command,pass_fds=(child.fileno(),),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=sys.stderr)

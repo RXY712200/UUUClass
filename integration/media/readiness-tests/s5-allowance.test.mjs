@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {once} from 'node:events';
+import {EventEmitter} from 'node:events';
+import {PassThrough} from 'node:stream';
+import {LinuxMediaAgent} from '../linux-agent.mjs';
+import {LiveGrantAuthority} from '../live-grants.mjs';
+import {schedulerAllowance} from '../s5-allowance.mjs';
+
+test('real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund',{timeout:10000},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'uuu-s5-ledger-'));
+  const child=spawn(process.env.UUU_TEST_PYTHON||'python',['-u',fileURLToPath(new URL('../../../modules/server-media/tests/s5_grant_fixture.py',import.meta.url)),join(dir,'ledger')],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+  const exited=once(child,'close');let errors='';child.stderr.on('data',b=>{errors+=b.toString();});
+  t.after(async()=>{child.stdin.end();const deadline=setTimeout(()=>child.kill(),3000);try{await exited;}finally{clearTimeout(deadline);rmSync(dir,{recursive:true,force:true});}});
+  const agent=new LinuxMediaAgent({mode:'no-room'});agent.process=child;agent.pending=new Map();
+  let readyResolve;const ready=new Promise(resolve=>{readyResolve=resolve;});let buffer='';
+  child.stdout.on('data',b=>{buffer+=b;let index;while((index=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,index);buffer=buffer.slice(index+1);const e=JSON.parse(line);if(e.event==='fixtureReady')readyResolve(e);else agent.event(e);}});
+  const context=await Promise.race([ready,exited.then(()=>{throw Error('Fixture failed: '+errors);})]);assert.equal(context.fixtureOnly,true);
+  const before=(await agent.command({op:'inspect'})).result;
+  const authority=new LiveGrantAuthority({now:()=>context.now,profile:{mode:'synthetic-fixture',ownerApproved:true,providerContractApproved:true,accountPolicyApproved:true,assetRightsApproved:true,approvalId:'OFFLINE'},allowance:agent.allowance(),provider:{kind:'synthetic-fixture',async issue(r){return {appId:r.appId,roomId:'synthetic',userId:'synthetic',streamId:'synthetic',token:'NOT-A-VALID-RTC-TOKEN',expiresAtMs:r.expiresAtMs,privileges:['subscribe']};},async retire(r){return {operationId:r.operationId,confirmed:true,reentryBlockedUntilMs:r.banUntilMs};}}});
+  const grant=await authority.issue({binding:context.binding,role:'viewer',workerId:context.worker,classroomActive:true,broadcastActive:true,teacherApproved:true,authorityUntilMs:context.now+60000,isCurrent:()=>true});
+  const during=(await agent.command({op:'inspect'})).result;assert.equal(during.charges,before.charges);assert.equal(during.remaining,before.remaining);
+  assert.deepEqual(await authority.retire(grant.id,context.binding,{localStopped:true}),{confirmed:true});
+  const after=(await agent.command({op:'inspect'})).result;assert.equal(after.remaining,before.remaining);assert.deepEqual(after.grants,[[grant.id,'retired']]);
+  console.log('S5_DURABLE_SEAM '+JSON.stringify({fixtureOnly:true,actualPythonSQLite:true,actualAgentPrivateCommand:true,nativeControl:'synthetic',before,during,after,rtcJoined:false}));
+});
+test('allowance ACK uncertainty and missing retirement proof fail closed',async()=>{
+  const refused=schedulerAllowance(async()=>({ok:false}));await assert.rejects(refused.reserve({}));await assert.rejects(refused.uncertain('x'));
+  assert.throws(()=>refused.settle('x',{operationId:'other',confirmedRetirement:true}));
+});
+test('agent startup failure clears leases/pending work and cannot renew dead controller',async()=>{
+  let process;
+  const agent=new LinuxMediaAgent({mode:'no-room',controllerConfig:'synthetic'},{spawnProcess:()=>{
+    process=new EventEmitter();process.stdin=new PassThrough();process.stdout=new PassThrough();process.stderr=new PassThrough();process.kill=()=>{};
+    queueMicrotask(()=>process.emit('close',7));return process;
+  }});
+  const body={classroom:'c',broadcast:'b',broadcastGeneration:1,mode:'no-room',leaseMs:6000};
+  await assert.rejects(agent.handle({request:'start',op:'start',body}),/ended/);assert.equal(agent.process,null);assert.equal(agent.stopped,true);assert.equal(agent.pending.size,0);
+  await assert.rejects(agent.handle({request:'renew',op:'renew',body}),/Retired/);
+  await assert.rejects(agent.handle({request:'invalid',op:'start',body:{...body,broadcast:'new',leaseMs:NaN}}));
+});

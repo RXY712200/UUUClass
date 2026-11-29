@@ -1,0 +1,66 @@
+{
+  "pythonLifecycle": {
+    "skipped": 2,
+    "seconds": 2.588,
+    "failed": 0,
+    "discovered": 38,
+    "passed": 36
+  },
+  "roadmap": "2fd2593cf2a65fdb1cb0ad5d1e16611b4f497149",
+  "exactHeadLinuxProcessVerified": false,
+  "actualSQLite": true,
+  "draftTarget": "integration/s6-live-readiness",
+  "nativeRebuild": false,
+  "node": "v24.22.3",
+  "python": "3.13.14",
+  "sourceSha256LF": {
+    "modules/server-media/src/s5_runtime.py": "308fe8900d0079eabe15efda83ad15d1813e4b3c5a8fdc81f96bc8faec83b815",
+    "modules/server-media/src/s5_controller.py": "0df0f9e22357c9c88e38f1453bcfd7015db0da0ff82dd54f37dc29360da40a51",
+    "integration/media/linux-agent.mjs": "4100dbb6fc49ee1246ed192394a593afa630f97fb0f7d7af190ec11a35534202",
+    "integration/media/server_agent.py": "104c94766612cf4822aa7dd6fc729ba8afb68209030e463892651d4d13de079d",
+    "integration/media/readiness-tests/s5-allowance.test.mjs": "c5c2f065f2da0e7cb09421fd8f96a29a7a89f76f2310d603ee5ec42ccc753298",
+    "integration/media/s5-allowance.mjs": "8a7cd3b7aae4a21a75748b5a08819326a2931fad83e894c2ecc206d27d7ba872",
+    "modules/server-media/tests/s5_grant_fixture.py": "adf4a8cc3cabcbf7f6c5f7f19155888bb6c09533879d561df549f7cb60fe5376",
+    "modules/server-media/src/s5_scheduler.py": "02642de0da54d29acacaea09d4be13df1141078cc87e30ba51d858efff2a607f",
+    "modules/server-media/tests/test_s5_closure.py": "1317428b84abbf1068632e22baec755380ec5645aff17a8b63cc0429c68f142b",
+    "modules/server-media/tests/test_s5_runtime.py": "b047af02261819195ffb1bb828fe14cf2205910508f715177bed5fd62d1781c9"
+  },
+  "dependenciesAdded": false,
+  "realRTC": false,
+  "sharedProductSourcesUnchanged": true,
+  "productionRTCDisabled": true,
+  "s6Policy": {
+    "failed": 0,
+    "seconds": 0.58,
+    "passed": 4
+  },
+  "branch": "integration/s5-operational-closure",
+  "assignment": "PROJECT_ROADMAP.md Section 131.3 under Section 130",
+  "actualAgentCommandAndAuthorityDispatch": true,
+  "nativeSourcesUnchanged": true,
+  "manualCI": false,
+  "provider": "synthetic in new tests",
+  "gates": [
+    "actual modified Linux process verification",
+    "approved account allocation conversion expiry overage and class duration",
+    "actual issuer and remote private grant delivery",
+    "durable provider identity retirement and settlement evidence",
+    "S6 D1 coordinator composition",
+    "native renewal publisher provisioning asset rights and separate live authorization"
+  ],
+  "base": "ad08a8f412be090b458996de502dd653e8836297",
+  "jsGrantSeam": {
+    "failed": 0,
+    "milliseconds": 244.0282,
+    "passed": 24
+  },
+  "actualCrossLanguageChildProcess": true,
+  "nativeControl": "synthetic in new tests",
+  "vps": false,
+  "providerResearch": false,
+  "priorEvidenceUnchanged": true,
+  "inheritedNativeRuns": [
+    46237325998,
+    46239919575
+  ]
+}

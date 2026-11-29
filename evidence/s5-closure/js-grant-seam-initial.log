@@ -1,0 +1,33 @@
+✔ default and incomplete account/provider configuration remain disabled (1.3685ms)
+✔ private authenticated grant drives actual B start options; readiness is not playback (1.4615ms)
+✔ claimed grant uses stored metadata, rejects replay, wrong scope and expired grant (0.2931ms)
+✔ uncertain allowance blocks issuance before token creation (0.1953ms)
+✔ unconfirmed retirement retains charge, disables replacement and ignores late playback (0.2838ms)
+✔ generation replacement is break-before-make, duplicate retirement settles once (0.452ms)
+✔ stop during private delivery prevents late helper launch (2.54ms)
+✔ authority lost during issuance refuses delivery and leaves reservation charged (0.2172ms)
+✔ receiver deadline stops helper independently of further classroom updates (62.1607ms)
+✔ invalid provider scope/role and expired receiver input never launch helper (0.9156ms)
+✔ publisher contract stays distinct from student subscription (0.2532ms)
+✔ retirement during issuance cannot resurrect a grant (0.5736ms)
+✔ queued obsolete view cannot launch after synchronous mustStop (0.7943ms)
+✔ synthetic credentials cannot invoke the real native bridge (0.097ms)
+✔ StudentMedia optional private path preserves heartbeat, fences stop; default refuses live (0.2719ms)
+✔ production main gate and staged import closure remain explicit; no preload grant API (0.6565ms)
+✔ 128.1 rejects missing/non-integer coverage and mismatched reservation metadata before issue (0.9618ms)
+✔ 128.1 deferred reservation rechecks authority, active flags, binding and deadline before issue (0.3613ms)
+✔ 128.1 retirement during reserve returns unconfirmed and prevents issuer invocation (0.326ms)
+✔ 128.1 affirmative retirement cannot settle ahead of an outstanding issuer response (1.0186ms)
+✔ 128.1 unknown issuer outcome and uncertain local stop never settle (0.2132ms)
+S5_DURABLE_SEAM {"fixtureOnly":true,"actualPythonSQLite":true,"actualAgentPrivateCommand":true,"nativeControl":"synthetic","before":{"charges":2,"remaining":14.95,"grants":[]},"during":{"charges":2,"remaining":14.95,"grants":[["a80151fd-536e-4bc3-bda0-534878990b6d","reserved"]]},"after":{"charges":2,"remaining":14.95,"grants":[["a80151fd-536e-4bc3-bda0-534878990b6d","retired"]]},"rtcJoined":false}
+✔ real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund (190.6377ms)
+✔ allowance ACK uncertainty and missing retirement proof fail closed (0.4859ms)
+✔ agent startup failure clears leases/pending work and cannot renew dead controller (1.6942ms)
+ℹ tests 24
+ℹ suites 0
+ℹ pass 24
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 251.4184
