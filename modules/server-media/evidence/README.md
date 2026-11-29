@@ -28,6 +28,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s3-live-20261129T073002/` | One bounded SSH-tunnel live S.3 run: 625 decoded frames and resource evidence |
 | `s4-workloads.txt` | Six 1080p workload fixtures: encoded bitrate/AU/IDR stats and offline ingress pacing |
 | `s4-resource/` | Native 1/2/3/5/8/13-engine RSS/CPU/guard evidence |
+| `s4-offline.txt` | Controller/fanout/worker/presence tests and supervisor smoke test |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |

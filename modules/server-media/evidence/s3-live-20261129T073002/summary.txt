@@ -48,7 +48,8 @@ evidence of exact network loss and no packet-loss attribution was made.
 ## VPS resources
 
 - relay wall clock: **53.03 s** (under 55 s relay limit and 60 s external cap)
-- CPU: **7%** of the 2-vCPU instance (user 2.97 s, system 0.76 s)
+- CPU: **7% of one logical core** (~3.5% of the two-vCPU host; user 2.97 s,
+  system 0.76 s over 53 s)
 - peak RSS: **58,104 KiB** (~56.7 MiB)
 - `eth0` received: **10,526,193 bytes**
 - `eth0` transmitted: **11,487,816 bytes**

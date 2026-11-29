@@ -14,7 +14,8 @@
 
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { connect } from "node:tls";
+import { connect, checkServerIdentity } from "node:tls";
+import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
 
 const MAGIC = Buffer.from([0x55, 0x53, 0x33, 0x31]);
@@ -160,17 +161,26 @@ if (args.dryRun) {
 }
 
 const deadline = Date.now() + args.seconds * 1000;
-let idrCursor = 0;
-const socket = connect({
+const expectedIdentity = args.servername || args.host;
+const tlsOptions = {
   host: args.host,
   port: args.port,
   ca: readFileSync(args.ca),
   cert: readFileSync(args.cert),
   key: readFileSync(args.key),
   minVersion: "TLSv1.3",
-  servername: args.servername || args.host,
   rejectUnauthorized: true,
-});
+};
+if (isIP(expectedIdentity)) {
+  // Do not send an IP as TLS SNI (RFC 6066 deprecation). Certificate chain
+  // verification remains enabled; the expected IP identity is checked against
+  // the certificate SAN explicitly.
+  tlsOptions.checkServerIdentity = (_host, cert) => checkServerIdentity(expectedIdentity, cert);
+} else {
+  tlsOptions.servername = expectedIdentity;
+}
+let idrCursor = 0;
+const socket = connect(tlsOptions);
 
 let incoming = Buffer.alloc(0);
 let needKeyframe = false;

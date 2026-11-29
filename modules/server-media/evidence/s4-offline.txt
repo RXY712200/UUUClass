@@ -1,0 +1,42 @@
+# S.4 offline validation evidence
+
+Date: 2026-11-29 (Asia/Singapore)
+No live RTC room, no public listener, no AppId02, no purchase.
+
+## Controller/fanout/process tests
+
+Command: `node --test tests/s4_controller.test.mjs tests/s4_fanout.test.mjs tests/s4_supervisor.test.mjs`
+Result: **19 passed, 0 failed**.
+
+Covered:
+- memory-only healthy/maintain/pressure/emergency/unknown states;
+- projected post-start reserve and 200 MiB floor;
+- pressure recovery cooldown;
+- deterministic normalized-allowance AppId selection, stale/unverified allowance
+  exclusion and stable tie-break;
+- running-worker preference and retirement priority;
+- publisher overhead and conservative uncertain disconnect charging;
+- presence yes/no/timeout/replay/late/undelivered/stale-generation/partial;
+- two-destination immutable hash/order equality;
+- slow, stopped and crashed destinations isolated; healthy stream preserved;
+- bounded queue drops without corrupting healthy hashes;
+- real child-process worker slow/crash/stop isolation with exact ACK hashes.
+
+## Native supervisor smoke test
+
+Ubuntu VPS: two `s4_engine_probe --engines 1 --seconds 8` workers, 200 MiB
+floor, 15s deadline. Supervisor sampled MemTotal/MemAvailable, PSS/RSS, worker
+count and CPU every second; both workers exited 0; exits recorded. No room.
+(Some earlier same-AppId process runs crashed at shutdown; this is why real
+process-per-AppId testing needs distinct AppIds, not another same-AppId proxy.)
+
+## Not executed
+
+- live two-distinct-AppId run;
+- public direct ingest/firewall change;
+- RTC join under AppId02;
+- real provider quota reconciliation;
+- 13/14/15 live publishers.
+
+The candidate two-AppId plan is bounded at 8 participant-minutes, 60 seconds per
+process including cleanup, one attempt, no retry.
