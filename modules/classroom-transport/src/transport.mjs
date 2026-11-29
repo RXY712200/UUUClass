@@ -701,10 +701,13 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (!state.identityRef) {
       return { ok: false, error: { code: ErrorCode.NOT_READY, message: "authoritative identity reference unavailable" } };
     }
-    if (store.size >= options.maxPendingCommands) {
+    // Only mutations are bounded by the pending queue / full archive. A
+    // read-only state poll must keep working when unconfirmed work is waiting.
+    const mutation = operation !== "state";
+    if (mutation && store.size >= options.maxPendingCommands) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
     }
-    if (store.archiveFull === true) {
+    if (mutation && store.archiveFull === true) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "unresolved archive full; dismiss archived work first" } };
     }
     const envelope = {

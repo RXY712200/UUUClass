@@ -223,6 +223,13 @@ processes):
   (epoch alone is insufficient for a same-connection session change). The student
   proxy captures its client/bundle scope across awaits, so a re-configure or
   old recovery can never overwrite the new scope's view.
+- **Ordinary archive scope (owner clarification §65).** The student UI's
+  "未确认内容" list, counts and dismiss action are filtered to the current
+  authenticated identity and classroom; unbound or other-identity archived
+  payloads stay on disk untouched and are never shown or deletable from the
+  ordinary UI. Mutation-queue/archive limits apply only to mutations: read-only
+  state polling and unrelated classroom reads keep working while unconfirmed
+  work waits.
 
 ## Production provisioning contract (D2/D4 work, not executed here)
 
@@ -242,9 +249,9 @@ processes):
 
 ## Validation status
 
-- Local: `npm test` 100/100 (42 A unit + 26 transport module + 12 C.1 + 9 C.2 join
-  + 6 closure + 5 data-safety), `npm audit` 0 vulnerabilities; logs in
-  `evidence/c2-closure/`.
+- Local: `npm test` 102/102 (42 A unit + 26 transport module + 12 C.1 + 9 C.2 join
+  + 6 closure + 5 data-safety + 2 ordinary-scope), `npm audit` 0 vulnerabilities;
+  logs in `evidence/c2-datasafety/`.
 - Data-safety tests (`c2-datasafety.test.mjs`): versioned-network-draft
   requirement with the legacy local path preserved; identity-quarantine of
   another student's pending work through the real transport; durable archive with

@@ -13,6 +13,7 @@ import { createJoinBundle } from "./integration/join-bundle.mjs";
 import {
   ScopedPendingStore,
   pendingScopeKey,
+  filterOwnedArchive,
 } from "./integration/student-client.mjs";
 import {
   createClassroomTransportClient,
@@ -88,7 +89,17 @@ test("network drafts require an explicit positive version while the local domain
   const host = await startTeacherTransport({ authority: context.authority, port: 0 });
   t.after(() => host.close());
   const store = new Map();
-  const client = await connectClient(t, `http://127.0.0.1:${host.port}`, store);
+  const client = createClassroomTransportClient({
+    endpoint: `http://127.0.0.1:${host.port}`,
+    credentialStore: memoryCredentialStore(),
+    pendingStore: store,
+    limits: { maxPendingCommands: 1 },
+    allowLoopbackHttp: true,
+  });
+  t.after(() => client.close());
+  client.connect();
+  const deadline = Date.now() + 5000;
+  while (!client.getState().connected && Date.now() < deadline) await sleep(25);
   const joined = await client.join({
     classroomId: context.classroomId,
     operationId: "join-v",

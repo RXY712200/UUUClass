@@ -56,6 +56,17 @@ function scopeFor(bundle) {
 export function pendingScopeKey(bundle) {
   return scopeFor(parseJoinBundle(bundle));
 }
+export function filterOwnedArchive(items, { classroomId, identityRef } = {}) {
+  // Ordinary student UI may only see and dismiss work belonging to the current
+  // authenticated identity in the current classroom. Unbound or other-identity
+  // entries stay on disk untouched and are never exposed here.
+  if (!Array.isArray(items) || !identityRef) return [];
+  return items.filter(
+    (item) =>
+      item?.entry?.identityRef === identityRef &&
+      item?.entry?.classroomId === classroomId,
+  );
+}
 
 export class ScopedCredentialStore {
   constructor(file) {
@@ -476,7 +487,7 @@ export function createStudentTransportProxy({
       const expired = state?.unresolved?.expired || 0,
         rejected = state?.unresolved?.rejected || 0,
         quarantined = state?.unresolved?.quarantined || 0,
-        archived = client?.getUnresolved?.().archived || 0,
+        archived = filterOwnedArchive(pending?.listArchive?.() || [], { classroomId: bundle?.classroomId || "", identityRef: state?.identityRef || "" }).length,
         archiveFull = client?.getUnresolved?.().archiveFull === true;
       if (expired || rejected || quarantined)
         message += `（${expired} 条未确认操作已超过重试时限，${rejected} 条被判定为过期或冲突，${quarantined} 条属于其他身份已隔离，请核对并重新保存）`;
@@ -494,7 +505,7 @@ export function createStudentTransportProxy({
       fingerprintSha256: bundle?.fingerprintSha256 || "",
       hasJoinCapability: !!bundle?.joinCapability,
       unresolved: client?.getState()?.unresolved || { expired: 0, rejected: 0, quarantined: 0 },
-      archived: client?.getUnresolved?.().archived || 0,
+      archived: filterOwnedArchive(pending?.listArchive?.() || [], { classroomId: bundle?.classroomId || "", identityRef: state?.identityRef || "" }).length,
       archiveFull: client?.getUnresolved?.().archiveFull === true,
     };
   }
@@ -544,10 +555,17 @@ export function createStudentTransportProxy({
       return status();
     },
     listPendingArchive() {
-      return pending ? pending.listArchive() : [];
+      if (!pending) return [];
+      const state = client?.getState();
+      return filterOwnedArchive(pending.listArchive(), {
+        classroomId: bundle?.classroomId || "",
+        identityRef: state?.identityRef || "",
+      });
     },
     dismissPending(id) {
-      return pending ? pending.dismiss(String(id || "")) : false;
+      const owned = this.listPendingArchive();
+      const target = owned.find((item) => item.id === String(id || ""));
+      return target && pending ? pending.dismiss(target.id) : false;
     },
     getView() {
       return lastView;
