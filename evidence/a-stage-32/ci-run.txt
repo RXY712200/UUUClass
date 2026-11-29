@@ -1,0 +1,36 @@
+Section 32.2 Phase A functional closure evidence (2026-11-29, Asia/Singapore)
+Repository RXY712200/UUUClass, branch phase-a/local-teaching, start head b9e2697eea972a2d0b822e28e9cd8a713800ee06
+
+Windows validation CI for implementation head 44316dedd25682ed6d2cf8c0fe05d3c7cdf74e8b:
+Run https://github.com/RXY712200/UUUClass/actions/runs/46215031218 - job validate success.
+A push-event run for the same head is cancelled by the workflow concurrency group in favour of the
+pull_request run; that is expected and is not a failure.
+
+Steps (all blocking steps passed):
+  npm ci                                             success
+  npm test                                           success (42 tests)
+  node --check ui.js                                 success
+  node --check main.cjs                              success
+  node --check review.cjs                            success
+  npm audit --audit-level=high                       success (0 vulnerabilities)
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+    PASS: actual Electron teacher/student, attendance, publish, immutable submission,
+          denied student teacher action, gallery, correction and classroom end
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Historical review, correction copy and review diagnostics        success
+    {"ok":true,"actualElectron":true,"historicalReviewMetadata":true,
+     "historicalCorrectionCopy":true,"namedCssReferenceWarning":true,
+     "legacyRenderingPreserved":true,"provenancePreserved":true,
+     "studentAnonymity":true,"reviewedCssRendered":true}
+  Editing functional checks (native-pixel visual capture deferred) success
+  Deferred native-pixel visual capture (owner visual review; non-gating)
+    outcome failure: jsHandle.evaluate: Error: UnknownVizError (deferred, not counted as a pass)
+  Build portable Windows demonstration               success
+  Portable demonstration smoke                       success
+    PASS: portable Windows demo launches bundled Chinese teacher UI
+
+Local (this window): node --test 42/42 pass; npm audit 0 vulnerabilities. Electron GUI cannot start
+in this implementation window (minimal non-repository app crashes 0xc0000005 before app.whenReady),
+so the desktop flows were executed by Windows CI. See evidence/a-stage-29/environment.txt.
+
+Visual outcome remains deferred and is reported separately from the functional result.

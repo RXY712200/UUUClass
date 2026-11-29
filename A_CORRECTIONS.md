@@ -182,6 +182,16 @@ outcome is recorded as `failure` in the job summary and is not counted as a pass
 Local evidence for this window (unit/audit logs, environment, CI record) is under
 `evidence/a-stage-29/`.
 
+Exact-head CI for `44316dedd25682ed6d2cf8c0fe05d3c7cdf74e8b` (section 32.2
+functional closure): Windows validation run
+[46215031218](https://github.com/RXY712200/UUUClass/actions/runs/46215031218),
+job `validate` success. `npm ci`, 42 unit tests, syntax checks (including
+`review.cjs`), `npm audit`, the 120-session desktop flow, recovery/fencing, the
+historical-review smoke, the functional editing gate, packaging and the portable
+smoke all passed. The deferred visual step again failed with `UnknownVizError`
+and is recorded as such. Evidence for this window is under
+`evidence/a-stage-32/`.
+
 CI status must be read from the exact pushed commit's run; local results or the
 old reviewed run are not a claim that a new CI run passed.
 
