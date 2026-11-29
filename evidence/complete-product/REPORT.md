@@ -58,3 +58,27 @@ new installer/trial bundle was produced.
   binary present); no UI screenshot/120-card visual run could be completed in
   this session. This is an environment/runtime launch blocker, not a passing
   visual claim.
+## D2 server-side production wire closure (Round1)
+
+New focused scenario `integration/media/readiness-tests/complete-product-server.test.mjs`:
+
+- Actual production `FormalPoolRuntime` + `FormalMediaAgent` + `TeacherServerLink` over a
+  real Socket.IO loopback namespace + `ClassroomMedia` with synthetic native control/provider.
+- Real Python formal Scheduler + UsageLedger SQLite (15 slots, actual demand/worker
+  assignment/reservation; no manual worker/viewer/charge seed).
+- Normal start with separate 6 s heartbeat/normal broadcast duration; demand creates
+  the production assignment; grant issue/claim, heartbeat-safe normal grant
+  (observed 179,985 ms remaining), claimed retirement/renewal, stop/finishStop,
+  socket cleanup.
+- Fixed concrete integration defects exposed by the actual wire:
+  - `FormalPoolRuntime.renewGrant` now preserves the old role (D1 renewal frames omit
+    role); prior source threw `Grant role required`.
+  - `ClassroomMedia.serverEvent` accepts the flat production event envelope
+    (`e.data || e`) from FormalMediaAgent; previously wire assignment events were
+    ignored.
+- Synthetic provider retirement now returns the required operationId/reentry window;
+  fixture ledger wall clock is real epoch, not synthetic clock offset.
+
+Raw: `evidence/complete-product/production-wire.log` (1/1 production scenario).
+Existing focused server/grants regression: pass. No client D1 files changed.
+- The scenario also exercises the 6 s host heartbeat `tick()`/renew path before stop.

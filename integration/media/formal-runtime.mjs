@@ -432,7 +432,7 @@ class FormalPoolRuntime {
     if (!old || !["issued", "claimed"].includes(old.state)) throw new Error("Only an issued/claimed grant can be renewed");
     const retired = await this.grants.retire(body.id, binding, { localStopped: body.localStopped === true });
     if (retired?.confirmed !== true) throw new Error("Grant renewal retirement unconfirmed");
-    return this.issueGrant({ ...body, id: undefined, renewal: true });
+    return this.issueGrant({ ...body, role: body.role || old.role, id: undefined, renewal: true });
   }
   grantInfo(id) {
     return this.grants.info(id);

@@ -1,0 +1,10 @@
+S5_PRODUCTION_WIRE {"fixtureOnly":true,"actualScheduler":true,"sqlite":true,"worker":"app-01","appId":"app-01","grantMs":179981,"rtcJoined":false}
+✔ production serialized FormalMediaAgent/FormalPoolRuntime/TeacherServerLink/ClassroomMedia with real Scheduler/SQLite (332.7931ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3660.397

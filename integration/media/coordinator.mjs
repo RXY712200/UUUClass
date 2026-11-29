@@ -121,7 +121,7 @@ export class ClassroomMedia extends EventEmitter {
   }
   async serverEvent(e){
     if(!this.broadcast||e.broadcast!==this.broadcast||e.classroom!==this.classId||e.broadcastGeneration!==this.generation)return false;
-    const data=e.data||{};const v=this.viewers.get(data.viewer);
+    const data=e.data||e;const v=this.viewers.get(data.viewer);
     if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
     if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
     if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){

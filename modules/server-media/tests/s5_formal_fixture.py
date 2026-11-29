@@ -15,23 +15,29 @@ class Config:
     def __init__(self):self.apps=Apps().apps;self.memory={}
     def eligible(self):return [a for a in self.apps.values() if a["status"]=="provisioned"]
 ledger=UsageLedger(sys.argv[1]);clock=[0];scope={"classroom":"class","broadcast":"broadcast","broadcastGeneration":1}
-scheduler=Scheduler(Config(),ledger,Control(),lambda e:None,lease_seconds=300,clock=lambda:clock[0],wall=lambda:1700000000+clock[0],live=True,formal=True,resolver=Resolver(),scope=scope)
+scheduler=Scheduler(Config(),ledger,Control(),lambda e:None,lease_seconds=300,clock=lambda:clock[0],wall=lambda:time.time(),live=True,formal=True,resolver=Resolver(),scope=scope)
 assert scheduler.request(dict(op="demand",viewer="v",classroom="class",session="session",generation=1))
 for _ in range(16):
     scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));clock[0]+=1;time.sleep(.002)
 v=scheduler.viewers["v"];w=scheduler.workers[v["worker"]]
 binding=dict(classroomId="class",broadcastId="broadcast",broadcastGeneration=1,sessionId="session",participantId="v",subscriptionGeneration=v["generation"],workerGeneration=w["generation"])
-print(json.dumps(dict(event="fixtureReady",fixtureOnly=True,now=int((1700000000+clock[0])*1000),binding=binding,worker=w["id"],appId=v["app"],workers=len(scheduler.workers),reservation=v["reservation"])),flush=True)
+print(json.dumps(dict(event="fixtureReady",fixtureOnly=True,now=int(time.time()*1000),binding=binding,worker=w["id"],appId=v["app"],workers=len(scheduler.workers),reservation=v["reservation"])),flush=True)
 receipts={}
 for line in sys.stdin:
     q=json.loads(line)
     if q.get("op")=="inspect":
         result=dict(charges=ledger.db.execute("SELECT COUNT(*) FROM s5_ops").fetchone()[0],grants=[list(x) for x in ledger.db.execute("SELECT id,state,charge FROM s5_grants")],workers=len(scheduler.workers),viewers=len(scheduler.viewers))
     elif q.get("op")=="advance":
-        clock[0]+=max(0,int(q.get("ms",1000)))/1000.0;scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));result=dict(now=int((1700000000+clock[0])*1000))
+        clock[0]+=max(0,int(q.get("ms",1000)))/1000.0;scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));result=dict(now=int(time.time()*1000))
+    elif q.get("op")=="start":
+        scheduler.scope={"classroom":q.get("classroom"),"broadcast":q.get("broadcast"),"broadcastGeneration":q.get("generation")};result={"ok":True}
     elif q.get("op")=="stop":
         scheduler.stop_all("host-stop");
         for _ in range(16):scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));clock[0]+=1
         result=dict(stopped=True,workers=len(scheduler.workers))
-    else:result=authority_request(scheduler,q,receipts)
+    else:
+        result=authority_request(scheduler,q,receipts)
+        if not result and q.get("op")=="grantReserve":
+            vv=scheduler.viewers.get(q.get("binding",{}).get("participantId"));ww=scheduler.workers.get(q.get("workerId"))
+            print(json.dumps(dict(event="grantRefused",q=q,worker=bool(ww),viewer=bool(vv),reservation=vv.get("reservation") if vv else None,charge=ledger.db.execute("SELECT amount,state,start,deadline FROM s5_ops WHERE op=?",(vv.get("reservation"),)).fetchone() if vv else None,scope=scheduler.scope)),flush=True)
     print(json.dumps(dict(event="authorityReceipt",request=q["request"],ok=bool(result),result=result if isinstance(result,dict) else None)),flush=True)
