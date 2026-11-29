@@ -1,10 +1,25 @@
 const { app, BrowserWindow, ipcMain, Menu } = require("electron");
 const path = require("node:path");
 const { Classroom } = require("./domain.cjs");
-let service, gateway;
-const roles = new Map(),
-  identities = new Map();
+let service, gateway, transportHost, authority, studentProxy;
+const roles = new Map();
 if (!app.requestSingleInstanceLock()) app.quit();
+const argv = process.argv.slice(1);
+function argValue(name, envName) {
+  const prefix = `--${name}=`;
+  const found = argv.find((value) => value.startsWith(prefix));
+  return found ? found.slice(prefix.length) : envName ? process.env[envName] : "";
+}
+// A student application process joins a teacher-owned authority over the C.1
+// transport. Without these arguments the application keeps its local mode.
+const remoteEndpoint = argValue("endpoint", "UUUCLASS_ENDPOINT");
+const remoteClassroom = argValue("classroom", "UUUCLASS_CLASSROOM");
+const remoteStudent = !!(remoteEndpoint && remoteClassroom);
+const transportPort = Number.parseInt(
+  argValue("transport-port", "UUUCLASS_TRANSPORT_PORT") || "0",
+  10,
+);
+const transportHostName = argValue("transport-host", "UUUCLASS_TRANSPORT_HOST") || "127.0.0.1";
 function open(role) {
   const w = new BrowserWindow({
     title: role === "teacher" ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端",
@@ -66,7 +81,7 @@ function open(role) {
   const client = w.webContents.id;
   roles.set(client, role);
   w.on("closed", () => {
-    gateway?.release(client);
+    if (!remoteStudent) gateway?.release(client);
     roles.delete(client);
     if (roles.size === 0) app.quit();
   });
@@ -77,16 +92,64 @@ function open(role) {
   });
   w.loadFile("index.html", { query: { role } });
 }
-app.whenReady().then(() => {
+function teacherOnly() {
+  throw Error("Teacher only");
+}
+app.whenReady().then(async () => {
+  if (remoteStudent) {
+    // Networked student process: no local Classroom, no teaching authority.
+    const { createStudentTransportProxy } = await import(
+      "./integration/student-client.mjs"
+    );
+    studentProxy = createStudentTransportProxy({
+      endpoint: remoteEndpoint,
+      classroomId: remoteClassroom,
+      dataDir: app.getPath("userData"),
+    });
+    ipcMain.handle("command", (event, op, a = {}) => {
+      if (event.senderFrame !== event.sender.mainFrame)
+        throw Error("Frame access denied");
+      return studentProxy.command(roles.get(event.sender.id), event.sender.id, op, a);
+    });
+    ipcMain.handle("transport", (event) => {
+      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      return studentProxy.info();
+    });
+    ipcMain.handle("import-roster", teacherOnly);
+    ipcMain.handle("thumbnail", teacherOnly);
+    ipcMain.handle("review", teacherOnly);
+    ipcMain.handle("student", teacherOnly);
+    app.on("before-quit", () => studentProxy?.close());
+    open("student");
+    return;
+  }
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
   gateway = new (require("./gateway.cjs").Gateway)(service);
+  const { createClassroomAuthority } = await import("./integration/authority.mjs");
+  const { startTeacherTransport } = await import("./integration/teacher-host.mjs");
+  authority = createClassroomAuthority({ classroom: service, gateway });
+  if (!argv.includes("--no-transport")) {
+    try {
+      transportHost = await startTeacherTransport({
+        authority,
+        host: transportHostName,
+        port: Number.isFinite(transportPort) ? transportPort : 0,
+      });
+    } catch (error) {
+      console.error("Classroom transport unavailable:", error.message);
+    }
+  }
   ipcMain.handle("command", (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     return gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
-  app.on("before-quit", () => thumbnails.close());
+  app.on("before-quit", () => {
+    thumbnails.close();
+    authority?.close();
+    transportHost?.close();
+  });
   ipcMain.handle("import-roster", async (event, bytes) => {
     if (
       event.senderFrame !== event.sender.mainFrame ||
@@ -121,6 +184,21 @@ app.whenReady().then(() => {
       a?.exercise,
       a?.student,
     );
+  });
+  ipcMain.handle("transport", (event) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    const current = service.s.classes.at(-1);
+    return transportHost
+      ? {
+          enabled: true,
+          endpoint: transportHost.endpoint,
+          classroomId: current && !current.ended ? current.id : null,
+        }
+      : { enabled: false };
   });
   ipcMain.handle("student", (event) => {
     if (

@@ -7,9 +7,39 @@ sections 10 and 21.1. Existing implementation and reviewed historical evidence
 are retained. The final committed head is recorded in PR #1 and the completion
 report; this document belongs to that source revision.
 
-This remains one local teaching authority. No C.1 transport, cloud/RTC service,
-P2P integration, deployment, merge, tag or release is implemented here. P2P
-branches and PRs #2/#4/#6 remain deferred under the server-first release plan.
+This remains one teaching authority. No cloud/RTC service, P2P integration,
+deployment, merge, tag or release is implemented here. The C.1 classroom
+transport is integrated only on the stacked `integration/a-c1-transport` branch
+described below; P2P branches and PRs #2/#4/#6 remain deferred under the
+server-first release plan.
+
+## C.1 integration branch delta
+
+`integration/a-c1-transport` (stacked on this A candidate at `1442672`, targeting
+this branch, not `main`) connects the same teaching authority to the existing
+classroom transport module. It reuses the A domain/gateway and the C.1 donor
+(`f1277e2`) without a second classroom, roster or store:
+
+- `integration/authority.mjs` maps `Gateway.admit` / `Classroom.act` /
+  `Gateway.studentView` and domain removal events onto the transport authority
+  contract. The teacher process owns every seat, exercise, draft, submission and
+  receipt; the student process has no local classroom.
+- `integration/teacher-host.mjs` serves the transport on loopback HTTP for tests
+  or HTTPS for the production direction; `integration/student-client.mjs`
+  forwards the unchanged renderer IPC over the transport with file-backed
+  credential and pending stores.
+- The domain adds a monotonic `revision`, bounded durable mutation receipts
+  written in the same atomic save as the mutation, change/removal observers, and
+  a durable presence response. `Gateway.admit` is shared by local windows and
+  the transport.
+- One donor delta: `present` is an allowed student transport operation because
+  the A authority owns full-room seat confirmation. No teacher operation is
+  exposed.
+- New evidence: `c1-integration.test.mjs` (11 loopback tests: privacy, teacher
+  denial, resume, revocation, lost mutation ACK, lost join ACK, restart
+  durability, 120 clients + 121st, classroom switch, concurrent admission, TLS)
+  and `desktop-transport-smoke.cjs` (two real Electron processes). See
+  `integration/README.md` for the architecture, commands and limitations.
 
 ## Corrections
 

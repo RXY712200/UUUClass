@@ -8,8 +8,13 @@ class Classroom {
   constructor(file, clock = Date.now, options = {}) {
     this.inactiveMs = options.inactiveMs ?? 300000;
     this.confirmMs = options.confirmMs ?? 15000;
+    this.maxReceipts = options.maxReceipts ?? 2000;
     this.file = file;
     this.clock = clock;
+    this.listeners = new Set();
+    this.pendingRemovals = [];
+    this.receiptContext = null;
+    this.replayed = false;
     try {
       this.s = fs.existsSync(file)
         ? JSON.parse(fs.readFileSync(file))
@@ -21,6 +26,8 @@ class Classroom {
       fs.copyFileSync(file, file + ".corrupt");
       fs.copyFileSync(file + ".bak", file);
     }
+    this.s.revision ||= 0;
+    this.s.receipts ||= {};
     for (const c of this.s.classes) {
       c.retiredSessions ||= {};
       for (const token of Object.values(c.sessions || {}))
@@ -69,6 +76,16 @@ class Classroom {
       limit: MAX_STUDENTS,
     };
   }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  emit(event) {
+    for (const listener of this.listeners)
+      try {
+        listener(event);
+      } catch {}
+  }
   recordRemoval(c, id, reason, revoke = true) {
     if (!Object.hasOwn(c.sessions, id)) return false;
     const token = c.sessions[id],
@@ -82,7 +99,7 @@ class Classroom {
       for (const record of Object.values(c.resume || {}))
         if (record.id === id) record.revoked = true;
     c.events ||= [];
-    c.events.push({
+    const event = {
       id: crypto.randomUUID(),
       type: "participant-removal",
       classroomId: c.id,
@@ -91,7 +108,9 @@ class Classroom {
       sessionGeneration: digest(token),
       reason,
       at: this.clock(),
-    });
+    };
+    c.events.push(event);
+    this.pendingRemovals.push({ kind: "removal", ...event });
     return true;
   }
   admit(c, token) {
@@ -161,6 +180,22 @@ class Classroom {
       throw Error("Invalid correction source");
   }
   save() {
+    const receipt = this.receiptContext;
+    if (receipt && !receipt.applied) {
+      this.s.receipts ||= {};
+      this.s.receipts[receipt.key] = {
+        digest: receipt.digest,
+        operation: receipt.operation,
+        at: this.clock(),
+        revision: (this.s.revision || 0) + 1,
+      };
+      receipt.applied = true;
+      const keys = Object.keys(this.s.receipts);
+      if (keys.length > this.maxReceipts)
+        for (const key of keys.slice(0, keys.length - this.maxReceipts))
+          delete this.s.receipts[key];
+    }
+    this.s.revision = (this.s.revision || 0) + 1;
     const data = JSON.stringify(this.s);
     const fd = fs.openSync(this.file + ".tmp", "w");
     try {
@@ -172,6 +207,16 @@ class Classroom {
     if (fs.existsSync(this.file))
       fs.copyFileSync(this.file, this.file + ".bak");
     fs.renameSync(this.file + ".tmp", this.file);
+    const revision = this.s.revision,
+      removals = this.pendingRemovals;
+    this.pendingRemovals = [];
+    this.emit({
+      kind: "change",
+      classroomId: this.s.classes.at(-1)?.id,
+      revision,
+    });
+    for (const removal of removals)
+      this.emit({ ...removal, revision });
   }
   validateDefinition(a) {
     if (a.css && Object.hasOwn(a, "cssFilename"))
@@ -226,15 +271,32 @@ class Classroom {
         e.submissions[id] = { ...d, at: this.clock(), automatic: true };
     e.closed = true;
   }
-  act(op, a = {}) {
+  act(op, a = {}, options = {}) {
     this.tick();
+    this.replayed = false;
     if (op === "state") return structuredClone(this.s);
+    const key = options.receiptKey;
+    if (key) {
+      const prior = this.s.receipts?.[key];
+      if (prior) {
+        if (options.digest && prior.digest !== options.digest)
+          throw Error("Operation conflict");
+        this.replayed = true;
+        return structuredClone(this.s);
+      }
+    }
     const before = structuredClone(this.s);
+    this.receiptContext = key
+      ? { key, digest: options.digest || "", operation: op, applied: false }
+      : null;
     try {
       return this.perform(op, a);
     } catch (error) {
       this.s = before;
       throw error;
+    } finally {
+      this.receiptContext = null;
+      this.pendingRemovals = [];
     }
   }
   perform(op, a = {}) {
@@ -462,6 +524,9 @@ class Classroom {
           p.pendingSave = !!a.pendingSave;
           p.submitting = !!a.submitting;
         }
+        // A presence response clears a seat challenge; keep that decision
+        // durable so a crash cannot resurrect a resolved challenge.
+        if (op === "present") this.save();
         return;
       } else if (op === "disconnect") {
         if (a.token && c.sessions[a.id] !== a.token)

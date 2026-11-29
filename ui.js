@@ -71,7 +71,8 @@ let submitRequested = false,
 let revision = 0,
   saving = false,
   correctionSource,
-  loadingEditor = false;
+  loadingEditor = false,
+  transportInfo = null;
 let previewExpanded = teacher,
   legacyPreviewCSS = false;
 let state,
@@ -690,6 +691,13 @@ async function update() {
   const previousClass = c?.id,
     previousExerciseTitle = e?.title;
   c = state.classes.at(-1);
+  if (teacher && classroom.transport) {
+    try {
+      transportInfo = await classroom.transport();
+    } catch {
+      transportInfo = null;
+    }
+  }
   if (teacher && previousClass !== c?.id) {
     correctionSource = undefined;
     clearReview();
@@ -770,6 +778,14 @@ async function update() {
       else if (e.submissions[id]) status.push("已提交");
     }
   } else status.push("请先创建课堂");
+  if (teacher && transportInfo?.enabled)
+    status.push(
+      "学生端连接 " +
+        transportInfo.endpoint +
+        (transportInfo.classroomId
+          ? " · 课堂码 " + transportInfo.classroomId
+          : " · 尚未创建课堂"),
+    );
   $("status").textContent = status.join(" | ");
   if (!teacher && $("pendingDrafts"))
     $("pendingDrafts").hidden = !Object.keys(sessionStorage).some((key) =>

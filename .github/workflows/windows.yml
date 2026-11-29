@@ -18,6 +18,10 @@ jobs:
       - run: node --check ui.js
       - run: node --check main.cjs
       - run: node --check review.cjs
+      - run: node --check integration/authority.mjs
+      - run: node --check integration/student-client.mjs
+      - run: node --check integration/teacher-host.mjs
+      - run: node --check desktop-transport-smoke.cjs
       - run: npm audit --audit-level=high
       - name: Desktop teacher/student flow, 120 logical sessions and gallery
         run: node desktop-smoke.cjs
@@ -25,6 +29,8 @@ jobs:
         run: node desktop-recovery-smoke.cjs
       - name: Historical review, correction copy and review diagnostics
         run: node desktop-review-smoke.cjs
+      - name: Separate teacher/student processes over the C.1 transport
+        run: node desktop-transport-smoke.cjs
       - name: Editing functional checks (native-pixel visual capture deferred)
         run: node desktop-editing-smoke.cjs --functional-only
       - name: Deferred native-pixel visual capture (owner visual review; non-gating)
