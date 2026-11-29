@@ -880,18 +880,6 @@ class Classroom {
         }
       }
     }
-    const active = this.s.classes.at(-1);
-    if (active) {
-      for (const check of active.checks || []) {
-        if (check.finalized || check.until <= this.clock()) continue;
-        for (const id of check.participants) {
-          if (active.sessions[id]) {
-            check.lastJoinAt ||= {};
-            check.lastJoinAt[id] = this.clock();
-          }
-        }
-      }
-    }
     this.save();
     return structuredClone(this.s);
   }

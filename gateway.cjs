@@ -179,6 +179,7 @@ class Gateway {
           claimedName: (args.name || "").trim(),
         };
         this.bindings.set(client, identity);
+        this.domain.markCheckPresence(identity.id, "join");
       }
     } else {
       if (

@@ -130,6 +130,8 @@ test("manual check crosses the local transport with two students", { timeout: 15
     }
     client1.close();
     await new Promise((r) => setTimeout(r, 150));
+    const still = await client2.command({ operation: "state", args: {}, requestId: "req-state-2", operationId: "op-state-2" });
+    assert.equal(still.ok, true, JSON.stringify(still));
     const live = domain.current().checks.at(-1);
     live.until = Date.now() - 1;
     domain.tick();

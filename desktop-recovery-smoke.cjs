@@ -66,7 +66,7 @@ const { _electron: electron } = require("playwright"),
       .click();
     assert.match(
       await teacher.locator("#membersDialog").innerText(),
-      /当前在场 1 人/,
+      /当前在线 1 人（已知 0，未知 1）/,
     );
     assert.match(
       await teacher.locator("#membersDialog").innerText(),

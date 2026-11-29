@@ -1,4 +1,4 @@
-# Client diagnostics and classroom checks — evidence
+# Client diagnostics and classroom checks - evidence
 
 - Branch: `integration/d1-client-diagnostics-checks`
 - Base: frozen PR11 `22e0a56996ab2b82a6c5cd5bbd5fdeb4ee0356be`
@@ -11,8 +11,9 @@
   current classroom targets. Automatic `check` requires an explicit selected
   list and intersects it with actual current session identities; no default all.
 - Authority connect/disconnect transitions call `markCheckPresence`, including
-  disconnect during reconnect grace, before seat release. Mere reserved
-  `c.sessions` is not treated as current connection evidence.
+  disconnect during reconnect grace, before seat release. The old blanket
+  `lastJoinAt` refresh for reserved sessions was removed; unrelated operations
+  can no longer turn a disconnected delivered student into a false join.
 - Delivery ACK is recorded only after a successful transport ACK.
   Confirm/decline is first-terminal-wins and idempotent. Overlapping active
   checks are rejected; each intended check has one visible prompt.
@@ -28,12 +29,14 @@
 - Tests: `node --test classroom-check.test.cjs` — 4 passed / 0 failed:
   direct authority response/expiry, frozen outcomes across disconnect/restart
   with two students, actual loopback authority/transport with two connected
-  students (one disconnect-before-deadline unknown, one connected-no-response
-  missed, frozen through reconnect), and diagnostics rotation/redaction.
+  students plus an unrelated still-connected student operation between
+  disconnect and deadline (one disconnect-before-deadline unknown, one
+  connected-no-response missed, frozen through reconnect), and diagnostics
+  rotation/redaction.
 - Focused C2 suite — 34 passed / 0 failed.
 - Raw logs: `evidence/classroom-check-test.log`, `evidence/c2-unit.txt`.
-- Electron desktop execution remains blocked locally before a window; the
-  intended diagnostics menu is included in the recovery smoke expectation, but
-  no GUI result is claimed.
+- Desktop recovery smoke expectation now matches the intended summary wording
+  `当前在线 1 人（已知 0，未知 1）`; Electron execution remains blocked locally
+  before a window, so no GUI result is claimed.
 - No VPS, public listener, real credentials, paid service, new CI, merge, tag or
   release.
