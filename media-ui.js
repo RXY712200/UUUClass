@@ -24,6 +24,7 @@
   else document.body.append(panel);
 
   let current;
+  let presentedAssignment = "";
   let watch = null;
   let stop = null;
   const stateLabels = {
@@ -50,19 +51,32 @@
     return stateLabels[state] || state || "屏幕广播尚未开始";
   }
   function show(s) {
-    current = s || current;
+    const next = s || current;
+    if (!next) return;
+    const assignment = next.assignment;
+    const key = assignment ? `${assignment.worker || ""}:${assignment.generation || ""}` : "";
+    if (next.mustStop || !assignment || key !== presentedAssignment) {
+      presentedAssignment = "";
+      next.framePresented = false;
+    } else if (current?.framePresented) {
+      next.framePresented = true;
+    }
+    current = next;
     const state = current?.state || "stopped";
-    status.textContent = label(state) + (current?.reason ? " · " + current.reason : "");
-    panel.dataset.state = state;
+    const displayState = current?.framePresented && ["assigned", "stream-bound", "room-joined", "helper-ready"].includes(state)
+      ? "playing"
+      : state;
+    status.textContent = label(displayState) + (current?.reason ? " · " + current.reason : "");
+    panel.dataset.state = displayState;
     const canvas = document.getElementById("teacher-screen-canvas");
-    const playing = ["playing", "playing-synthetic", "stream-bound"].includes(state);
+    const playing = ["playing", "playing-synthetic", "stream-bound"].includes(displayState) || current?.framePresented === true;
     if (canvas) canvas.hidden = !playing || current?.mustStop === true;
     if (watch) {
       watch.disabled = !current?.broadcast;
       watch.textContent = current?.assignment ? "重新请求观看" : "观看教师屏幕";
       watch.hidden = isTeacher;
     }
-    if (stop) stop.disabled = !["starting", "ingress-ready", "idle-warning", "playing"].includes(state);
+    if (stop) stop.disabled = !["starting", "ingress-ready", "idle-warning", "playing", "stream-bound"].includes(displayState);
   }
   if (isTeacher) {
     const select = document.createElement("select");
@@ -116,18 +130,37 @@
     canvas.hidden = true;
     canvas.setAttribute("aria-label", "教师屏幕");
     panel.append(canvas);
+    classroom.onMediaState?.(show);
     classroom.onMediaFrame?.((frame) => {
-      if (current?.mustStop || !current?.assignment || canvas.hidden) return;
-      if (frame.width !== 1920 || frame.height !== 1080 || frame.bgra.length !== 1920 * 1080 * 4) return;
-      const bytes = new Uint8ClampedArray(frame.bgra.length);
-      for (let i = 0; i < bytes.length; i += 4) {
-        bytes[i] = frame.bgra[i + 2];
-        bytes[i + 1] = frame.bgra[i + 1];
-        bytes[i + 2] = frame.bgra[i];
-        bytes[i + 3] = 255;
+      // ACK every delivered frame, including late/invalid/stopped frames. The
+      // previous canvas.hidden gate could deadlock the first valid frame: the
+      // main process waited for this ACK before presenting the next one.
+      let accepted = false;
+      try {
+        const assignment = current?.assignment;
+        const stale = Number.isInteger(frame?.generation) && assignment && frame.generation < assignment.generation;
+        const valid = !current?.mustStop && assignment && !stale &&
+          frame?.width === 1920 && frame?.height === 1080 &&
+          frame?.bgra?.length === 1920 * 1080 * 4;
+        if (valid) {
+          const bytes = new Uint8ClampedArray(frame.bgra.length);
+          for (let i = 0; i < bytes.length; i += 4) {
+            bytes[i] = frame.bgra[i + 2];
+            bytes[i + 1] = frame.bgra[i + 1];
+            bytes[i + 2] = frame.bgra[i];
+            bytes[i + 3] = 255;
+          }
+          canvas.getContext("2d").putImageData(new ImageData(bytes, 1920, 1080), 0, 0);
+          canvas.hidden = false;
+          presentedAssignment = `${assignment.worker || ""}:${assignment.generation || ""}`;
+          current = {...current, framePresented:true};
+          accepted = true;
+          show(current);
+        }
+      } finally {
+        requestAnimationFrame(() => classroom.mediaFrameAck(frame?.key));
       }
-      canvas.getContext("2d").putImageData(new ImageData(bytes, 1920, 1080), 0, 0);
-      requestAnimationFrame(() => classroom.mediaFrameAck(frame.key));
+      if (!accepted && current?.mustStop) canvas.hidden = true;
     });
   }
   window.mediaCompositionView = (result) => {

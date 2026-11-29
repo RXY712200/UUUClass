@@ -247,25 +247,40 @@ rights/keys/VPS; the desktop factories do not fake a live call.
   keeping short experimental callers unchanged. The serialized fixture exercises
   actual Socket.IO host frames, authenticated teacher transport, student demand,
   private claim, receiver start, renewal and retirement.
-- Exact remaining D2 integration gate: the current D2 `mediaAssignment` event
-  carries viewer/worker/generation but no `appId`, while `grantIssue` requires a
-  provisioned per-slot `appId`. D2 `status` also does not publish a full-pool/
-  approval readiness object. D1 therefore fails closed with “Media server has not
-  assigned a worker and AppId” rather than inventing a slot. The vendor SDK/native
-  receiver helper is not shipped or available locally, so the real native
+- D2’s actual scheduler emits `mediaAssignment` with viewer/worker/generation
+  but no `appId`; its worker id is the provisioned AppId. D1 now accepts the
+  server-supplied worker as the AppId only when it is present in the selected
+  profile’s verified AppId pool, and otherwise refuses the grant. D2 `status`
+  publishes the active host scope; D1 now requires that returned
+  classroom/broadcast/generation to match the local start lease before encoding
+  begins. D2 still publishes no pre-start full-pool/provider-approval readiness
+  object, so D1’s UI remains fail-closed on the profile/transport gate and the
+  actual `start` response is the server-enforced approval point. The vendor SDK/
+  native receiver helper is not shipped or available locally, so the real native
   playback path is not claimed.
+- Receiver renderer lifecycle is now continuous: the student preload subscribes
+  to main-owned receiver status, `installRemoteStudentMedia` merges status and
+  sends `uuu-media-state-v1`, and the renderer accepts/ACKs the first valid frame
+  even before the server view says “playing”. Late/invalid/stopped frames are
+  ACKed but rejected for presentation. Actual evidence:
+  `remote-renderer-first-frame.png` and `remote-renderer-frame.log`
+  (test main + actual student preload + actual renderer), plus
+  `remote-frame.test.mjs` for the actual main IPC merge/ACK path.
 
 ### Verification
 
-- Full Node suite: **277/277 pass**, `full-tests.log` (~49 s).
+- Full Node suite: **278/278 pass**, `full-tests.log` (~45 s).
 - GUI owner script: passed, `gui-owner-check.log`; actual Electron at 1440×900
   and 1024×700.
 - Formal wire fixture: 2/2 in the full suite, including serialized host/grant
   lifecycle and app-main composition.
+  Remote main IPC/status/ACK test: 1/1.
+- Actual student preload/renderer first-frame and late-frame test: passed,
+  `remote-renderer-frame.log`; screenshot `remote-renderer-first-frame.png`.
 - Focused D1 source tests: profile preservation 8/8, update hooks, statistics,
-  staging and both-role main/preload; all included in the 277.
+  staging and both-role main/preload; all included in the 278.
 - No live provider/VPS/RTC call, token minting, installer, signing, manual CI,
   merge/tag/release or new distribution zip. Existing generic app is refreshed;
   private trial zip is not regenerated. The owner’s private 15-slot pool is not
   complete (only three AppIds), so full 15-slot and 3–5-computer acceptance
-  remain external. D2 §160.1 remains the server-runtime lane.
+  remain external. D2 formal server-runtime work remains the separate lane.

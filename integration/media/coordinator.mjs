@@ -3,8 +3,8 @@ import {randomUUID} from 'node:crypto';
 
 // Teacher authority owns classroom identity. This object owns ephemeral media only.
 export class ClassroomMedia extends EventEmitter {
-  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000}){
-    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs});
+  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000,appIdPool=[]}){
+    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[]});
     this.generation=0;this.viewers=new Map();this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
     server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
     server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
@@ -25,6 +25,12 @@ export class ClassroomMedia extends EventEmitter {
       try{
         const ready=await this.server.start({...this.scope(),leaseMs:this.mode==='formal'?this.grantMs:this.leaseMs,mode:this.mode});
         if(generation!==this.generation)throw Error('Broadcast start retired');
+        if(this.mode==='formal'&&typeof this.server.status==='function'){
+          const status=await this.server.status({});
+          if(!status?.active||status.active.broadcast!==this.broadcast||status.active.generation!==this.generation)
+            throw Error('Formal media host scope was not confirmed');
+          this.hostVerified=true;
+        }
         await this.source.start(sourceToken,ready.ingress);
         if(generation!==this.generation){await this.source.stop();throw Error('Broadcast start retired');}
         this.publish('ingress-ready',{mode:this.mode,reason:this.mode==='formal'?'正式媒体入口已就绪':'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
@@ -109,7 +115,7 @@ export class ClassroomMedia extends EventEmitter {
   async serverEvent(e){
     if(!this.broadcast||e.broadcast!==this.broadcast||e.classroom!==this.classId||e.broadcastGeneration!==this.generation)return false;
     const data=e.data||{};const v=this.viewers.get(data.viewer);
-    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||v.appId||'';v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:data.appId||'',noRoom:this.mode==='no-room'};}
+    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
     if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
     if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){
       // Stop is already initiated. Existing check API owns delivery, response and history.
@@ -138,11 +144,17 @@ export class ClassroomMedia extends EventEmitter {
     if(!v.worker||!v.appId)throw Error('Media server has not assigned a worker and AppId');
     if(typeof this.server?.grantIssue!=='function')throw Error('Media grant issuer unavailable');
     const binding=this.formalBinding(record,v);
+    const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
+    const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
+      v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
+    const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
     const authorityUntilMs=Date.now()+this.grantMs;
     const issued=await this.server.grantIssue({binding,workerId:v.worker,appId:v.appId,role:'viewer',authorityUntilMs});
     if(!issued)throw Error('Media grant issue refused');
+    if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant issuance');}
     const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
     if(!claimed)throw Error('Media grant claim refused');
+    if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during grant delivery');}
     v.grantId=claimed.id;v.grantBinding=binding;v.privateBinding=binding;return claimed;
   }
   async grantRenew(record,args={}){
@@ -151,10 +163,16 @@ export class ClassroomMedia extends EventEmitter {
     if(typeof this.server?.grantRenew!=='function')throw Error('Media grant renewal unavailable');
     const binding=this.formalBinding(record,v);
     if(args.localStopped!==true)throw Error('Local receiver stop proof required for renewal');
+    const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
+    const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
+      v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
+    const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
     const issued=await this.server.grantRenew({id:v.grantId,binding,workerId:v.worker,appId:v.appId,localStopped:true,authorityUntilMs:Date.now()+this.grantMs});
     if(!issued)throw Error('Media grant renewal refused');
+    if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant renewal');}
     const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
     if(!claimed)throw Error('Renewed media grant claim refused');
+    if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during renewed grant delivery');}
     v.grantId=claimed.id;v.grantBinding=binding;return claimed;
   }
   async grantRetire(record,args={}){

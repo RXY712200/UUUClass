@@ -57,14 +57,14 @@ function mediaHost(endpoint, capability, state) {
       }
       if (frame.op === "command") {
         if (body.op === "demand") {
-          const worker = "worker-1";
+          const worker = "app-01";
           state.assignment = {viewer: body.viewer, worker, appId: "app-01", generation: body.generation || 1};
           socket.emit("media:event", {
             v: "uuuclass.media-host/2",
             classroom: body.classroom,
             broadcast: body.broadcast,
             broadcastGeneration: body.broadcastGeneration,
-            data: {event: "mediaAssignment", viewer: body.viewer, worker, workerGeneration: 1, appId: "app-01", generation: body.generation || 1},
+            data: {event: "mediaAssignment", viewer: body.viewer, worker, workerGeneration: 1, generation: body.generation || 1},
           });
         }
         return ack({v: "uuuclass.media-host/2", ok: true});
@@ -143,6 +143,7 @@ test("selected-profile formal flow is authenticated and serialized end to end", 
     source: {async start() {}, async stop() { sourceStops += 1; }},
     mode: "formal",
     grantMs: 2700000,
+    appIdPool: ["app-01"],
   });
   authority.setMedia(media);
   media.authorizeOpen();
@@ -158,6 +159,7 @@ test("selected-profile formal flow is authenticated and serialized end to end", 
   await media.start("source-token");
   assert.equal(media.snapshot.mode, "formal");
   assert.equal(media.snapshot.state, "ingress-ready");
+  assert.equal(media.hostVerified, true);
 
   const joinCapability = classroom.issueJoinCapability({
     classroomId: classroom.current().id,
