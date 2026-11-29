@@ -57,3 +57,12 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 3. Real provider validation: AppKey/token tool and V2/V4 API behavior against the owner account; current tests use synthetic refs/mock transport/real child token tool.
 4. Rights: vendor SDK redistribution unresolved; external runtime only until cleared.
 5. Full 3–5 computer acceptance after D1 completes the product and the exact candidate is frozen.
+
+## §160.1 corrections
+
+- Full native/S5 policy propagation: Scheduler accepts a formal 15-provisioned pool with normal leases/budgets while the experimental 60 s/8 min caps remain; the controller passes formal flags/limits and env; the native supervisor and S5 ADD path carry the formal policy; the worker accepts formal caps only when UUUCLASS_FORMAL=1 with bounded policy env. ConfigStore now permits an empty legacy subscriberUid placeholder; real receiver identity stays per-session.
+- LinuxMediaAgent marks workers assigned only on scheduler workerReady, not on ADD; formal LISTENER_READY reports noRoom=false; loss events clear scope/workers; stop keeps the active scope until finishStop succeeds; top-level retire maps to command release; FormalMediaAgent preserves {ok:false} envelopes.
+- Publisher credentials are freshly issued per provisioned slot at start into owner-only files and the credential map is rewritten, so workers receive a bounded per-broadcast token rather than an eternal one.
+- grantRenew accepts issued or claimed grants, retires with a local-stop proof, and issues a fresh grant/token with a new issuance identity (break-before-make); no banned-UID rejoin or silent extension.
+- Provider contract corrected: BanRoomUser 2020-12-01 accepts Result.message=success; absence uses GET GetRoomUsersProperty Version=2023-11-01 with repeated UserIds query; malformed/unknown status is uncertainty, never confirmed absence; ListUsages remains delayed/reconciled=false.
+- Tests: JS 13/13 and Python 41/41 (2 platform skips) with raw logs focused.log/python.log. The JS suite exercises serialized frames, server-derived scope/worker, unique identities, claimed renewal, stop/command and refusal envelopes; the Python suite exercises the real Scheduler/ConfigStore policy. Native compilation/Linux execution remains unavailable here and is explicitly NOT claimed.

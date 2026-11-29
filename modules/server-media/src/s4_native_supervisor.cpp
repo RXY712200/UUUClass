@@ -369,7 +369,7 @@ std::string config_value(const std::string& path, const std::string& key) {
     }
     return {};
 }
-bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bool formal) {
+bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bool formal, bool require_pool = true) {
     const char* allowed_env = std::getenv("UUUCLASS_S4_ALLOWED_APP_IDS");
     if (!allowed_env || !*allowed_env) { std::cerr << "live refused: UUUCLASS_S4_ALLOWED_APP_IDS missing\n"; return false; }
     const std::string allowed = allowed_env;
@@ -391,7 +391,7 @@ bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bo
     int formal_total_budget = 100000;
     if (const char* v = std::getenv("UUUCLASS_FORMAL_MAX_SECONDS")) formal_max_seconds = std::atoi(v);
     if (const char* v = std::getenv("UUUCLASS_FORMAL_TOTAL_BUDGET")) formal_total_budget = std::atoi(v);
-    if (formal_mode && (configs.size() != 15 || formal_max_seconds < 10 || formal_max_seconds > 3600 || formal_total_budget <= 0)) {
+    if (formal_mode && ((require_pool && configs.size() != 15) || formal_max_seconds < 10 || formal_max_seconds > 3600 || formal_total_budget <= 0)) {
         std::cerr << "live refused: formal 15-slot policy invalid\n"; return false;
     }
     for (const auto& path : configs) {

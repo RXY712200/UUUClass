@@ -45,6 +45,8 @@ class FormalMediaAgent extends EventEmitter {
       // envelope directly; preserve it and only add the protocol version.
       if (result && typeof result === "object" && result.ok === true)
         return { ...result, v: VERSION };
+      if (result && typeof result === "object" && result.ok === false)
+        return { ...result, v: VERSION };
       return response(true, result);
     } catch (error) {
       return response(false, undefined, error.message);

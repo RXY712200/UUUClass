@@ -147,6 +147,7 @@ test("unique identities, claim, renewal and confirmed retirement", async (t) => 
   const second = await f.runtime.handle({ ...base, request: "g-b", body: { ...base.body, binding: { ...binding, sessionId: "b", participantId: "participant-b" } } });
   assert.notEqual(first.rtc.userId, second.rtc.userId);
   assert.equal(f.runtime.claim(first, { ...binding, sessionId: "a" }, "viewer").rtc.token, "synthetic-token");
+  assert.equal(f.runtime.claim(second, { ...binding, sessionId: "b", participantId: "participant-b" }, "viewer").rtc.token, "synthetic-token");
   const renewed = await f.runtime.handle({
     request: "g-r",
     op: "grantRenew",

@@ -65,6 +65,8 @@ class FormalPoolRuntime {
     this.byApp = new Map(this.pool.apps.map((app) => [app.appId, app]));
     this.active = null;
     this.workers = new Set();
+    this.credentialDir = null;
+    this.materialized = null;
     this.runtimeVersion = "uuuclass.media-host/2";
     if (typeof agent.on === "function") {
       agent.on("event", (event) => {
@@ -72,6 +74,10 @@ class FormalPoolRuntime {
         if (data?.event === "workerOperation" && data.op === "ADD" && typeof data.worker === "string")
           this.workers.add(data.worker);
         if (data?.event === "workerRetired" && typeof data.worker === "string") this.workers.delete(data.worker);
+        if (["serverEnded", "teacherLost", "mediaHostFailed", "formalHostLost"].includes(data?.event)) {
+          this.active = null;
+          this.workers.clear();
+        }
       });
     }
     const self = this;
@@ -142,8 +148,45 @@ class FormalPoolRuntime {
       issuerRef: slot.tokenIssuerRef,
     });
   }
+  async refreshPublisherCredentials() {
+    if (!this.credentialDir) return false;
+    fs.mkdirSync(this.credentialDir, { recursive: true, mode: 0o700 });
+    const references = {};
+    for (const slot of this.pool.apps.filter((app) => app.status === "provisioned")) {
+      const grant = await this.provider.issue({
+        appId: slot.appId,
+        roomId: slot.room,
+        userId: slot.publisherUserRef,
+        role: "publisher",
+        expiresAtMs: this.now() + this.capMs,
+        issuerRef: slot.tokenIssuerRef,
+      });
+      if (grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
+        throw new Error("publisher credential issuance refused " + slot.slot);
+      const file = path.join(this.credentialDir, "publisher-" + slot.slot + ".env");
+      fs.writeFileSync(
+        file,
+        [
+          "APP_ID=" + slot.appId,
+          "ROOM_ID=" + slot.room,
+          "PUBLISHER_USER_ID=" + slot.publisherUserRef,
+          "PUBLISHER_TOKEN=" + grant.token,
+          "MAX_SECONDS=" + Math.max(10, Math.min(3600, Math.floor(this.capMs / 1000))),
+          "BUDGET_PARTICIPANT_MINUTES=" + slot.budgetMinutes,
+        ].join("\n") + "\n",
+        { mode: 0o600 },
+      );
+      references[slot.publisherCredentialRef] = file;
+    }
+    this.publisherReferences = references;
+    if (this.materialized) {
+      fs.writeFileSync(this.materialized.credentialMap, JSON.stringify(references), { mode: 0o600 });
+    }
+    return true;
+  }
   async start({ request, body }) {
     const scope = this.#assertScope(body);
+    await this.refreshPublisherCredentials();
     const result = await this.agent.handle({
       request,
       op: "start",
@@ -169,10 +212,14 @@ class FormalPoolRuntime {
         });
         if (this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
         if (op === "renew") this.active.expiresAtMs = this.now() + (body.leaseMs || this.leaseMs);
-        if (op === "stop" || op === "finishStop") this.active = null;
       }
     }
+    if (op === "retire") return this.agent.handle({ request, op: "command", body: { ...body, op: "release" } });
     const result = await this.agent.handle({ request, op, body });
+    if (op === "finishStop" && result?.ok === true) {
+      this.active = null;
+      this.workers.clear();
+    }
     return result;
   }
   async issueGrant(body) {
@@ -211,7 +258,7 @@ class FormalPoolRuntime {
     this.#assertCurrent(binding);
     this.#assertWorker(body.workerId, body.allowUnobservedWorker === true);
     const old = this.grants.info(body.id);
-    if (!old || old.state !== "issued") throw new Error("Only an issued grant can be renewed");
+    if (!old || !["issued", "claimed"].includes(old.state)) throw new Error("Only an issued/claimed grant can be renewed");
     const retired = await this.grants.retire(body.id, binding, { localStopped: body.localStopped === true });
     if (retired?.confirmed !== true) throw new Error("Grant renewal retirement unconfirmed");
     return this.issueGrant({ ...body, id: undefined });
@@ -279,6 +326,7 @@ async function createFormalRuntime({
   }
   const runtime = new FormalPoolRuntime({ pool, provider, allowance, agent, approvals, now, leaseMs, capMs });
   runtime.materialized = materialized;
+  if (runtimeDir) runtime.credentialDir = path.join(runtimeDir, "credentials");
   return runtime;
 }
 

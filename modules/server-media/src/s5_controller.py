@@ -52,6 +52,10 @@ def main():
         if not 10<=args.seconds<=args.formal_max_seconds:raise ValueError('formal session duration out of policy')
         if sum(a['budget_minutes'] for a in provisioned)>args.formal_total_budget:raise ValueError('formal total allowance above policy')
     elif not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
+    if args.formal:
+        os.environ['UUUCLASS_FORMAL']='1'
+        os.environ['UUUCLASS_FORMAL_MAX_SECONDS']=str(args.formal_max_seconds)
+        os.environ['UUUCLASS_FORMAL_TOTAL_BUDGET']=str(args.formal_total_budget)
     if platform.system()!='Linux' or not Path('/proc/meminfo').exists():
         print('BLOCKED: native S5 needs Linux /proc, SO_PEERCRED, posix_spawn and OpenSSL',file=sys.stderr);return 3
     authority=socket.socket(fileno=args.authority_fd)
@@ -82,7 +86,7 @@ def main():
     if args.allow_live: command+=['--allow-live']
     if args.formal: command+=['--formal']
     control=WorkerControl(parent,run)
-    scheduler=Scheduler(cfg,ledger,control,emit,args.seconds,args.period,live=args.allow_live,resolver=resolver,break_before_make=True,scope=scope)
+    scheduler=Scheduler(cfg,ledger,control,emit,args.seconds,args.period,live=args.allow_live,resolver=resolver,break_before_make=True,scope=scope,formal=args.formal,formal_max_budget=args.formal_total_budget)
     native=subprocess.Popen(command,pass_fds=(child.fileno(),),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     child.close()
     output=queue.Queue(maxsize=512)

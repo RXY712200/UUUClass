@@ -28,10 +28,13 @@ function signV4({ method, path, query, body, ak, sk, now, region = REGION, servi
   const bodyText = body === undefined ? "" : JSON.stringify(body);
   const date = amzDate(now);
   const shortDate = date.slice(0, 8);
-  const queryString = Object.keys(query || {})
-    .sort()
-    .map((key) => encodeURIComponent(key) + "=" + encodeURIComponent(query[key]))
-    .join("&");
+  const queryPairs = [];
+  for (const key of Object.keys(query || {}).sort()) {
+    const value = query[key];
+    for (const item of Array.isArray(value) ? value : [value])
+      queryPairs.push(encodeURIComponent(key) + "=" + encodeURIComponent(item));
+  }
+  const queryString = queryPairs.join("&");
   const payloadHash = sha256Hex(bodyText);
   const headers = {
     "content-type": "application/json",
@@ -60,14 +63,23 @@ function signV4({ method, path, query, body, ak, sk, now, region = REGION, servi
   };
 }
 
-async function callOpenApi({ action, version, body, ak, sk, fetchImpl = globalThis.fetch, now = Date.now, region, service }) {
+async function callOpenApi({ action, version, body = undefined, query = {}, method = "POST", ak, sk, fetchImpl = globalThis.fetch, now = Date.now, region, service, timeoutMs = 8000 }) {
   if (typeof fetchImpl !== "function") throw new Error("provider transport unavailable");
-  const signed = signV4({ method: "POST", path: "/", query: { Action: action, Version: version }, body, ak, sk, now, region, service });
-  const response = await fetchImpl(signed.url, {
-    method: "POST",
-    headers: signed.headers,
-    body: signed.body,
-  });
+  const params = { Action: action, Version: version, ...query };
+  const signed = signV4({ method, path: "/", query: params, body: method === "GET" ? undefined : body, ak, sk, now, region, service });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  try {
+    response = await fetchImpl(signed.url, {
+      method,
+      headers: signed.headers,
+      body: method === "GET" ? undefined : signed.body,
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
   if (!response || response.status !== 200) throw new Error("provider http " + (response?.status ?? "none"));
   const json = await response.json();
   const meta = json?.ResponseMetadata;
@@ -110,6 +122,23 @@ function tokenToolInvoke({ tool, args = [], request, timeoutMs = 8000, spawnImpl
     });
     child.stdin.end(JSON.stringify(request));
   });
+}
+
+function parseRoomUsers(status) {
+  const lists = [status?.Users, status?.UserList, status?.Result?.Users, status?.Result?.UserList].filter(Array.isArray);
+  if (!lists.length) return { known: false, present: false, users: [] };
+  const users = lists[0];
+  const known = users.length === 0 || users.every((user) => {
+    const id = user?.UserId ?? user?.userId;
+    const inRoom = user?.InRoom ?? user?.inRoom ?? user?.Online ?? user?.online;
+    return id !== undefined && inRoom !== undefined;
+  });
+  if (!known) return { known: false, present: false, users: [] };
+  const present = users.some((user) => {
+    const inRoom = user?.InRoom ?? user?.inRoom ?? user?.Online ?? user?.online;
+    return inRoom !== false;
+  });
+  return { known: true, present, users };
 }
 
 function createVolcengineProvider({
@@ -184,7 +213,12 @@ function createVolcengineProvider({
         fetchImpl,
         now: now(),
       });
-      const accepted = result === true || result?.Result === true || result?.success === true;
+      const accepted =
+        result === true ||
+        result?.Result === true ||
+        result?.success === true ||
+        result?.message === "success" ||
+        result?.Result?.message === "success";
       if (!accepted) return { operationId, confirmed: false };
       // Acceptance of the ban call is not proof of removal. Query the room and
       // require the user to be absent before settling; otherwise retain
@@ -193,17 +227,16 @@ function createVolcengineProvider({
       try {
         const status = await callOpenApi({
           action: "GetRoomUsersProperty",
-          version: "2020-12-01",
-          body: { AppId: providerIdentity.appId, RoomId: providerIdentity.roomId, UserIds: [providerIdentity.userId] },
+          version: "2023-11-01",
+          method: "GET",
+          query: { AppId: providerIdentity.appId, RoomId: providerIdentity.roomId, UserIds: [providerIdentity.userId] },
           ak: resolve(config.accessKeyRef),
           sk: resolve(config.secretKeyRef),
           fetchImpl,
           now: now(),
         });
-        const users = status?.Users || status?.UserList || status?.Result?.Users || [];
-        absent = Array.isArray(users)
-          ? !users.some((user) => (user?.UserId ?? user?.userId) === providerIdentity.userId && (user?.InRoom ?? user?.inRoom) !== false)
-          : status?.Absent === true;
+        const users = parseRoomUsers(status);
+        absent = users.known && !users.present;
       } catch {
         absent = false;
       }
@@ -215,15 +248,17 @@ function createVolcengineProvider({
       };
     },
     async status({ appId, roomId, userIds }) {
-      return callOpenApi({
+      const result = await callOpenApi({
         action: "GetRoomUsersProperty",
-        version: "2020-12-01",
-        body: { AppId: appId, RoomId: roomId, UserIds: userIds },
+        version: "2023-11-01",
+        method: "GET",
+        query: { AppId: appId, RoomId: roomId, UserIds: userIds },
         ak: resolve(config.accessKeyRef),
         sk: resolve(config.secretKeyRef),
         fetchImpl,
         now: now(),
       });
+      return { ...parseRoomUsers(result), raw: result };
     },
     async usage({ appId, startTime, endTime }) {
       const result = await callOpenApi({
@@ -241,4 +276,4 @@ function createVolcengineProvider({
   });
 }
 
-export { REGION, SERVICE, HOST, signV4, callOpenApi, tokenToolInvoke, createVolcengineProvider };
+export { REGION, SERVICE, HOST, signV4, callOpenApi, tokenToolInvoke, parseRoomUsers, createVolcengineProvider };

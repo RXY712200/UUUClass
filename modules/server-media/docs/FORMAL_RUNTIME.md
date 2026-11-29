@@ -23,8 +23,12 @@ still reads `result.ingress`:
   `{ v, ok: false, reason }`.
 
 `demand` is forwarded as the existing `command` with `body.op="demand"`;
-`status` reports the server-owned active scope and observed workers. Worker
-ownership remains the S5 scheduler/agent.
+`status` reports the server-owned active scope and observed workers. Top-level
+`retire` maps to the existing command `release`. `stop` keeps the active scope
+until `finishStop` succeeds, so stop-then-finish is valid; loss events
+(`serverEnded`, `teacherLost`, `mediaHostFailed`) clear scope/workers. Workers
+are considered assigned only on the scheduler's `workerReady` event, never on
+the ADD request. Worker ownership remains the S5 scheduler/agent.
 
 ## Authorization and scope
 
@@ -39,12 +43,13 @@ active start lease. A `grantIssue` body contains only
 - a provisioned 15-slot AppId and an explicit `authorityUntilMs` within the lease.
 
 Receiver identity is a collision-resistant hash of
-participant/session/generation/role (`u` + base64url SHA-256), never a shared
+participant/session/generation/role/subscription generation (`u` + base64url SHA-256), never a shared
 subscriber UID. Claims are one-shot; retirement is confirmed only after the
 documented BanRoomUser call plus a status query showing the user out of the room
 and `localStopped === true`; otherwise the grant/reservation remains uncertain.
-Renewal retires the old grant only with a local-stop proof, then issues a new
-grant/token for the same binding; no silent extension. `usage` returns provider
+Renewal accepts an issued or already-claimed receiver grant, retires it only
+with a local-stop proof, then issues a new grant/token with a fresh issuance
+identity (break-before-make); no silent extension and no rejoin of a banned UID. `usage` returns provider
 data marked `delayed:true, reconciled:false` (8-hour provider delay) and never
 auto-releases liability.
 
@@ -64,9 +69,26 @@ controller/native supervisor. `createFormalRuntime` requires explicit approvals:
 
 Provider config: `tokenTool`/`tokenToolArgs`, `appKeyRef`, `accessKeyRef`,
 `secretKeyRef`; per-slot `issuerRef` is resolved for each AppId, never a global
-key. The token tool receives AppKey over stdin only. Formal caps:
+key. The token tool receives AppKey over stdin only. At `start` the runtime
+freshly issues publisher credentials per provisioned slot into owner-only
+files, rewrites the credential map and host config, so workers receive a
+bounded per-broadcast token rather than an eternal one. BanRoomUser 2020-12-01
+accepts `Result.message="success"`; absence confirmation uses the documented
+GET `GetRoomUsersProperty` Version=2023-11-01 with repeated UserIds query, and
+malformed/unrecognized status is uncertainty, never confirmed absence. Formal caps:
 `UUUCLASS_FORMAL_MAX_SECONDS` (≤3600) and `UUUCLASS_FORMAL_TOTAL_BUDGET`;
 non-formal 60 s/8 min experimental caps are unchanged.
+
+## Python/native policy
+
+The existing S5 Scheduler accepts `formal=True` only with a live 15-provisioned
+pool; formal leases may exceed 60 s and per-app budgets may exceed 8 within the
+configured total. The non-formal path keeps the 60 s/8 min experiment caps. The
+S5 ConfigStore allows an empty legacy `subscriber_uid` placeholder; real
+receiver identities are issued per session. The controller passes formal flags
+and limits; the native worker accepts formal caps only when
+`UUUCLASS_FORMAL=1` and the bounded policy env is set. Native compilation and
+Linux execution remain external here.
 
 ## Remaining gates
 

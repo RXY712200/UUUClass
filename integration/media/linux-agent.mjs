@@ -53,10 +53,11 @@ export class LinuxMediaAgent extends EventEmitter {
     throw Error('Unknown host operation');
   }
   event(e){
-    if(e.event==='workerOperation'&&e.op==='ADD')this.workers.add(e.worker);
+    if(e.event==='workerReady'&&typeof e.worker==='string')this.workers.add(e.worker);
+    if(e.event==='workerStartFailed')this.workers.delete(e.worker);
     if(e.event==='workerRetired')this.workers.delete(e.worker);
     if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')){
-      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:true,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
+      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
       this.ready=null;
     }
     if(e.event==='authorityReceipt'){
