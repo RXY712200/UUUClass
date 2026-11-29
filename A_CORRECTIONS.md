@@ -93,6 +93,40 @@ selected or changed. No second HTML parser or teaching authority was written.
 Legacy immutable submissions retain their previous CSS-rendering behavior;
 new named-file submissions require the explicit authored reference.
 
+## Continuation window corrections (roadmap sections 29.1/29.2)
+
+This window continued PR #1 from `8622dcdcd74145a4a063ad1fa0a9aea11a290358`
+in a separate checkout. Section 29.2 narrows the acceptance scope to functional
+implementation, source review and automated functional tests; visual design,
+screenshot assessment and page-appearance review are handed to the owner.
+
+| Finding | Delivered behavior | Evidence |
+| --- | --- | --- |
+| A matched roster identity could fall through to a new unknown record | `gateway.cjs` binds a successful roster match (same ID and same roster name) to the roster identity even when the seat is already held. The authority then rejects the duplicate session instead of creating a second, unattached unknown record with a fresh number. Name mismatch and missing names still admit an independent unknown record. | `roster.test.cjs`: "a matched roster identity is never converted into an unknown record by a held seat" (duplicate rejected, no extra seat/record, mismatch still unknown, release then rejoin succeeds). |
+| Teacher-only `student` IPC had no main-frame check | Opening a student window now requires the main frame of a teacher window, matching the existing `command`, `import-roster` and `thumbnail` handlers. | `main.cjs` IPC guard; renderer iframes never receive the preload bridge. |
+
+The previously listed F13–F20 behavior is unchanged by this window.
+
+## Deferred visual verification and CI gating
+
+Section 29.2 defers the native-capture failure at
+`desktop-editing-smoke.cjs:103` (`webContents.capturePage` → `UnknownVizError`) to
+owner-side visual verification. The functional assertions were not removed or
+weakened:
+
+- `desktop-editing-smoke.cjs --functional-only` runs every editing, template,
+  CSS-policy, naming and reference assertion, including the sandboxed preview
+  DOM/computed-style checks, and prints `"visualCapture": "deferred"`.
+- `node desktop-editing-smoke.cjs` remains the unmodified full run with both
+  native `capturePage` pixel assertions. CI executes it as a separate
+  non-gating step ("Deferred native-pixel visual capture") and records its
+  outcome in the job summary.
+- The functional editing step is a blocking CI gate; packaging steps now run
+  only after the functional suite passes.
+
+Functional and visual results must be reported separately. No claim is made
+that native-pixel rendering or the previous full CI gate passed.
+
 ## Validation and reproducibility
 
 Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under

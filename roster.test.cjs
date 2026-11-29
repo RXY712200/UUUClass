@@ -181,3 +181,48 @@ test("a later unmatched entrant never inherits prior unknown work based only on 
   assert.equal(next.identity.label, "未知2号");
   assert.ok(d.current().unmatched[first.identity.id]);
 });
+
+test("a matched roster identity is never converted into an unknown record by a held seat", (t) => {
+  const d = fixture(t),
+    g = new Gateway(d);
+  d.act("importRoster", {
+    records: [
+      { id: "001", name: "示例甲" },
+      { id: "002", name: "示例乙" },
+    ],
+  });
+  const joined = g.command("student", "window-a", "join", {
+    id: "001",
+    name: "示例甲",
+    token: "a",
+  });
+  assert.equal(joined.identity.id, "001");
+  assert.throws(
+    () =>
+      g.command("student", "window-b", "join", {
+        id: "001",
+        name: "示例甲",
+        token: "b",
+      }),
+    /ID already has a session/,
+  );
+  // The rejected duplicate creates neither a seat nor a second record.
+  assert.equal(d.counts(d.current()).total, 1);
+  assert.deepEqual(d.current().unmatched || {}, {});
+  // A name mismatch is still admitted as an independent unknown record.
+  const mismatch = g.command("student", "window-c", "join", {
+    id: "002",
+    name: "别人的姓名",
+    token: "c",
+  });
+  assert.equal(mismatch.identity.label, "未知1号");
+  // After the seat is released the matched student joins the roster identity.
+  d.act("disconnect", { id: "001" });
+  g.command("student", "window-b", "join", {
+    id: "001",
+    name: "示例甲",
+    token: "b",
+  });
+  assert.equal(d.current().sessions["001"], "b");
+  assert.equal(d.counts(d.current()).total, 2);
+});

@@ -110,7 +110,11 @@ app.whenReady().then(() => {
     return thumbnails.get(a.classroom, a.exercise, a.student);
   });
   ipcMain.handle("student", (event) => {
-    if (roles.get(event.sender.id) !== "teacher") throw Error("Teacher only");
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
     open("student");
   });
   setInterval(() => {

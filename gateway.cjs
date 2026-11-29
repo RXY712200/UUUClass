@@ -123,8 +123,10 @@ class Gateway {
         } else {
           const record = c.students?.[args.id],
             name = typeof args.name === "string" ? args.name.trim() : "";
-          const matches =
-            record?.name && record.name === name && !c.sessions[args.id];
+          // A successful roster match stays a roster identity even when the
+          // seat is already held: the authority rejects the duplicate instead
+          // of creating a second, unattached unknown record.
+          const matches = !!record?.name && record.name === name;
           if (matches) joined = this.domain.act("join", args);
           else {
             joined = this.domain.act("joinUnknown", {
