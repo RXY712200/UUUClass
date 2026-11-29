@@ -1,0 +1,5 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'"><title>屏幕适配演示</title><link rel="stylesheet" href="style.css"></head>
+<body><main><span id="role"></span><h1>本地屏幕适配演示</h1><p>独立组件验证，无课堂数据、服务器或 RTC 连接。画面在独立原生窗口播放。</p>
+<section id="teacher" hidden><label for="source">选择来源</label><select id="source"><option value="">请选择来源</option></select><button id="refresh">刷新来源</button><button id="start">开始</button><button id="stop">停止</button></section>
+<p>媒体状态：<strong id="state">已停止</strong></p><p id="detail" role="status"></p></main><script src="renderer.js"></script></body></html>
