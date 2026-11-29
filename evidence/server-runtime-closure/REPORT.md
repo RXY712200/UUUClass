@@ -89,3 +89,11 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - Publisher credentials are generated before the native controller starts, so the controller's credential map is loaded with fresh bounded per-broadcast tokens instead of racing the 6 s readiness lease; failed start aborts.
 - Added .github/workflows/formal-server-runtime.yml: ordinary push-triggered ubuntu-24.04 job that builds the SDK-free supervisor/worker, runs the existing real no-room host/controller/native chain, the serialized formal JS tests and the real Python scheduler/config tests. No manual dispatch, paid runner, credentials or provider call.
 - Native worker syntax passed locally; supervisor remains Linux-only. The workflow result is the actual native integration evidence.
+
+## §165.1 corrections
+
+- Renewal ledger: Scheduler now allocates a fresh bounded viewer reservation/charge on `renewal:true`; LiveGrantAuthority forwards the renewal flag; the new grant binds the new charge. The actual SQLite test verifies old charge/grant retired and new charge/grant reserved (no second grant on one charge).
+- Receiver grants target the publisher stream identity issued per slot; publisher credentials are issued in parallel before the controller starts, with owner-only placeholders and a publisher stream id in the env.
+- Start remains bounded: 15 token operations run concurrently before the native controller's readiness lease; failure aborts the scope; scope state fences claim/renew/stop/loss.
+- Owner provisioning handoff added: modules/server-media/docs/OWNER_PROVISIONING.md with exact 15-slot fields, console-vs-generated values, protected refs, VPS/SDK prerequisites, allowance/rights and bounded pretrial sequence.
+- CI workflow includes the real SQLite renewal test alongside the existing native no-room build/chain and serialized formal/Python policy tests.

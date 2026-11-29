@@ -154,7 +154,10 @@ class Scheduler:
             if not v or v['state']!='assigned' or v['worker']!=w['id'] or v['classroom']!=b['classroomId'] or v['session']!=b['sessionId'] or v['generation']!=b['subscriptionGeneration']:return False
             charge=v['reservation']
         elif role=='publisher':charge=w['reservation']
-        else:return False
+        if role=='viewer' and q.get('renewal') is True:
+            newop=uuid.uuid4().hex
+            if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,self.wall()):return False
+            v['reservation']=newop;charge=newop
         now=int(self.wall()*1000)
         coverage_max = int(__import__('os').environ.get('UUUCLASS_FORMAL_GRANT_COVERAGE_MS','3600000')) if self.formal else 100000
         if type(q.get('fromMs')) is not int or not now-2000<=q['fromMs']<=now or type(q.get('coverageUntilMs')) is not int or not now+40000<q['coverageUntilMs']<=now+coverage_max:return False

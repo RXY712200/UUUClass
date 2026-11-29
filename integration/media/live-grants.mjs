@@ -46,7 +46,7 @@ export class LiveGrantAuthority {
     };
     this.#entries.set(id,entry);
     try{
-      entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:now,coverageUntilMs:expiresAtMs+40000,participantSeconds});
+      entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:now,coverageUntilMs:expiresAtMs+40000,participantSeconds,renewal:context.renewal===true});
       const r=entry.reservation;
       if(r?.approved!==true||r.uncertain!==false||r.operationId!==id||r.role!==entry.role||r.workerId!==entry.workerId||!sameBinding(r.binding,binding)||
         !bounded(r.id)||!bounded(r.appId)||!Number.isSafeInteger(r.fromMs)||r.fromMs!==now||

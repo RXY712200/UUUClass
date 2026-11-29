@@ -49,7 +49,13 @@ documented BanRoomUser call plus a status query showing the user out of the room
 and `localStopped === true`; otherwise the grant/reservation remains uncertain.
 Renewal accepts an issued or already-claimed receiver grant, retires it only
 with a local-stop proof, then issues a new grant/token with a fresh issuance
-identity (break-before-make); no silent extension and no rejoin of a banned UID. `usage` returns provider
+identity (break-before-make); no silent extension and no rejoin of a banned UID.
+The Scheduler allocates a fresh bounded viewer reservation/charge for the
+renewal (`renewal:true`), so the SQLite ledger commits the old interval and binds
+the new grant without a free interval or a second grant on one charge. Receiver
+grants target the publisher stream identity issued for the slot, not an
+independent viewer stream. Publisher credentials are issued in parallel before
+the controller starts. `usage` returns provider
 data marked `delayed:true, reconciled:false` (8-hour provider delay) and never
 auto-releases liability.
 

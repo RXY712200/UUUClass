@@ -66,6 +66,7 @@ class FormalPoolRuntime {
     this.active = null;
     this.scopeState = "idle";
     this.issuance = 0;
+    this.publisherStreams = new Map();
     this.workers = new Set();
     this.credentialDir = null;
     this.materialized = null;
@@ -145,7 +146,7 @@ class FormalPoolRuntime {
   }
   async #issueProviderToken(request) {
     const slot = this.#slot(request.appId);
-    return this.provider.issue({
+    const grant = await this.provider.issue({
       appId: slot.appId,
       roomId: slot.room,
       userId: ephemeralUser(request.binding, request.role, this.issuance++),
@@ -153,22 +154,36 @@ class FormalPoolRuntime {
       expiresAtMs: request.expiresAtMs,
       issuerRef: slot.tokenIssuerRef,
     });
+    if (request.role === "viewer") {
+      const publisherStream = this.publisherStreams.get(slot.appId);
+      return Object.freeze({ ...grant, streamId: publisherStream || grant.streamId });
+    }
+    return grant;
   }
   async refreshPublisherCredentials() {
     if (!this.credentialDir) return false;
     fs.mkdirSync(this.credentialDir, { recursive: true, mode: 0o700 });
     const references = {};
-    for (const slot of this.pool.apps.filter((app) => app.status === "provisioned")) {
-      const grant = await this.provider.issue({
-        appId: slot.appId,
-        roomId: slot.room,
-        userId: slot.publisherUserRef,
-        role: "publisher",
-        expiresAtMs: this.now() + this.capMs,
-        issuerRef: slot.tokenIssuerRef,
-      });
+    const slots = this.pool.apps.filter((app) => app.status === "provisioned");
+    if (slots.length !== 15) throw new Error("formal pool requires 15 provisioned slots");
+    const grants = await Promise.all(
+      slots.map((slot) =>
+        this.provider.issue({
+          appId: slot.appId,
+          roomId: slot.room,
+          userId: slot.publisherUserRef,
+          role: "publisher",
+          expiresAtMs: this.now() + this.capMs,
+          issuerRef: slot.tokenIssuerRef,
+        }),
+      ),
+    );
+    for (let index = 0; index < slots.length; index += 1) {
+      const slot = slots[index];
+      const grant = grants[index];
       if (grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
         throw new Error("publisher credential issuance refused " + slot.slot);
+      if (grant.streamId) this.publisherStreams.set(slot.appId, grant.streamId);
       const file = path.join(this.credentialDir, "publisher-" + slot.slot + ".env");
       fs.writeFileSync(
         file,
@@ -257,6 +272,7 @@ class FormalPoolRuntime {
     if (!Number.isSafeInteger(body.authorityUntilMs) || body.authorityUntilMs <= this.now() + 3000)
       throw new Error("Authority lease required");
     const isCurrent = () =>
+      this.scopeState === "active" &&
       this.active === active &&
       this.now() < active.expiresAtMs &&
       binding.classroomId === active.classroom &&
@@ -272,6 +288,7 @@ class FormalPoolRuntime {
       broadcastActive: true,
       teacherApproved: true,
       authorityUntilMs: Math.min(body.authorityUntilMs, active.expiresAtMs),
+      renewal: body.renewal === true,
       isCurrent,
     });
   }
@@ -287,7 +304,7 @@ class FormalPoolRuntime {
     if (!old || !["issued", "claimed"].includes(old.state)) throw new Error("Only an issued/claimed grant can be renewed");
     const retired = await this.grants.retire(body.id, binding, { localStopped: body.localStopped === true });
     if (retired?.confirmed !== true) throw new Error("Grant renewal retirement unconfirmed");
-    return this.issueGrant({ ...body, id: undefined });
+    return this.issueGrant({ ...body, id: undefined, renewal: true });
   }
   grantInfo(id) {
     return this.grants.info(id);
