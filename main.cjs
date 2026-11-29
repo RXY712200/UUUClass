@@ -38,6 +38,10 @@ function open(role) {
     },
   });
   const panel = (name) => w.webContents.send("show-panel", name);
+  let updateActions = null;
+  try {
+    updateActions = require("./update-actions.cjs").createUpdateActions({ app, dialog, role, dir: __dirname });
+  } catch {}
   const menu = Menu.buildFromTemplate([
     {
       label: "课堂",
@@ -80,6 +84,19 @@ function open(role) {
         { label: "关闭", role: "close" },
       ],
     },
+    ...(updateActions
+      ? [
+          {
+            label: "帮助",
+            submenu: [
+              {
+                label: "检查更新…",
+                click: () => updateActions.check({ manual: true }).catch(() => {}),
+              },
+            ],
+          },
+        ]
+      : []),
   ]);
   if (role === "teacher") Menu.setApplicationMenu(menu);
   w.setMenu(menu);

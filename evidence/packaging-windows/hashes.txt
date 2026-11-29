@@ -1,0 +1,7 @@
+﻿0A85EF052E1C3E36C130A66CFB2CD068D32730F0EBC01BA1C4043905B50973D5  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\dist\windows\UUUCLASS-0.1.0-teacher-x64.exe
+3CA50412A00903F34939759D4A834AD53C0279ECCCE7864CBAD695FDA529B0E1  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\dist\windows\UUUCLASS-0.1.0-student-x64.exe
+DC9CED8CB9A1971018ADAA667CC1F35AEEED7B19C44D6BF21F41AE31958F034B  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\update-gate.cjs
+5276FED9FD2B72F027A9D2754C50AE3CCF220583B9351EF9B74FC5FA0DECE254  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\entry.cjs
+F0212FFA5FA218618E3168FC997375A9BAB10D34E31A46BE1B5923080BA60B5D  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\stage-app.cjs
+FBE6F58271D5C679FD8C3DA113FA6F8E169120B51612A06793AB821C20649E36  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\electron-builder.yml
+948CE3102F865D53B3AC8BA870BAAF422D124E776D1C5972D293E58E37814CEE  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\tooling\package-lock.json

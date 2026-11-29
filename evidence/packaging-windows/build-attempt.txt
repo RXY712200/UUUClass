@@ -1,0 +1,16 @@
+﻿# Packaging build attempt log (sanitized)
+
+- electron-builder 26.0.12 installed locally, electron 45.5.0 installed; no
+  system-wide install.
+- Stage succeeded with UUUCLASS_SKIP_DEP_COPY=1; app package has role metadata
+  and entry.cjs.
+- Installer build attempted:
+  electron-builder --win nsis --x64 --config packaging/windows/electron-builder.yml
+- Result: FAILED before NSIS packaging. electron-builder could not resolve the
+  staged app's npm CLI:
+  Cannot find module ...packaging/windows/app/node_modules/npm/bin/npm-cli.js.
+- Root project dependencies were not installed in this isolated checkout; the
+  staged app therefore lacks a complete production dependency closure. No
+  installer artifact was produced and no installation/update/restart was
+  executed.
+- No owner environment, registry, shortcuts or data were modified.
