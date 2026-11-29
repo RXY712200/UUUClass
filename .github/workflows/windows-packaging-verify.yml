@@ -4,12 +4,9 @@ name: Windows packaging verification (disposable)
 # D.2 packaging takeover: install, in-place full-package upgrade via the signed
 # update feed, relaunch and data preservation. Test-only key and feed.
 on:
+  # Manual-only: a push must never start another dedicated installer job.
+  # Dispatching still needs explicit owner authorization for one bounded run.
   workflow_dispatch:
-  push:
-    branches: [prep/d2-windows-packaging]
-    paths:
-      - "packaging/**"
-      - ".github/workflows/windows-packaging-verify.yml"
 
 jobs:
   verify:

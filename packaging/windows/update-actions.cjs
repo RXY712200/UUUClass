@@ -19,10 +19,34 @@ function readConfig(dir) {
   }
 }
 
-// The NSIS silent update does not relaunch by itself. A small detached helper
-// waits for the installer process to exit, then starts the upgraded app.
-function buildRelaunchCommand(appExe, installerPid) {
-  return `Wait-Process -Id ${installerPid} -Timeout 300; Start-Sleep -Seconds 2; Start-Process '${appExe}'`;
+// The NSIS silent update does not relaunch by itself. A bounded, detached
+// helper waits for the installer process, verifies the installed version and
+// only then starts the upgraded app with the same user-data directory. Paths
+// and arguments go through -EncodedCommand, so spaces are safe and nothing is
+// interpolated into a shell command string.
+function buildInstallRelaunchCommand({ appExe, installerPid, expectedVersion, userDataDir, logFile }) {
+  const quote = (value) => String(value).replace(/'/g, "''");
+  const versionFile = path.join(path.dirname(appExe), "resources", "version.txt");
+  const script = [
+    '$ErrorActionPreference = "Stop"',
+    `$log = '${quote(logFile)}'`,
+    'function Write-InstallLog($text) { Add-Content -Path $log -Value ((Get-Date).ToString("o") + " " + $text) -ErrorAction SilentlyContinue }',
+    "try {",
+    `  $proc = Get-Process -Id ${installerPid} -ErrorAction SilentlyContinue`,
+    '  if ($proc) { if (-not $proc.WaitForExit(300000)) { Write-InstallLog "timeout-waiting-for-installer"; exit 3 } }',
+    `  $versionFile = '${quote(versionFile)}'`,
+    '  $installed = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "" }',
+    '  Write-InstallLog ("installed-version=" + $installed)',
+    `  if ($installed -ne '${quote(expectedVersion)}') { Write-InstallLog "installed-version-mismatch"; exit 2 }`,
+    `  Start-Process -FilePath '${quote(appExe)}' -ArgumentList @('--user-data-dir=${quote(userDataDir)}')`,
+    '  Write-InstallLog "relaunched"',
+    '} catch { Write-InstallLog ("error: " + $_.Exception.Message); exit 1 }',
+    "",
+  ].join("\n");
+  return {
+    script,
+    encoded: Buffer.from(script, "utf16le").toString("base64"),
+  };
 }
 
 function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
@@ -37,26 +61,37 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
     .filter(Boolean);
   const install =
     applyUpdate ||
-    (({ filePath }) => {
+    (({ filePath, manifest }) => {
       // The streamed file already matched the pinned signed manifest's size and
       // SHA-512. Spawn the NSIS installer directly (the earlier cmd wrapper did
-      // not run reliably), then let a detached helper relaunch after it exits.
+      // not run reliably), then let a bounded helper verify the installed
+      // version and relaunch with the original user-data directory.
       const appExe = app.getPath("exe");
       const installDir = path.dirname(appExe);
+      const userDataDir = app.getPath("userData");
+      const logFile = path.join(app.getPath("temp"), "uuuclass-install.log");
       const child = spawn(filePath, ["/S", "--updated", `/D=${installDir}`], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
       });
       child.unref();
-      if (Number.isInteger(child.pid)) {
-        const relaunch = spawn(
-          "powershell.exe",
-          ["-NoProfile", "-WindowStyle", "Hidden", "-Command", buildRelaunchCommand(appExe, child.pid)],
-          { detached: true, stdio: "ignore", windowsHide: true },
-        );
-        relaunch.unref();
-      }
+      if (!Number.isInteger(child.pid))
+        throw new Error("installer did not start");
+      const { encoded } = buildInstallRelaunchCommand({
+        appExe,
+        installerPid: child.pid,
+        expectedVersion: manifest?.version,
+        userDataDir,
+        logFile,
+      });
+      const helper = spawn(
+        "powershell.exe",
+        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
+        { detached: true, stdio: "ignore", windowsHide: true },
+      );
+      helper.unref();
+      log({ action: "installer-spawned", installerPid: child.pid, expectedVersion: manifest?.version });
       return { restart: true };
     });
 
@@ -125,7 +160,7 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
 
 module.exports = {
   createUpdateActions,
-  buildRelaunchCommand,
+  buildInstallRelaunchCommand,
   NOTICE_UNCONFIGURED,
   NOTICE_ERROR,
 };

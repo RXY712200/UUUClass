@@ -1,17 +1,17 @@
-✔ the installed-app gate reaches and verifies a loopback feed (85.8335ms)
-✔ a failed metadata request is classified honestly in the gate result (1.7767ms)
-✔ the relaunch helper waits for the installer and starts the app (0.1363ms)
-✔ no helper file is accidentally discovered as a test (0.239ms)
-✔ semver is numeric and 1.10.0 is above 1.9.0 (0.5869ms)
-✔ equal and newer-local versions enter without downgrade (2.0185ms)
-✔ newer signed artifact verifies, streams to disk and requests restart (5.8884ms)
-✔ offline and malformed metadata show notice and enter (0.9217ms)
-✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5444ms)
-✔ first mirror failure falls back to second full package (0.9395ms)
-✔ mirror probes are bounded (0.5946ms)
-✔ transfer deadline aborts a stalled mirror and fails open (52.1048ms)
-✔ manual check reports the current version explicitly (0.6409ms)
-✔ failed apply preserves intact app and enters (1.6163ms)
+✔ the installed-app gate reaches and verifies a loopback feed (82.3315ms)
+✔ a failed metadata request is classified honestly in the gate result (1.7592ms)
+✔ the relaunch helper waits for the installer, checks the version and keeps the data dir (0.2141ms)
+✔ no helper file is accidentally discovered as a test (0.212ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6021ms)
+✔ equal and newer-local versions enter without downgrade (2.1287ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (6.4372ms)
+✔ offline and malformed metadata show notice and enter (0.8723ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5629ms)
+✔ first mirror failure falls back to second full package (1.1724ms)
+✔ mirror probes are bounded (0.9622ms)
+✔ transfer deadline aborts a stalled mirror and fails open (54.8212ms)
+✔ manual check reports the current version explicitly (0.5664ms)
+✔ failed apply preserves intact app and enters (1.0856ms)
 ℹ tests 14
 ℹ suites 0
 ℹ pass 14
@@ -19,4 +19,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 145.6568
+ℹ duration_ms 141.9234

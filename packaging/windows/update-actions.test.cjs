@@ -10,7 +10,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createUpdateActions, buildRelaunchCommand } = require("./update-actions.cjs");
+const { createUpdateActions, buildInstallRelaunchCommand } = require("./update-actions.cjs");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-update-actions-"));
@@ -136,12 +136,20 @@ test("a failed metadata request is classified honestly in the gate result", asyn
   assert.ok(["ECONNREFUSED", "unknown"].includes(result.detail.code));
 });
 
-test("the relaunch helper waits for the installer and starts the app", () => {
-  const command = buildRelaunchCommand(
-    "C:\\uuu-verify\\app\\UUUCLASS-Teacher.exe",
-    4242,
-  );
-  assert.match(command, /^Wait-Process -Id 4242 -Timeout 300; Start-Sleep -Seconds 2; Start-Process 'C:\\uuu-verify\\app\\UUUCLASS-Teacher\.exe'$/);
+test("the relaunch helper waits for the installer, checks the version and keeps the data dir", () => {
+  const { script, encoded } = buildInstallRelaunchCommand({
+    appExe: "C:\\Program Files\\UUUCLASS Teacher\\UUUCLASS-Teacher.exe",
+    installerPid: 4242,
+    expectedVersion: "0.1.1",
+    userDataDir: "C:\\Users\\owner\\AppData\\Roaming\\uuuclass-teacher",
+    logFile: "C:\\Temp\\uuuclass-install.log",
+  });
+  assert.match(script, /WaitForExit\(300000\)/);
+  assert.match(script, /installed-version-mismatch/);
+  assert.match(script, /0\.1\.1/);
+  assert.match(script, /--user-data-dir=C:\\Users\\owner\\AppData\\Roaming\\uuuclass-teacher/);
+  assert.match(script, /Start-Process -FilePath 'C:\\Program Files\\UUUCLASS Teacher\\UUUCLASS-Teacher\.exe'/);
+  assert.equal(Buffer.from(encoded, "base64").toString("utf16le"), script);
 });
 
 test("no helper file is accidentally discovered as a test", () => {

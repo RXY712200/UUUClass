@@ -50,3 +50,24 @@ Authorized job 46241537655 at pushed head 32472e5 (2026-11-29):
   installer PID, then starts the upgraded app; unit-tested relaunch command.
 - Focused tests after the fix: update-actions + update-gate 14/14.
 - No second job was triggered and no retry performed.
+§122.1 correction (publishable review revision):
+- Installer launch: direct NSIS spawn with /S --updated /D=<current install dir>
+  (the cmd.exe wrapper from 32472e5 did not run the installer).
+- Bounded relaunch helper (PowerShell -EncodedCommand, 300 s wait) verifies the
+  installed resources/version.txt equals the manifest version before starting
+  the upgraded app with --user-data-dir=<original app.getPath("userData")>.
+  Paths/arguments are single-quoted inside the script and encoded, so spaces are
+  safe and no shell interpolation occurs. The helper writes
+  %TEMP%\uuuclass-install.log (installed-version, mismatch, timeout, error).
+- "restart" is only the gate's request; the helper's version check and the job's
+  version/window/record assertions are the actual install evidence.
+- Installer spawn failure now throws to the gate (fail-open notice with a
+  classified detail); no unbounded helper.
+- Dedicated workflow trigger removed: windows-packaging-verify.yml is
+  workflow_dispatch only, so a push cannot start another installer job. No other
+  workflow builds installers (windows.yml remains unit/desktop/portable only).
+- Earlier "classroom data was not preserved" failure (run 46240619741) diagnosed
+  from its log: no classroom.json existed because no teaching record had been
+  seeded; the check required that file, so it failed on absence, not on changed
+  or lost data. The seeded-record check added in 32472e5 addresses the assertion.
+- Local focused tests: update-actions + update-gate 14/14.

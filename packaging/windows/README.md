@@ -65,8 +65,9 @@ Ed25519 test key and injected transport only.
 
 ## Operational verification (disposable Windows job)
 
-`.github/workflows/windows-packaging-verify.yml` runs one bounded standard
-Windows job:
+`.github/workflows/windows-packaging-verify.yml` is manual-dispatch only: no
+push starts a dedicated installer job. One bounded standard Windows job runs
+when explicitly authorized:
 
 1. `npm ci` for the app and for `packaging/windows/tooling` (pinned
    electron-builder 26.0.12 and Electron 45.5.0), then the gate unit tests.
