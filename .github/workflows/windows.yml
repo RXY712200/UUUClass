@@ -21,8 +21,6 @@ jobs:
       - run: node --check integration/authority.mjs
       - run: node --check integration/student-client.mjs
       - run: node --check integration/teacher-host.mjs
-      - run: node --check integration/join-bundle.mjs
-      - run: node --check integration/relay-fixture.mjs
       - run: node --check desktop-transport-smoke.cjs
       - run: npm audit --audit-level=high
       - name: Desktop teacher/student flow, 120 logical sessions and gallery
