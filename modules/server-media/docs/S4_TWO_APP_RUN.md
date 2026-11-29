@@ -8,9 +8,13 @@ D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.loc
 ```
 
 Each file uses `APP_ID`, `ROOM_ID`, `PUBLISHER_USER_ID`, `PUBLISHER_TOKEN`,
-`MAX_SECONDS`, `BUDGET_PARTICIPANT_MINUTES`. Placeholders only. `APP_01` is the
-existing application; `APP_02` must be supplied by the owner. Do not print,
-commit or transfer these secrets until the owner approves the scoped run.
+`SUBSCRIBER_USER_ID`, `SUBSCRIBER_TOKEN`, `MAX_SECONDS`,
+`BUDGET_PARTICIPANT_MINUTES` (4 per AppId; aggregate cap 8). Placeholders only.
+`APP_01` is the existing application; `APP_02` must be supplied by the owner.
+Do not print, commit or transfer these secrets until the owner approves the
+scoped run. Run `scripts/s4-two-app-preflight.ps1` with the two paths before any
+live command; it validates fields/distinct AppIds/users/budget and prints the
+receiver and publisher commands without joining.
 
 ## Proposed bounded lifecycle
 
@@ -28,6 +32,27 @@ commit or transfer these secrets until the owner approves the scoped run.
   only while the failed worker is isolated and cleanup is bounded.
 - Do not rely on the hidden multi-engine API in this live path. Use isolated
   worker processes with documented engine lifecycle.
+
+## Exact launch order after authorization
+
+1. Put real values only in the two ignored `.local/s4-app01.env` and
+   `.local/s4-app02.env` files. Do not paste tokens into chat/logs.
+2. Run the local preflight:
+   `powershell -ExecutionPolicy Bypass -File scripts\s4-two-app-preflight.ps1`
+   It must print `PREFLIGHT PASS`, 4 joins and ≤8 participant-minutes. No room
+   is joined.
+3. Start both Windows receivers with the printed `s2_rtc_probe.exe --receiver
+   --allow-live --config ... --output ...` commands; use fresh output paths.
+4. On the VPS, start the publisher supervisor **under the external guard**, so
+   the deadline and memory monitor exist before any room process:
+   `./scripts/s4-external-guard.sh --soft 50 --hard 55 --floor-kb 204800 -- ./evidence/build/s4_native_supervisor --allow-live --seconds 55 ...`
+   The supervisor itself also enforces its 200 MiB floor, sequential admission,
+   room/encoder READY and exact publisher outputs.
+5. Start the Windows sender only after supervisor READY; use the existing SSH
+   tunnel and `--seconds 50`.
+6. One attempt only. Stop on any join/auth/READY/ACK failure, record every
+   attempted join, decode both receiver files, and do not retry automatically.
+   External guard soft/hard stop must leave no owned process.
 
 ## Admission/retirement during the run
 

@@ -188,7 +188,6 @@ bool spawn_worker(Worker& w, const std::string& path, const std::string& config,
     if (pipe2(in_pipe, O_CLOEXEC) != 0 || pipe2(out_pipe, O_CLOEXEC) != 0) return false;
     w.pid = fork();
     if (w.pid == 0) {
-        setpgid(0, 0);
         prctl(PR_SET_PDEATHSIG, SIGKILL);
         if (getppid() == 1) _exit(126);
         dup2(in_pipe[0], 0);
@@ -205,7 +204,6 @@ bool spawn_worker(Worker& w, const std::string& path, const std::string& config,
         }
         _exit(127);
     }
-    setpgid(w.pid, w.pid);
     close(in_pipe[0]); close(out_pipe[1]);
     w.in = in_pipe[1]; w.out = out_pipe[0];
     fcntl(w.in, F_SETFL, fcntl(w.in, F_GETFL, 0) | O_NONBLOCK);
@@ -263,13 +261,12 @@ void stop_worker(Worker& w) {
             usleep(100000);
         }
         if (w.exit_status < 0) {
-            kill(-w.pid, SIGTERM);
             kill(w.pid, SIGTERM);
             usleep(300000);
             if (waitpid(w.pid, &status, WNOHANG) == w.pid) {
                 w.exit_status = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
             } else {
-                kill(-w.pid, SIGKILL); kill(w.pid, SIGKILL); waitpid(w.pid, &status, 0);
+                kill(w.pid, SIGKILL); waitpid(w.pid, &status, 0);
                 w.exit_status = WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
             }
         }
@@ -348,7 +345,11 @@ bool live_config_ok(const std::string& a, const std::string& b, int max_seconds)
         return false;
     };
     if (!listed(a_id) || !listed(b_id)) { std::cerr << "live refused: AppId not allowed\n"; return false; }
+    int total_budget = 0;
     for (const std::string& path : {a, b}) {
+        const std::string sub_user = config_value(path, "SUBSCRIBER_USER_ID");
+        const std::string sub_token = config_value(path, "SUBSCRIBER_TOKEN");
+        if (sub_user.empty() || sub_token.empty()) { std::cerr << "live refused: subscriber config incomplete\n"; return false; }
         const std::string sec = config_value(path, "MAX_SECONDS");
         const std::string bud = config_value(path, "BUDGET_PARTICIPANT_MINUTES");
         if (sec.empty() || bud.empty() || std::atoi(sec.c_str()) <= 0 ||
@@ -356,7 +357,9 @@ bool live_config_ok(const std::string& a, const std::string& b, int max_seconds)
             std::atoi(bud.c_str()) > 8) {
             std::cerr << "live refused: invalid config budget/scope\n"; return false;
         }
+        total_budget += std::atoi(bud.c_str());
     }
+    if (total_budget > 8) { std::cerr << "live refused: aggregate budget above 8\n"; return false; }
     return true;
 }
 

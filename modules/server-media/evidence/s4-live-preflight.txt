@@ -1,0 +1,89 @@
+# S.4 bounded two-AppId live preparation 鈥?2026-11-29
+
+Status: **prepared; no RTC room joined.** Preflight and external guard are
+validated offline. Live remains blocked on external authorization/credentials.
+
+## Exact local configuration paths
+
+```text
+D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-app01.env
+D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-app02.env
+```
+
+Required fields in each file:
+
+```text
+APP_ID
+ROOM_ID
+PUBLISHER_USER_ID
+PUBLISHER_TOKEN
+SUBSCRIBER_USER_ID
+SUBSCRIBER_TOKEN
+MAX_SECONDS=60
+BUDGET_PARTICIPANT_MINUTES=4
+```
+
+Files are ignored and contain placeholders only. `APP_ID` values must differ,
+both must be listed in `UUUCLASS_S4_ALLOWED_APP_IDS`, publisher/subscriber users
+must differ, and aggregate budget must be 鈮? participant-minutes.
+
+## Sanitized preflight output
+
+Command used with two dummy distinct configs:
+
+```text
+powershell -ExecutionPolicy Bypass -File scripts\s4-two-app-preflight.ps1 \
+  -Config1 .\modules\server-media\.local\s4-preflight-a.env \
+  -Config2 .\modules\server-media\.local\s4-preflight-b.env
+```
+
+```text
+PREFLIGHT PASS
+config1=...\s4-preflight-a.env app_present=yes
+config2=...\s4-preflight-b.env app_present=yes
+roles=4 joins=4 participant_minutes=4 budget_cap=8/8
+receiver_output_dir=...\.local\s4-live-output
+
+Receiver 1 (start first):
+  $env:PATH='<Windows SDK>\VolcEngineRTC\bin\x64;' + $env:PATH
+  $env:UUUCLASS_S2_LIVE='1'
+  "...\s2_rtc_probe.exe" --receiver --allow-live --config "...\s4-preflight-a.env" --output "...\app01.h264"
+
+Receiver 2 (start first):
+  $env:UUUCLASS_S2_LIVE='1'
+  "...\s2_rtc_probe.exe" --receiver --allow-live --config "...\s4-preflight-b.env" --output "...\app02.h264"
+
+VPS publisher supervisor (after both receivers are ready, under external guard):
+  ...
+```
+
+No token or AppId value is printed.
+
+## External guard offline test
+
+`s4-external-guard.sh --soft 2 --hard 3 --floor-kb 204800 -- sleep 30`
+returned **3** after soft deadline, killed only its setsid group, and left no
+`sleep 30` process. The guard refuses a floor below 200 MiB and missing
+MemAvailable. Normal path uses soft 50 s, hard 55 s, under the 60 s cap.
+
+## Source hashes
+
+```text
+151E3EB4B306E8C8702D0EF074A2B87EBB6B190C97650212B57C373ECF1AEB68  src/s4_worker.cpp
+6506128EEF9FA2C7D6CD8B339E71BB5247FD4288A32A9566BFB294F936D97DC4  src/s4_native_supervisor.cpp
+7F5738461179689AB067F9D86AC768FCB6EF72969CB81D4B0E3847DC07260322  scripts/s4-external-guard.sh
+4A50F7A978248618953DC93BB283A0193E5F4D18BE1A47AA494EFFE6AA20C62E  scripts/s4-two-app-preflight.ps1
+8E4D42AEB7A5F4C3101255F378B24CED831DA943ACA90230F95374764AC99077  src/s3_sender.mjs
+```
+
+## Remaining blockers
+
+- Provider clarification that two applications may be used for one classroom
+  technical test; free-package aggregation is not authorized by package docs.
+- Actual APP_01/APP_02 identifiers and valid room-bound publisher/subscriber
+  tokens placed locally by the owner; no chat/repo transfer.
+- Verified allowance/usage and owner authorization for one run: 8
+  participant-minutes aggregate, 60 s per role including cleanup, no retry.
+- SSH tunnel scope remains; no public listener/firewall change.
+- Live worker room/encoder path and receiver SDK behavior are compiled/tested
+  offline, not joined.
