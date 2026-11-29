@@ -156,3 +156,25 @@ Current focused evidence: D1 **16/16**, D2 updater **27/27**, staged both-role
 **1/1**. Formal live remains gated by D2 server contract (real grant delivery,
 provider issuance/retirement, full-pool server admission) and external provider
 rights/keys/VPS; the desktop factories do not fake a live call.
+
+
+## §159.1 source corrections
+
+- Renamed D1 client factory to `integration/media/formal-client-runtime.mjs`
+  and its test; build-demo now stages only this client file, never D2's
+  server/provider runtime. D2 `formal-runtime.mjs` ownership is untouched.
+- Sanitized server profile status and chooser preview through `publicProfile`;
+  host capability, ingress and protected local refs no longer reach the
+  renderer. Public export remains secret-free.
+- Live ingress is now a bounded flat object (1–8 keys, scalar values, no
+  secret-like keys, 2 KB max). Legacy import is byte-bounded (256 KB), exact
+  schema, 1–50 profiles, merges by default and uses Chinese user-visible errors.
+- Dirty update “Don’t Save” still clears the ordinary dirty flag only after the
+  user chooses discard; Save remains bounded by renderer acknowledgement.
+- Actual local Electron trial verified: teacher create, explicit demo student
+  window, student join using the local authority. This is local proof; remote
+  join/live media is not claimed.
+- Pending owner GUI corrections not completed in this pass: consolidated student
+  join dialog, attendance/presence dialog and upper media control placement,
+  teacher list/policy polish, phantom-record/statistics-prompt investigation.
+  These require UI changes beyond the current source correction pass.

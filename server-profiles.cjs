@@ -63,8 +63,17 @@ function validateProfile(input) {
   };
   if (input.hostCapability !== undefined && input.hostCapability !== "" && (typeof input.hostCapability !== "string" || input.hostCapability.length < 43 || input.hostCapability.length > 256))
     throw Error("Protected host capability is invalid");
-  if (input.liveIngress !== undefined && input.liveIngress !== null && (typeof input.liveIngress !== "object" || input.liveIngress === null || JSON.stringify(input.liveIngress).length > 4096))
-    throw Error("Live ingress is invalid");
+  if (input.liveIngress !== undefined && input.liveIngress !== null) {
+    if (typeof input.liveIngress !== "object" || Array.isArray(input.liveIngress)) throw Error("Live ingress is invalid");
+    const keys = Object.keys(input.liveIngress);
+    if (keys.length < 1 || keys.length > 8 || keys.some((key) => !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(key) || FORBIDDEN.test(key)))
+      throw Error("Live ingress is invalid");
+    for (const value of Object.values(input.liveIngress)) {
+      if (!["string", "number", "boolean"].includes(typeof value) || (typeof value === "string" && value.length > 512))
+        throw Error("Live ingress is invalid");
+    }
+    if (JSON.stringify(input.liveIngress).length > 2048) throw Error("Live ingress is invalid");
+  }
   return {
     id: typeof input.id === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(input.id) ? input.id : crypto.randomUUID(),
     name, mode: input.mode, endpoint, port, route, appIdPool, trust,

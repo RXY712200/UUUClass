@@ -1,7 +1,7 @@
 ﻿import test from "node:test";
 import assert from "node:assert/strict";
 import {EventEmitter} from "node:events";
-import {formalReadiness, createFormalTeacherLink, createFormalReceiver} from "./formal-runtime.mjs";
+import {formalReadiness, createFormalTeacherLink, createFormalReceiver} from "./formal-client-runtime.mjs";
 
 const binding = {
   classroomId: "class-1", sessionId: "session-1", participantId: "participant-1",

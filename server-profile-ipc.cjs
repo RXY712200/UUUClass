@@ -1,5 +1,5 @@
 "use strict";
-const { loadStore, saveStore, validateProfile, readiness, publicExport } = require("./server-profiles.cjs");
+const { loadStore, saveStore, validateProfile, readiness, publicExport, publicProfile } = require("./server-profiles.cjs");
 
 function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog }) {
   let store = loadStore(storeFile);
@@ -17,9 +17,9 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
     const selected = store.profiles.find((p) => p.id === store.selectedId) || null;
     return {
       schema: store.schema,
-      profiles: store.profiles,
+      profiles: store.profiles.map(publicProfile),
       selectedId: store.selectedId,
-      selected,
+      selected: selected ? publicProfile(selected) : null,
       startupSelectedId,
       restartRequired: dirty || (store.selectedId || "") !== (startupSelectedId || ""),
       readiness: readiness(selected),
@@ -76,7 +76,7 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       const profiles = parsed.profiles.map(validateProfile);
       const selectedId = profiles.some((profile) => profile.id === parsed.selectedId) ? parsed.selectedId : "";
       pendingFile = { schema: parsed.schema, profiles, selectedId };
-      return { profiles: profiles.map((profile) => ({ ...profile, trust: profile.trust ? "configured" : "" })), selectedId, bytes: stat.size };
+      return { profiles: profiles.map(publicProfile), selectedId, bytes: stat.size };
     },
     "server-profiles-cancel"(event) { teacher(event); pendingFile = null; return true; },
     "server-profiles-confirm"(event, replace) {
@@ -99,8 +99,9 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
     },
     "server-profiles-import"(event, value, confirmed, replace) {
       teacher(event);
-      if (activeClassroom()) throw Error("End the active classroom before importing server configuration");
-      if (confirmed !== true) throw Error("Confirm the imported configuration is trusted");
+      if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
+      if (confirmed !== true) throw Error("请确认导入内容可信");
+      if (typeof value !== "string" || Buffer.byteLength(value) > 256 * 1024) throw Error("服务器配置文本过大或无效");
       let parsed;
       try { parsed = JSON.parse(value); } catch { throw Error("Server profile bundle is not JSON"); }
       if (parsed?.schema !== "uuuclass.server-profile/1" || !Array.isArray(parsed.profiles) || parsed.profiles.length < 1 || parsed.profiles.length > 50)
