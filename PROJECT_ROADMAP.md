@@ -1334,3 +1334,49 @@ On PR11 exact e3c71aea, make the minimal explicit remote student startup path wi
 PR11 exact 22e0a56996ab2b82a6c5cd5bbd5fdeb4ee0356be verified draft/open against integration/a-c1-transport, one commit/six paths vs e3c71aea. Accepted C2 donor51f9867f and PR10 provenance793a7b1a retained. Reviewed actual main role initialization, lifecycle adapter, staged desktop smoke and committed evidence. Explicit --role=student or UUUCLASS_ROLE=student initializes only remote student proxy/import IPC without a join file; legacy join-file and local teacher paths preserved. Portable staging copies only adapter runtime, not test PKI or binaries. Actual focused C2 log34/34 (32557.5858ms); actual standalone frp through adapter log1/1 (25874.4512ms, total26047.3025ms). Portable build log reports output directory, source confirms adapter staging; no independent staged file inspection or executable launch. Per-attempt socket timeout and stop failure return improve lifecycle. **PASS scoped source/component preparation under owner §73; close §75.1 and freeze PR11 as final business donor.** This is not D1 product acceptance. Actual desktop app-owned frp and consecutive classrooms remain unexecuted due to reported Electron launch failure; final Windows x64 product smoke must check correct role, matching classroom and actual submission content, not only nonempty id/count. Small residual main/adapter stop-status propagation, exit/readiness and fixed-role second-instance behavior to be checked only at actual final composition where relevant; no separate research or further standalone frp iteration. Production deployment, public reachability, actual teacher/student workflows and media integration still outstanding. No independent program execution. No changes to accepted PR8 or frozen PR10.
 
 Fresh observed remote PR5 419acb01b54d9e76396b9ffda02af7bfbc23838a, PR8 51f9867f8487b83d60913bc984c84b7cde1f8141, PR9 a2fa36fd59700bdaaec9c68495a825b5fd87783d (new candidate not yet accepted), PR10 793a7b1a5ff5ea64554b73ce236be5df1babd75b, PR11 22e0a56996ab2b82a6c5cd5bbd5fdeb4ee0356be, all draft/open. Codex §61.1 S5 remains assigned; quota recovery not confirmed. Harness2 §70.1 D2 remains active. Harness1 finished business-only assignment and should stop without inventing work, preserve checkout/branch and be available for a separately assigned final integration task after coordinator reviews remaining deliveries. Final composition must reuse PR11 explicit remote role contract in packaging; do not merge conflicting overlays. Step counts unchanged15 scoped PASS,4 PARTIAL,5 PENDING,9 deferred. D1 remains partial. No new task, code change, CI run, merge/tag/release, live deployment, expenditure or scope expansion authorized by this checkpoint.
+
+## 77. Owner clarification — small real-device classroom trial and updated outline (2026-11-29)
+
+Owner explicitly rejects requiring 120 simultaneous physical computers/people for first Stable. For the selected server-only architecture, an ordinary real-device trial with approximately 3–8 participating Windows x64 computers (planning interpretation includes the teacher computer; exact headcount is flexible) using the owner, roommates or other willing participants is sufficient for the physical classroom trial gate. Do not require recruiting an entire 120-person class, a fixed minimum of eight, a large LAN/P2P topology experiment, or physical 120-viewer proof before release. A small ordinary classroom across actual available networks is the relevant use case. No new network/deployment/RTC usage authorization. §73 Windows x64 clients and current Ubuntu x64 server remain unchanged.
+
+120 remains the design capacity, not a mandatory physical trial size or a claim of empirically proven full media capacity. Reuse accepted C1/C2 120-logical-client and 3000-save evidence and existing S2–S4 real media feasibility. Small-device tests validate actual end-to-end teaching/media functions, not aggregate 120-viewer performance. C6/D3 should be proportionate: verify actual composed system behavior, bounded server worker/memory/quota controls and reasonable capacity assumptions using already available evidence and small focused automated checks where needed, rather than requiring another exhaustive 120-client/media stress campaign. If measured aggregate media capacity is unavailable, state that limitation and report the tested scale honestly. Do not infer that small-device success guarantees 120 simultaneous viewers or waive concrete resource/fee guards. D4: one normal classroom-duration trial with available 3–8 computers, normal join, teacher screen, attendance, draft/submit/review, ordinary reconnect, second classroom/cleanup and representative install/update as applicable; no large participant recruitment or extra platform matrix. Repair practical observed failures; no speculative test expansion. Release claims limited to observed evidence.
+
+Current GitHub census: all11 PRs draft/open/unmerged. #1 1442672ab659264e15cf4bc921adbfe59ffd3520; #2 972ff57b29e0dbded47824dd0fb4fff38ca32b03; #3 f1277e2cb5b5657870621f017cd02c36febb8d5a; #4 6238c9d65e97ffa25e668260dd9da75bb95cf446; #5 419acb01b54d9e76396b9ffda02af7bfbc23838a; #6 4aedcaf1a5b00565fdd5285efa23829e5a1b6cdc; #7 5bd09ce8ab01b2d6c6edb79f5ace1aca924af6f2; #8 51f9867f8487b83d60913bc984c84b7cde1f8141; #9 a2fa36fd59700bdaaec9c68495a825b5fd87783d (not yet accepted); #10 793a7b1a5ff5ea64554b73ce236be5df1babd75b; #11 frozen22e0a56996ab2b82a6c5cd5bbd5fdeb4ee0356be. No inferred local work. Original fixed 33-step outline remains,24 first-release related,9 deferred.
+
+| Step | Scope | Status | Remaining difficulty (1–5) |
+|---|---|---|---|
+| A.1 | Research/reuse | PASS | — |
+| A.2 | HTML/CSS edit/preview | PASS | — |
+| A.3 | Exercise/timer/save/submit/recovery | PASS | — |
+| A.4 | Gallery/review/correction | PASS | — |
+| A.5 | Roster/attendance/history | PASS | — |
+| A.6 | Local teaching integration | PASS | — |
+| B.1 | Windows native capture | PASS | — |
+| B.2 | H.264 single encode | PASS | — |
+| B.3 | Decode/presentation | PASS | — |
+| B.4 | Actual product media wiring | PARTIAL | 3 |
+| C.1 | Business transport | PASS | — |
+| C.2 | Secure server-route joining/local functional | PASS | — |
+| C.3 | Direct campus media | DEFERRED | — |
+| C.4 | P2P capability | DEFERRED | — |
+| C.5 | P2P dynamic routing | DEFERRED | — |
+| C.6 | Practical server-mode capacity/fault validation, reuse existing logical evidence | PENDING | 3 |
+| S.1 | RTC SDK research | PASS | — |
+| S.2 | Single AppId actual feasibility | PASS | — |
+| S.3 | Native no-transcode relay feasibility | PASS | — |
+| S.4 | Three-AppId actual feasibility | PASS | — |
+| S.5 | Dynamic worker/resource/budget/viewer controls | PARTIAL | 5 |
+| S.6 | Actual media/authority/receiver composition | PENDING | 4 |
+| D.1 | Complete server-mode product composition | PARTIAL: business donor frozen | 4 |
+| D.2 | Windows x64 installers/full updates/deployable configuration | PARTIAL | 4 |
+| D.3 | Practical integrated classroom reliability/resource checks | PENDING | 3 |
+| D.4 | Small 3–8-device actual classroom trial | PENDING | 2 |
+| D.5 | Docs/rights/release | PENDING | 2 |
+| P.1 | Upstream/build | DEFERRED | — |
+| P.2 | Capture/encode/receive | DEFERRED | — |
+| P.3 | Capability/auth protocol | DEFERRED | — |
+| P.4 | Multi-level forwarding/recovery | DEFERRED | — |
+| P.5 | 120-viewer P2P validation | DEFERRED | — |
+| P.6 | Standalone interface/demo | DEFERRED | — |
+
+Counts unchanged15 scoped PASS,4 PARTIAL,5 PENDING,9 deferred. Scope reduction does not itself produce new test results. Relative to §72, C6/D3 remaining difficulty5->3 and D4 4->2 based on owner narrowing practical verification, not measured time. Conditional C6+D3 focused integrated checks roughly3–6h if product already works; D4 active trial roughly1–3h plus actual participant/access arrangements and repairs. No compulsory multi-day participant recruitment. S5, S6/B4/D1, D2 operational launch/update and actual deployment still dominate critical path; retain §72 other conditional ranges until new evidence. No firm release date or guarantee. Harness1 frozen business donor, Harness2 §70.1 continues, Codex §61.1 resume when available; no new assignment, workflow, deployment, cost, merge/tag/release or scope expansion. No independent execution at this checkpoint.
