@@ -45,7 +45,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $installer = (Get-ChildItem dist/windows/*0.1.0*teacher*.exe | Select-Object -First 1).FullName
-          New-Item -ItemType Directory -Force -Path C:\uuu-verify\app dir, C:\uuu-verify\user data | Out-Null
+          New-Item -ItemType Directory -Force -Path "C:\uuu-verify\app dir", "C:\uuu-verify\user data" | Out-Null
           $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\uuu-verify\app dir" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "initial installer exited $($install.ExitCode)" }
           Write-Output "initial-installer-exit=$($install.ExitCode)"
@@ -59,7 +59,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           $exe = "C:\uuu-verify\app dir\UUUCLASS-Teacher.exe"
           # Real teaching record (domain format) in the isolated data directory.
-          node packaging/windows/seed-teaching-record.cjs --file C:\uuu-verify\user data\classroom.json --expected-out C:\uuu-verify\expected.json
+          node packaging/windows/seed-teaching-record.cjs --file "C:\uuu-verify\user data\classroom.json" --expected-out "C:\uuu-verify\expected.json"
           if ($LASTEXITCODE -ne 0) { throw "seeding the synthetic teaching record failed" }
           $proc = Start-Process -FilePath $exe -ArgumentList '"--user-data-dir=C:\uuu-verify\user data"' -PassThru
           $deadline = (Get-Date).AddSeconds(60)
@@ -74,7 +74,7 @@ jobs:
           if (-not $window) { throw "installed application did not create a window" }
           Write-Output "window-title=$window"
           @{ marker = "uuuclass-verify"; version = "0.1.0" } | ConvertTo-Json |
-            Set-Content -Path C:\uuu-verify\user data\verify-marker.json -Encoding utf8
+            Set-Content -Path "C:\uuu-verify\user data\verify-marker.json" -Encoding utf8
           Stop-Process -Id $proc.Id -Force
           Start-Sleep -Seconds 2
 
@@ -111,9 +111,10 @@ jobs:
             $env:UUUCLASS_TEST_UPDATE_HTTP = "1"
             # A forced stop can leave Chromium's single-instance files behind; the
             # next launch would then quit before the update gate runs.
-            Remove-Item C:\uuu-verify\user data\Singleton* -Force -ErrorAction SilentlyContinue
+            Remove-Item "C:\uuu-verify\user data\Singleton*" -Force -ErrorAction SilentlyContinue
             $updateStart = Get-Date
             $proc = Start-Process -FilePath $exe -ArgumentList '"--user-data-dir=C:\uuu-verify\user data"' -PassThru
+            $requestPid = $proc.Id
             $deadline = (Get-Date).AddSeconds(180)
             $updated = $false
             while ((Get-Date) -lt $deadline) {
@@ -142,11 +143,13 @@ jobs:
             if ($relaunched.Id -eq $requestPid) { throw "relaunch process is the update-request process" }
             Write-Output "relaunched=True pid=$($relaunched.Id) title=$($relaunched.MainWindowTitle)"
             $relaunched | Stop-Process -Force
-            node packaging/windows/check-teaching-record.cjs --file C:\uuu-verify\user data\classroom.json --expected C:\uuu-verify\expected.json
+            node packaging/windows/check-teaching-record.cjs --file "C:\uuu-verify\user data\classroom.json" --expected "C:\uuu-verify\expected.json"
             if ($LASTEXITCODE -ne 0) { throw "teaching record check failed" }
-            $marker = Get-Content C:\uuu-verify\user data\verify-marker.json -Raw | ConvertFrom-Json
+            $marker = Get-Content "C:\uuu-verify\user data\verify-marker.json" -Raw | ConvertFrom-Json
             if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
             Write-Output "data-preserved=true"
+            $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+            if (Test-Path $installLog) { Copy-Item $installLog "C:\uuu-verify\install.log" -Force }
           } catch {
             Write-Output "update-failure: $($_.Exception.Message)"
             $log = Join-Path $env:TEMP "uuuclass-update.log"

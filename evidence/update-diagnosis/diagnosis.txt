@@ -95,3 +95,26 @@ Authorized job 46241537655 at pushed head 32472e5 (2026-11-29):
   timeout, version mismatch, app-side handoff success/error/exit/timeout).
   Actual native installer execution remains unproven; simulated evidence is
   labelled as such.
+§127.1 correction (PR9 updater handoff, source-only):
+- Replaced the bundled Electron-as-Node helper with a system PowerShell helper
+  written to the user temp directory (never the install dir being replaced).
+  Config is a UTF-8 JSON file with literal native paths and arguments.
+- Protocol: helper validates and writes ready; the app waits (10 s bound), commits
+  with a go file and only then exits; the helper waits for go (60 s) and for the
+  original app PID to exit (60 s) before starting the installer, so a late or
+  aborted handoff can never install. Pre-handoff failures write cancel and keep
+  the app running.
+- Installer: .NET ProcessStartInfo (no cmd/shell), installer path quoted by the
+  OS, /S --updated /D=<dir> verbatim with /D last; real exit code observed;
+  300 s bound; on timeout the actual installer process is killed and stop
+  confirmation is logged honestly (no "clean cancellation" claim).
+- Relaunch: only after exit 0 and resources/version.txt equals the signed
+  manifest version; arguments are natively quoted (Windows quote algorithm),
+  preserving --user-data-dir=<original> and -- args with spaces/non-ASCII; the
+  relaunch environment removes ELECTRON_RUN_AS_NODE / ELECTRON_NO_ATTACH_CONSOLE.
+- Workflow (dispatch-only, not run): quoted every spaced path and node argument,
+  assigns requestPid, excludes it from the distinct relaunch window, requires
+  the initial installer exit 0, and copies the helper log on success and failure.
+- Focused simulated regression 18/18; no native installer executed. Static
+  script checks only for the PowerShell protocol; a native installer trial
+  remains a separately authorized final-composed-product gate.

@@ -1,194 +1,250 @@
 "use strict";
-// Bounded installer -> relaunch handoff used by the packaged updater.
-// The app spawns this via ELECTRON_RUN_AS_NODE; it owns the installer child so
-// it can observe the real exit code, then relaunches the upgraded app only
-// after the installed version matches the signed manifest.
+// Bounded installer handoff for the packaged updater.
+// The app writes a small system-PowerShell helper and a JSON config into the
+// user temp directory (never into the installation being replaced), waits for
+// the helper to report ready, commits the handoff and exits. The helper then
+// waits for the app process to exit, runs the NSIS installer without a shell,
+// observes the real exit code, checks the installed version and relaunches the
+// app with a clean environment (no ELECTRON_RUN_AS_NODE leak).
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 
-const HANDOFF_OK = "HANDOFF_OK";
-const HANDOFF_ERROR = "HANDOFF_ERROR";
-
-// NSIS requires /D to be the last parameter and unquoted, even with spaces. The
-// only reliable form is a cmd /d /s /c command string with the installer quoted
-// and the /D path verbatim. The values come from trusted app paths; quotes and
-// newlines are rejected instead of being escaped.
-function buildInstallerCommand(installerPath, installDir) {
-  if (typeof installerPath !== "string" || !installerPath)
-    throw new Error("installer path is required");
-  if (typeof installDir !== "string" || !installDir)
-    throw new Error("install directory is required");
-  if (/["\r\n]/.test(installerPath))
-    throw new Error("installer path contains unsupported characters");
-  if (/[\r\n]/.test(installDir))
-    throw new Error("install directory contains unsupported characters");
-  return `"${installerPath}" /S --updated /D=${installDir}`;
+const HANDOFF_SCRIPT = String.raw`
+param([string]$ConfigPath)
+$ErrorActionPreference = "Stop"
+$config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+function Write-HandoffLog([string]$text) {
+  Add-Content -Path $config.logFile -Value ((Get-Date).ToString("o") + " " + $text) -ErrorAction SilentlyContinue
 }
-
-function buildInstallerSpawn(installerPath, installDir) {
-  return {
-    file: "cmd.exe",
-    args: ["/d", "/s", "/c", buildInstallerCommand(installerPath, installDir)],
-    options: {
-      windowsVerbatimArguments: true,
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    },
-  };
-}
-
-function relaunchArguments(userDataDir, extraArgs = []) {
-  const args = [`--user-data-dir=${userDataDir}`];
-  for (const value of extraArgs) {
-    if (typeof value !== "string" || !value.startsWith("--")) continue;
-    if (value.startsWith("--user-data-dir=")) continue;
-    args.push(value);
+function Quote-WindowsArgument([string]$value) {
+  if ($value -eq "") { return '""' }
+  if ($value -notmatch '[\s"]') { return $value }
+  $builder = New-Object System.Text.StringBuilder
+  [void]$builder.Append('"')
+  $slashes = 0
+  foreach ($character in $value.ToCharArray()) {
+    if ($character -eq '\') { $slashes += 1; continue }
+    if ($character -eq '"') {
+      [void]$builder.Append('\', ($slashes * 2 + 1))
+      [void]$builder.Append('"')
+      $slashes = 0
+      continue
+    }
+    if ($slashes -gt 0) { [void]$builder.Append('\', $slashes); $slashes = 0 }
+    [void]$builder.Append($character)
   }
-  return args;
+  if ($slashes -gt 0) { [void]$builder.Append('\', ($slashes * 2)) }
+  [void]$builder.Append('"')
+  return $builder.ToString()
 }
-
-function appendLog(logFile, line) {
-  try {
-    fs.appendFileSync(
-      logFile,
-      new Date().toISOString() + " " + line + "\n",
-    );
-  } catch {}
-}
-
-function readInstalledVersion(appExe) {
-  try {
-    return fs
-      .readFileSync(
-        path.join(path.dirname(appExe), "resources", "version.txt"),
-        "utf8",
-      )
-      .trim();
-  } catch {
-    return "";
+try {
+  if (-not (Test-Path -LiteralPath $config.installerPath)) { throw "installer missing" }
+  # Ready only after the helper can actually proceed; the app commits the
+  # handoff after this file appears and then exits.
+  Set-Content -LiteralPath $config.readyFile -Value "ready" -Encoding ASCII
+  $go = $false
+  $handoffDeadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $handoffDeadline) {
+    if (Test-Path -LiteralPath $config.cancelFile) { Write-HandoffLog "cancelled-before-handoff"; exit 10 }
+    if (Test-Path -LiteralPath $config.goFile) { $go = $true; break }
+    Start-Sleep -Milliseconds 100
   }
+  if (-not $go) { Write-HandoffLog "handoff-timeout"; exit 11 }
+  # Installation must not begin before the original application exit.
+  $exitDeadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $exitDeadline) {
+    if (-not (Get-Process -Id $config.parentPid -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 200
+  }
+  if (Get-Process -Id $config.parentPid -ErrorAction SilentlyContinue) {
+    Write-HandoffLog "parent-still-running"
+    exit 12
+  }
+  # Native NSIS command line: no shell, installer path quoted by the OS, /D last
+  # and unquoted so ordinary spaces and non-ASCII paths survive.
+  $installer = New-Object System.Diagnostics.ProcessStartInfo
+  $installer.FileName = $config.installerPath
+  $installer.Arguments = '/S --updated /D=' + $config.installDir
+  $installer.UseShellExecute = $false
+  $installer.CreateNoWindow = $true
+  $process = [System.Diagnostics.Process]::Start($installer)
+  Write-HandoffLog ("installer-started=" + $process.Id)
+  if (-not $process.WaitForExit(300000)) {
+    try { $process.Kill() } catch {}
+    $stopped = $process.WaitForExit(5000)
+    Write-HandoffLog ("installer-timeout stopped=" + $stopped)
+    exit 20
+  }
+  Write-HandoffLog ("installer-exit=" + $process.ExitCode)
+  if ($process.ExitCode -ne 0) { exit 21 }
+  $versionFile = Join-Path (Split-Path -Parent $config.appExe) "resources\version.txt"
+  $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw -Encoding UTF8).Trim() } else { "" }
+  Write-HandoffLog ("installed-version=" + $installed)
+  if ($installed -ne $config.expectedVersion) { exit 22 }
+  $relaunchArgs = @("--user-data-dir=" + $config.userDataDir)
+  foreach ($extra in $config.extraArgs) {
+    if ($extra -is [string] -and $extra.StartsWith("--")) { $relaunchArgs += $extra }
+  }
+  $argumentString = (($relaunchArgs | ForEach-Object { Quote-WindowsArgument $_ }) -join ' ')
+  $relaunch = New-Object System.Diagnostics.ProcessStartInfo
+  $relaunch.FileName = $config.appExe
+  $relaunch.Arguments = $argumentString
+  $relaunch.UseShellExecute = $false
+  $relaunch.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE")
+  $relaunch.EnvironmentVariables.Remove("ELECTRON_NO_ATTACH_CONSOLE")
+  $appProcess = [System.Diagnostics.Process]::Start($relaunch)
+  Write-HandoffLog ("relaunched=" + $appProcess.Id)
+  exit 0
+} catch {
+  Write-HandoffLog ("error: " + $_.Exception.Message)
+  exit 30
 }
+`;
 
-function waitForSpawn(child) {
-  // Node emits 'spawn' once the process was created, or 'error' if it was not.
-  return new Promise((resolve, reject) => {
-    if (!child || typeof child.once !== "function")
-      return reject(new Error("child process handle is missing"));
-    child.once("spawn", () => resolve(child));
-    child.once("error", (error) =>
-      reject(new Error("spawn failed: " + (error.code || error.message))),
-    );
-  });
-}
-
-// Run the bounded handoff. `spawnImpl` is injectable for focused tests.
-async function runInstallerHandoff({
+function buildHandoffConfig({
+  tempDir,
   installerPath,
   installDir,
   expectedVersion,
   appExe,
   userDataDir,
-  extraArgs = [],
-  logFile = "",
-  timeoutMs = 300000,
-  spawnImpl = spawn,
-  onInstallerSpawned = () => {},
-} = {}) {
-  const result = {
-    ok: false,
-    installerExitCode: null,
-    installedVersion: "",
-    relaunched: false,
-    reason: "",
+  extraArgs,
+  parentPid,
+}) {
+  if (!expectedVersion) throw new Error("manifest version missing");
+  const base = path.join(tempDir, "uuuclass-handoff");
+  return {
+    installerPath,
+    installDir,
+    expectedVersion,
+    appExe,
+    userDataDir,
+    extraArgs: (extraArgs || []).filter(
+      (value) =>
+        typeof value === "string" &&
+        value.startsWith("--") &&
+        !value.startsWith("--user-data-dir="),
+    ),
+    parentPid,
+    readyFile: base + ".ready",
+    goFile: base + ".go",
+    cancelFile: base + ".cancel",
+    logFile: path.join(tempDir, "uuuclass-install.log"),
   };
-  const fail = (reason) => {
-    result.reason = reason;
-    appendLog(logFile, "failure=" + reason);
-    return result;
-  };
-  if (!expectedVersion) return fail("expected version missing");
-  if (!appExe || !userDataDir) return fail("app/user-data missing");
-  let installer;
-  try {
-    const spec = buildInstallerSpawn(installerPath, installDir);
-    installer = spawnImpl(spec.file, spec.args, spec.options);
-  } catch (error) {
-    return fail("installer-spawn:" + (error.code || error.message));
-  }
-  try {
-    await waitForSpawn(installer);
-  } catch (error) {
-    return fail(error.message);
-  }
-  if (Number.isInteger(installer.pid)) {
-    result.installerPid = installer.pid;
-    try {
-      onInstallerSpawned(installer.pid);
-    } catch {}
-  }
-  appendLog(logFile, "installer-spawned=" + String(installer.pid || ""));
-  const exit = await new Promise((resolve) => {
+}
+
+function waitForReady(child, config, { timeoutMs = 10000, fsImpl = fs } = {}) {
+  return new Promise((resolve, reject) => {
     let settled = false;
-    const finish = (value) => {
+    const finish = (error) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve(value);
+      clearInterval(poll);
+      try {
+        child.removeListener("error", onError);
+        child.removeListener("exit", onExit);
+      } catch {}
+      if (error) reject(error);
+      else resolve();
     };
-    const timer = setTimeout(() => finish({ timedOut: true }), timeoutMs);
-    installer.once("error", (error) =>
-      finish({ error: error.code || error.message }),
+    const onError = (error) =>
+      finish(new Error("helper launch failed: " + (error.code || error.message)));
+    const onExit = (code) =>
+      finish(new Error("helper exited before handoff: " + code));
+    const poll = setInterval(() => {
+      try {
+        if (fsImpl.existsSync(config.readyFile)) finish(null);
+      } catch {}
+    }, 100);
+    const timer = setTimeout(
+      () => finish(new Error("helper handoff timeout")),
+      timeoutMs,
     );
-    installer.once("exit", (code, signal) => finish({ code, signal }));
-  });
-  if (exit.timedOut) {
+    child.once("error", onError);
+    child.once("exit", onExit);
     try {
-      installer.kill();
+      if (fsImpl.existsSync(config.readyFile)) finish(null);
     } catch {}
-    return fail("installer-timeout");
+  });
+}
+
+// Start the helper, wait for readiness, then commit the handoff. Throws before
+// the app exits when the helper cannot be confirmed; the caller keeps running.
+async function startInstallHandoff({
+  app,
+  filePath,
+  manifest,
+  spawnImpl = spawn,
+  fsImpl = fs,
+  now = Date.now,
+  timeoutMs = 10000,
+  parentPid = process.pid,
+  extraArgs = process.argv.slice(1),
+} = {}) {
+  const tempDir = app.getPath("temp");
+  const appExe = app.getPath("exe");
+  const installDir = path.dirname(appExe);
+  const userDataDir = app.getPath("userData");
+  if (!manifest || typeof manifest.version !== "string" || !manifest.version)
+    throw new Error("manifest version missing");
+  const config = buildHandoffConfig({
+    tempDir,
+    installerPath: filePath,
+    installDir,
+    expectedVersion: manifest.version,
+    appExe,
+    userDataDir,
+    extraArgs,
+    parentPid,
+  });
+  const scriptPath = path.join(tempDir, "uuuclass-handoff.ps1");
+  const configPath = path.join(tempDir, "uuuclass-handoff.json");
+  fsImpl.writeFileSync(scriptPath, HANDOFF_SCRIPT, "utf8");
+  fsImpl.writeFileSync(configPath, JSON.stringify(config), "utf8");
+  for (const marker of [config.readyFile, config.goFile, config.cancelFile]) {
+    try {
+      fsImpl.rmSync(marker, { force: true });
+    } catch {}
   }
-  if (exit.error) return fail("installer-error:" + exit.error);
-  result.installerExitCode = Number.isInteger(exit.code) ? exit.code : null;
-  appendLog(logFile, "installer-exit=" + String(result.installerExitCode));
-  if (result.installerExitCode !== 0)
-    return fail("installer-exit-" + String(result.installerExitCode));
-  result.installedVersion = readInstalledVersion(appExe);
-  appendLog(logFile, "installed-version=" + result.installedVersion);
-  if (result.installedVersion !== expectedVersion)
-    return fail("installed-version-mismatch");
-  let app;
+  let child;
   try {
-    app = spawnImpl(appExe, relaunchArguments(userDataDir, extraArgs), {
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    });
+    child = spawnImpl(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        scriptPath,
+        "-ConfigPath",
+        configPath,
+      ],
+      { detached: true, stdio: "ignore", windowsHide: true },
+    );
   } catch (error) {
-    return fail("relaunch-spawn:" + (error.code || error.message));
+    throw new Error("helper launch failed: " + (error.code || error.message));
   }
   try {
-    await waitForSpawn(app);
+    await waitForReady(child, config, { timeoutMs, fsImpl });
   } catch (error) {
-    return fail(error.message);
+    try {
+      fsImpl.writeFileSync(config.cancelFile, "cancel", "utf8");
+    } catch {}
+    throw error;
   }
+  fsImpl.writeFileSync(config.goFile, "go", "utf8");
   try {
-    app.unref();
+    child.unref();
   } catch {}
-  result.relaunched = true;
-  result.ok = true;
-  appendLog(logFile, "relaunched=" + String(app.pid || ""));
-  return result;
+  return { restart: true, handoffFiles: config };
 }
 
 module.exports = {
-  HANDOFF_OK,
-  HANDOFF_ERROR,
-  buildInstallerCommand,
-  buildInstallerSpawn,
-  relaunchArguments,
-  readInstalledVersion,
-  waitForSpawn,
-  runInstallerHandoff,
+  HANDOFF_SCRIPT,
+  buildHandoffConfig,
+  waitForReady,
+  startInstallHandoff,
 };

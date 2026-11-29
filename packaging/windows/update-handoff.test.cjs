@@ -1,7 +1,6 @@
 "use strict";
-// Focused, simulated regression for the bounded installer handoff. All child
-// processes here are injectable doubles; no installer is executed. See the
-// dedicated workflow for the (not yet authorized) native run.
+// Simulated focused regression for the PowerShell handoff protocol. No native
+// installer runs here; the dedicated workflow covers the future native trial.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -9,10 +8,10 @@ const os = require("node:os");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
 const {
-  buildInstallerCommand,
-  buildInstallerSpawn,
-  relaunchArguments,
-  runInstallerHandoff,
+  HANDOFF_SCRIPT,
+  buildHandoffConfig,
+  waitForReady,
+  startInstallHandoff,
 } = require("./update-handoff.cjs");
 
 function tempDir(t) {
@@ -21,138 +20,138 @@ function tempDir(t) {
   return dir;
 }
 
-function fakeChild(pid = 100) {
-  const child = new EventEmitter();
-  child.pid = pid;
-  child.stdout = new EventEmitter();
-  child.kill = () => {};
-  child.unref = () => {};
-  return child;
-}
-
-function fakeSpawn({ installerExit = 0, installerError = "", appError = "", installerTimeout = false }) {
-  const calls = [];
-  const spawnImpl = (file, args, options) => {
-    calls.push({ file, args, options });
-    const child = fakeChild(calls.length === 1 ? 200 : 300);
-    setImmediate(() => {
-      if (file === "cmd.exe") {
-        if (installerError) return child.emit("error", new Error(installerError));
-        child.emit("spawn");
-        if (!installerTimeout) setImmediate(() => child.emit("exit", installerExit, null));
-      } else {
-        if (appError) return child.emit("error", new Error(appError));
-        child.emit("spawn");
-      }
-    });
-    return child;
-  };
-  return { spawnImpl, calls };
-}
-
-function setup(t, { version = "0.1.1" } = {}) {
-  const dir = tempDir(t);
-  const appDir = path.join(dir, "Program Files", "UUUCLASS Teacher");
-  fs.mkdirSync(path.join(appDir, "resources"), { recursive: true });
-  fs.writeFileSync(path.join(appDir, "resources", "version.txt"), version);
+function stubApp(temp) {
+  const appDir = path.join(temp, "Program Files", "UUUCLASS Teacher");
+  fs.mkdirSync(appDir, { recursive: true });
   return {
-    dir,
-    config: {
-      installerPath: path.join(dir, "feed", "updater.exe"),
-      installDir: appDir,
-      expectedVersion: "0.1.1",
-      appExe: path.join(appDir, "UUUCLASS-Teacher.exe"),
-      userDataDir: path.join(dir, "owner data", "课堂 数据"),
-      logFile: path.join(dir, "install.log"),
-      timeoutMs: 5000,
-    },
+    getVersion: () => "0.1.0",
+    getPath: (name) =>
+      name === "exe" ? path.join(appDir, "UUUCLASS-Teacher.exe") : temp,
+    quit: () => {},
   };
 }
 
-test("the NSIS command keeps the installer quoted and /D unquoted with spaces", () => {
-  const command = buildInstallerCommand(
-    "C:\\path with space\\updater.exe",
-    "C:\\Program Files\\UUUCLASS Teacher",
-  );
-  assert.equal(
-    command,
-    '"C:\\path with space\\updater.exe" /S --updated /D=C:\\Program Files\\UUUCLASS Teacher',
-  );
-  const spec = buildInstallerSpawn("C:\\a b\\u.exe", "C:\\c d");
-  assert.equal(spec.file, "cmd.exe");
-  assert.deepEqual(spec.args.slice(0, 3), ["/d", "/s", "/c"]);
-  assert.equal(spec.options.windowsVerbatimArguments, true);
-  assert.throws(() => buildInstallerCommand('C:"bad\\u.exe', "C:\\x"), /unsupported/);
-});
-
-test("relaunch arguments keep the original data dir and normal role arguments", () => {
-  assert.deepEqual(
-    relaunchArguments("C:\\owner data\\课堂", [
+test("the handoff config keeps native paths, filtered arguments and markers", () => {
+  const config = buildHandoffConfig({
+    tempDir: "C:\\Temp",
+    installerPath: "C:\\Temp\\feed\\updater.exe",
+    installDir: "C:\\Program Files\\UUUCLASS Teacher",
+    expectedVersion: "0.1.1",
+    appExe: "C:\\Program Files\\UUUCLASS Teacher\\UUUCLASS-Teacher.exe",
+    userDataDir: "C:\\Users\\owner\\AppData\\Roaming\\课堂 数据",
+    extraArgs: [
       "--user-data-dir=C:\\other",
       "--role=teacher",
       "not-an-option",
-    ]),
-    ["--user-data-dir=C:\\owner data\\课堂", "--role=teacher"],
-  );
-});
-
-test("successful installer exit and matching version relaunch the new app", async (t) => {
-  const { config } = setup(t);
-  const { spawnImpl, calls } = fakeSpawn({ installerExit: 0 });
-  const result = await runInstallerHandoff({ ...config, spawnImpl });
-  assert.equal(result.ok, true);
-  assert.equal(result.installerExitCode, 0);
-  assert.equal(result.installedVersion, "0.1.1");
-  assert.equal(result.relaunched, true);
-  assert.equal(calls.length, 2, "installer and relaunch spawns");
-  assert.equal(calls[0].file, "cmd.exe");
-  assert.ok(calls[0].args[3].endsWith("/D=" + config.installDir));
-  assert.match(calls[0].args[3], /^"C:\\Users\\.*\\feed\\updater\.exe" \/S --updated \/D=/);
-  assert.equal(calls[1].file, config.appExe);
-  assert.deepEqual(calls[1].args, ["--user-data-dir=" + config.userDataDir]);
-});
-
-test("a nonzero installer exit never relaunches and reports the code", async (t) => {
-  const { config } = setup(t);
-  const { spawnImpl, calls } = fakeSpawn({ installerExit: 1603 });
-  const result = await runInstallerHandoff({ ...config, spawnImpl });
-  assert.equal(result.ok, false);
-  assert.equal(result.installerExitCode, 1603);
-  assert.equal(result.relaunched, false);
-  assert.match(result.reason, /installer-exit-1603/);
-  assert.equal(calls.length, 1, "no relaunch spawn");
-  assert.match(fs.readFileSync(config.logFile, "utf8"), /installer-exit=1603/);
-});
-
-test("a launch error or timeout never relaunches and is bounded", async (t) => {
-  const { config } = setup(t);
-  const launch = fakeSpawn({ installerError: "EACCES" });
-  const errorResult = await runInstallerHandoff({ ...config, spawnImpl: launch.spawnImpl });
-  assert.equal(errorResult.ok, false);
-  assert.match(errorResult.reason, /fail|error/i);
-  assert.equal(launch.calls.filter((call) => call.file !== "cmd.exe").length, 0);
-
-  const timeout = fakeSpawn({ installerTimeout: true });
-  const timeoutResult = await runInstallerHandoff({
-    ...config,
-    spawnImpl: timeout.spawnImpl,
-    timeoutMs: 30,
+      "--relay=C:\\a b",
+    ],
+    parentPid: 4242,
   });
-  assert.equal(timeoutResult.ok, false);
-  assert.match(timeoutResult.reason, /installer-timeout/);
+  assert.equal(config.expectedVersion, "0.1.1");
+  assert.deepEqual(config.extraArgs, ["--role=teacher", "--relay=C:\\a b"]);
+  assert.equal(config.userDataDir, "C:\\Users\\owner\\AppData\\Roaming\\课堂 数据");
+  assert.equal(config.parentPid, 4242);
+  for (const key of ["readyFile", "goFile", "cancelFile", "logFile"])
+    assert.equal(typeof config[key], "string");
 });
 
-test("a version mismatch keeps the old installation and does not relaunch", async (t) => {
-  const { config } = setup(t, { version: "0.1.1" });
-  fs.writeFileSync(
-    path.join(path.dirname(config.appExe), "resources", "version.txt"),
-    "0.1.0",
+test("the helper script implements the bounded, shell-free protocol", () => {
+  assert.match(HANDOFF_SCRIPT, /param\(\[string\]\$ConfigPath\)/);
+  assert.match(HANDOFF_SCRIPT, /ProcessStartInfo/);
+  assert.match(HANDOFF_SCRIPT, /WaitForExit\(300000\)/);
+  assert.match(HANDOFF_SCRIPT, /installer-timeout stopped=/);
+  assert.match(HANDOFF_SCRIPT, /installed-version/);
+  assert.match(HANDOFF_SCRIPT, /parent-still-running/);
+  assert.match(HANDOFF_SCRIPT, /Quote-WindowsArgument/);
+  assert.match(HANDOFF_SCRIPT, /EnvironmentVariables\.Remove\("ELECTRON_RUN_AS_NODE"\)/);
+  assert.match(HANDOFF_SCRIPT, /EnvironmentVariables\.Remove\("ELECTRON_NO_ATTACH_CONSOLE"\)/);
+  assert.match(HANDOFF_SCRIPT, /'\/S --updated \/D=' \+ \$config\.installDir/);
+  assert.equal(/cmd(\.exe)?\s+\/c/i.test(HANDOFF_SCRIPT), false, "no cmd shell");
+});
+
+test("the app waits for helper readiness before committing the handoff", async (t) => {
+  const temp = tempDir(t);
+  const app = stubApp(temp);
+  let spawned = null;
+  const spawnImpl = (file, args, options) => {
+    const child = new EventEmitter();
+    child.pid = 99;
+    child.unref = () => {};
+    spawned = { file, args, options };
+    setImmediate(() => fs.writeFileSync(path.join(temp, "uuuclass-handoff.ready"), "ready"));
+    return child;
+  };
+  const outcome = await startInstallHandoff({
+    app,
+    filePath: path.join(temp, "updater.exe"),
+    manifest: { version: "0.1.1" },
+    spawnImpl,
+    timeoutMs: 3000,
+  });
+  assert.deepEqual(outcome.restart, true);
+  assert.equal(spawned.file, "powershell.exe");
+  assert.ok(spawned.args.includes("-File"));
+  assert.ok(spawned.args.includes("-ConfigPath"));
+  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.go")), true);
+  const config = JSON.parse(
+    fs.readFileSync(path.join(temp, "uuuclass-handoff.json"), "utf8"),
   );
-  const { spawnImpl, calls } = fakeSpawn({ installerExit: 0 });
-  const result = await runInstallerHandoff({ ...config, spawnImpl });
-  assert.equal(result.ok, false);
-  assert.match(result.reason, /installed-version-mismatch/);
-  assert.equal(result.relaunched, false);
-  assert.equal(calls.length, 1);
+  assert.equal(config.expectedVersion, "0.1.1");
+  assert.match(config.installDir, /Program Files/);
+  assert.equal(config.parentPid, process.pid);
+  assert.ok(fs.readFileSync(path.join(temp, "uuuclass-handoff.ps1"), "utf8").length > 500);
 });
 
+test("a helper launch error or pre-handoff timeout cancels without installing", async (t) => {
+  const temp = tempDir(t);
+  const app = stubApp(temp);
+
+  const failingSpawn = () => {
+    const child = new EventEmitter();
+    child.pid = 1;
+    child.unref = () => {};
+    setImmediate(() => child.emit("error", Object.assign(new Error("denied"), { code: "EACCES" })));
+    return child;
+  };
+  await assert.rejects(
+    startInstallHandoff({
+      app,
+      filePath: path.join(temp, "updater.exe"),
+      manifest: { version: "0.1.1" },
+      spawnImpl: failingSpawn,
+      timeoutMs: 1000,
+    }),
+    /helper launch failed|helper exited/i,
+  );
+  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.cancel")), true);
+  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.go")), false);
+
+  const silentSpawn = () => {
+    const child = new EventEmitter();
+    child.pid = 2;
+    child.unref = () => {};
+    return child;
+  };
+  await assert.rejects(
+    startInstallHandoff({
+      app,
+      filePath: path.join(temp, "updater.exe"),
+      manifest: { version: "0.1.1" },
+      spawnImpl: silentSpawn,
+      timeoutMs: 100,
+    }),
+    /timeout/,
+  );
+  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.cancel")), true);
+});
+
+test("readiness waiting handles early exits and does not resolve after failure", async (t) => {
+  const temp = tempDir(t);
+  const config = { readyFile: path.join(temp, "ready") };
+  const child = new EventEmitter();
+  setImmediate(() => child.emit("exit", 5));
+  await assert.rejects(waitForReady(child, config, { timeoutMs: 500 }), /exited before handoff/);
+  const late = new EventEmitter();
+  const lateResult = waitForReady(late, config, { timeoutMs: 40 });
+  await assert.rejects(lateResult, /timeout/);
+});

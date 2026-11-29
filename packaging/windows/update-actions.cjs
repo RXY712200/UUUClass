@@ -19,73 +19,17 @@ function readConfig(dir) {
   }
 }
 
-// The packaged app hands the installer to a detached helper (Electron running
-// as Node) so the helper can observe the real installer exit code and relaunch
-// only after the installed version matches. The app waits for the helper's
-// handoff line before quitting; failures keep the intact app running.
-function waitForHandoff(child, { timeoutMs = 15000 } = {}) {
-  return new Promise((resolve) => {
-    let settled = false;
-    let buffer = "";
-    const finish = (value) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      try { child.stdout?.removeAllListeners?.("data"); } catch {}
-      try { child.removeListener?.("error", onError); } catch {}
-      try { child.removeListener?.("exit", onExit); } catch {}
-      resolve(value);
-    };
-    const onData = (chunk) => {
-      buffer += String(chunk);
-      const line = buffer.split(/\r?\n/)[0];
-      if (!line) return;
-      if (line.startsWith("HANDOFF_OK"))
-        finish({ ok: true, installerPid: Number(line.split(" ")[1]) || null });
-      else if (line.startsWith("HANDOFF_ERROR"))
-        finish({ ok: false, reason: line.slice("HANDOFF_ERROR".length).trim() || "helper-error" });
-    };
-    const onError = (error) =>
-      finish({ ok: false, reason: "helper-error:" + (error.code || error.message) });
-    const onExit = (code) => finish({ ok: false, reason: "helper-exit-" + code });
-    const timer = setTimeout(() => finish({ ok: false, reason: "handoff-timeout" }), timeoutMs);
-    child.stdout?.on?.("data", onData);
-    child.once?.("error", onError);
-    child.once?.("exit", onExit);
-  });
-}
+const { startInstallHandoff } = require("./update-handoff.cjs");
 
-async function installUpdate({ app, filePath, manifest, spawnImpl = spawn, execPath = process.execPath }) {
-  const appExe = app.getPath("exe");
-  const installDir = path.dirname(appExe);
-  const userDataDir = app.getPath("userData");
-  const logFile = path.join(app.getPath("temp"), "uuuclass-install.log");
-  if (!manifest || typeof manifest.version !== "string" || !manifest.version)
-    throw new Error("manifest version missing");
-  const helper = path.join(__dirname, "update-install-handoff.cjs");
-  const config = {
-    installerPath: filePath,
-    installDir,
-    expectedVersion: manifest.version,
-    appExe,
-    userDataDir,
-    extraArgs: process.argv.slice(1),
-    logFile,
-  };
-  const child = spawnImpl(execPath, [helper, JSON.stringify(config)], {
-    detached: true,
-    stdio: ["ignore", "pipe", "ignore"],
-    windowsHide: true,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-  });
-  const handoff = await waitForHandoff(child);
-  try { child.stdout?.destroy?.(); } catch {}
-  try { child.unref(); } catch {}
-  if (!handoff.ok) throw new Error("installer handoff failed: " + handoff.reason);
-  return { restart: true, installerPid: handoff.installerPid };
-}
-
-function createUpdateActions({ app, dialog, role, dir, applyUpdate, spawnImpl = spawn, execPath = process.execPath }) {
+function createUpdateActions({
+  app,
+  dialog,
+  role,
+  dir,
+  applyUpdate,
+  spawnImpl = require("node:child_process").spawn,
+  fsImpl = fs,
+}) {
   const config = readConfig(dir);
   const pick = (envName, configName) =>
     process.env[envName] || (typeof config[configName] === "string" ? config[configName] : "");
@@ -98,11 +42,17 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate, spawnImpl = 
   const install =
     applyUpdate ||
     (async (args) => {
-      const outcome = await installUpdate({ app, ...args, spawnImpl, execPath });
+      const outcome = await startInstallHandoff({
+        app,
+        filePath: args.filePath,
+        manifest: args.manifest,
+        spawnImpl,
+        fsImpl,
+      });
       log({
         action: "installer-handoff",
-        installerPid: outcome.installerPid || 0,
         expectedVersion: args.manifest?.version,
+        files: Object.keys(outcome.handoffFiles || {}).length,
       });
       return { restart: true };
     });
@@ -172,8 +122,6 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate, spawnImpl = 
 
 module.exports = {
   createUpdateActions,
-  installUpdate,
-  waitForHandoff,
   NOTICE_UNCONFIGURED,
   NOTICE_ERROR,
 };
