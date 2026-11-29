@@ -358,7 +358,10 @@ bool live_config_ok(const std::string& a, const std::string& b, int max_seconds)
     for (const std::string& path : {a, b}) {
         const std::string sub_user = config_value(path, "SUBSCRIBER_USER_ID");
         const std::string sub_token = config_value(path, "SUBSCRIBER_TOKEN");
-        if (sub_user.empty() || sub_token.empty()) { std::cerr << "live refused: subscriber config incomplete\n"; return false; }
+        // Publisher-only temporary configs are allowed on the VPS; subscriber
+        // credentials are validated at the local receiver preflight and never
+        // copied here. If either subscriber field is present, both must be.
+        if (sub_user.empty() != sub_token.empty()) { std::cerr << "live refused: partial subscriber config\n"; return false; }
         const std::string sec = config_value(path, "MAX_SECONDS");
         const std::string bud = config_value(path, "BUDGET_PARTICIPANT_MINUTES");
         if (sec.empty() || bud.empty() || std::atoi(sec.c_str()) <= 0 ||
