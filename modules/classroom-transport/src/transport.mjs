@@ -24,7 +24,7 @@ export const ErrorCode = Object.freeze({
   AUTHORITY_ERROR: "AUTHORITY_ERROR",
 });
 
-export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["state", "confirm", "draft", "submit", "present", "checkAck", "checkRespond"]);
+export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["state", "confirm", "draft", "submit", "present", "checkAck", "checkRespond", "getMaterial"]);
 
 export const defaultLimits = Object.freeze({
   maxRequestIdBytes: 128,
@@ -351,7 +351,7 @@ export function createClassroomTransportServer({ server, authority, limits = {},
           if (!committed || committed.ok !== true) {
             return errorEnvelope(payload.requestId, committed?.error?.code || ErrorCode.AUTHORITY_ERROR, committed?.error?.message || "command rejected", committed?.revision);
           }
-          const isMutation = payload.operation !== "state";
+          const isMutation = payload.operation !== "state" && payload.operation !== "getMaterial";
           if (isMutation && committed.durableCommit !== true) {
             return errorEnvelope(payload.requestId, ErrorCode.COMMIT_UNCONFIRMED, "mutation commit not confirmed", committed.revision);
           }
@@ -703,7 +703,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     }
     // Only mutations are bounded by the pending queue / full archive. A
     // read-only state poll must keep working when unconfirmed work is waiting.
-    const mutation = operation !== "state";
+    const mutation = operation !== "state" && operation !== "getMaterial";
     if (mutation && store.size >= options.maxPendingCommands) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
     }

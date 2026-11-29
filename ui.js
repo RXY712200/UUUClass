@@ -70,6 +70,51 @@ const $ = (id) => document.getElementById(id),
   teacher = new URLSearchParams(location.search).get("role") !== "student";
 $("role").textContent = teacher ? "教师端" : "学生端";
 document.title = teacher ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端";
+
+// Reuse one in-window image viewer for classroom materials and local images.
+const imageViewer = document.createElement("dialog");
+imageViewer.id = "imageViewer";
+const viewerImage = document.createElement("img");
+viewerImage.id = "viewerImage";
+viewerImage.alt = "课堂图片";
+const viewerTitle = document.createElement("p");
+viewerTitle.id = "viewerTitle";
+const viewerTools = document.createElement("div");
+let viewerScale = 1, viewerRotation = 0;
+imageViewer.style.overflow = "auto";
+viewerImage.style.transformOrigin = "0 0";
+viewerImage.style.maxWidth = "none";
+function applyViewer() {
+  viewerImage.style.transform = `scale(${viewerScale}) rotate(${viewerRotation}deg)`;
+}
+function fitViewer() {
+  if (!viewerImage.naturalWidth || !viewerImage.naturalHeight) return;
+  const maxW = window.innerWidth * 0.78, maxH = window.innerHeight * 0.68;
+  viewerScale = Math.min(1, maxW / viewerImage.naturalWidth, maxH / viewerImage.naturalHeight);
+  viewerRotation = 0;
+  applyViewer();
+}
+viewerImage.onload = fitViewer;
+function openImageViewer(src, name = "课堂图片") {
+  if (!src) return;
+  viewerImage.src = src;
+  viewerTitle.textContent = name;
+  viewerScale = 1; viewerRotation = 0; applyViewer(); fitViewer();
+  if (!imageViewer.open) imageViewer.showModal();
+}
+for (const [label, action] of [
+  ["放大", () => { viewerScale = Math.min(5, viewerScale + 0.2); applyViewer(); }],
+  ["缩小", () => { viewerScale = Math.max(0.2, viewerScale - 0.2); applyViewer(); }],
+  ["适应窗口", fitViewer],
+  ["实际大小", () => { viewerScale = 1; applyViewer(); }],
+  ["旋转", () => { viewerRotation = (viewerRotation + 90) % 360; applyViewer(); }],
+]) {
+  const b = document.createElement("button"); b.textContent = label; b.onclick = action; viewerTools.append(b);
+}
+const viewerClose = document.createElement("button"); viewerClose.textContent = "关闭";
+viewerClose.onclick = () => imageViewer.close();
+imageViewer.append(viewerTitle, viewerTools, viewerImage, viewerClose);
+document.body.append(imageViewer);
 let submitRequested = false,
   updateRequest = 0,
   appliedRequest = 0;
@@ -422,6 +467,49 @@ if (teacher) {
   button(ctl, "打开学生端", () => classroom.student());
   button(ctl, "发起签到", () => act("attendance"));
   button(ctl, "课堂抽查", () => act("check", { trigger: "manual" }));
+  const imageInput = document.createElement("input");
+  imageInput.type = "file"; imageInput.accept = "image/png,image/jpeg,image/webp,image/bmp,image/gif"; imageInput.hidden = true;
+  const sendImageButton = document.createElement("button");
+  sendImageButton.textContent = "发送课堂图片";
+  sendImageButton.onclick = () => imageInput.click();
+  const imagePreviewDialog = document.createElement("dialog");
+  imagePreviewDialog.id = "imagePreviewDialog";
+  const previewImage = document.createElement("img"); previewImage.style.maxWidth = "70vw"; previewImage.style.maxHeight = "60vh";
+  const previewName = document.createElement("p");
+  let pendingImage = null;
+  const confirmSend = document.createElement("button"); confirmSend.textContent = "确认发送";
+  confirmSend.onclick = async () => {
+    if (!pendingImage) return;
+    try {
+      const result = await classroom.sendImage(pendingImage);
+      if (result?.ok === false) throw Error(result.error?.message || "send failed");
+      $("error").textContent = "课堂图片已发送";
+      imagePreviewDialog.close();
+      await update();
+    } catch (error) { $("error").textContent = "发送失败：" + error.message; }
+  };
+  const cancelSend = document.createElement("button"); cancelSend.textContent = "取消";
+  cancelSend.onclick = () => imagePreviewDialog.close();
+  imagePreviewDialog.append(previewName, previewImage, confirmSend, cancelSend);
+  document.body.append(imagePreviewDialog);
+  const previewTeacherFile = (file) => {
+    if (!file || !/^image\//.test(file.type)) return;
+    if (file.size > 25 * 1024 * 1024) { $("error").textContent = "图片过大"; return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingImage = { name: file.name || "课堂图片", dataUrl: String(reader.result) };
+      previewName.textContent = pendingImage.name;
+      previewImage.src = pendingImage.dataUrl;
+      imagePreviewDialog.showModal();
+    };
+    reader.readAsDataURL(file);
+  };
+  imageInput.onchange = () => previewTeacherFile(imageInput.files?.[0]);
+  document.addEventListener("paste", (event) => {
+    const file = [...(event.clipboardData?.files || [])].find((item) => /^image\//.test(item.type));
+    if (file) previewTeacherFile(file);
+  });
+  ctl.append(imageInput, sendImageButton);
   button(ctl, "新建普通练习", () => {
     correctionSource = undefined;
     clearReview();
@@ -623,7 +711,17 @@ if (teacher) {
   const checkPrompt = document.createElement("div");
   checkPrompt.id = "checkPrompt";
   checkPrompt.hidden = true;
-  ctl.append(importJoin, joinInfoFile, joinStatusText, checkPrompt, pendingArchive);
+  const materialsBox = document.createElement("div");
+  materialsBox.id = "materials";
+  const localImage = document.createElement("button");
+  localImage.textContent = "打开本地图片";
+  localImage.onclick = async () => {
+    try {
+      const picked = await classroom.readLocalImage();
+      if (picked) openImageViewer(picked.dataUrl, picked.name);
+    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; }
+  };
+  ctl.append(importJoin, joinInfoFile, joinStatusText, checkPrompt, materialsBox, localImage, pendingArchive);
   button($("actions"), "保存草稿", () => save("draft"));
   button($("actions"), "提交作答", () => save("submit"));
   const pending = document.createElement("button");
@@ -774,6 +872,42 @@ async function save(op, queued) {
   }
 }
 const acknowledgedChecks = new Set();
+const materialCache = new Map();
+let lastJoinPhase = "";
+async function syncMaterials(materials = []) {
+  for (const material of materials) {
+    if (materialCache.get(material.id)?.status === "available") continue;
+    if (materialCache.get(material.id)?.status === "loading") continue;
+    const prior = materialCache.get(material.id);
+    if (prior?.status === "failed" && (prior.attempts || 0) >= 2) continue;
+    materialCache.set(material.id, { status: "loading", meta: material, attempts: prior?.attempts || 0 });
+    try {
+      const result = await classroom.retrieveMaterial(material);
+      if (!result?.ok || !result.dataUrl) throw Error("download failed");
+      materialCache.set(material.id, { status: "available", meta: material, dataUrl: result.dataUrl });
+    } catch (error) {
+      materialCache.set(material.id, { status: "failed", meta: material, error: error.message, attempts: (prior?.attempts || 0) + 1 });
+    }
+  }
+  const box = document.getElementById("materials");
+  if (!box) return;
+  box.replaceChildren();
+  const title = document.createElement("p"); title.textContent = "课堂图片"; box.append(title);
+  for (const item of materialCache.values()) {
+    const row = document.createElement("div");
+    const label = document.createElement("span");
+    label.textContent = item.meta.name + " · " + (item.status === "available" ? "已下载" : item.status === "loading" ? "下载中" : "下载失败");
+    row.append(label);
+    if (item.status === "available") {
+      const open = document.createElement("button"); open.textContent = "查看";
+      open.onclick = () => openImageViewer(item.dataUrl, item.meta.name); row.append(open);
+    } else if (item.status === "failed") {
+      const retry = document.createElement("button"); retry.textContent = "重试";
+      retry.onclick = () => { materialCache.delete(item.meta.id); syncMaterials([item.meta]); }; row.append(retry);
+    }
+    box.append(row);
+  }
+}
 async function update() {
   const request = ++updateRequest;
   const result = await classroom.act("state");
@@ -826,6 +960,10 @@ async function update() {
       try {
         const info = await classroom.joinStatus();
         if ($("joinStatus")) $("joinStatus").textContent = info.message;
+        if (info.phase === "ready" && lastJoinPhase !== "ready") {
+          for (const [key, item] of materialCache) if (item.status === "failed") materialCache.delete(key);
+        }
+        lastJoinPhase = info.phase;
         if ($("pendingArchive"))
           $("pendingArchive").hidden = !(
             info.archived ||
@@ -861,6 +999,7 @@ async function update() {
       }
     } else prompt.hidden = true;
   }
+  if (!teacher && result.classes?.at(-1)?.materials) syncMaterials(result.classes.at(-1).materials);
   e = c?.exercises.at(-1);
   const status = [];
   if (c) {

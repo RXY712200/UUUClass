@@ -453,6 +453,9 @@ export function createStudentTransportProxy({
       }
       throw Error(message);
     }
+    // Material bytes are a scoped retrieval result, not a replacement for the
+    // classroom view. Return the full response so the caller can persist bytes.
+    if (operation === "getMaterial") return response;
     if (response.result) lastView = response.result;
     return lastView;
   }

@@ -503,6 +503,8 @@ class Classroom {
       "check",
       "checkAck",
       "checkRespond",
+      "addMaterial",
+      "getMaterial",
       "publish",
       "end",
       "stop",
@@ -541,6 +543,7 @@ class Classroom {
         sessions: {},
         attendance: [],
         checks: [],
+        materials: [],
         exercises: [],
       });
     } else if (op === "prepare") {
@@ -742,6 +745,26 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op === "addMaterial") {
+        const types = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
+        if (!types.includes(a.type)) throw Error("Unsupported image type");
+        if (typeof a.data !== "string" || !a.data || a.data.length > 900000)
+          throw Error("Image is empty or too large");
+        c.materials ||= [];
+        const material = {
+          id: crypto.randomUUID(),
+          name: String(a.name || "课堂图片").slice(0, 120),
+          type: a.type,
+          size: Number.isSafeInteger(a.size) ? a.size : 0,
+          created: this.clock(),
+          data: a.data,
+        };
+        c.materials.push(material);
+        c.materials = c.materials.slice(-30);
+      } else if (op === "getMaterial") {
+        const material = (c.materials || []).find((item) => item.id === a.material);
+        if (!material) throw Error("Unknown classroom image");
+        return structuredClone(material);
       } else if (op === "check") {
         const now = this.clock();
         c.checks ||= [];

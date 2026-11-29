@@ -1,5 +1,6 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
+const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
 const { Classroom } = require("./domain.cjs");
@@ -222,6 +223,45 @@ app.whenReady().then(async () => {
   });
   diagnostics.log("info", "app", "startup", { phase: "ready" });
   app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
+    ipcMain.handle("retrieve-material", async (event, material) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
+      if (!material || typeof material.id !== "string" || typeof material.type !== "string") throw Error("Invalid material");
+      const dir = path.join(app.getPath("userData"), "materials");
+      const file = materialFile(dir, material);
+      if (fs.existsSync(file)) return { ok: true, path: file, cached: true, dataUrl: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
+      let payload;
+      if (remoteStudent) {
+        const result = await studentProxy.command("student", event.sender.id, "getMaterial", { id: "", token: "", material: material.id });
+        if (!result?.ok) throw Error("Image retrieval failed");
+        payload = result.result?.material;
+      } else {
+        const result = gateway.command("student", event.sender.id, "getMaterial", { material: material.id });
+        if (!result?.ok) throw Error("Image retrieval failed");
+        payload = result.material;
+      }
+      if (!payload?.data) throw Error("Image retrieval failed");
+      const bytes = Buffer.from(payload.data, "base64");
+      if (!bytes.length || bytes.length > 700000) throw Error("Image too large");
+      const image = nativeImage.createFromBuffer(bytes);
+      if (image.isEmpty()) throw Error("Invalid image");
+      const png = image.toPNG();
+      const saved = saveMaterialFile(dir, material, png);
+      diagnostics.log("info", "student", "material", { operation: "retrieve", ok: true });
+      return { ok: true, path: saved.path, dataUrl: "data:image/png;base64," + png.toString("base64") };
+    });
+    ipcMain.handle("read-local-image", async (event) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
+      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
+      if (picked.canceled || !picked.filePaths[0]) return null;
+      const file = picked.filePaths[0];
+      const size = fs.statSync(file).size;
+      if (size > 40 * 1024 * 1024) throw Error("Local image too large");
+      const image = nativeImage.createFromPath(file);
+      if (image.isEmpty()) throw Error("Unsupported or corrupted image");
+      return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
+    });
   if (remoteStudent) {
     // Networked student process: no local Classroom, no teaching authority.
     const { createStudentTransportProxy } = await import(
@@ -344,6 +384,32 @@ app.whenReady().then(async () => {
     return result;
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
+  ipcMain.handle("send-image", async (event, payload) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
+      throw Error("Teacher only");
+    if (!payload || typeof payload.dataUrl !== "string" || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(payload.dataUrl))
+      throw Error("Unsupported image");
+    const bytes = Buffer.from(payload.dataUrl.split(",")[1] || "", "base64");
+    if (!bytes.length || bytes.length > 25 * 1024 * 1024) throw Error("Image too large");
+    let image = nativeImage.createFromBuffer(bytes);
+    if (image.isEmpty()) throw Error("Invalid image");
+    const size = image.getSize();
+    const scale = Math.min(1, 1600 / size.width, 1200 / size.height);
+    if (scale < 1) image = image.resize({ width: Math.round(size.width * scale), height: Math.round(size.height * scale), quality: "good" });
+    let png = image.toPNG();
+    while (png.toString("base64").length > 900000 && image.getSize().width > 400) {
+      const next = image.getSize();
+      image = image.resize({ width: Math.round(next.width * 0.85), height: Math.round(next.height * 0.85), quality: "good" });
+      png = image.toPNG();
+    }
+    const data = png.toString("base64");
+    if (data.length > 900000) throw Error("Image too large after packaging");
+    const result = await gateway.command("teacher", event.sender.id, "addMaterial", {
+      name: String(payload.name || "课堂图片").slice(0, 120), type: "image/png", size: png.length, data,
+    });
+    diagnostics.log("info", "teacher", "material", { operation: "send", ok: result?.ok !== false });
+    return result;
+  });
   app.on("before-quit", (event) => {
     if (relayController && !relayQuitStarted) {
       event.preventDefault();
