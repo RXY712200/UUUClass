@@ -1116,3 +1116,53 @@ Read original handoff, current roadmap §§28.3–28.4,46,48.1,51,51.1,53,53.1,5
 Required operational path: one scheduler/one native process owner, bounded private authenticated/run-scoped IPC with exact request/op/worker/generation ACK and replay fencing, configured zero->demand->multiple workers->retire/reuse while actual H.264 US31 ingress progresses; nonblocking lifecycle, no false READY/STOPPED, bounded worker/ingress cleanup and correct failure outcomes. Configured live worker path shares actual spawn/READY/stop but is explicitly gated and never executed here. Fix double-evaluation of same sample, gap recovery, freshness/finite values, cooldown from recovery, actual continuous /proc/meminfo trace and single memory-only scheduling authority:200MiB floor,40MiB initial startup reserve+headroom,35/25/15 thresholds,5s healthy/5s post-READY,10s pressure,30s recovery, one pending start, rollback, pressure retirement and emergency, CPU/network diagnostics only. Atomic protected strict max15 config and credential reference boundary; independent durable per-AppId participant-time budgets include outstanding/uncertain/reserved and publisher/viewer/overlap costs, transactionally bind operation identity/app/kind/period/amount, concurrent/restart/reconciliation and deadlines/stop, conservative synthetic provider observations, no actual provider call. Deterministic eligible running-first then unused normalized remaining, confirmed zero/fewest affected retirement, occupancy/unknown and authenticated generation-bound delivery-aware 10s viewer prompt/release semantics and S6-facing event contract, never mutate attendance/work/identity. Refer to §§51.1/53.1/54.1 for exact remaining requirements. Avoid hardcoded scripted demand or fake ACK as only proof. Distinct disposable mTLS server/client certs and correct SAN/CN, long enough media window, ordered wire STOP/native teardown, stream progress and exact ACK/exit gates, no public endpoints. Use SDK-free compile-time variant of same native worker source sharing real frame/queue/lifecycle path if needed; explicitly hard-reject live in that variant. Preserve pinned SDK build path. No invented provider API or redistributing SDK.
 
 Focused executable regression: actual controller launches actual no-room native processes and encoded fixture, validates ordinary lifecycle/slot reuse, memory policy with real and injected samples, quota concurrency/restart/uncertainty/deadline, viewer challenge/partial yes/unknown, stale/malformed IPC, stalled/crashed worker cleanup. Reuse prior S4 evidence rather than repeat all capacity matrices. One reproducible Linux build/run command with disposable fixture/PKI and sanitized exact-head logs. Existing local Windows toolchain may validate portable policy/unit code; actual native Linux proof is separate. If genuinely blocked by environment, provide exact failed command/dependency and minimal owner decision required; do not claim successful run from fake tests or install WSL/VPS without approval. No broad B/C integration or S6 work until coordinator reviews S5. Return English exact SHA, PR5, actual entrypoint, test logs, remaining defects/limits; commit/push only existing PR5 and normal stop. No persistent Goal. Other assignments unchanged.
+
+## 62. Project-wide progress, remaining difficulty and conditional schedule (2026-11-29)
+
+Owner requests current GitHub synchronization, full fixed outline, remaining difficulty, pace and approximate engineering time. Retain §§19.1/55–61 decisions and all 33 original steps, 24 relevant to server-only first Stable,9 deferred (C3–5/P1–6); partial deferred work is not a blocker or acceptance. No new execution assignment, scope expansion, merge, release, CI trigger, deployment or cost authorization.
+
+Fresh remote census: all9 open draft/unmerged. #1 A 1442672ab659264e15cf4bc921adbfe59ffd3520; #2 P Harness 972ff57b29e0dbded47824dd0fb4fff38ca32b03; #3 C foundation f1277e2cb5b5657870621f017cd02c36febb8d5a; #4 P Codex 6238c9d65e97ffa25e668260dd9da75bb95cf446; #5 S 419acb01b54d9e76396b9ffda02af7bfbc23838a; #6 P integration 4aedcaf1a5b00565fdd5285efa23829e5a1b6cdc; #7 B 5bd09ce8ab01b2d6c6edb79f5ace1aca924af6f2; #8 A/C integration f290fb6f929dd43f4d69ab9c3df22db0e7d1d4bd; #9 D2 prep f52f619308e378f7bcb963991254eac3c47e961a. #8 targets A; #9 targets #8 branch; other PRs target main. No inferred local/unpushed progress. Main contains planning/handoff, not integrated release. §61.1 Codex S5 takeover, §59.1 Harness1 D2, §60.1 Harness2 C2 remain current.
+
+Status key: PASS = scoped functional/research acceptance, not production acceptance; PARTIAL = material candidate or component completed, full step not closed; PENDING = final step not closed, may have reusable evidence; DEFERRED = no first release requirement. Difficulty1–5 is remaining-work judgment, not benchmark.
+
+| Step | Scope | Status | Remaining difficulty |
+|---|---|---|---|
+| A.1 | Research/reuse | PASS | — |
+| A.2 | HTML/CSS editing/preview | PASS | — |
+| A.3 | Exercise, timer, save, submit, recovery | PASS | — |
+| A.4 | Gallery/review/correction | PASS | — |
+| A.5 | Roster/attendance/history | PASS | — |
+| A.6 | Local teaching integration | PASS | — |
+| B.1 | Native capture | PASS | — |
+| B.2 | Single encode | PASS | — |
+| B.3 | Local decode/presentation | PASS | — |
+| B.4 | Product media wiring | PARTIAL: §47.1/61 component prep PASS, final wiring S6/D1 | 3 |
+| C.1 | Reliable classroom transport | PASS: scoped integrated local functional | — |
+| C.2 | Secure server-route joining | PARTIAL: local proof accepted, §60.1 durable identity/data closure | 3 |
+| C.3 | Direct campus media | DEFERRED | — |
+| C.4 | P2P capability | DEFERRED | — |
+| C.5 | P2P dynamic routing | DEFERRED | — |
+| C.6 | Server-mode integrated120 capacity/fault | PENDING: partial logical business evidence; dual-mode deferred | 5 |
+| S.1 | SDK research | PASS | — |
+| S.2 | Single AppId live feasibility | PASS | — |
+| S.3 | Native no-transcode VPS relay feasibility | PASS | — |
+| S.4 | Three-AppId standalone live feasibility | PASS | — |
+| S.5 | Dynamic scheduler/resource/budget/viewer protection | PARTIAL: §61.1 Codex | 5 |
+| S.6 | Actual server media/authority and receiver composition | PENDING | 4 |
+| D.1 | Complete server-only product workflow | PENDING | 4 |
+| D.2 | Simple installer, full updates with mirrors, deployable configuration | PARTIAL: §59.1 Harness1, no actual installer yet | 3 |
+| D.3 | Integrated security/fault/endurance/performance/capacity | PENDING | 5 |
+| D.4 | Actual authorized networks/classroom verification | PENDING | 4 |
+| D.5 | Docs/rights/release | PENDING: partial docs; rights external dependency | 2 |
+| P.1 | Upstream/build | DEFERRED, preserved candidates | — |
+| P.2 | Native capture/encode/receive | DEFERRED, preserved candidates | — |
+| P.3 | Capability/auth protocol | DEFERRED, preserved candidates | — |
+| P.4 | Multi-level forwarding/recovery | DEFERRED, preserved candidates | — |
+| P.5 | 120 viewers/real media faults | DEFERRED | — |
+| P.6 | Standalone interface/demo/delivery | DEFERRED | — |
+
+Counts14 scoped PASS +4 PARTIAL +6 PENDING =24 first-release relevant; B4 separately has accepted component-preparation milestone and not counted as entire step PASS. 9 deferred. A/B local scoped PASS still requires D integration, owner visual and applicable end-to-end gates; no repeated standalone research. Engineering estimate roughly75–80% of planned implementation/validation effort progressed, uncertain and not measured or equal-step count, not percentage of production readiness. Actual stable release may be delayed by external blockers.
+
+Pace: repo created2026-11-28T14:09:46Z (Beijing22:09:46), latest accepted B PR update2026-11-29T03:58:35Z (Beijing11:58:35), elapsed13h48m49s. Latest observed repository push metadata04:07:35Z =>13h57m49s. Earlier §38/49 elapsed calculations overstated by one hour; use exact timestamps. Approx14h wall clock, not labor time, active model time or throughput guarantee. Multiple independent implementation/validation streams produced real Windows functional/CI proof, actual 3-AppId native media evidence, runnable packaging and media candidates; S5 repeated partial passes were inefficient and reassigned. Strong early reuse and parallelism; integration/testing/deployment now dominate critical path. Do not extrapolate early coding pace linearly.
+
+Conditional planning ranges, not measured or committed schedule, assuming executors available, ordinary dependencies, no major redesign, and authorized environment: C2 narrow closure2–4h; D2 installer/update groundwork4–8h parallel (plus final composed packaging/deployment3–6h); S5 complete native controller6–12h or longer if Linux blocked; S6/B4/D1 combined6–12h (not additive separate steps); C6/D3 integrated capacity/fault/performance6–12h or longer on failure; D4 staged real-network/classroom1–3 days depending participants/access; D5 docs/release prep2–5h excluding external approvals. These are scenario ranges of engineering elapsed work, not summed sequentially across parallel tracks. Critical path S5->S6/B4/D1->integrated test/package/deploy->actual network/classroom and final release. Optimistic integrated usable test build within1–2 days with successful local/native integration, first Stable roughly3–7 calendar days if external permissions, hardware/network and trials promptly available; reserve1–2 weeks planning window if repairs or deployment delays. No fixed deadline or upper bound, no promise that official rights/120-media/owner access will be resolved. No reduction of acceptance to meet estimate. Current no local Linux/WSL, actual SDK redistribution/provider allowance, VPS lifetime/configuration, final public relay/cert provisioning, older-PC sustained media, update hosts/signing and real-classroom verification are material schedule risks. Owner independently researches download hosts; no search or decision on their behalf. No execution changes from this progress checkpoint.
