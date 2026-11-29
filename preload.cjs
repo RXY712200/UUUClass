@@ -5,6 +5,10 @@ contextBridge.exposeInMainWorld("classroom", {
   thumbnail: (a) => ipcRenderer.invoke("thumbnail", a),
   review: (a) => ipcRenderer.invoke("review", a),
   transport: () => ipcRenderer.invoke("transport"),
+  joinBundle: () => ipcRenderer.invoke("join-bundle"),
+  exportJoin: () => ipcRenderer.invoke("export-join"),
+  importJoin: (value) => ipcRenderer.invoke("import-join", value),
+  joinStatus: () => ipcRenderer.invoke("join-status"),
   student: () => ipcRenderer.invoke("student"),
   onPanel: (callback) => {
     ipcRenderer.on("show-panel", (_, name) => {

@@ -33,7 +33,12 @@ fs.cpSync(
   { recursive: true },
 );
 fs.mkdirSync(path.join(application, "integration"), { recursive: true });
-for (const file of ["authority.mjs", "teacher-host.mjs", "student-client.mjs"])
+for (const file of [
+  "authority.mjs",
+  "teacher-host.mjs",
+  "student-client.mjs",
+  "join-bundle.mjs",
+])
   fs.copyFileSync(
     path.join("integration", file),
     path.join(application, "integration", file),

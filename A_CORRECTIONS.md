@@ -41,6 +41,30 @@ classroom transport module. It reuses the A domain/gateway and the C.1 donor
   and `desktop-transport-smoke.cjs` (two real Electron processes). See
   `integration/README.md` for the architecture, commands and limitations.
 
+### C.2 server-route join delta
+
+`docs/C2-JOIN.md` records the C.2 join path added on the same branch:
+
+- Teacher-generated join bundle (HTTPS relay endpoint, classroom, teacher
+  certificate and pinned SHA-256 fingerprint); student import validates the
+  fingerprint, endpoint, classroom and expiry and pins the certificate as the
+  only trusted CA. No trust-on-first-use; normal joining needs no terminal.
+- Smallest deployable outbound relay design documented with pinned frp v0.72.0
+  (Apache-2.0); no binary downloaded, bundled or deployed. The local proof uses
+  a fixture reverse-tunnel relay with the same topology, and the teacher listens
+  only on loopback.
+- Admission retry secrets are persistent, high-entropy and claim-bound; session
+  ownership is socket-bound; receipts are deduplicated before the revision gate,
+  atomically stored, per-identity/global bounded with an explicit horizon and
+  fail closed; reconnects get a new epoch and resync cannot report ready on a
+  stale connection; client stores are scoped, never silently evicted and preserve
+  corrupt files; remote save hints ride the bounded state poll; TLS overrides are
+  refused.
+- New evidence: `c2-join.test.mjs` (join bundle pinning, relay join/TLS,
+  interruption/reconnect, unregistered route and wrong identity refusal, claim
+  conflicts, socket ownership, receipt retention/fail-closed, activity hints,
+  scoped stores) and the relay-based two-process Electron smoke.
+
 ## Corrections
 
 | Finding | Delivered behavior | Evidence |

@@ -141,6 +141,21 @@ npx electron . --user-data-dir=<student-profile> --endpoint=http://127.0.0.1:458
   implementation window (minimal non-repository app crashes `0xc0000005` before
   `app.whenReady`).
 
+## C.2 server-route join
+
+`docs/C2-JOIN.md` documents the C.2 secure join path: a teacher-generated join
+bundle with pinned teacher certificate, an outbound reverse-tunnel relay
+topology (production selection: frp v0.72.0, Apache-2.0, not deployed), and the
+C.2 authority/retention/ownership fixes. The local proof uses
+`integration/relay-fixture.mjs` as a stand-in for the frp data path.
+
+Manual relay proof (fixture):
+
+```powershell
+node --test c2-join.test.mjs
+node desktop-transport-smoke.cjs
+```
+
 ## Known limitations and next questions
 
 - This is a functional C.1 integration, not a deployment. Production needs

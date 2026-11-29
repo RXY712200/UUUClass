@@ -9,6 +9,8 @@ class Classroom {
     this.inactiveMs = options.inactiveMs ?? 300000;
     this.confirmMs = options.confirmMs ?? 15000;
     this.maxReceipts = options.maxReceipts ?? 2000;
+    this.maxReceiptsPerIdentity = options.maxReceiptsPerIdentity ?? 24;
+    this.receiptRetentionMs = options.receiptRetentionMs ?? 30 * 60 * 1000;
     this.file = file;
     this.clock = clock;
     this.listeners = new Set();
@@ -179,34 +181,65 @@ class Classroom {
     )
       throw Error("Invalid correction source");
   }
+  receiptFor(key) {
+    return this.s.receipts?.[key] || null;
+  }
+  pruneReceipts(identityKey, now) {
+    const receipts = this.s.receipts || {};
+    for (const [key, entry] of Object.entries(receipts)) {
+      if (!entry || now - (entry.at || 0) > this.receiptRetentionMs)
+        delete receipts[key];
+    }
+    if (identityKey) {
+      const owned = Object.entries(receipts)
+        .filter(([, entry]) => entry.identityKey === identityKey)
+        .sort((left, right) => (left[1].at || 0) - (right[1].at || 0));
+      for (const [key] of owned.slice(
+        0,
+        Math.max(0, owned.length - this.maxReceiptsPerIdentity + 1),
+      ))
+        delete receipts[key];
+    }
+    const remaining = Object.keys(receipts).length;
+    if (remaining >= this.maxReceipts) {
+      const error = Error("Receipt retention exhausted");
+      error.retention = true;
+      throw error;
+    }
+  }
   save() {
     const receipt = this.receiptContext;
     if (receipt && !receipt.applied) {
       this.s.receipts ||= {};
+      this.pruneReceipts(receipt.identityKey, this.clock());
       this.s.receipts[receipt.key] = {
         digest: receipt.digest,
         operation: receipt.operation,
         at: this.clock(),
         revision: (this.s.revision || 0) + 1,
+        classroomId: receipt.classroomId || "",
+        identityKey: receipt.identityKey || "",
       };
       receipt.applied = true;
-      const keys = Object.keys(this.s.receipts);
-      if (keys.length > this.maxReceipts)
-        for (const key of keys.slice(0, keys.length - this.maxReceipts))
-          delete this.s.receipts[key];
     }
     this.s.revision = (this.s.revision || 0) + 1;
-    const data = JSON.stringify(this.s);
-    const fd = fs.openSync(this.file + ".tmp", "w");
+    let data;
     try {
-      fs.writeFileSync(fd, data);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+      data = JSON.stringify(this.s);
+      const fd = fs.openSync(this.file + ".tmp", "w");
+      try {
+        fs.writeFileSync(fd, data);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (fs.existsSync(this.file))
+        fs.copyFileSync(this.file, this.file + ".bak");
+      fs.renameSync(this.file + ".tmp", this.file);
+    } catch (error) {
+      error.persistence = true;
+      throw error;
     }
-    if (fs.existsSync(this.file))
-      fs.copyFileSync(this.file, this.file + ".bak");
-    fs.renameSync(this.file + ".tmp", this.file);
     const revision = this.s.revision,
       removals = this.pendingRemovals;
     this.pendingRemovals = [];
@@ -287,7 +320,14 @@ class Classroom {
     }
     const before = structuredClone(this.s);
     this.receiptContext = key
-      ? { key, digest: options.digest || "", operation: op, applied: false }
+      ? {
+          key,
+          digest: options.digest || "",
+          operation: op,
+          identityKey: options.identityKey || "",
+          classroomId: options.classroomId || "",
+          applied: false,
+        }
       : null;
     try {
       return this.perform(op, a);

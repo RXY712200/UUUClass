@@ -194,7 +194,7 @@ export function createClassroomTransportServer({ server, authority, limits = {},
       if (socket.data.admitted && socket.data.session?.classroomId === payload.classroomId) {
         const currentSession = socket.data.session;
         Promise.resolve()
-          .then(() => authority.syncSession({ session: currentSession }))
+          .then(() => authority.syncSession({ session: currentSession, socketId: socket.id }))
           .then((validated) => {
             if (!socket.connected || !socket.data.admitted) {
               return errorEnvelope(requestId, ErrorCode.SESSION_EXPIRED, "connection closed during admission");
@@ -353,7 +353,7 @@ export function createClassroomTransportServer({ server, authority, limits = {},
         return callback(errorEnvelope("", ErrorCode.UNAUTHORIZED, "join or resume before sync"));
       }
       Promise.resolve()
-        .then(() => authority.syncSession({ session }))
+        .then(() => authority.syncSession({ session, socketId: socket.id }))
         .then((sync) => {
           if (!socket.connected || !socket.data.admitted || socket.data.session?.sessionId !== session.sessionId) {
             return errorEnvelope("", ErrorCode.SESSION_REVOKED, "session changed during sync");
@@ -448,6 +448,19 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
   if (parsedEndpoint.username || parsedEndpoint.password) {
     throw new TypeError("endpoint must not contain credentials");
   }
+  const disablesVerification = (value) =>
+    !!value && typeof value === "object" && value.rejectUnauthorized === false;
+  if (typeof socketOptions.checkServerIdentity === "function") {
+    throw new TypeError("refusing a custom checkServerIdentity");
+  }
+  if (
+    disablesVerification(socketOptions) ||
+    disablesVerification(socketOptions.tls) ||
+    disablesVerification(socketOptions.transportOptions) ||
+    disablesVerification(socketOptions.transportOptions?.tls)
+  ) {
+    throw new TypeError("refusing to disable TLS certificate verification");
+  }
   if (parsedEndpoint.protocol === "https:") {
     if (socketOptions.rejectUnauthorized === false) {
       throw new TypeError("refusing to disable TLS certificate verification");
@@ -464,6 +477,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
   const handlers = new Set();
   let socket = null;
   let connectionGeneration = 0;
+  let connectionEpoch = 0;
   let state = { connected: false, ready: false, session: null, snapshot: null, revision: null };
 
   function on(name, handler) {
@@ -499,6 +513,9 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     socket = activeSocket;
     activeSocket.on("connect", () => {
       if (activeSocket !== socket || generation !== connectionGeneration) return;
+      // Every physical connection gets a new epoch so a late acknowledgement
+      // from an earlier connection can never be accepted as current.
+      connectionEpoch += 1;
       state.connected = true;
       state.ready = false;
       emitLocal("connect", {});
@@ -545,7 +562,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (!socket || !state.connected) {
       return Promise.resolve({ ok: false, error: { code: ErrorCode.NOT_CONNECTED, message: "not connected" } });
     }
-    const generation = connectionGeneration;
+    const epoch = connectionEpoch;
     return new Promise((resolve) => {
       let settled = false;
       const timer = setTimeout(() => {
@@ -558,7 +575,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        if (generation !== connectionGeneration) {
+        if (epoch !== connectionEpoch) {
           resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "stale connection generation" } });
           return;
         }
@@ -585,8 +602,8 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       response.error?.code !== ErrorCode.NOT_CONNECTED;
   }
 
-  async function join({ classroomId, operationId, studentId, name, requestId, admissionId, allowReady = true }) {
-    const generation = connectionGeneration;
+  async function join({ classroomId, operationId, studentId, name, requestId, admissionId, allowReady = true, allowSessionChange = false }) {
+    const epoch = connectionEpoch;
     const previousSession = state.session;
     if (previousSession && previousSession.classroomId !== classroomId) {
       state.revision = null;
@@ -605,11 +622,11 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (studentId) envelope.studentId = studentId;
     if (name) envelope.name = name;
     const response = await withAck("classroom:join", envelope);
-    if (generation !== connectionGeneration) {
+    if (epoch !== connectionEpoch) {
       return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "stale connection generation" } };
     }
     if (response.ok) {
-      if (previousSession && previousSession.classroomId === classroomId && previousSession.sessionId !== response.result.sessionId) {
+      if (!allowSessionChange && previousSession && previousSession.classroomId === classroomId && previousSession.sessionId !== response.result.sessionId) {
         return { ok: false, error: { code: ErrorCode.SESSION_REVOKED, message: "session changed during admission" } };
       }
       state.session = {
@@ -678,14 +695,15 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (!socket || !state.session) {
       return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "no session" } };
     }
-    const generation = connectionGeneration;
+    const epoch = connectionEpoch;
     const sessionId = state.session.sessionId;
+    const activeSocket = socket;
     return new Promise((resolve) => {
-      socket.timeout(options.ackTimeoutMs).emit("classroom:sync-request", {
+      activeSocket.timeout(options.ackTimeoutMs).emit("classroom:sync-request", {
         version: TRANSPORT_PROTOCOL_VERSION,
         sessionId,
       }, (error, response) => {
-        if (generation !== connectionGeneration || !socket) {
+        if (epoch !== connectionEpoch || activeSocket !== socket) {
           resolve({ ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "stale connection generation" } });
           return;
         }
@@ -705,11 +723,19 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     const resolvedClassroom = classroomId || state.session?.classroomId;
     const credential = credentialStore?.getResumeCredential ? credentialStore.getResumeCredential() : "";
     if (!resolvedClassroom || !credential) return { ok: false, error: { code: ErrorCode.UNAUTHORIZED, message: "no classroom or resume credential" } };
-    const joined = await join({ classroomId: resolvedClassroom, operationId: `resume-${Date.now()}`, allowReady: false });
+    const epoch = connectionEpoch;
+    const joined = await join({ classroomId: resolvedClassroom, operationId: `resume-${Date.now()}`, allowReady: false, allowSessionChange: true });
     if (!joined.ok) return joined;
     const synced = await resync();
     if (synced.ok) {
       await reconcilePending();
+      // Reconciliation is asynchronous: the connection may have dropped or
+      // been replaced while pending commands were being replayed. Never report
+      // ready against a stale connection.
+      if (!socket || !state.connected || epoch !== connectionEpoch) {
+        state.ready = false;
+        return { ok: false, error: { code: ErrorCode.NOT_CONNECTED, message: "connection changed during reconciliation" } };
+      }
       state.ready = true;
     }
     return synced;
@@ -717,10 +743,12 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
 
   async function reconcilePending() {
     if (typeof store.entries !== "function") return;
+    const epoch = connectionEpoch;
     for (const [pendingKey, entry] of store.entries()) {
       if (!entry || !entry.envelope) continue;
       const [classroomId, participantId] = pendingKey.split(":");
       if (classroomId !== state.session?.classroomId || participantId !== state.session?.participantId) continue;
+      if (!socket || !state.connected || epoch !== connectionEpoch) return;
       const response = await withAck("classroom:command", entry.envelope);
       if (response.ok) {
         updateRevision(response.revision);

@@ -1,7 +1,8 @@
-const { app, BrowserWindow, ipcMain, Menu } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs");
 const { Classroom } = require("./domain.cjs");
-let service, gateway, transportHost, authority, studentProxy;
+let service, gateway, transportHost, authority, studentProxy, teacherCertificatePem, joinBundleModule;
 const roles = new Map();
 if (!app.requestSingleInstanceLock()) app.quit();
 const argv = process.argv.slice(1);
@@ -10,16 +11,19 @@ function argValue(name, envName) {
   const found = argv.find((value) => value.startsWith(prefix));
   return found ? found.slice(prefix.length) : envName ? process.env[envName] : "";
 }
-// A student application process joins a teacher-owned authority over the C.1
-// transport. Without these arguments the application keeps its local mode.
-const remoteEndpoint = argValue("endpoint", "UUUCLASS_ENDPOINT");
-const remoteClassroom = argValue("classroom", "UUUCLASS_CLASSROOM");
-const remoteStudent = !!(remoteEndpoint && remoteClassroom);
+// A student application process joins a teacher-owned authority through a
+// teacher-provided join bundle. Without one it keeps the local window mode.
+const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
+const remoteStudent = !!joinFile;
 const transportPort = Number.parseInt(
   argValue("transport-port", "UUUCLASS_TRANSPORT_PORT") || "0",
   10,
 );
-const transportHostName = argValue("transport-host", "UUUCLASS_TRANSPORT_HOST") || "127.0.0.1";
+const transportHostName =
+  argValue("transport-host", "UUUCLASS_TRANSPORT_HOST") || "127.0.0.1";
+const tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
+const tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
+const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 function open(role) {
   const w = new BrowserWindow({
     title: role === "teacher" ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端",
@@ -87,13 +91,26 @@ function open(role) {
   });
   w.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   w.webContents.on("will-navigate", (e) => e.preventDefault());
-  w.webContents.on("will-frame-navigate", (event, url) => {
+  w.webContents.on("will-frame-navigate", (event) => {
     event.preventDefault();
   });
   w.loadFile("index.html", { query: { role } });
 }
 function teacherOnly() {
   throw Error("Teacher only");
+}
+function currentJoinBundle() {
+  if (!transportHost || !teacherCertificatePem)
+    throw Error("教师端未启用 TLS 课堂连接，无法生成加入信息");
+  if (!joinBundleModule) throw Error("教师端尚未初始化");
+  const current = service.s.classes.at(-1);
+  if (!current || current.ended) throw Error("请先创建课堂");
+  return joinBundleModule.createJoinBundle({
+    endpoint: publicEndpoint || transportHost.endpoint,
+    classroomId: current.id,
+    certificatePem: teacherCertificatePem,
+    expiresAt: Date.now() + 8 * 60 * 60 * 1000,
+  });
 }
 app.whenReady().then(async () => {
   if (remoteStudent) {
@@ -102,23 +119,41 @@ app.whenReady().then(async () => {
       "./integration/student-client.mjs"
     );
     studentProxy = createStudentTransportProxy({
-      endpoint: remoteEndpoint,
-      classroomId: remoteClassroom,
       dataDir: app.getPath("userData"),
     });
+    try {
+      studentProxy.configure(fs.readFileSync(joinFile, "utf8"));
+    } catch (error) {
+      // Surface the reason through join status; the UI stays usable so the
+      // student can import a corrected bundle.
+      console.error("Join information rejected:", error.message);
+    }
     ipcMain.handle("command", (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw Error("Frame access denied");
-      return studentProxy.command(roles.get(event.sender.id), event.sender.id, op, a);
+      return studentProxy.command(
+        roles.get(event.sender.id),
+        event.sender.id,
+        op,
+        a,
+      );
     });
-    ipcMain.handle("transport", (event) => {
+    ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
-      return studentProxy.info();
+      return studentProxy.status();
+    });
+    ipcMain.handle("import-join", async (event, value) => {
+      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      if (typeof value !== "string" || value.length > 64 * 1024)
+        throw Error("课堂加入信息无效");
+      return studentProxy.configure(value);
     });
     ipcMain.handle("import-roster", teacherOnly);
     ipcMain.handle("thumbnail", teacherOnly);
     ipcMain.handle("review", teacherOnly);
     ipcMain.handle("student", teacherOnly);
+    ipcMain.handle("join-bundle", teacherOnly);
+    ipcMain.handle("export-join", teacherOnly);
     app.on("before-quit", () => studentProxy?.close());
     open("student");
     return;
@@ -127,13 +162,32 @@ app.whenReady().then(async () => {
   gateway = new (require("./gateway.cjs").Gateway)(service);
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");
+  const { createJoinBundle, parseJoinBundle } = await import(
+    "./integration/join-bundle.mjs"
+  );
+  joinBundleModule = { createJoinBundle, parseJoinBundle };
   authority = createClassroomAuthority({ classroom: service, gateway });
+  let tls = null;
+  if (tlsCertPath && tlsKeyPath) {
+    try {
+      teacherCertificatePem = fs.readFileSync(tlsCertPath, "utf8");
+      tls = {
+        cert: teacherCertificatePem,
+        key: fs.readFileSync(tlsKeyPath, "utf8"),
+      };
+    } catch (error) {
+      console.error("Teacher certificate unavailable:", error.message);
+      teacherCertificatePem = "";
+      tls = null;
+    }
+  }
   if (!argv.includes("--no-transport")) {
     try {
       transportHost = await startTeacherTransport({
         authority,
         host: transportHostName,
         port: Number.isFinite(transportPort) ? transportPort : 0,
+        tls,
       });
     } catch (error) {
       console.error("Classroom transport unavailable:", error.message);
@@ -195,10 +249,35 @@ app.whenReady().then(async () => {
     return transportHost
       ? {
           enabled: true,
-          endpoint: transportHost.endpoint,
+          endpoint: publicEndpoint || transportHost.endpoint,
           classroomId: current && !current.ended ? current.id : null,
+          tls: !!tls,
         }
       : { enabled: false };
+  });
+  ipcMain.handle("join-bundle", (event) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    return currentJoinBundle();
+  });
+  ipcMain.handle("export-join", async (event) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    const bundle = currentJoinBundle();
+    const result = await dialog.showSaveDialog({
+      title: "保存课堂加入信息",
+      defaultPath: "uuuclass-join.json",
+      filters: [{ name: "课堂加入信息", extensions: ["json"] }],
+    });
+    if (result.canceled || !result.filePath) return { saved: false };
+    fs.writeFileSync(result.filePath, JSON.stringify(bundle, null, 2));
+    return { saved: true, path: result.filePath };
   });
   ipcMain.handle("student", (event) => {
     if (

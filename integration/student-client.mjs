@@ -1,17 +1,37 @@
-// Student-process transport proxy. It exposes the same classroom IPC surface
-// the local A renderer already uses, but every classroom operation is sent to
-// the teacher-owned authority over the C.1 transport. There is no local
-// Classroom, roster or persistence in this process.
+// Student-process transport proxy. The renderer keeps the same classroom IPC
+// surface, but every classroom operation goes to the teacher-owned authority
+// through the C.1 transport, which may be reached through a relay. There is no
+// local Classroom, roster or persistence in this process.
+//
+// Join information is an out-of-band teacher certificate bundle: the declared
+// SHA-256 fingerprint is validated at import and the certificate is pinned as
+// the only trusted CA for the connection. No trust-on-first-use.
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  X509Certificate,
+} from "node:crypto";
 import { createClassroomTransportClient } from "../modules/classroom-transport/src/transport.mjs";
+import { parseJoinBundle } from "./join-bundle.mjs";
 
-function readJson(file, fallback) {
+const REVOKED_NOTICE =
+  "会话已释放或课堂已结束；原有记录仍保留，请重新加入。";
+const DISCONNECTED_NOTICE = "与教师端的连接已断开，正在重连…";
+const UNCONFIGURED_NOTICE = "请先导入教师提供的课堂加入信息";
+
+function readJson(file) {
+  if (!fs.existsSync(file)) return { ok: true, value: null };
   try {
-    return JSON.parse(fs.readFileSync(file, "utf8"));
+    return { ok: true, value: JSON.parse(fs.readFileSync(file, "utf8")) };
   } catch {
-    return fallback;
+    const preserved = `${file}.corrupt-${Date.now()}`;
+    try {
+      fs.copyFileSync(file, preserved);
+    } catch {}
+    return { ok: false, preserved };
   }
 }
 function writeJson(file, value) {
@@ -19,21 +39,57 @@ function writeJson(file, value) {
   fs.writeFileSync(temporary, JSON.stringify(value));
   fs.renameSync(temporary, file);
 }
+function scopeFor(bundle) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify({
+        endpoint: bundle.endpoint,
+        fingerprint: bundle.fingerprintSha256,
+        classroom: bundle.classroomId,
+      }),
+    )
+    .digest("hex")
+    .slice(0, 20);
+}
 
-export class FileCredentialStore {
+export class ScopedCredentialStore {
   constructor(file) {
     this.file = file;
-    const data = readJson(file, {});
+    this.corruptFile = "";
+    const loaded = readJson(file);
+    if (!loaded.ok) this.corruptFile = loaded.preserved;
+    const value = loaded.value || {};
     this.resumeCredential =
-      typeof data.resumeCredential === "string" ? data.resumeCredential : "";
-    this.admissionId = typeof data.admissionId === "string" ? data.admissionId : "";
+      typeof value.resumeCredential === "string" ? value.resumeCredential : "";
+    this.admissionId =
+      typeof value.admissionId === "string" ? value.admissionId : "";
+    this.claimDigest =
+      typeof value.claimDigest === "string" ? value.claimDigest : "";
     this.suppressResume = false;
   }
   persist() {
     writeJson(this.file, {
       resumeCredential: this.resumeCredential,
       admissionId: this.admissionId,
+      claimDigest: this.claimDigest,
     });
+  }
+  ensureAdmissionId(claimDigest = "") {
+    if (
+      !/^[A-Za-z0-9_-]{32,128}$/.test(this.admissionId) ||
+      (claimDigest && this.claimDigest !== claimDigest)
+    ) {
+      this.admissionId = randomBytes(32).toString("base64url");
+      this.claimDigest = claimDigest;
+      this.persist();
+    }
+    return this.admissionId;
+  }
+  rotateAdmissionId() {
+    this.admissionId = randomBytes(32).toString("base64url");
+    this.claimDigest = "";
+    this.persist();
+    return this.admissionId;
   }
   getResumeCredential() {
     return this.suppressResume ? "" : this.resumeCredential;
@@ -55,15 +111,23 @@ export class FileCredentialStore {
   }
 }
 
-export class FilePendingStore {
-  constructor(file, max = 64) {
+export class ScopedPendingStore {
+  constructor(file, max = 16) {
     this.file = file;
     this.max = max;
-    const stored = readJson(file, []);
-    this.entriesMap = new Map(Array.isArray(stored) ? stored : []);
+    this.corruptFile = "";
+    const loaded = readJson(file);
+    if (!loaded.ok) this.corruptFile = loaded.preserved;
+    const stored = Array.isArray(loaded.value) ? loaded.value : [];
+    this.entriesMap = new Map(stored.slice(-this.max));
+    if (stored.length > this.max)
+      // Never drop unresolved work silently: keep the surplus in a side file.
+      try {
+        writeJson(`${file}.overflow-${Date.now()}`, stored);
+      } catch {}
   }
   persist() {
-    writeJson(this.file, [...this.entriesMap.entries()].slice(-this.max));
+    writeJson(this.file, [...this.entriesMap.entries()]);
   }
   get size() {
     return this.entriesMap.size;
@@ -72,11 +136,9 @@ export class FilePendingStore {
     return this.entriesMap.get(key);
   }
   set(key, value) {
+    if (!this.entriesMap.has(key) && this.entriesMap.size >= this.max)
+      throw Error("待确认操作已满，请恢复网络后再试，未确认内容不会被丢弃");
     this.entriesMap.set(key, value);
-    if (this.entriesMap.size > this.max) {
-      const oldest = this.entriesMap.keys().next().value;
-      this.entriesMap.delete(oldest);
-    }
     this.persist();
     return this;
   }
@@ -94,52 +156,25 @@ export class FilePendingStore {
   }
 }
 
-const REVOKED_NOTICE =
-  "会话已释放或课堂已结束；原有记录仍保留，请重新加入。";
-
 export function createStudentTransportProxy({
-  endpoint,
-  classroomId,
   dataDir,
   limits = {},
   connectTimeoutMs = 8000,
 }) {
-  if (!endpoint) throw new TypeError("endpoint is required");
-  if (!classroomId) throw new TypeError("classroomId is required");
   fs.mkdirSync(dataDir, { recursive: true });
-  const credentials = new FileCredentialStore(
-    path.join(dataDir, "transport-credentials.json"),
-  );
-  const pending = new FilePendingStore(
-    path.join(dataDir, "transport-pending.json"),
-    limits.maxPendingCommands ?? 64,
-  );
-  const client = createClassroomTransportClient({
-    endpoint,
-    credentialStore: credentials,
-    pendingStore: pending,
-    limits,
-    allowLoopbackHttp: true,
-  });
-  let admissionId = randomUUID();
+  let bundle = null;
+  let client = null;
+  let credentials = null;
+  let pending = null;
   let lastView = null;
   let notice = "";
   let recovery = null;
   let revoked = false;
   let closed = false;
-
-  client.connect();
-  client.on("disconnect", () => {
-    notice = "与教师端的连接已断开，正在重连…";
-  });
-  client.on("sync", (event) => {
-    // A revocation is terminal for this session: never silently re-admit it.
-    if (event?.state === "revoked" || event?.state === "expired") {
-      revoked = true;
-      lastView = null;
-      notice = REVOKED_NOTICE;
-    }
-  });
+  let lastError = "";
+  let activityHint = { pendingSave: false, submitting: false };
+  let corruptFiles = [];
+  let lastClaims = { id: "", name: "" };
 
   function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -147,7 +182,7 @@ export function createStudentTransportProxy({
   async function waitConnected() {
     const deadline = Date.now() + connectTimeoutMs;
     while (Date.now() < deadline) {
-      if (client.getState().connected) return true;
+      if (client?.getState().connected) return true;
       await sleep(50);
     }
     return false;
@@ -161,14 +196,73 @@ export function createStudentTransportProxy({
       library: [],
     };
   }
+  function operationIdFor(operation, args) {
+    const logical = { ...(args && typeof args === "object" ? args : {}) };
+    delete logical.id;
+    delete logical.token;
+    delete logical.classroom;
+    delete logical.requestId;
+    delete logical.activity;
+    return createHash("sha256")
+      .update(JSON.stringify({ operation, args: logical }))
+      .digest("base64url");
+  }
+  function configure(value) {
+    const parsed = parseJoinBundle(value);
+    if (client) client.close();
+    const scope = scopeFor(parsed);
+    credentials = new ScopedCredentialStore(
+      path.join(dataDir, `transport-credentials-${scope}.json`),
+    );
+    pending = new ScopedPendingStore(
+      path.join(dataDir, `transport-pending-${scope}.json`),
+      Math.min(limits.maxPendingCommands ?? 16, 16),
+    );
+    corruptFiles = [credentials.corruptFile, pending.corruptFile].filter(Boolean);
+    credentials.ensureAdmissionId();
+    bundle = parsed;
+    lastView = null;
+    notice = "";
+    revoked = false;
+    lastError = "";
+    activityHint = { pendingSave: false, submitting: false };
+    client = createClassroomTransportClient({
+      endpoint: parsed.endpoint,
+      credentialStore: credentials,
+      pendingStore: pending,
+      limits,
+      allowLoopbackHttp: false,
+      socketOptions: { ca: [parsed.certificatePem] },
+    });
+    client.on("disconnect", () => {
+      notice = DISCONNECTED_NOTICE;
+    });
+    client.on("connect_error", (event) => {
+      lastError = String(event?.error?.message || event?.error || "连接失败");
+    });
+    client.on("sync", (event) => {
+      if (event?.state === "revoked" || event?.state === "expired") {
+        revoked = true;
+        lastView = null;
+        notice = REVOKED_NOTICE;
+      }
+    });
+    client.connect();
+    return status();
+  }
   async function recover() {
-    if (recovery) return recovery;
+    if (recovery || !client || revoked) return recovery || false;
     recovery = (async () => {
       if (!(await waitConnected())) return false;
       if (!lastView) return false;
       try {
         if (credentials.getResumeCredential()) {
-          const resumed = await client.resumeAndSync({ classroomId });
+          // A resume establishes a new logical admission for the same unknown
+          // identity; the credential, not the admission retry secret, proves it.
+          credentials.rotateAdmissionId();
+          const resumed = await client.resumeAndSync({
+            classroomId: bundle.classroomId,
+          });
           if (resumed.ok && resumed.result?.snapshot) {
             lastView = resumed.result.snapshot;
             notice = "";
@@ -176,9 +270,11 @@ export function createStudentTransportProxy({
           }
         }
         const rejoined = await client.join({
-          classroomId,
+          classroomId: bundle.classroomId,
           operationId: randomUUID(),
-          admissionId,
+          admissionId: credentials.getAdmissionId(),
+          studentId: lastClaims.id,
+          name: lastClaims.name,
         });
         if (rejoined.ok) {
           lastView = rejoined.result.snapshot || lastView;
@@ -186,9 +282,7 @@ export function createStudentTransportProxy({
           notice = "";
           return true;
         }
-      } catch {
-        // Keep the existing view; the next poll retries recovery.
-      }
+      } catch {}
       return false;
     })().finally(() => {
       recovery = null;
@@ -197,25 +291,47 @@ export function createStudentTransportProxy({
   }
   async function ensureReady() {
     if (revoked) return false;
-    if (client.getState().ready) return true;
+    if (client?.getState().ready) return true;
     return recover();
   }
-  async function admittedJoin({ id, name, resume, credential, token }) {
+  function requireConfigured() {
+    if (!bundle || !client) throw Error(UNCONFIGURED_NOTICE);
+  }
+  async function admittedJoin({ id, name, resume, credential }) {
+    requireConfigured();
     if (!(await waitConnected()))
-      throw Error("无法连接教师端，请检查课堂地址与网络");
+      throw Error(
+        lastError
+          ? "无法连接教师端：" + lastError
+          : "无法连接教师端，请检查课堂加入信息与网络",
+      );
     revoked = false;
     if (resume) {
       if (typeof credential !== "string" || !/^[a-f0-9]{64}$/.test(credential))
         throw Error("Invalid resume credential");
       credentials.setResumeCredential(credential);
+      credentials.rotateAdmissionId();
     } else {
       credentials.suppressResume = true;
+      // A fresh join is a new logical admission; never reuse a stale retry
+      // secret from a different identity.
+      credentials.ensureAdmissionId(
+        createHash("sha256")
+          .update(
+            JSON.stringify({
+              classroom: bundle.classroomId,
+              id: typeof id === "string" ? id : "",
+              name: typeof name === "string" ? name.trim() : "",
+            }),
+          )
+          .digest("hex"),
+      );
     }
     try {
       const response = await client.join({
-        classroomId,
+        classroomId: bundle.classroomId,
         operationId: randomUUID(),
-        admissionId,
+        admissionId: credentials.getAdmissionId(),
         studentId: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
       });
@@ -223,23 +339,33 @@ export function createStudentTransportProxy({
       if (response.result.resumeCredential)
         credentials.setResumeCredential(response.result.resumeCredential);
       lastView = response.result.snapshot || lastView;
+      lastClaims = {
+        id: typeof id === "string" ? id : "",
+        name: typeof name === "string" ? name : "",
+      };
       notice = "";
-      return { ...(lastView || {}), resumeCredential: response.result.resumeCredential };
+      return {
+        ...(lastView || {}),
+        resumeCredential: response.result.resumeCredential,
+      };
     } finally {
       credentials.suppressResume = false;
     }
   }
   async function send(operation, args) {
+    requireConfigured();
     if (!lastView) throw Error("Invalid session");
-    if (!(await ensureReady())) throw Error("与教师端的连接已断开，正在重连…");
+    if (!(await ensureReady()))
+      throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
+    const logical = args && typeof args === "object" ? args : {};
     const response = await client.command({
       operation,
-      args: args && typeof args === "object" ? args : {},
-      operationId: randomUUID(),
+      args: logical,
+      operationId: operationIdFor(operation, logical),
     });
     if (!response.ok) {
       const message = response.error?.message || "操作失败";
-      if (/^Invalid session|^Session mismatch/.test(message)) {
+      if (/^Invalid session|^Session mismatch|another connection/.test(message)) {
         lastView = null;
         notice = REVOKED_NOTICE;
       }
@@ -248,31 +374,62 @@ export function createStudentTransportProxy({
     if (response.result) lastView = response.result;
     return lastView;
   }
+  function status() {
+    const state = client?.getState();
+    let phase = "unconfigured",
+      message = UNCONFIGURED_NOTICE;
+    if (bundle) {
+      if (state?.ready) {
+        phase = "ready";
+        message = "已连接教师端";
+      } else if (state?.connected) {
+        phase = "connecting";
+        message = "已连接，正在同步课堂状态";
+      } else if (revoked) {
+        phase = "revoked";
+        message = REVOKED_NOTICE;
+      } else if (lastError) {
+        phase = /certificate|CERT|self-signed|altnames/i.test(lastError)
+          ? "identity-mismatch"
+          : "error";
+        message =
+          phase === "identity-mismatch"
+            ? "教师证书校验失败，已拒绝连接"
+            : "连接失败：" + lastError;
+      } else {
+        phase = "disconnected";
+        message = DISCONNECTED_NOTICE;
+      }
+      if (corruptFiles.length)
+        message += "（上一窗口未确认记录已保存为 " + corruptFiles.join("、") + "）";
+    }
+    return {
+      enabled: !!bundle,
+      phase,
+      message,
+      endpoint: bundle?.endpoint || "",
+      classroomId: bundle?.classroomId || "",
+      fingerprintSha256: bundle?.fingerprintSha256 || "",
+    };
+  }
 
   return {
-    get admissionId() {
-      return admissionId;
-    },
+    configure,
+    status,
     async command(role, clientKey, op, args = {}) {
       if (role !== "student") throw Error("Teacher only");
       if (closed) throw Error("传输已关闭");
       if (op === "join")
-        return admittedJoin({
-          id: args.id,
-          name: args.name,
-          resume: false,
-          token: args.token,
-        });
+        return admittedJoin({ id: args.id, name: args.name, resume: false });
       if (op === "resume")
         return admittedJoin({
           id: args.id,
           name: args.name,
           resume: true,
           credential: args.credential,
-          token: args.token,
         });
       if (op === "state") {
-        if (!lastView)
+        if (!client || !lastView)
           return revoked
             ? revokedView()
             : { notice: "", challenge: null, identity: null, classes: [], library: [] };
@@ -280,25 +437,32 @@ export function createStudentTransportProxy({
           return { ...(lastView || revokedView()), notice };
         }
         try {
-          return await send("state", {});
+          return await send("state", { activity: activityHint });
         } catch (error) {
           return { ...(lastView || revokedView()), notice: error.message };
         }
       }
-      // Ephemeral activity hints stay local: they are not durable teaching
-      // state and must never block or delay a save.
-      if (op === "activity" || op === "heartbeat") return { ok: true };
+      // Ephemeral save hints are forwarded through the bounded read-only state
+      // channel; they never block or delay a save.
+      if (op === "activity") {
+        activityHint = {
+          pendingSave: args.pendingSave === true,
+          submitting: args.submitting === true,
+        };
+        return { ok: true };
+      }
+      if (op === "heartbeat") return { ok: true };
       return send(op, args);
     },
     info() {
-      return { enabled: true, endpoint, classroomId };
+      return status();
     },
     getView() {
       return lastView;
     },
     close() {
       closed = true;
-      client.close();
+      client?.close();
     },
   };
 }

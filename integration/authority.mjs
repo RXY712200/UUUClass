@@ -115,7 +115,14 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         return record;
     return null;
   }
-  function newRecord({ classroomId, identityId, domainToken, admissionId, resumeCredential }) {
+  function newRecord({
+    classroomId,
+    identityId,
+    domainToken,
+    admissionId,
+    resumeCredential,
+    socketId,
+  }) {
     const current = currentClassroom();
     const key = `${classroomId}:${identityId}`;
     const generation = (generations.get(key) || 0) + 1;
@@ -126,6 +133,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       classroomId,
       identityId,
       domainToken,
+      socketId: socketId || "",
       participantId: presence?.participantId || randomUUID(),
       generation,
       admissionId,
@@ -149,13 +157,14 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       ...extra,
     };
   }
-  function rememberAdmission(record, claims) {
+  function rememberAdmission(record, claims, claimDigest) {
     admissions.set(`${record.classroomId}:${record.admissionId}`, {
       sessionId: record.sessionId,
       identityId: record.identityId,
       resumeCredential: record.resumeCredential,
       studentId: claims?.studentId || "",
       name: claims?.name || "",
+      claimDigest: claimDigest || "",
       at: Date.now(),
     });
     pruneAdmissions();
@@ -268,6 +277,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       resumeCredential,
       studentId,
       name,
+      socketId,
     }) {
       if (closed) return admissionError("Authority closed", "AUTHORITY_ERROR");
       let current;
@@ -278,17 +288,34 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       }
       if (classroomId !== current.id)
         return admissionError("No active classroom", "ADMISSION_FAILED");
-      const stableAdmissionId =
-        typeof admissionId === "string" && admissionId
-          ? admissionId
-          : `admission-${randomUUID()}`;
-      // A retried admission (lost ACK, reconnect) resolves to the same logical
-      // participant instead of creating another record or seat.
-      const prior = admissions.get(`${classroomId}:${stableAdmissionId}`);
+      const claims = {
+        studentId: typeof studentId === "string" ? studentId : "",
+        name: typeof name === "string" ? name.trim() : "",
+      };
+      // The admission ID is a confidential retry secret: high entropy, bound to
+      // the original claims. A retry may only resolve the same participant
+      // when it presents the same secret and identical claims.
+      const suppliedAdmissionId =
+        typeof admissionId === "string" ? admissionId : "";
+      if (socketId && suppliedAdmissionId && !/^[A-Za-z0-9_-]{32,128}$/.test(suppliedAdmissionId))
+        return admissionError("admissionId must be a 32+ character secret", "ADMISSION_FAILED");
+      const stableAdmissionId = suppliedAdmissionId || `admission-${randomUUID()}`;
+      const claimDigest = digest(JSON.stringify({ classroomId, ...claims }));
+      // A resume is proven by its credential, not by the admission retry
+      // secret; only a join retry may resolve a prior admission.
+      const prior = resumeCredential
+        ? null
+        : admissions.get(`${classroomId}:${stableAdmissionId}`);
       if (prior) {
+        if (prior.claimDigest && prior.claimDigest !== claimDigest)
+          return admissionError(
+            "Admission retry claims do not match the original admission",
+            "ADMISSION_CONFLICT",
+          );
         const live = sessions.get(prior.sessionId);
         if (live && !live.revoked) {
           live.connected = true;
+          live.socketId = socketId || live.socketId;
           clearTimer(live.sessionId);
           return resultFor(live, { idempotent: true });
         }
@@ -309,8 +336,13 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           domainToken: retry.token,
           admissionId: stableAdmissionId,
           resumeCredential: retry.resumeCredential,
+          socketId,
         });
-        rememberAdmission(record, { studentId: prior.studentId, name: prior.name });
+        rememberAdmission(
+          record,
+          { studentId: prior.studentId, name: prior.name },
+          prior.claimDigest,
+        );
         return resultFor(record, { idempotent: true });
       }
       const hint = hintIdentity(current, { studentId, name, resumeCredential });
@@ -342,15 +374,22 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         domainToken: admitted.token,
         admissionId: stableAdmissionId,
         resumeCredential: admitted.resumeCredential,
+        socketId,
       });
-      rememberAdmission(record, { studentId, name });
+      rememberAdmission(record, claims, claimDigest);
       return resultFor(record);
     },
 
-    async command({ session, operationId, operation, args, expectedRevision }) {
+    async command({ session, socketId, operationId, operation, args, expectedRevision }) {
       const record = sessions.get(session?.sessionId);
       if (!record || record.revoked)
         return { ok: false, error: { code: "SESSION_REVOKED", message: "Invalid session" }, revision: revision() };
+      if (socketId && record.socketId && socketId !== record.socketId)
+        return {
+          ok: false,
+          error: { code: "SESSION_REVOKED", message: "Session belongs to another connection" },
+          revision: revision(),
+        };
       let current;
       try {
         current = currentClassroom();
@@ -362,23 +401,41 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         current.sessions[record.identityId] !== record.domainToken
       )
         return { ok: false, error: { code: "SESSION_REVOKED", message: "Invalid session" }, revision: revision() };
-      if (
-        expectedRevision !== undefined &&
-        (!Number.isSafeInteger(expectedRevision) || expectedRevision !== revision())
-      )
-        return { ok: false, error: { code: "STALE_REVISION", message: "Stale draft version" }, revision: revision() };
       const bound = {
         ...(args && typeof args === "object" ? args : {}),
         id: record.identityId,
         token: record.domainToken,
         classroom: record.classroomId,
       };
+      const logicalArgs = { ...(args && typeof args === "object" ? args : {}) };
+      delete logicalArgs.id;
+      delete logicalArgs.token;
+      delete logicalArgs.classroom;
+      delete logicalArgs.requestId;
+      delete logicalArgs.activity;
+      const receiptKey = `${record.classroomId}:${record.identityId}:${operationId}`;
+      const payloadDigest = digest(
+        JSON.stringify({ operation, args: logicalArgs, id: record.identityId }),
+      );
       // Every authenticated command refreshes authoritative liveness only; a
       // poll is never counted as attendance or meaningful activity.
       try {
         classroom.act("heartbeat", bound);
       } catch {}
       if (operation === "state") {
+        // Bounded, validated save hints ride the read-only poll so remote seat
+        // protection matches the local A behaviour. Liveness stays distinct.
+        if (args?.activity && typeof args.activity === "object") {
+          try {
+            classroom.act("activity", {
+              id: record.identityId,
+              token: record.domainToken,
+              classroom: record.classroomId,
+              pendingSave: args.activity.pendingSave === true,
+              submitting: args.activity.submitting === true,
+            });
+          } catch {}
+        }
         return {
           ok: true,
           readOnly: true,
@@ -387,48 +444,52 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if (operation === "present") {
-        try {
-          classroom.act("present", bound);
-        } catch (error) {
-          return { ok: false, error: { code: errorCodeFor(error.message), message: error.message }, revision: revision() };
-        }
+      if (!["draft", "submit", "confirm", "present"].includes(operation))
+        return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
+      // Deduplication precedes the revision gate: a retry of an already
+      // committed operation must return its durable outcome even if the
+      // classroom revision moved on since the original attempt.
+      const prior = classroom.receiptFor(receiptKey);
+      if (prior) {
+        if (prior.digest !== payloadDigest)
+          return {
+            ok: false,
+            error: { code: "OPERATION_CONFLICT", message: "operationId reused with different payload" },
+            revision: revision(),
+          };
         return {
           ok: true,
           readOnly: false,
           durableCommit: true,
+          duplicate: true,
+          historicalRevision: prior.revision,
+          historicalAt: prior.at,
           result: viewFor(record),
           revision: revision(),
         };
       }
-      if (operation === "activity" || operation === "heartbeat") {
-        try {
-          classroom.act(operation, bound);
-        } catch (error) {
-          return { ok: false, error: { code: errorCodeFor(error.message), message: error.message }, revision: revision() };
-        }
-        return {
-          ok: true,
-          readOnly: true,
-          durableCommit: false,
-          result: viewFor(record),
-          revision: revision(),
-        };
-      }
-      if (!["draft", "submit", "confirm"].includes(operation))
-        return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
-      const receiptKey = `${record.classroomId}:${record.identityId}:${operationId}`;
-      const logicalArgs = { ...(args && typeof args === "object" ? args : {}) };
-      delete logicalArgs.id;
-      delete logicalArgs.token;
-      delete logicalArgs.classroom;
-      delete logicalArgs.requestId;
-      const payloadDigest = digest(
-        JSON.stringify({ operation, args: logicalArgs, id: record.identityId }),
-      );
+      if (
+        expectedRevision !== undefined &&
+        (!Number.isSafeInteger(expectedRevision) || expectedRevision !== revision())
+      )
+        return { ok: false, error: { code: "STALE_REVISION", message: "Stale draft version" }, revision: revision() };
       try {
-        classroom.act(operation, bound, { receiptKey, digest: payloadDigest });
+        classroom.act(operation, bound, {
+          receiptKey,
+          digest: payloadDigest,
+          identityKey: `${record.classroomId}:${record.identityId}`,
+          classroomId: record.classroomId,
+        });
       } catch (error) {
+        if (error.retention || error.persistence)
+          return {
+            ok: false,
+            error: {
+              code: "COMMIT_UNCONFIRMED",
+              message: "authority persistence was not confirmed; retry the same operation",
+            },
+            revision: revision(),
+          };
         return {
           ok: false,
           error: { code: errorCodeFor(error.message), message: error.message },
@@ -439,16 +500,22 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         ok: true,
         readOnly: false,
         durableCommit: true,
-        duplicate: classroom.replayed,
+        duplicate: false,
         result: viewFor(record),
         revision: revision(),
       };
     },
 
-    async syncSession({ session }) {
+    async syncSession({ session, socketId }) {
       const record = sessions.get(session?.sessionId);
       if (!record || record.revoked)
         return { ok: false, error: { code: "SESSION_REVOKED", message: "Invalid session" }, revision: revision() };
+      if (socketId && record.socketId && socketId !== record.socketId)
+        return {
+          ok: false,
+          error: { code: "SESSION_REVOKED", message: "Session belongs to another connection" },
+          revision: revision(),
+        };
       let current;
       try {
         current = currentClassroom();
@@ -474,10 +541,14 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       return true;
     },
 
-    onTransportDisconnect({ session }) {
+    onTransportDisconnect({ session, socketId }) {
       const record = sessions.get(session?.sessionId);
       if (!record) return;
+      // A replaced socket must not release the seat that its replacement now
+      // owns; only the current socket may mark the session disconnected.
+      if (socketId && record.socketId && socketId !== record.socketId) return;
       record.connected = false;
+      record.socketId = "";
       clearTimer(record.sessionId);
       if (reconnectGraceMs > 0) {
         const timer = setTimeout(() => {

@@ -20,6 +20,7 @@ const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const adm = (label) => ("adm-" + label).padEnd(40, "x");
 async function waitUntil(predicate, timeout = 5000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
@@ -149,7 +150,7 @@ test("real teacher authority serves a student over loopback with privacy", async
   });
   const exercise = publish(context);
   const first = await context.join({
-    admissionId: "adm-1",
+    admissionId: adm("adm-1"),
     studentId: "001",
     name: "示例甲",
   });
@@ -174,7 +175,7 @@ test("real teacher authority serves a student over loopback with privacy", async
     "<h1>甲的作品</h1>",
   );
   const second = await context.join({
-    admissionId: "adm-2",
+    admissionId: adm("adm-2"),
     studentId: "002",
     name: "示例乙",
   });
@@ -198,7 +199,7 @@ test("teacher operations, unknown operations and malformed envelopes are rejecte
   const context = await setup(t);
   const exercise = publish(context);
   const { client } = await context.join({
-    admissionId: "adm-deny",
+    admissionId: adm("adm-deny"),
     studentId: "007",
     name: "学生",
   });
@@ -243,7 +244,7 @@ test("unknown participants resume through the opaque credential over the transpo
   const context = await setup(t);
   const exercise = publish(context);
   const first = await context.join({
-    admissionId: "adm-unknown",
+    admissionId: adm("adm-unknown"),
     studentId: "not-on-roster",
     name: "旁听",
   });
@@ -266,7 +267,7 @@ test("unknown participants resume through the opaque credential over the transpo
   const response = await resumed.client.join({
     classroomId: context.classroomId(),
     operationId: "join-resume",
-    admissionId: "adm-resume",
+    admissionId: adm("adm-resume"),
     studentId: "not-on-roster",
     name: "旁听",
   });
@@ -278,7 +279,7 @@ test("unknown participants resume through the opaque credential over the transpo
   );
   // Claims alone never inherit the old record.
   const copiedClaims = await context.join({
-    admissionId: "adm-copy",
+    admissionId: adm("adm-copy"),
     studentId: "not-on-roster",
     name: "旁听",
   });
@@ -289,7 +290,7 @@ test("teacher release revokes the transport session and preserves history", asyn
   const context = await setup(t, { roster: [{ id: "001", name: "示例甲" }] });
   const exercise = publish(context);
   const student = await context.join({
-    admissionId: "adm-revoke",
+    admissionId: adm("adm-revoke"),
     studentId: "001",
     name: "示例甲",
   });
@@ -325,7 +326,7 @@ test("lost mutation ACK after commit is retried without a second mutation", asyn
     requestId: "raw-join-1",
     operationId: "raw-join-op-1",
     classroomId,
-    admissionId: "raw-adm-1",
+    admissionId: adm("raw-adm-1"),
     studentId: "001",
     name: "示例甲",
   };
@@ -378,7 +379,7 @@ test("lost initial join ACK across a reconnect reuses the same seat", async (t) 
     requestId: "lost-join-1",
     operationId: "lost-join-op",
     classroomId,
-    admissionId: "lost-adm-1",
+    admissionId: adm("lost-adm-1"),
     studentId: "unknown-x",
     name: "旁听甲",
   };
@@ -402,7 +403,7 @@ test("mutation receipts are durable across authority restart and reject conflict
   const classroomId = context.classroomId();
   const admitted = await context.authority.admitJoin({
     classroomId,
-    admissionId: "restart-adm",
+    admissionId: adm("restart-adm"),
     studentId: "001",
     name: "示例甲",
   });
@@ -438,7 +439,7 @@ test("mutation receipts are durable across authority restart and reject conflict
   assert.equal(stale.ok, false, "pre-restart session must be fenced");
   const readmitted = await restarted.admitJoin({
     classroomId,
-    admissionId: "restart-adm-2",
+    admissionId: adm("restart-adm-2"),
     studentId: "001",
     name: "示例甲",
   });
@@ -487,7 +488,7 @@ test("120 mixed logical clients, 121st rejection, release and re-entry", async (
   for (const record of roster)
     joined.push(
       await context.join({
-        admissionId: `seat-${record.id}`,
+        admissionId: adm(`seat-${record.id}`),
         studentId: record.id,
         name: record.name,
       }),
@@ -495,7 +496,7 @@ test("120 mixed logical clients, 121st rejection, release and re-entry", async (
   for (let index = 0; index < 20; index++)
     joined.push(
       await context.join({
-        admissionId: `unknown-${index}`,
+        admissionId: adm(`unknown-${index}`),
         studentId: `unknown-${index}`,
         name: `未知${index}`,
       }),
@@ -506,7 +507,7 @@ test("120 mixed logical clients, 121st rejection, release and re-entry", async (
     120,
   );
   const overflow = await context.join({
-    admissionId: "seat-121",
+    admissionId: adm("seat-121"),
     studentId: "unknown-121",
     name: "第121位",
   });
@@ -523,7 +524,7 @@ test("120 mixed logical clients, 121st rejection, release and re-entry", async (
   );
   context.classroom.act("disconnect", { id: roster[0].id });
   const reentry = await context.join({
-    admissionId: "seat-reentry",
+    admissionId: adm("seat-reentry"),
     studentId: "unknown-121",
     name: "第121位",
   });
@@ -540,7 +541,7 @@ test("120 mixed logical clients, 121st rejection, release and re-entry", async (
 test("ending the classroom revokes admitted sockets and a new classroom fences them", async (t) => {
   const context = await setup(t);
   const student = await context.join({
-    admissionId: "adm-end",
+    admissionId: adm("adm-end"),
     studentId: "end-x",
     name: "旁听",
   });
@@ -561,7 +562,7 @@ test("concurrent admissions with one admissionId create exactly one seat", async
   const classroomId = context.classroomId();
   const envelopes = [1, 2].map((index) => ({
     classroomId,
-    admissionId: "concurrent-adm",
+    admissionId: adm("concurrent-adm"),
     operationId: `concurrent-${index}`,
     studentId: "concurrent",
     name: "并发",
@@ -579,7 +580,7 @@ test("full-room presence confirmation is an authority operation over the transpo
   const context = await setup(t, { clock: () => now });
   const classroomId = context.classroomId();
   const first = await context.join({
-    admissionId: "presence-1",
+    admissionId: adm("presence-1"),
     studentId: "p-1",
     name: "甲",
   });
@@ -588,7 +589,7 @@ test("full-room presence confirmation is an authority operation over the transpo
   for (let index = 2; index <= 120; index++) {
     const admitted = await context.authority.admitJoin({
       classroomId,
-      admissionId: `presence-${index}`,
+      admissionId: adm(`presence-${index}`),
       studentId: `p-${index}`,
       name: `学生${index}`,
     });
@@ -605,7 +606,7 @@ test("full-room presence confirmation is an authority operation over the transpo
     context.classroom.act("heartbeat", { id: identityId, token });
   const overflow = await context.authority.admitJoin({
     classroomId,
-    admissionId: "presence-121",
+    admissionId: adm("presence-121"),
     studentId: "p-121",
     name: "第121位",
   });
@@ -629,7 +630,7 @@ test("full-room presence confirmation is an authority operation over the transpo
   assert.equal(context.classroom.s.classes.at(-1).challenges[firstId], undefined);
   const retry = await context.authority.admitJoin({
     classroomId,
-    admissionId: "presence-122",
+    admissionId: adm("presence-122"),
     studentId: "p-122",
     name: "第122位",
   });
@@ -672,7 +673,7 @@ test("HTTPS transport verifies the certificate and refuses an untrusted CA", asy
   const joined = await trusted.join({
     classroomId: classroom.s.classes.at(-1).id,
     operationId: "tls-join",
-    admissionId: "tls-adm",
+    admissionId: adm("tls-adm"),
     studentId: "tls",
     name: "TLS 学生",
   });

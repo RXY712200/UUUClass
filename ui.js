@@ -42,6 +42,11 @@ const errorMessages = {
   "ID is not on roster": "学号不在课堂名单中",
   "ID already has a session": "此学号已有会话，请教师先释放原会话",
   "Invalid session": "会话已失效，请重新加入课堂",
+  "请先导入": "请先导入教师提供的课堂加入信息（JSON 文件）",
+  "教师证书": "教师证书校验失败，已拒绝连接；请向教师索取新的课堂加入信息",
+  "Admission retry claims": "课堂加入信息与当前填报身份不一致，请核对学号姓名后重新加入",
+  "课堂加入信息已过期": "课堂加入信息已过期，请向教师索取新的加入信息",
+  "课堂加入信息版本": "课堂加入信息版本不受支持，请更新学生端",
   "Unknown attendance check": "找不到该签到记录",
   "No open attendance check": "当前没有开放的签到",
   "End active exercise first": "请先结束当前练习",
@@ -533,6 +538,32 @@ if (teacher) {
   button(ctl, "确认签到", () =>
     act("confirm", { id, token, check: c?.attendance.at(-1)?.id }),
   );
+  const joinInfoFile = document.createElement("input");
+  joinInfoFile.type = "file";
+  joinInfoFile.accept = ".json,.txt";
+  joinInfoFile.id = "joinInfoFile";
+  joinInfoFile.hidden = true;
+  joinInfoFile.setAttribute("aria-label", "导入课堂加入信息");
+  const importJoin = document.createElement("button");
+  importJoin.textContent = "导入课堂加入信息";
+  importJoin.onclick = () => joinInfoFile.click();
+  joinInfoFile.onchange = async () => {
+    if (!joinInfoFile.files[0]) return;
+    try {
+      await classroom.importJoin(await joinInfoFile.files[0].text());
+      $("error").textContent = "已导入课堂加入信息";
+      await update();
+    } catch (error) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "课堂加入信息无效：" + error.message;
+    }
+  };
+  const joinStatusText = document.createElement("p");
+  joinStatusText.id = "joinStatus";
+  joinStatusText.setAttribute("role", "status");
+  ctl.append(importJoin, joinInfoFile, joinStatusText);
   button($("actions"), "保存草稿", () => save("draft"));
   button($("actions"), "提交作答", () => save("submit"));
   const pending = document.createElement("button");
@@ -730,6 +761,12 @@ async function update() {
     }
     const present = document.getElementById("confirmPresence");
     if (present) present.hidden = !result.challenge;
+    if (classroom.joinStatus) {
+      try {
+        const info = await classroom.joinStatus();
+        if ($("joinStatus")) $("joinStatus").textContent = info.message;
+      } catch {}
+    }
   }
   if (teacher)
     $("recoveryWarning").textContent = state.recoveryWarning
@@ -1064,6 +1101,19 @@ if (teacher) {
   button(tools, "删除选中练习", () =>
     act("deleteDefinition", { definition: library.value }),
   );
+  button(tools, "导出课堂加入信息", async () => {
+    try {
+      const result = await classroom.exportJoin();
+      $("error").textContent = result.saved
+        ? "已保存课堂加入信息：" + result.path
+        : "";
+    } catch (error) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "导出课堂加入信息失败：" + error.message;
+    }
+  });
   button(tools, "结束签到", () => {
     const a = c?.attendance.at(-1);
     if (a) act("closeAttendance", { check: a.id });
