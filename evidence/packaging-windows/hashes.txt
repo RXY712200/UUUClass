@@ -1,0 +1,5 @@
+﻿AD807D3B23696ACF4BE2C49A4D572E547CFFC6FFEB109AADD8E57A8075129043  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\update-gate.cjs
+1A230D054A9F6BB1BEF8F02AD6F563582C9A389A656F777053933DD3160B00CF  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\entry.cjs
+B932942B317B64256C60EB36550E934C93D77D92251BEC095E1FB5B76566432C  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\stage-app.cjs
+69DAA918F715C924CC6D7B341AA03085F38AE59FC6F76B5E485A9A17E1670517  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\electron-builder.yml
+FAA6E04BCA4C81C63920B7F2E4668AB857847CACBACE6F5C3D738521179776E9  D:\Ddoc\deepseek-harness\default-workspace\UUUClass-packaging\packaging\windows\build-installer.ps1

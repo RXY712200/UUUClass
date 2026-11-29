@@ -1,0 +1,27 @@
+appId: com.uuuclass.desktop
+productName: UUUCLASS
+copyright: UUUCLASS
+directories:
+  app: packaging/windows/app
+  output: dist/windows
+  buildResources: packaging/windows
+files:
+  - "**/*"
+extraMetadata:
+  role: ${env.UUUCLASS_ROLE}
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: UUUCLASS-${version}-${env.UUUCLASS_ROLE}-x64.exe
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  installerLanguages: [zh_CN]
+  language: "2052"
+  include: installer.nsh
