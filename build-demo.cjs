@@ -28,6 +28,8 @@ for (const file of [
   "diagnostics.cjs",
   "material-cache.cjs",
   "window-policy-client.js",
+  "statistics.cjs",
+  "local-source.cjs",
 ])
   fs.copyFileSync(file, path.join(application, file));
 fs.cpSync(
