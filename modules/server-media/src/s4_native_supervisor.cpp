@@ -66,6 +66,7 @@ struct Worker {
     size_t max_bytes = 8 * 1024 * 1024;
     size_t queued_bytes = 0;
     bool awaiting_idr = false;
+    bool needs_idr = true;
     bool recovery_pending = false;
     std::atomic<uint64_t> recovery_idrs{0};
     std::atomic<bool> needs_keyframe{false};
@@ -165,7 +166,7 @@ bool enqueue(Worker& w, const std::vector<uint8_t>& bytes, uint64_t sequence,
              const std::array<uint8_t, 32>& hash, bool idr) {
     if (!w.alive.load()) return false;
     std::lock_guard<std::mutex> lock(w.mutex);
-    if (w.awaiting_idr && !idr) {
+    if ((w.needs_idr || w.awaiting_idr) && !idr) {
         w.dropped.fetch_add(1);
         return false;
     }
@@ -175,6 +176,7 @@ bool enqueue(Worker& w, const std::vector<uint8_t>& bytes, uint64_t sequence,
         w.queue.clear();
         w.queued_bytes = 0;
         w.awaiting_idr = false;
+        w.needs_idr = false;
     }
     if (w.queue.size() >= w.max_queue || w.queued_bytes + bytes.size() > w.max_bytes) {
         w.dropped.fetch_add(1);
@@ -425,7 +427,7 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
 
 int main(int argc, char** argv) {
     std::string cert, key, ca, client_cn = "teacher-test", ready_file;
-    std::string worker_binary, worker_configs_csv, worker1_config, worker2_config;
+    std::string worker_binary, worker_configs_csv, worker1_config, worker2_config, control_file;
     std::string worker1, worker2;
     int port = 19449, max_seconds = 60, worker_count = 0;
     int delay1_ms = 0, delay2_ms = 0;
@@ -452,6 +454,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--startup-reserve-kb") && i + 1 < argc) startup_reserve_kb = std::strtoull(argv[++i], nullptr, 10);
         else if (!std::strcmp(argv[i], "--seconds") && i + 1 < argc) max_seconds = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ready-file") && i + 1 < argc) ready_file = argv[++i];
+        else if (!std::strcmp(argv[i], "--control-file") && i + 1 < argc) control_file = argv[++i];
     }
     std::vector<std::string> configs;
     if (!worker_configs_csv.empty()) {
@@ -467,14 +470,15 @@ int main(int argc, char** argv) {
     if (!worker2_config.empty()) configs.push_back(worker2_config);
     if (worker_binary.empty()) worker_binary = !worker1.empty() ? worker1 : worker2;
     if (configs.empty()) {
-        if (worker_count == 0) worker_count = 2;
+        if (worker_count == 0 && control_file.empty()) worker_count = 2;
     } else {
         if (worker_count != 0 && worker_count != static_cast<int>(configs.size())) {
             std::cerr << "worker count/config mismatch\n"; return 2;
         }
         worker_count = static_cast<int>(configs.size());
     }
-    if (worker_count < 1 || worker_count > 15) { std::cerr << "worker count must be 1..15\n"; return 2; }
+    if (worker_count < 0 || worker_count > 15) { std::cerr << "worker count must be 0..15\n"; return 2; }
+    if (worker_count == 0 && control_file.empty()) { std::cerr << "zero workers requires --control-file\n"; return 2; }
     if (cert.empty() || key.empty() || ca.empty() || worker_binary.empty()) {
         std::cerr << "usage: --cert --key --ca --worker-binary [--workers N | --worker-configs a,b,...] [--port] [--allow-live] [--ready-file]\n";
         return 2;
@@ -483,6 +487,7 @@ int main(int argc, char** argv) {
     signal(SIGPIPE, SIG_IGN);
     const auto supervisor_start = std::chrono::steady_clock::now();
     const bool live = !configs.empty();
+    if (live && !control_file.empty()) { std::cerr << "control mode is offline-only\n"; return 3; }
     if (live) {
         const char* env = std::getenv("UUUCLASS_S4_LIVE");
         if (!allow_live || !env || std::string(env) != "1") {
@@ -516,6 +521,7 @@ int main(int argc, char** argv) {
     };
     const auto hard_deadline = supervisor_start + std::chrono::seconds(max_seconds);
     auto start_workers = [&]() -> bool {
+        if (!control_file.empty()) return true;
         for (int i = 0; i < worker_count; ++i) {
             if (std::chrono::steady_clock::now() >= hard_deadline) { std::cerr << "hard deadline before worker start\n"; return false; }
             uint64_t total = 0, avail = 0;
@@ -538,6 +544,7 @@ int main(int argc, char** argv) {
         std::cout << "supervisor: workers READY=" << worker_count << " live=" << (live ? "1" : "0") << "\n";
         return true;
     };
+    if (!live && !control_file.empty()) { std::ofstream cf(control_file, std::ios::app); }
     if (!live && !start_workers()) { stop_all(); return 3; }
 
     SSL_CTX* ctx = SSL_CTX_new(TLS_server_method());
@@ -610,6 +617,41 @@ int main(int argc, char** argv) {
     auto ready = uuuclass::s3::encode([] { uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::Ready; return f; }());
     if (SSL_write(ssl, ready.data(), static_cast<int>(ready.size())) <= 0) { SSL_free(ssl); close(client); SSL_CTX_free(ctx); stop_all(); return 15; }
 
+    uint64_t control_offset = 0;
+    bool control_stop = false;
+    auto poll_control = [&]() {
+        if (control_file.empty() || control_stop) return;
+        std::ifstream cf(control_file);
+        if (!cf) return;
+        cf.seekg(static_cast<std::streamoff>(control_offset));
+        std::string line;
+        while (std::getline(cf, line)) {
+            const auto pos = cf.tellg();
+            if (pos >= 0) control_offset = static_cast<uint64_t>(pos);
+            if (line.rfind("ADD ", 0) == 0) {
+                if (workers.size() >= 15) { std::cerr << "control worker cap reached\n"; continue; }
+                auto w = std::make_unique<Worker>();
+                w->id = line.substr(4);
+                if (w->id.empty()) continue;
+                bool duplicate = false;
+                for (auto& existing : workers) if (existing->id == w->id) duplicate = true;
+                if (duplicate) { std::cerr << "duplicate worker id\n"; continue; }
+                if (!spawn_worker(*w, worker_binary, std::string(), false, 0)) { std::cerr << "control ADD spawn failed\n"; continue; }
+                sample_worker_resources(*w, true);
+                workers.push_back(std::move(w));
+                std::cout << "control: ADD " << workers.back()->id << "\n";
+            } else if (line.rfind("DRAIN ", 0) == 0) {
+                const std::string id = line.substr(6);
+                for (auto& w : workers) if (w->id == id) { sample_worker_resources(*w, false); stop_worker(*w); std::cout << "control: DRAIN " << id << "\n"; }
+            } else if (line == "STOP") {
+                control_stop = true;
+                std::cout << "control: STOP\n";
+            }
+        }
+        cf.clear(); cf.seekg(0, std::ios::end);
+        const auto endpos = cf.tellg();
+        if (endpos >= 0) control_offset = static_cast<uint64_t>(endpos);
+    };
     uint64_t last_sequence = 0;
     int64_t last_timestamp = -1;
     bool synchronized = false;
@@ -618,6 +660,8 @@ int main(int argc, char** argv) {
     bool stop_received = false;
     const auto run_deadline = supervisor_start + std::chrono::seconds(max_seconds);
     while (std::chrono::steady_clock::now() < run_deadline) {
+        poll_control();
+        if (control_stop) break;
         if (watchdog.low.load()) { std::cerr << "memory watchdog low during run\n"; protocol_failed = true; break; }
         if (!read_exact_ssl(ssl, header.data(), header.size())) break;
         const uint32_t size = uuuclass::s3::read_u32(header.data() + 24);
@@ -686,5 +730,8 @@ int main(int argc, char** argv) {
     std::cout << "supervisor: accepted=" << accepted << " workers=" << worker_count
               << " all_exact=" << all_exact << " all_exit=" << all_exit
               << " stop=" << stop_received << " protocol_failed=" << protocol_failed << "\n";
+    if (!control_file.empty()) {
+        return (accepted > 0 && stop_received && !protocol_failed) ? 0 : 16;
+    }
     return (accepted > 0 && all_exact && all_exit && all_alive && stop_received && !protocol_failed) ? 0 : 16;
 }
