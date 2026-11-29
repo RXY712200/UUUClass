@@ -244,6 +244,26 @@ function createStatisticsScheduler({
   };
 }
 
+// Teacher prompt bookkeeping: a classroom is only remembered after a definitive
+// decision; Cancel, a cancelled save dialog or a failed save leave the prompt
+// available for a later normal close.
+function createPromptBookkeeper() {
+  const prompted = new Set();
+  return {
+    shouldPrompt(classroomId) {
+      return Boolean(classroomId) && !prompted.has(classroomId);
+    },
+    record(classroomId, decision) {
+      if (classroomId && decision !== "cancel" && decision !== "error")
+        prompted.add(classroomId);
+      return decision;
+    },
+    has(classroomId) {
+      return prompted.has(classroomId);
+    },
+  };
+}
+
 function escapeHtml(value) {
   return String(value == null ? "" : value)
     .replace(/&/g, "&amp;")
@@ -301,5 +321,6 @@ module.exports = {
   readStatisticsFile,
   renderStatisticsHtml,
   createStatisticsScheduler,
+  createPromptBookkeeper,
   studentKeys,
 };
