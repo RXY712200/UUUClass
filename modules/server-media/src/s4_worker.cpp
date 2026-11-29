@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -24,7 +25,7 @@
 #include "s3_wire.h"
 
 namespace {
-struct Config { std::string app_id, room_id, user_id, token; };
+struct Config { std::string app_id, room_id, user_id, token; int max_seconds = 0; int budget_minutes = 0; };
 std::string trim(std::string s) {
     const auto b = s.find_first_not_of(" \t\r\n");
     if (b == std::string::npos) return {};
@@ -43,6 +44,8 @@ bool load_config(const std::string& path, Config& c) {
     }
     c.app_id = m["APP_ID"]; c.room_id = m["ROOM_ID"];
     c.user_id = m["PUBLISHER_USER_ID"]; c.token = m["PUBLISHER_TOKEN"];
+    if (!m["MAX_SECONDS"].empty()) c.max_seconds = std::atoi(m["MAX_SECONDS"].c_str());
+    if (!m["BUDGET_PARTICIPANT_MINUTES"].empty()) c.budget_minutes = std::atoi(m["BUDGET_PARTICIPANT_MINUTES"].c_str());
     return !c.app_id.empty() && !c.room_id.empty() && !c.user_id.empty() && !c.token.empty();
 }
 std::array<uint8_t, 32> sha256(const uint8_t* data, size_t size) {
@@ -93,12 +96,16 @@ public:
 } // namespace
 
 int main(int argc, char** argv) {
-    bool offline = false;
+    bool live = false;
     std::string worker_id, config_path;
+    int delay_ms = 0;
     for (int i = 1; i < argc; ++i) {
-        if (std::strcmp(argv[i], "--offline") == 0) offline = true;
+        if (std::strcmp(argv[i], "--offline") == 0) live = false;
+        else if (std::strcmp(argv[i], "--live") == 0) live = true;
+        else if (std::strcmp(argv[i], "--allow-live") == 0) { /* combined with env below */ }
         else if (std::strcmp(argv[i], "--id") == 0 && i + 1 < argc) worker_id = argv[++i];
         else if (std::strcmp(argv[i], "--config") == 0 && i + 1 < argc) config_path = argv[++i];
+        else if (std::strcmp(argv[i], "--delay-ms") == 0 && i + 1 < argc) delay_ms = std::atoi(argv[++i]);
     }
     if (worker_id.empty()) { std::cerr << "worker id required\n"; return 2; }
 
@@ -107,8 +114,13 @@ int main(int argc, char** argv) {
     bytertc::IRTCRoom* room = nullptr;
     EngineEvents engine_events;
     EncoderEvents encoder_events;
-    if (!offline) {
+    if (live) {
+        const char* env = std::getenv("UUUCLASS_S4_LIVE");
+        if (!env || std::string(env) != "1") { std::cerr << "live requires UUUCLASS_S4_LIVE=1\n"; return 3; }
         if (config_path.empty() || !load_config(config_path, config)) { std::cerr << "live config invalid\n"; return 3; }
+        if (config.max_seconds <= 0 || config.max_seconds > 60 || config.budget_minutes <= 0 || config.budget_minutes > 8) {
+            std::cerr << "live budget gate failed\n"; return 3;
+        }
         bytertc::EngineConfig ec;
         ec.app_id = config.app_id.c_str();
         engine = bytertc::IRTCEngine::createRTCEngine(ec, &engine_events);
@@ -162,7 +174,7 @@ int main(int argc, char** argv) {
         if (idr && (!sps || !pps)) break;
         if (!idr && !synchronized) break;
         if (idr) synchronized = true;
-        if (!offline) {
+        if (live) {
             auto* owned = new uint8_t[frame.payload.size()];
             std::memcpy(owned, frame.payload.data(), frame.payload.size());
             bytertc::EncodedVideoFrameBuilder b;
@@ -179,6 +191,7 @@ int main(int argc, char** argv) {
             encoded->release();
         }
         last_sequence = frame.sequence;
+        if (delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
         pushed++;
         std::cout << "ACK " << frame.sequence << " " << hex(digest) << "\n" << std::flush;
     }

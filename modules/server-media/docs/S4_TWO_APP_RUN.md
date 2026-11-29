@@ -3,12 +3,14 @@
 ## Ignored configuration
 
 ```text
-D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-two-app.env
+D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-app01.env
+D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-app02.env
 ```
 
-Contains placeholders only. `APP_01` is the existing application; `APP_02` must
-be supplied by the owner. Do not print, commit or transfer these secrets until
-the owner approves the scoped run.
+Each file uses `APP_ID`, `ROOM_ID`, `PUBLISHER_USER_ID`, `PUBLISHER_TOKEN`,
+`MAX_SECONDS`, `BUDGET_PARTICIPANT_MINUTES`. Placeholders only. `APP_01` is the
+existing application; `APP_02` must be supplied by the owner. Do not print,
+commit or transfer these secrets until the owner approves the scoped run.
 
 ## Proposed bounded lifecycle
 
@@ -60,3 +62,7 @@ the owner approves the scoped run.
 2. Owner confirms free-package balance and authorizes 8 participant-minutes.
 3. SSH tunnel scope remains approved; no public port.
 4. No live start until these are explicitly confirmed.
+5. Both entrypoints require explicit `--allow-live` and
+   `UUUCLASS_S4_LIVE=1`; missing values fail before any SDK room join. The
+   supervisor also requires `--seconds` in 1–60, a 200 MiB floor and two
+   readable worker configs.
