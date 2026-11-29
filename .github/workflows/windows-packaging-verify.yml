@@ -103,6 +103,9 @@ jobs:
           $env:UUUCLASS_UPDATE_HOSTS = "127.0.0.1"
           $env:UUUCLASS_UPDATE_PUBLIC_KEY = Get-Content C:\uuu-verify\feed\public.pem -Raw
           $env:NODE_EXTRA_CA_CERTS = "C:\uuu-verify\feed\cert.pem"
+          # A forced stop can leave Chromium's single-instance files behind; the
+          # next launch would then quit before the update gate runs.
+          Remove-Item C:\uuu-verify\userdata\Singleton* -Force -ErrorAction SilentlyContinue
           $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
           $deadline = (Get-Date).AddSeconds(180)
           $updated = $false
