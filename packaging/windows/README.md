@@ -63,6 +63,28 @@ Ed25519 test key and injected transport only.
    `UUUCLASS_UPDATE_HOSTS` are build/runtime configuration; no production domain
    is invented here.
 
+## Operational verification (disposable Windows job)
+
+`.github/workflows/windows-packaging-verify.yml` runs one bounded standard
+Windows job:
+
+1. `npm ci` for the app and for `packaging/windows/tooling` (pinned
+   electron-builder 26.0.12 and Electron 45.5.0), then the gate unit tests.
+2. Build `UUUCLASS-0.1.0-teacher-x64.exe`, install it silently into an isolated
+   directory (`/S /D=...`) and launch it with an isolated user-data directory.
+   The window must stay alive; a synthetic user-data marker is written.
+3. Build `0.1.1`, sign a disposable Ed25519 test manifest, and serve the feed
+   and artifact over local HTTPS with a throwaway self-signed certificate.
+4. Launch the installed 0.1.0 with the test feed/key/hosts. The startup gate
+   streams and verifies 0.1.1, spawns the NSIS installer `/S --updated
+   /D=<current install dir>` and quits. The installer upgrades in place and
+   relaunches; the job polls the installed executable version to 0.1.1, checks
+   the relaunched process and verifies the user-data marker and classroom
+   identity are preserved.
+
+The workflow is test-only: disposable key, feed, certificate and install
+directory; no production host, key or release, no Authenticode claim.
+
 ## Verification
 
 `node --test packaging/windows/update-gate.test.cjs` passes 6 tests: numeric

@@ -5,6 +5,11 @@ name: Windows packaging verification (disposable)
 # update feed, relaunch and data preservation. Test-only key and feed.
 on:
   workflow_dispatch:
+  push:
+    branches: [prep/d2-windows-packaging]
+    paths:
+      - "packaging/**"
+      - ".github/workflows/windows-packaging-verify.yml"
 
 jobs:
   verify:
