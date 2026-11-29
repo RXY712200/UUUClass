@@ -81,9 +81,10 @@ history remain A's rules; the transport cannot grant or revoke seats itself.
   reconnect retries with the same `admissionId`, so a lost join ACK does not
   create a second unknown record. After the grace, the seat is released and
   history is preserved.
-- **Evidence/generation dedup.** Admission IDs are bounded (512, 10 min TTL);
-  stale transport sessions are superseded only when disconnected or when the
-  same admission ID retries.
+- **Admission dedup.** Admission IDs are bounded (512, 10 min TTL); a retry with
+  the same admission ID resolves to the same logical participant; a stale
+  transport session is superseded only when disconnected or when the same
+  admission ID retries.
 - **Bounds.** Transport defaults (8 KiB join, 256 KiB command, 1 MiB socket
   buffer, 200 commands/s, 20 admissions/s, 10 s ACK) plus A's 200 KB answer and
   120-student limits.
@@ -123,14 +124,17 @@ npx electron . --user-data-dir=<student-profile> --endpoint=http://127.0.0.1:458
 
 ## Validation status
 
-- Local: `npm test` 79/79 (42 A unit + 26 classroom-transport module + 11 C.1
+- Local: `npm test` 80/80 (42 A unit + 26 classroom-transport module + 12 C.1
   integration), `npm audit` 0 vulnerabilities; logs in
   `evidence/c1-integration/`.
-- Windows CI on `3cc2a22`: run
+- Windows CI for the implementation head
+  `3cc2a2234cec3b6a6df2fac8da54557ba252ced9`: run
   [46216521344](https://github.com/RXY712200/UUUClass/actions/runs/46216521344) —
   every functional step passed, including the two-process transport smoke and
   packaging; the deferred native-pixel step still fails `UnknownVizError` and is
-  non-gating. The 120-client loopback test took 5.4 s in CI.
+  non-gating. That run covered 79 tests; the presence-confirmation test was
+  added afterwards and is verified locally (80/80) and by the final-head run
+  recorded in `evidence/c1-integration/ci-run.txt`.
 - Desktop flows execute in Windows CI because Electron cannot start in this
   implementation window (minimal non-repository app crashes `0xc0000005` before
   `app.whenReady`).

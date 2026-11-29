@@ -51,10 +51,10 @@ class MemoryCredentialStore {
   }
 }
 
-async function setup(t, { roster = null, authorityOptions = {} } = {}) {
+async function setup(t, { roster = null, authorityOptions = {}, clock = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-c1-"));
   const file = path.join(dir, "classroom.json");
-  const classroom = new Classroom(file);
+  const classroom = new Classroom(file, clock || Date.now);
   const gateway = new Gateway(classroom);
   classroom.act("create", { title: "C.1 集成课堂" });
   if (roster) classroom.act("importRoster", { records: roster });
@@ -572,6 +572,72 @@ test("concurrent admissions with one admissionId create exactly one seat", async
   assert.ok(results.every((result) => result.ok), JSON.stringify(results));
   assert.equal(results[0].sessionId, results[1].sessionId);
   assert.equal(context.classroom.counts(context.classroom.s.classes.at(-1)).total, 1);
+});
+
+test("full-room presence confirmation is an authority operation over the transport", async (t) => {
+  let now = 1_000_000;
+  const context = await setup(t, { clock: () => now });
+  const classroomId = context.classroomId();
+  const first = await context.join({
+    admissionId: "presence-1",
+    studentId: "p-1",
+    name: "甲",
+  });
+  assert.equal(first.response.ok, true);
+  const firstId = first.response.result.snapshot.identity.id;
+  for (let index = 2; index <= 120; index++) {
+    const admitted = await context.authority.admitJoin({
+      classroomId,
+      admissionId: `presence-${index}`,
+      studentId: `p-${index}`,
+      name: `学生${index}`,
+    });
+    assert.equal(admitted.ok, true, JSON.stringify(admitted));
+  }
+  assert.equal(context.classroom.counts(context.classroom.s.classes.at(-1)).total, 120);
+  now += 300_001;
+  // All seats are still connected (liveness only) but have no meaningful
+  // activity, so the authority must ask for an explicit presence response
+  // instead of silently reclaiming a seat.
+  for (const [identityId, token] of Object.entries(
+    context.classroom.s.classes.at(-1).sessions,
+  ))
+    context.classroom.act("heartbeat", { id: identityId, token });
+  const overflow = await context.authority.admitJoin({
+    classroomId,
+    admissionId: "presence-121",
+    studentId: "p-121",
+    name: "第121位",
+  });
+  assert.equal(overflow.ok, false);
+  assert.equal(overflow.error.message, "Attendance confirmation pending");
+  const challenge = context.classroom.s.classes.at(-1).challenges[firstId];
+  assert.ok(challenge, "the oldest inactive session receives the presence chance");
+  const state = await first.client.command({
+    operation: "state",
+    operationId: "op-presence-state",
+    args: {},
+  });
+  assert.equal(state.ok, true);
+  assert.equal(state.result.challenge, challenge.id);
+  const presented = await first.client.command({
+    operation: "present",
+    operationId: "op-present",
+    args: { challenge: challenge.id },
+  });
+  assert.equal(presented.ok, true, JSON.stringify(presented));
+  assert.equal(context.classroom.s.classes.at(-1).challenges[firstId], undefined);
+  const retry = await context.authority.admitJoin({
+    classroomId,
+    admissionId: "presence-122",
+    studentId: "p-122",
+    name: "第122位",
+  });
+  assert.equal(retry.ok, false, "a confirmed seat must not be reclaimed");
+  assert.ok(
+    Object.keys(context.classroom.s.classes.at(-1).challenges).length > 0,
+    "another candidate is offered the presence chance instead",
+  );
 });
 
 test("HTTPS transport verifies the certificate and refuses an untrusted CA", async (t) => {
