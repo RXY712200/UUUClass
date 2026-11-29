@@ -10,6 +10,7 @@ class Scheduler:
         self.lease,self.live,self.resolver=lease_seconds,live,resolver
         self.deadline=clock()+lease_seconds
         self.workers,self.viewers,self.demands,self.generations={},{},{},{}
+        self.viewer_fences={}
         self.presence=Presence(); self.policy=None; self.sample=None
         self.executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self.pending=None; self.stopping=False; self.failed=False
@@ -42,7 +43,11 @@ class Scheduler:
             v=q['viewer']; old=self.viewers.get(v) or self.demands.get(v)
             if old:
                 return all(old[k]==q[k] for k in required) # Identical intent, no implicit takeover.
+            fence=self.viewer_fences.get(v)
+            if fence and q['generation']<=fence: return False
+            if v not in self.viewer_fences and len(self.viewer_fences)>=4096: return False
             if self.stopping or len(self.viewers)+len(self.demands)>=120: return False
+            self.viewer_fences[v]=q['generation']
             self.demands[v]={k:q[k] for k in required}; self.event('mediaDemand',viewer=v); return True
         if op in ('release','occupancyUnknown'):
             v=self.viewers.get(q.get('viewer'))
@@ -115,7 +120,10 @@ class Scheduler:
             self.event('workerRetired',worker=w['id'],reason=reason,graceful=r['ok'])
     def tick(self,sample,now=None):
         now=self.clock() if now is None else now
-        if self.policy is None: self.policy=MemoryPolicy(sample.total_bytes)
+        if self.policy is None:
+            if type(sample.total_bytes) is not int or sample.total_bytes<=1 or now-sample.monotonic_s>2:
+                self.event('memory',state='unknown',expand=False,reclaim=False,emergency=False);return
+            self.policy=MemoryPolicy(sample.total_bytes)
         d=self.policy.evaluate(sample,now); self.sample=sample
         self.event('memory',total=sample.total_bytes,available=sample.available_bytes,state=d.state,expand=d.expand,reclaim=d.reclaim,emergency=d.emergency)
         self._finish(); self.presence.tick(now)

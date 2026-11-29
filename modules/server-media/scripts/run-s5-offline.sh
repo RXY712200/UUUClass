@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
-for tool in g++ pkg-config openssl node python3 ffmpeg; do command -v "$tool"; done
+for tool in g++ pkg-config openssl node python3; do command -v "$tool"; done
 mkdir -p .local/s5/pki evidence/s5-61
 bash scripts/build-s5-offline.sh
 pki=.local/s5/pki
@@ -15,6 +15,12 @@ for role in server client; do
   openssl x509 -req -in "$pki/$role.csr" -CA "$pki/ca.pem" -CAkey "$pki/ca.key" -CAcreateserial -days 1 -out "$pki/$role.pem" -extfile "$pki/ext" 2>/dev/null
  done
 openssl verify -CAfile "$pki/ca.pem" "$pki/server.pem" "$pki/client.pem"
-ffmpeg -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=size=1920x1080:rate=15' -t 1 -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 5 -keyint_min 5 -sc_threshold 0 -x264-params 'aud=1:repeat-headers=1' -f h264 .local/s5/fixture.h264
+python3 - <<'PY'
+import base64, hashlib, json
+from pathlib import Path
+b=base64.b64decode(Path('tests/fixtures/s5.h264.b64').read_bytes())
+assert hashlib.sha256(b).hexdigest()==json.loads(Path('tests/fixtures/s5.json').read_text())['sha256']
+Path('.local/s5/fixture.h264').write_bytes(b)
+PY
 python3 -m unittest discover -s tests -p test_s5_runtime.py -v 2>&1 | tee evidence/s5-61/linux-unit.log
 python3 tests/s5_offline.py 2>&1 | tee evidence/s5-61/native-run.log

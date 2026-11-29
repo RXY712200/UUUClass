@@ -174,6 +174,15 @@ class SchedulerTests(unittest.TestCase):
         self.assertTrue(self.s.request(dict(v,op='occupancyUnknown')))
         self.advance(35);self.assertIn('v',self.s.viewers)
         self.assertTrue(self.release('v'));self.advance(32);self.assertFalse(self.s.workers)
+    def test_normalized_unused_and_running_first_and_rejoin_fence(self):
+        self.s.config.apps['b']['capacity']=2
+        self.ledger.reserve('a','old',600,20);self.ledger.commit('a','old')
+        self.demand('v');self.advance(15)
+        self.assertEqual(self.s.viewers['v']['worker'],'b')
+        self.demand('v2');self.advance(3)
+        self.assertEqual(self.s.viewers['v2']['worker'],'b')
+        self.assertTrue(self.release('v'));self.assertFalse(self.demand('v'))
+        self.assertTrue(self.s.request(dict(op='demand',viewer='v',classroom='c',session='session',generation=2)))
     def test_denied_reservation_never_adds(self):
         for a in self.s.config.apps.values():a['budget_minutes']=.1
         self.demand('v');self.advance(12);self.assertFalse(self.ctl.calls)

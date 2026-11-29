@@ -5,6 +5,7 @@ test_exact_binding_and_malformed_ack (test_s5_runtime.IPCTests.test_exact_bindin
 test_concurrent_connections_no_overbooking_or_double_commit (test_s5_runtime.LedgerTests.test_concurrent_connections_no_overbooking_or_double_commit) ... ok
 test_concurrent_same_operation_and_provider_observation (test_s5_runtime.LedgerTests.test_concurrent_same_operation_and_provider_observation) ... ok
 test_identity_finite_restart_and_wrong_app (test_s5_runtime.LedgerTests.test_identity_finite_restart_and_wrong_app) ... ok
+test_provider_exact_coverage_no_double_count (test_s5_runtime.LedgerTests.test_provider_exact_coverage_no_double_count) ... ok
 test_gap_rebases_and_cooldown_from_clearance (test_s5_runtime.MemoryTests.test_gap_rebases_and_cooldown_from_clearance) ... ok
 test_single_decision_admission_and_reserve_headroom (test_s5_runtime.MemoryTests.test_single_decision_admission_and_reserve_headroom) ... ok
 test_stale_nonfinite_out_of_order (test_s5_runtime.MemoryTests.test_stale_nonfinite_out_of_order) ... ok
@@ -12,11 +13,12 @@ test_sustained_pressure_reset_and_emergency (test_s5_runtime.MemoryTests.test_su
 test_authenticated_delivery_partial_timeout_and_expiry (test_s5_runtime.PresenceTests.test_authenticated_delivery_partial_timeout_and_expiry) ... ok
 test_demand_multiple_ready_observation_and_deadline (test_s5_runtime.SchedulerTests.test_demand_multiple_ready_observation_and_deadline) ... ok
 test_denied_reservation_never_adds (test_s5_runtime.SchedulerTests.test_denied_reservation_never_adds) ... ok
+test_normalized_unused_and_running_first_and_rejoin_fence (test_s5_runtime.SchedulerTests.test_normalized_unused_and_running_first_and_rejoin_fence) ... ok
 test_partial_yes_release_requires_confirmed_subscription_stop (test_s5_runtime.SchedulerTests.test_partial_yes_release_requires_confirmed_subscription_stop) ... ok
 test_rollback_unknown_and_recovery (test_s5_runtime.SchedulerTests.test_rollback_unknown_and_recovery) ... ok
 test_stale_release_unknown_and_running_first (test_s5_runtime.SchedulerTests.test_stale_release_unknown_and_running_first) ... ok
 
 ----------------------------------------------------------------------
-Ran 17 tests in 1.128s
+Ran 19 tests in 1.518s
 
 OK (skipped=2)
