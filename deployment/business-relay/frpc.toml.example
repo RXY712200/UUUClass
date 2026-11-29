@@ -1,0 +1,17 @@
+# Windows teacher frpc template — comments only; replace placeholders.
+serverAddr = "relay.example.invalid"
+serverPort = 7000
+
+auth.method = "token"
+auth.token = "<relay-registration-secret>"
+
+transport.tls.enable = true
+transport.tls.trustedCaFile = "C:/ProgramData/UUUClass/relay/control-ca.pem"
+transport.tls.serverName = "relay.example.invalid"
+
+[[proxies]]
+name = "uuuclass-teacher-route"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 45871
+remotePort = 45871
