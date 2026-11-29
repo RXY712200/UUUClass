@@ -494,7 +494,12 @@ async function openServerProfileDialog() {
     const remove = document.createElement("button"); remove.textContent = "删除配置";
     const check = document.createElement("button"); check.textContent = "连接检查";
     const exportButton = document.createElement("button"); exportButton.textContent = "导出公开配置";
-    const importBox = document.createElement("textarea"); importBox.placeholder = "粘贴公开配置 JSON"; importBox.id = "serverProfileImport";
+    const importFile = document.createElement("input"); importFile.type = "file"; importFile.accept = ".uuuconfig,.json,application/json"; importFile.id = "serverProfileFile";
+    const importBox = document.createElement("textarea"); importBox.placeholder = "或粘贴公开配置 JSON"; importBox.id = "serverProfileImport";
+    importFile.onchange = async () => {
+      const file = importFile.files?.[0]; if (!file) return;
+      importBox.value = await file.text();
+    };
     const trust = document.createElement("input"); trust.type = "checkbox"; trust.id = "serverProfileTrust";
     const importButton = document.createElement("button"); importButton.textContent = "确认导入";
     const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => serverProfileDialog.close();
@@ -533,7 +538,7 @@ async function openServerProfileDialog() {
       try { await classroom.importServerProfiles(importBox.value, trust.checked); await refresh(); }
       catch (error) { status.textContent = error.message; }
     };
-    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, save, select, remove, check, exportButton, importBox, trust, "我确认导入内容可信", importButton, close);
+    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, save, select, remove, check, exportButton, importFile, importBox, trust, "我确认导入内容可信", importButton, close);
     document.body.append(serverProfileDialog);
   }
   serverProfileDialog.showModal();

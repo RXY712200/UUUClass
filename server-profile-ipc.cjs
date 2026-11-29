@@ -68,7 +68,8 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       if (!Array.isArray(parsed?.profiles)) throw Error("Server profile bundle is invalid");
       const profiles = parsed.profiles.map(validateProfile);
       if (profiles.length > 50) throw Error("Too many server profiles");
-      store = saveStore(storeFile, { schema: parsed.schema || "uuuclass.server-profile/1", selectedId: "", profiles });
+      const selectedId = profiles.some((profile) => profile.id === parsed.selectedId) ? parsed.selectedId : "";
+      store = saveStore(storeFile, { schema: parsed.schema || "uuuclass.server-profile/1", selectedId, profiles });
       dirty = true;
       return status();
     },
