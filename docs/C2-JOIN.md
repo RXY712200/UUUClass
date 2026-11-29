@@ -218,9 +218,11 @@ processes):
   while roster claims are refused; late admission cleanup not releasing a
   replacement; capability expiry/revocation/route/classroom enforcement with
   resume exemption; pending expiry/rejection surfaced and never replayed.
-- Windows CI for the implementation head is recorded in
-  `evidence/c2-join/ci-run.txt` after the run completes; the deferred
-  native-pixel step remains `UnknownVizError` and non-gating.
+- Windows CI for head `5f3fd754b2182ed403295ef6a22f47a71f0103ee`: run
+  [46221898708](https://github.com/RXY712200/UUUClass/actions/runs/46221898708) —
+  job success; 95/95 tests, relay two-process smoke, packaging and portable
+  smoke passed; the deferred native-pixel step remains `UnknownVizError` and
+  non-gating. Raw evidence in `evidence/c2-closure/`.
 - CI infrastructure note: after the C.2 push, runs failed with zero jobs even
   with the previously successful workflow blob. A probe isolated the
   expression-based `concurrency` group as the construct GitHub now rejects for

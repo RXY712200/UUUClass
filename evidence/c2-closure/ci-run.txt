@@ -1,0 +1,59 @@
+C.2 correctness closure evidence (roadmap section 52.1)
+Branch integration/a-c1-transport, stacked draft PR #8 (base phase-a/local-teaching).
+Start head 36b15c86f47c67a2c767e802c3403141f9eb4750.
+
+Verified implementation head: 5f3fd754b2182ed403295ef6a22f47a71f0103ee
+Windows validation: https://github.com/RXY712200/UUUClass/actions/runs/46221898708 - job success
+
+Steps (all blocking steps passed):
+  npm ci                              success
+  npm test                            success - 95 tests, 95 pass, 0 fail
+      42 A unit + 26 classroom-transport module + 12 C.1 + 9 C.2 join + 6 C.2 closure
+      observed: 120 logical clients joined over loopback in 4925 ms
+      observed: 120 identities x 25 drafts = 3000 commits in 77098 ms (CI);
+                receipts=1920, maxPerIdentity=16, stateBytes=656531
+  node --check ui.js / main.cjs / review.cjs / integration/*.mjs / desktop-transport-smoke.cjs
+                                      success
+  npm audit --audit-level=high        success (0 vulnerabilities)
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Historical review, correction copy and review diagnostics        success
+  Separate teacher/student processes over the C.1 transport        success
+      {"ok":true,"actualElectron":true,"relayEndpoint":"https://127.0.0.1:52605",
+       "teacherLocalPort":52603,"studentJoinedThroughRelay":true,
+       "networkedSubmission":true,"studentHasNoLocalAuthority":true,
+       "wrongTeacherIdentityRefused":true,"teacherRevocationFencesStudent":true}
+  Editing functional checks (native-pixel visual capture deferred) success
+  Deferred native-pixel visual capture  outcome failure UnknownVizError (deferred, non-gating)
+  Build portable Windows demonstration  success
+  Portable demonstration smoke          success
+
+Closure tests (c2-closure.test.mjs, 6):
+  - draft A -> B -> old-A replay: window pruning plus draft version fencing; old
+    retries rejected STALE_REVISION and newer draft preserved; distinct
+    same-payload intents both apply; submit duplicate returns the historical
+    receipt, conflicting payload returns OPERATION_CONFLICT, another submit never
+    replaces the immutable snapshot.
+  - 120 identities x 25 autosaves with bounded receipts (window 16, global
+    far below 6000), no blocked saves, old retries stale-fenced, observed
+    timing and state size above.
+  - authenticated resume replaces a connected session (old socket fenced) while
+    a roster-claim join is refused.
+  - late admission cleanup with the old socket id cannot release a replacement.
+  - teacher-issued capability: valid join accepted; missing, wrong route,
+    expired and revoked rejected; authenticated resume exempt.
+  - pending operations past the 30-minute horizon are expired into
+    unresolved.expired (never replayed); definite rejections recorded in
+    unresolved.rejected; pending store cleared; no draft applied.
+
+Local evidence: node --test 95/95 in ~38 s; npm audit 0 vulnerabilities
+(unit-and-integration.log, audit.log). Electron cannot start in this
+implementation window, so all Electron flows ran in Windows CI.
+
+CI infrastructure note (unchanged from the previous head): the workflow no longer
+defines the expression-based concurrency group that GitHub rejected; push and
+pull_request runs both execute (read the pull_request run).
+
+Remaining limits: no real frp execution/deployment (fixture relay only), no
+physical-120 devices, no absolute power-loss guarantee, visual acceptance
+deferred to the owner.
