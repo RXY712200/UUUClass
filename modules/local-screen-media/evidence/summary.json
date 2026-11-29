@@ -1,0 +1,145 @@
+{
+  "base": "f398f85966e669b1ed168da2839856c6cf09516c",
+  "branch": "module/local-screen-media",
+  "generatedAtUtc": "2026-11-29T02:23:26.576Z",
+  "node": "v24.22.3",
+  "unitTests": 7,
+  "nativeScenarios": 11,
+  "backend": "h264_nvenc",
+  "ffmpegSha256": "589e50b766d251afdf181dd664d40bd94407e200b019989fd7468c7d118a28d0",
+  "nativeBinarySha256": "e9506260c9eee9d05a62f32953abbf5da257de28f3c73ba5da45731bf118c1d2",
+  "compilerSha256": "58efe82fa3ce35005f89d46fe439d7ee54e6889cb7db894019202da691a529a5",
+  "fullDesktopDXGIExecuted": false,
+  "cloudRTCExecuted": false,
+  "glassToGlassMeasured": false,
+  "metricsScope": "Node + encoder + decoder + presenter; excludes fixture/watcher/sampling helper; sampled, not total lifetime peaks",
+  "metrics": [
+    {
+      "name": "window-10-1000000",
+      "sampleRows": 28,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 0.9375,
+      "sampleSpanSeconds": 3.0625744,
+      "approxCPUCoreEquivalent": 0.3061150122589675,
+      "maxSingleProcessRssBytes": 215592960,
+      "sumOfPerProcessPeakRssBytes": 412798976
+    },
+    {
+      "name": "window-10-1500000",
+      "sampleRows": 32,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.125,
+      "sampleSpanSeconds": 3.5367115000000005,
+      "approxCPUCoreEquivalent": 0.3180921033564654,
+      "maxSingleProcessRssBytes": 223752192,
+      "sumOfPerProcessPeakRssBytes": 429613056
+    },
+    {
+      "name": "window-10-2000000",
+      "sampleRows": 28,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.140625,
+      "sampleSpanSeconds": 3.0447675999999992,
+      "approxCPUCoreEquivalent": 0.3746180825098114,
+      "maxSingleProcessRssBytes": 224075776,
+      "sumOfPerProcessPeakRssBytes": 431792128
+    },
+    {
+      "name": "window-15-1000000",
+      "sampleRows": 32,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.78125,
+      "sampleSpanSeconds": 3.5326509000000006,
+      "approxCPUCoreEquivalent": 0.5042247452189514,
+      "maxSingleProcessRssBytes": 223391744,
+      "sumOfPerProcessPeakRssBytes": 413847552
+    },
+    {
+      "name": "window-15-1500000",
+      "sampleRows": 28,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.5,
+      "sampleSpanSeconds": 3.0139668999999993,
+      "approxCPUCoreEquivalent": 0.49768297057276917,
+      "maxSingleProcessRssBytes": 222588928,
+      "sumOfPerProcessPeakRssBytes": 435003392
+    },
+    {
+      "name": "window-15-2000000",
+      "sampleRows": 28,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.28125,
+      "sampleSpanSeconds": 3.026580399999999,
+      "approxCPUCoreEquivalent": 0.4233325504916375,
+      "maxSingleProcessRssBytes": 223444992,
+      "sumOfPerProcessPeakRssBytes": 406052864
+    },
+    {
+      "name": "synthetic-15-1500000",
+      "sampleRows": 40,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.484375,
+      "sampleSpanSeconds": 4.520737199999999,
+      "approxCPUCoreEquivalent": 0.32834799598614145,
+      "maxSingleProcessRssBytes": 227381248,
+      "sumOfPerProcessPeakRssBytes": 441630720
+    },
+    {
+      "name": "synthetic-loss-recovery",
+      "sampleRows": 49,
+      "processesObserved": 6,
+      "cpuSecondsBetweenFirstLastSamples": 1.671875,
+      "sampleSpanSeconds": 4.0269676999999975,
+      "approxCPUCoreEquivalent": 0.4151697069733142,
+      "maxSingleProcessRssBytes": 227753984,
+      "sumOfPerProcessPeakRssBytes": 731500544
+    },
+    {
+      "name": "synthetic-slow-consumer",
+      "sampleRows": 55,
+      "processesObserved": 8,
+      "cpuSecondsBetweenFirstLastSamples": 1.015625,
+      "sampleSpanSeconds": 4.037854599999998,
+      "approxCPUCoreEquivalent": 0.25152589694537303,
+      "maxSingleProcessRssBytes": 227958784,
+      "sumOfPerProcessPeakRssBytes": 997658624
+    },
+    {
+      "name": "window-resize",
+      "sampleRows": 45,
+      "processesObserved": 8,
+      "cpuSecondsBetweenFirstLastSamples": 1.9375,
+      "sampleSpanSeconds": 3.540785799999998,
+      "approxCPUCoreEquivalent": 0.5471949192746992,
+      "maxSingleProcessRssBytes": 222765056,
+      "sumOfPerProcessPeakRssBytes": 976879616
+    },
+    {
+      "name": "software-fallback",
+      "sampleRows": 24,
+      "processesObserved": 4,
+      "cpuSecondsBetweenFirstLastSamples": 1.421875,
+      "sampleSpanSeconds": 2.525640099999997,
+      "approxCPUCoreEquivalent": 0.5629760946541836,
+      "maxSingleProcessRssBytes": 125861888,
+      "sumOfPerProcessPeakRssBytes": 302956544
+    }
+  ],
+  "sourceSha256": {
+    "build.ps1": "81f6d43a894b3179015c841c56f70bdb97a7c5cc90b2905009d6501493453b68",
+    "package.json": "6298f1211a53b3d7ff6b961cac9562dd6ab805abf50f9a09fe1591db90e75101",
+    "README.md": "090d3712514616bbf25dbf37c3160dee1e738504bc32df1e44a31228973d10dd",
+    "src/cli.mjs": "c1f90c77696b835b9741503968f509e1a91796e721847aa86c451cbf567c3244",
+    "src/media.mjs": "80aec3769c2bed1c2654336d2fd6c8b6065eb9f6fef92856e8d1bc502c46f799",
+    "src/native.cpp": "a35311fecb5a19d3452f0ed9f4c17d4d230b99574f34b935d2af8457f41cd355",
+    "src/process.mjs": "eed0441876a95cd33ab62137902fefa40cf8ba40dfcb1c4fe9f0b8fb4336d746",
+    "src/protocol.mjs": "2bd22c1a7513699d477d95059caa46e6a65c0d3165b0c119401451174b37054f",
+    "tests/failure-regression.mjs": "b3f5c7146ad587bdd6f145c62e234bb255b9b89eae6796dcf505551fbf4508ae",
+    "tests/native-validation.mjs": "b4e274fcf8c58565723ef4d187467556e49b8825d5b7ca22926a687eeab3c90b",
+    "tests/presentation-regression.mjs": "626c74097e5b51ef2cb6ad19eded43792a22dbd898f104be0b815f4081b35f7f",
+    "tests/protocol.test.mjs": "405cc1cd86a8165b2758dd2467598141004c6d415e5cf791130570025c27773c",
+    "tests/summarize.mjs": "b29af7f4f47113b0d71797fbebd8b835eca4440885834187909870f191720ede",
+    "docs/REUSE.md": "9ef170fed02b7f2701cb070e283c0e2526870d77825ec82a50e181ca6aeba340",
+    "docs/CONTRACT.md": "90c82b10f092a85ec638a86218b99d8c7ee1282413f723ebbdf01bc0db32811d"
+  }
+}

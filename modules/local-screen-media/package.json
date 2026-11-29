@@ -1,0 +1,1 @@
+{"name":"uuuclass-local-screen-media","private":true,"type":"module","scripts":{"test":"node --test tests/*.test.mjs","probe":"node src/cli.mjs probe","synthetic":"node src/cli.mjs run --source synthetic --seconds 6"},"engines":{"node":">=24"}}

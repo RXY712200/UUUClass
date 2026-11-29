@@ -1,0 +1,16 @@
+src/native.cpp: In function 'LRESULT WindowProc(HWND, UINT, WPARAM, LPARAM)':
+src/native.cpp:50:22: warning: comparison of integer expressions of different signedness: 'int' and 'long unsigned int' [-Wsign-compare]
+   50 |           if (result == GDI_ERROR || result == 0) { std::cout << "{\"event\":\"paintError\"}" << std::endl; }
+      |                      ^
+src/native.cpp: In function 'int main(int, char**)':
+src/native.cpp:135:66: error: invalid conversion from 'std::thread::native_handle_type' {aka 'long long unsigned int'} to 'HANDLE' {aka 'void*'} [-fpermissive]
+  135 |   if (input.joinable()) { CancelSynchronousIo(input.native_handle()); input.join(); }
+      |                                               ~~~~~~~~~~~~~~~~~~~^~
+      |                                                                  |
+      |                                                                  std::thread::native_handle_type {aka long long unsigned int}
+In file included from D:/msys64/ucrt64/include/winbase.h:21,
+                 from D:/msys64/ucrt64/include/windows.h:70,
+                 from src/native.cpp:3:
+D:/msys64/ucrt64/include/ioapiset.h:36:57: note: initializing argument 1 of 'WINBOOL CancelSynchronousIo(HANDLE)'
+   36 |   WINBASEAPI WINBOOL WINAPI CancelSynchronousIo (HANDLE hThread);
+      |                                                  ~~~~~~~^~~~~~~
