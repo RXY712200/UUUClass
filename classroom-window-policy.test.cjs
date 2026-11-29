@@ -5,6 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
+const { windowPolicyFor } = require("./window-policy-client.js");
 
 test("classroom window policy follows global and explicit overrides", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-window-"));
@@ -41,4 +42,14 @@ test("classroom window policy follows global and explicit overrides", () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("final policy selection releases cached enabled state after authority loss", () => {
+  const enabled = { identity: { id: "001" }, classes: [{ ended: false }], windowPolicy: { active: true, onTop: true } };
+  assert.deepEqual(windowPolicyFor({ result: enabled, joinInfo: { phase: "disconnected" }, hasJoinStatus: true }), { active: false, onTop: false });
+  assert.deepEqual(windowPolicyFor({ result: { ...enabled, identity: null }, hasJoinStatus: true, joinInfo: { phase: "ready" } }), { active: false, onTop: false });
+  assert.deepEqual(windowPolicyFor({ result: { ...enabled, classes: [{ ended: true }] }, joinInfo: { phase: "ready" }, hasJoinStatus: true }), { active: false, onTop: false });
+  assert.deepEqual(windowPolicyFor({ result: enabled, joinInfo: { phase: "ready" }, hasJoinStatus: true }), { active: true, onTop: true });
+  assert.deepEqual(windowPolicyFor({ result: enabled, hasJoinStatus: false }), { active: true, onTop: true });
+  assert.deepEqual(windowPolicyFor({ result: { ...enabled, windowPolicy: undefined }, joinInfo: { phase: "ready" }, hasJoinStatus: true }), { active: false, onTop: false });
 });

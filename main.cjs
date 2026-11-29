@@ -262,6 +262,11 @@ app.whenReady().then(async () => {
       if (image.isEmpty()) throw Error("Unsupported or corrupted image");
       return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
     });
+  ipcMain.handle("is-remote-student", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+      throw Error("Student only");
+    return remoteStudent === true;
+  });
   ipcMain.handle("apply-window-policy", (event, policy) => {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
       throw Error("Student only");

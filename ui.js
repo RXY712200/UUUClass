@@ -889,7 +889,7 @@ async function save(op, queued) {
 }
 const acknowledgedChecks = new Set();
 const materialCache = new Map();
-let lastJoinPhase = "";
+let lastJoinPhase = "", currentJoinInfo = null, lastAppliedWindowPolicy = { active: false, onTop: false }, remoteStudentMode = null;
 async function syncMaterials(materials = []) {
   for (const material of materials) {
     if (materialCache.get(material.id)?.status === "available") continue;
@@ -946,6 +946,9 @@ async function update() {
     if ($("excelResult")) $("excelResult").textContent = "";
   }
   if (!teacher) {
+    if (remoteStudentMode === null && classroom.isRemoteStudent) {
+      try { remoteStudentMode = await classroom.isRemoteStudent(); } catch { remoteStudentMode = false; }
+    }
     if (result.sessionToken) {
       token = result.sessionToken;
       sessionStorage.setItem("sessionToken", token);
@@ -975,12 +978,11 @@ async function update() {
     if (classroom.joinStatus) {
       try {
         const info = await classroom.joinStatus();
+        currentJoinInfo = info;
         if ($("joinStatus")) $("joinStatus").textContent = info.message;
         if (info.phase === "ready" && lastJoinPhase !== "ready") {
           for (const [key, item] of materialCache) if (item.status === "failed") materialCache.delete(key);
         }
-        if (!["ready", "connecting"].includes(info.phase) && classroom.applyWindowPolicy)
-          classroom.applyWindowPolicy({ active: false, onTop: false }).catch(() => {});
         lastJoinPhase = info.phase;
         if ($("pendingArchive"))
           $("pendingArchive").hidden = !(
@@ -1017,8 +1019,20 @@ async function update() {
       }
     } else prompt.hidden = true;
   }
-  if (!teacher && result.windowPolicy && classroom.applyWindowPolicy)
-    classroom.applyWindowPolicy(result.windowPolicy).catch(() => {});
+  if (!teacher && classroom.applyWindowPolicy && windowPolicyFor) {
+    if (request === appliedRequest) {
+      const policy = windowPolicyFor({
+        result,
+        joinInfo: currentJoinInfo,
+        hasJoinStatus: remoteStudentMode === true,
+        ended: result.classes?.at(-1)?.ended,
+      });
+      if (policy.active !== lastAppliedWindowPolicy.active || policy.onTop !== lastAppliedWindowPolicy.onTop) {
+        lastAppliedWindowPolicy = policy;
+        classroom.applyWindowPolicy(policy).catch(() => {});
+      }
+    }
+  }
   if (!teacher && result.classes?.at(-1)?.materials) syncMaterials(result.classes.at(-1).materials);
   e = c?.exercises.at(-1);
   const status = [];

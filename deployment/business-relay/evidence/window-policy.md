@@ -10,16 +10,18 @@
 - Only the teacher gateway can change policy. Student state receives the effective
   policy; the existing student main-process BrowserWindow applies native
   fullscreen/always-on-top to the whole application window.
-- Student UI applies policy from state and releases it when join status is
-  revoked/error/disconnected; classroom end resets policy to default and clears
-  overrides. Editor, preview, materials and viewer remain ordinary in-window
+- Student UI computes one final effective policy after the accepted state/status
+  update. Remote mode requires ready status; cached enabled state is released on
+  disconnect/revocation/error, missing identity, ended classroom or stale update.
+  Local student mode uses its legitimate bound Gateway policy. Classroom end
+  resets policy to default and clears overrides. Editor, preview, materials and viewer remain ordinary in-window
   features.
 - Teacher unified roster/status view contains the global switches and per-row
   three-state control; no new dashboard or tab system.
-- Tests: `node --test classroom-window-policy.test.cjs` — 1 passed / 0 failed:
-  default off, global on, explicit exemption, global off plus explicit enable,
-  non-teacher denial, end reset and reload defaults. Focused C2 suite — 34
-  passed / 0 failed.
+- Tests: `node --test classroom-window-policy.test.cjs` — 2 passed / 0 failed:
+  policy combinations and end reset; final selector releases cached enabled policy
+  on disconnected/revoked/missing identity/ended and restores on ready, with
+  local valid path. Focused C2 suite — 34 passed / 0 failed.
 - Raw logs: `evidence/window-policy-test.log`, `evidence/c2-unit.txt`.
 - Limitation: Electron GUI execution remains blocked locally before a window;
   native BrowserWindow fullscreen/topmost and the teacher/student UI controls are
