@@ -47,6 +47,15 @@ class Gateway {
     return {
       notice,
       check: check ? { id: check.id, until: check.until, trigger: check.trigger } : null,
+      windowPolicy: current && identity ? (() => {
+        const policy = current.windowPolicy || { global: false, onTop: false, overrides: {} };
+        const mode = policy.overrides?.[identity.id] || "follow";
+        return {
+          active: mode === "enable" || (mode === "follow" && policy.global === true),
+          onTop: mode === "enable" || (mode === "follow" && policy.onTop === true),
+          mode,
+        };
+      })() : { active: false, onTop: false, mode: "follow" },
       challenge: identity
         ? state.classes.at(-1)?.challenges?.[identity.id]?.id
         : null,

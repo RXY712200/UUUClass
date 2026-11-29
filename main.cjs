@@ -262,6 +262,15 @@ app.whenReady().then(async () => {
       if (image.isEmpty()) throw Error("Unsupported or corrupted image");
       return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
     });
+  ipcMain.handle("apply-window-policy", (event, policy) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+      throw Error("Student only");
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (!window) return false;
+    window.setFullScreen(policy?.active === true);
+    window.setAlwaysOnTop(policy?.onTop === true);
+    return true;
+  });
   if (remoteStudent) {
     // Networked student process: no local Classroom, no teaching authority.
     const { createStudentTransportProxy } = await import(
