@@ -361,7 +361,8 @@ class FormalPoolRuntime {
     const active = this.#assertCurrent(binding);
     if (!["viewer", "publisher"].includes(body.role)) throw new Error("Grant role required");
     const assignmentForDeadline = this.assignments.get(binding.participantId);
-    const broadcastDeadlineMs = assignmentForDeadline?.deadlineEpochMs || this.broadcastDeadlineMs;
+    const deadlines = [assignmentForDeadline?.deadlineEpochMs, this.broadcastDeadlineMs, this.now() + this.capMs].filter((value) => Number.isSafeInteger(value) && value > 0);
+    const broadcastDeadlineMs = deadlines.length ? Math.min(...deadlines) : null;
     if (!Number.isSafeInteger(broadcastDeadlineMs) || broadcastDeadlineMs <= this.now() + 3000)
       throw new Error("Approved broadcast deadline unavailable/expired");
     let appId = body.appId;

@@ -128,3 +128,9 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - The 6 s native liveness lease is separate from the fixed approved broadcast deadline: Linux start returns `leaseExpiresAt` (liveness) and `broadcastDeadlineMs` (config seconds); the Scheduler emits assignment `deadlineEpochMs`; grants are bounded by the broadcast deadline and reserved allowance, not the heartbeat. Heartbeat renew extends only liveness; no rolling of the approved session end.
 - Restored formal 15-slot real Scheduler/SQLite fixture with advancing clock: initial grant, claim, retirement, renewal with new charge/UID, charges≥2, old retired/new reserved. Failing diagnostics retained during development; test now passes and is not deleted.
 - JS focused 18/18; formal test adds a fifth readiness test -> 19/19. Python 42 (40 pass/2 skip).
+
+## §177 actual demand-to-grant closure
+
+- Restored formal fixture no longer seeds worker/viewer/charge: it runs a real 15-slot formal Scheduler, actual demand, synthetic credential resolver/control, 16 ticks to worker READY, actual mediaAssignment and viewer reservation; fixture reports appId/worker/reservation.
+- Actual serialized JS grant path consumes that assignment: grant >240 s (239000 ms observed), claim, retire, advance clock, renewal with new charge/UID; charges3, old retired/new reserved; stop command leaves workers0. No manual worker/viewer/reservation.
+- Added deadline bound `min(scheduler assignment deadlineEpochMs, native broadcastDeadlineMs, now+capMs)`; heartbeat remains 6 s liveness only. JS 19/19? (focused tests) and Python 42.

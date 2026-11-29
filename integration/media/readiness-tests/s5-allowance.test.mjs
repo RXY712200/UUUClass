@@ -74,22 +74,30 @@ test('actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new
 
 
 
-test('formal 15-slot real Scheduler/SQLite advancing-clock grant/renewal',{timeout:15000},async t=>{
+test('formal 15-slot real Scheduler/SQLite actual demand->ready->assignment->grant->renew->stop',{timeout:15000},async t=>{
   const dir=mkdtempSync(join(tmpdir(),'uuu-s5-formal-'));
   const child=spawn(process.env.UUU_TEST_PYTHON||'python',['-u',fileURLToPath(new URL('../../../modules/server-media/tests/s5_formal_fixture.py',import.meta.url)),join(dir,'ledger')],{windowsHide:true,stdio:['pipe','pipe','pipe']});
   const exited=once(child,'close');let errors='';child.stderr.on('data',b=>{errors+=b.toString();});
   t.after(async()=>{child.stdin.end();const d=setTimeout(()=>child.kill(),3000);try{await exited;}finally{clearTimeout(d);rmSync(dir,{recursive:true,force:true});}});
-  const agent=new LinuxMediaAgent({mode:'no-room'});agent.process=child;agent.pending=new Map();agent.on('event',e=>{if(e.data?.event==='grantRefused')console.error('GRANT_REFUSED '+JSON.stringify(e.data));});
+  const agent=new LinuxMediaAgent({mode:'no-room'});agent.process=child;agent.pending=new Map();
   let readyResolve;const ready=new Promise(r=>{readyResolve=r;});let buffer='';
   child.stdout.on('data',b=>{buffer+=b;let i;while((i=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,i);buffer=buffer.slice(i+1);const e=JSON.parse(line);if(e.event==='fixtureReady')readyResolve(e);else agent.event(e);}});
   const context=await Promise.race([ready,exited.then(()=>{throw Error('Formal fixture failed: '+errors);})]);
-  let now=context.now;const issued=[];const provider={kind:'synthetic-fixture',async issue(r){const u='formal-u'+issued.length;issued.push(u);return {appId:r.appId,roomId:'synthetic',userId:u,streamId:'publisher-stream',token:'NOT-A-VALID-RTC-TOKEN',expiresAtMs:r.expiresAtMs,privileges:r.role==='viewer'?['subscribe']:['publish']};},async retire(r){return {operationId:r.operationId,confirmed:true,reentryBlockedUntilMs:r.banUntilMs};}};
-  const authority=new LiveGrantAuthority({now:()=>now,profile:{mode:'synthetic-fixture',ownerApproved:true,providerContractApproved:true,accountPolicyApproved:true,assetRightsApproved:true,approvalId:'OFFLINE'},allowance:agent.allowance(),provider});
-  const ctx=()=>({binding:{...context.binding},role:'viewer',workerId:context.worker,classroomActive:true,broadcastActive:true,teacherApproved:true,authorityUntilMs:now+60000,isCurrent:()=>true});
-  const first=await authority.issue(ctx());authority.claim(first,context.binding,'viewer');await authority.retire(first.id,context.binding,{localStopped:true});
+  assert.equal(context.workers,1);
+  assert.equal(context.appId,"app-01");
+  assert.ok(context.reservation);
+  let now=context.now;const issued=[];
+  const provider={kind:'synthetic-fixture',async issue(r){const u='formal-u'+issued.length;issued.push(u);return {appId:r.appId,roomId:'synthetic',userId:u,streamId:'publisher-stream',token:'NOT-A-VALID-RTC-TOKEN',expiresAtMs:r.expiresAtMs,privileges:r.role==='viewer'?['subscribe']:['publish']};},async retire(r){return {operationId:r.operationId,confirmed:true,reentryBlockedUntilMs:r.banUntilMs};}};
+  const authority=new LiveGrantAuthority({now:()=>now,profile:{mode:'synthetic-fixture',ownerApproved:true,providerContractApproved:true,accountPolicyApproved:true,assetRightsApproved:true,approvalId:'OFFLINE'},allowance:agent.allowance(),provider,capMs:300000});
+  const ctx=()=>({binding:{...context.binding},role:'viewer',workerId:context.worker,classroomActive:true,broadcastActive:true,teacherApproved:true,authorityUntilMs:now+240000,isCurrent:()=>true});
+  const first=await authority.issue(ctx());
+  assert.ok(first.expiresAtMs-now>120000,'normal-duration grant exceeds the 6s heartbeat');
+  authority.claim(first,context.binding,'viewer');await authority.retire(first.id,context.binding,{localStopped:true});
   now=(await agent.command({op:'advance',ms:1000})).result.now;
   const second=await authority.issue({...ctx(),renewal:true});
   assert.notEqual(second.id,first.id);assert.notEqual(second.rtc.userId,first.rtc.userId);
-  const state=(await agent.command({op:'inspect'})).result;assert.ok(state.charges>=2);assert.ok(state.grants.filter(g=>g[1]==='retired').length>=1);assert.ok(state.grants.filter(g=>g[1]==='reserved').length>=1);
-  console.log('S5_FORMAL15 '+JSON.stringify({fixtureOnly:true,actualFormalScheduler:true,actualSQLite:true,advancingClock:true,charges:state.charges,rtcJoined:false}));
+  const state=(await agent.command({op:'inspect'})).result;
+  assert.equal(state.charges>=2,true);assert.equal(state.grants.filter(g=>g[1]==='retired').length>=1,true);assert.equal(state.grants.filter(g=>g[1]==='reserved').length>=1,true);
+  const stopped=(await agent.command({op:'stop'})).result;assert.equal(stopped.workers,0);
+  console.log('S5_FORMAL15 '+JSON.stringify({fixtureOnly:true,actualSchedulerDemand:true,actualWorkerReady:true,actualAssignment:true,actualReservation:true,actualSQLite:true,advancingClock:true,grantMs:first.expiresAtMs-now,charges:state.charges,rtcJoined:false}));
 });
