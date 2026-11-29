@@ -94,3 +94,35 @@ Remaining concrete defects/limits:
   official issuer/renewal/retirement, full-pool credential resolution and
   per-app ledger admission, student receiver grant delivery; official provider
   permissions/rights/keys and approved allowance policy are external.
+
+
+## §156.2 formal media integration review
+
+Actual D1/D2 interface inspection found the contract gap that prevents a real
+formal path without fabricating one:
+
+- `coordinator.mjs` assignments and `view()` remain hard-coded `mode:'no-room'`
+  and carry no private receiver grant.
+- `StudentMedia` can start `GrantedReceiver` only when supplied `privateLive`
+  (port + bridge + sdkDirectory); `installRemoteStudentMedia` still has no
+  authenticated grant-delivery channel and returns a no-room state.
+- `server_agent.py` hard-requires `mode=no-room`; no provider issuer/retirement,
+  credential-map resolver, normal-duration policy or full-pool live admission is
+  implemented server-side.
+- `app-main` rejects every non-no-room config before `TeacherServerLink`.
+- `live-grants`/`privateGrantPort`/`GrantedReceiver` are real main-only
+  interfaces, but there is no trusted transport that delivers per-student grants
+  from the authenticated server to the teacher/student app.
+
+Consequently I did not remove guards or claim encode/ingest/receiver success.
+The exact missing production code is the D2-side provider/token/allowance
+authority and the D1/D2 grant-delivery message contract; external gates are
+provider rights/keys, full 15-slot credentials, approved normal-duration and
+allowance policy, VPS/TLS/frp deployment and live authorization.
+
+Local product defects completed: full 15-slot profile bound, explicit
+merge/replace profile import, packaged updater menu/lock, held reservation,
+student dirty Save/Don't Save/Cancel before proxy teardown, role-correct About,
+student hidden maintenance verifier path. Actual local GUI verified teacher and
+student role launch/About; full classroom automation was stopped when a native
+dialog blocked the automation, so no false end-to-end claim is made.
