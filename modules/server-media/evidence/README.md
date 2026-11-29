@@ -36,6 +36,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s4-nscale-offline.txt` | No-room N=3/N=5 fanout, slow-peer, memory refusal and diagnostics |
 | `s4-live-three-20261129T1112/` | Three-AppId live: 117/117/117, three 109-frame decodes, graceful receiver exits |
 | `s5-dynamic-lifecycle.txt` | No-room zero->one->three demand starts, drain, resources and limits |
+| `s5-integrated.txt` | S.5 policy tests, native generation ACK/slot reuse and limits |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |

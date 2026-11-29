@@ -427,7 +427,7 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
 
 int main(int argc, char** argv) {
     std::string cert, key, ca, client_cn = "teacher-test", ready_file;
-    std::string worker_binary, worker_configs_csv, worker1_config, worker2_config, control_file;
+    std::string worker_binary, worker_configs_csv, worker1_config, worker2_config, control_file, control_ack;
     std::string worker1, worker2;
     int port = 19449, max_seconds = 60, worker_count = 0;
     int delay1_ms = 0, delay2_ms = 0;
@@ -455,6 +455,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--seconds") && i + 1 < argc) max_seconds = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ready-file") && i + 1 < argc) ready_file = argv[++i];
         else if (!std::strcmp(argv[i], "--control-file") && i + 1 < argc) control_file = argv[++i];
+        else if (!std::strcmp(argv[i], "--control-ack") && i + 1 < argc) control_ack = argv[++i];
     }
     std::vector<std::string> configs;
     if (!worker_configs_csv.empty()) {
@@ -625,27 +626,51 @@ int main(int argc, char** argv) {
         if (!cf) return;
         cf.seekg(static_cast<std::streamoff>(control_offset));
         std::string line;
+        auto ack = [&](uint64_t gen, const std::string& op, const std::string& id, const std::string& status) {
+            if (control_ack.empty()) return;
+            std::ofstream out(control_ack, std::ios::app);
+            out << "ACK " << gen << " " << op << " " << id << " " << status << "\n";
+        };
         while (std::getline(cf, line)) {
             const auto pos = cf.tellg();
             if (pos >= 0) control_offset = static_cast<uint64_t>(pos);
-            if (line.rfind("ADD ", 0) == 0) {
-                if (workers.size() >= 15) { std::cerr << "control worker cap reached\n"; continue; }
+            std::istringstream iss(line);
+            std::string cmd, first, id;
+            uint64_t gen = 0;
+            iss >> cmd >> first;
+            if (first.find_first_not_of("0123456789") == std::string::npos) {
+                gen = std::strtoull(first.c_str(), nullptr, 10);
+                iss >> id;
+            } else {
+                id = first;
+            }
+            if (cmd == "ADD") {
+                if (id.empty()) { ack(gen, "ADD", "", "BAD-ID"); continue; }
+                if (workers.size() >= 15) { ack(gen, "ADD", id, "CAP"); continue; }
+                bool duplicate_alive = false;
+                for (auto& existing : workers) {
+                    if (existing->id == id) {
+                        if (existing->alive.load()) duplicate_alive = true;
+                        else { stop_worker(*existing); existing.reset(); }
+                    }
+                }
+                workers.erase(std::remove_if(workers.begin(), workers.end(), [](const auto& p){ return !p; }), workers.end());
+                if (duplicate_alive) { ack(gen, "ADD", id, "DUPLICATE"); continue; }
                 auto w = std::make_unique<Worker>();
-                w->id = line.substr(4);
-                if (w->id.empty()) continue;
-                bool duplicate = false;
-                for (auto& existing : workers) if (existing->id == w->id) duplicate = true;
-                if (duplicate) { std::cerr << "duplicate worker id\n"; continue; }
-                if (!spawn_worker(*w, worker_binary, std::string(), false, 0)) { std::cerr << "control ADD spawn failed\n"; continue; }
+                w->id = id;
+                if (!spawn_worker(*w, worker_binary, std::string(), false, 0)) { ack(gen, "ADD", id, "FAIL"); continue; }
                 sample_worker_resources(*w, true);
                 workers.push_back(std::move(w));
-                std::cout << "control: ADD " << workers.back()->id << "\n";
-            } else if (line.rfind("DRAIN ", 0) == 0) {
-                const std::string id = line.substr(6);
-                for (auto& w : workers) if (w->id == id) { sample_worker_resources(*w, false); stop_worker(*w); std::cout << "control: DRAIN " << id << "\n"; }
-            } else if (line == "STOP") {
+                ack(gen, "ADD", id, "READY");
+            } else if (cmd == "DRAIN") {
+                bool found = false;
+                for (auto& w : workers) if (w->id == id) { sample_worker_resources(*w, false); stop_worker(*w); found = true; }
+                ack(gen, "DRAIN", id, found ? "STOPPED" : "UNKNOWN");
+            } else if (cmd == "STOP") {
                 control_stop = true;
-                std::cout << "control: STOP\n";
+                ack(gen, "STOP", id, "OK");
+            } else {
+                ack(gen, "UNKNOWN", id, "ERROR");
             }
         }
         cf.clear(); cf.seekg(0, std::ios::end);

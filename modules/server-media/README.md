@@ -4,36 +4,36 @@ Finite research module for the server-first RTC route. It does not implement a p
 
 ## Contents
 
-- `docs/RESEARCH.md` — verified SDK versions/hashes, API surface, compatibility matrix, executed vs unexecuted probes.
-- `docs/S2.md` — one-application harness, local config path, offline results, live authorization gate.
-- `docs/S3.md` — Linux encoded relay design, TLS ingest, VPS/live gate.
-- `docs/S4.md` — measured multi-engine capacity, memory-only controller and next gate.
-- `docs/S4_TWO_APP_RUN.md` — bounded two-AppId lifecycle plan and inputs.
-- `docs/S4_SCALE_PLAN.md` — configurable N-worker staged 3/5 AppId plan.
-- `docs/INGEST_PROTOCOL.md` — S.3 framing and handshake.
-- `docs/S3_VPS_CHECKLIST.md` — bounded deployment and resource checklist.
-- `docs/INTEGRATION.md` — S.2 readiness gates and P module mapping.
-- `docs/DEPENDENCIES_AND_OWNER_CHECKLIST.md` — local dependencies, owner decisions, what needs AppId/VPS.
-- `docs/RIGHTS.md` — vendor rights status.
-- `probes/encoded_frame_probe.cpp` — minimal official-SDK header/compile probe.
-- `src/s2_rtc_probe.cpp` — one-room publisher/receiver/`--check` harness.
-- `src/s3_wire.*`, `src/s3_queue.*` — S.3 framing and bounded queue.
-- `src/s3_sender.mjs` — teacher-side TLS 1.3 ingest sender.
-- `src/s3_relay.cpp` — Linux encoded relay (RTC SDK + OpenSSL).
-- `src/s4_engine_probe.cpp` — engine-only capacity probe (no room join).
-- `src/s4_controller.mjs` — memory-only admission, AppId selection/quota and presence state.
-- `src/s4_fanout.mjs`, `src/s4_supervisor.mjs` — immutable fanout and isolated fake worker processes.
-- `src/s4_native_supervisor.cpp`, `src/s4_worker.cpp` — native one-ingress/two-worker executable path.
-- `scripts/build-s4-native.sh` — native supervisor/worker build and loader checks.
-- `scripts/s4-external-guard.sh`, `scripts/s4-two-app-preflight.ps1`, `scripts/s4-receiver-guard.ps1` — bounded live prep, config validation and receiver process-tree deadlines without joining.
-- `tests/s3_wire_test.cpp`, `tests/mock-s3-relay.mjs` — offline S.3 tests.
-- `scripts/fetch-sdk.ps1` — reproducible archive fetch and SHA256 verification.
-- `scripts/check-sdk.ps1` — header/API/DLL layout check.
-- `scripts/build-s2-windows.ps1` — MSVC link/load/config check.
-- `scripts/build-s2-linux.sh` — Ubuntu link/load/config check.
-- `scripts/generate-fixture.ps1` — deterministic H.264 Annex-B fixture.
-- `scripts/decode-received.ps1` — post-run received-stream still extraction.
-- `evidence/` — raw sanitized outputs.
+- `docs/RESEARCH.md` 鈥?verified SDK versions/hashes, API surface, compatibility matrix, executed vs unexecuted probes.
+- `docs/S2.md` 鈥?one-application harness, local config path, offline results, live authorization gate.
+- `docs/S3.md` 鈥?Linux encoded relay design, TLS ingest, VPS/live gate.
+- `docs/S4.md` 鈥?measured multi-engine capacity, memory-only controller and next gate.
+- `docs/S4_TWO_APP_RUN.md` 鈥?bounded two-AppId lifecycle plan and inputs.
+- `docs/S4_SCALE_PLAN.md` 鈥?configurable N-worker staged 3/5 AppId plan.
+- `docs/INGEST_PROTOCOL.md` 鈥?S.3 framing and handshake.
+- `docs/S3_VPS_CHECKLIST.md` 鈥?bounded deployment and resource checklist.
+- `docs/INTEGRATION.md` 鈥?S.2 readiness gates and P module mapping.
+- `docs/DEPENDENCIES_AND_OWNER_CHECKLIST.md` 鈥?local dependencies, owner decisions, what needs AppId/VPS.
+- `docs/RIGHTS.md` 鈥?vendor rights status.
+- `probes/encoded_frame_probe.cpp` 鈥?minimal official-SDK header/compile probe.
+- `src/s2_rtc_probe.cpp` 鈥?one-room publisher/receiver/`--check` harness.
+- `src/s3_wire.*`, `src/s3_queue.*` 鈥?S.3 framing and bounded queue.
+- `src/s3_sender.mjs` 鈥?teacher-side TLS 1.3 ingest sender.
+- `src/s3_relay.cpp` 鈥?Linux encoded relay (RTC SDK + OpenSSL).
+- `src/s4_engine_probe.cpp` 鈥?engine-only capacity probe (no room join).
+- `src/s4_controller.mjs` 鈥?memory-only admission, AppId selection/quota and presence state.
+- `src/s4_fanout.mjs`, `src/s4_supervisor.mjs` 鈥?immutable fanout and isolated fake worker processes.
+- `src/s4_native_supervisor.cpp`, `src/s4_worker.cpp` 鈥?native one-ingress/two-worker executable path.
+- `scripts/build-s4-native.sh` 鈥?native supervisor/worker build and loader checks.
+- `scripts/s4-external-guard.sh`, `scripts/s4-two-app-preflight.ps1`, `scripts/s4-receiver-guard.ps1` 鈥?bounded live prep, config validation and receiver process-tree deadlines without joining.
+- `tests/s3_wire_test.cpp`, `tests/mock-s3-relay.mjs` 鈥?offline S.3 tests.
+- `scripts/fetch-sdk.ps1` 鈥?reproducible archive fetch and SHA256 verification.
+- `scripts/check-sdk.ps1` 鈥?header/API/DLL layout check.
+- `scripts/build-s2-windows.ps1` 鈥?MSVC link/load/config check.
+- `scripts/build-s2-linux.sh` 鈥?Ubuntu link/load/config check.
+- `scripts/generate-fixture.ps1` 鈥?deterministic H.264 Annex-B fixture.
+- `scripts/decode-received.ps1` 鈥?post-run received-stream still extraction.
+- `evidence/` 鈥?raw sanitized outputs.
 
 ## Run
 

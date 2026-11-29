@@ -1,0 +1,52 @@
+# S.5 integrated control evidence — 2026-11-29
+
+Status: **offline integrated control core; no live RTC.**
+
+## Python policy/integration tests
+
+Command:
+
+```text
+python -m unittest discover -s modules/server-media/tests -p "test_s5_runtime.py"
+```
+
+Result: **5 tests OK** (memory freshness/reserve/pressure, config schema,
+durable ledger idempotency/restart/budget, presence delivery/generation/timeout,
+generation ACK control and slot reuse).
+
+## Actual native control ACK
+
+Supervisor started with zero workers and `--control-file/--control-ack`; one
+sender streamed the real H.264 fixture. Commands and actual ACKs:
+
+```text
+ADD 1 worker-1    -> ACK 1 ADD worker-1 READY
+DRAIN 2 worker-1  -> ACK 2 DRAIN worker-1 STOPPED
+ADD 3 worker-1    -> ACK 3 ADD worker-1 READY
+```
+
+Actual worker received 12 frames before drain/add; all exits 0; supervisor
+exit 0; no listener or worker survived. This proves generation-tagged
+request/ACK and slot reuse through real native processes.
+
+## Earlier dynamic lifecycle evidence
+
+`s5-dynamic-lifecycle.txt`: zero -> worker-1 -> worker-2/3 -> DRAIN worker-2
+while 204 frames streamed; ACK/hash counts 159/56/129; exits 0; late workers
+synchronized on IDR.
+
+## Source hashes
+
+```text
+1222C8C42F74CD4BFF150DCDC000BF1C77DA43248B030821FCB419F50DC9BFAE  src/s4_native_supervisor.cpp
+77B5B78BE1AAA525FBB8B2D90571DF13F7EEE7625B27A167394B799330738E5B  src/s5_runtime.py
+F159F1FB9EDFD325E4B9A7CA697E0ABF5E62073865B7E0F246BE370C1CDE86FF  tests/test_s5_runtime.py
+```
+
+## Remaining
+
+- S.6 authority event adapter and actual classroom viewer assignment are not
+  implemented here.
+- The Python controller is not yet deployed next to the VPS supervisor; its
+  native ACK path was exercised by direct control-file commands.
+- No live RTC, credentials, public listener or purchase.
