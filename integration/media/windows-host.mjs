@@ -7,6 +7,8 @@ import {WindowsRTCBridge} from '../../modules/local-screen-media/src/rtc-bridge.
 import {EncodedReceiver} from '../../modules/local-screen-media/src/receiver.mjs';
 import {Player} from '../../modules/local-screen-media/src/player.mjs';
 import {EmbeddedSurface} from './embedded-surface.mjs';
+import {GrantedReceiver} from './live-receiver.mjs';
+import {sameBinding} from './live-grants.mjs';
 
 export class TeacherScreenSource extends EventEmitter {
   constructor(){super();this.catalog=new LocalMediaController();}
@@ -24,14 +26,28 @@ export class TeacherScreenSource extends EventEmitter {
 }
 // Main-only receiver. No token/config travels through renderer preload.
 export class StudentMedia {
-  constructor({present,helperPath,leaseMs=6000}){this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();}
-  apply(view){this.serial=this.serial.catch(()=>{}).then(()=>this.update(view));return this.serial;}
+  constructor({present,helperPath,leaseMs=6000,privateLive}={}){
+    this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();
+    if(privateLive){
+      const bridgeFactory=privateLive.bridgeFactory||(({maxMs})=>new WindowsRTCBridge({helperPath,receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(present)})}),maxMs}));
+      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onStatus:status=>{this.status=status;}});
+    }
+  }
+  apply(view){
+    const revision=this.revision=(this.revision||0)+1;
+    if(view?.mustStop||!view?.assignment||view.mode==='no-room')void this.live?.stop().catch(()=>{});
+    this.serial=this.serial.catch(()=>{}).then(()=>revision===this.revision?this.update(view):undefined);return this.serial;
+  }
   async update(view){
     this.lastAt=performance.now();
     if(view?.mustStop||!view?.assignment){await this.stop();return;}
     // No real RTC grant/credentials exist in the initial composition contract.
     // Never silently substitute the synthetic fixture for teacher video.
-    if(view.mode==='no-room'){this.status='assigned-no-room';return;}
+    if(view.mode==='no-room'){await this.live?.stop();this.status='assigned-no-room';return;}
+    if(this.live){
+      if(this.live.bridge&&sameBinding(this.live.grant?.binding,view.privateBinding))return;
+      await this.live.start(view.privateBinding);return;
+    }
     throw Error('Live receiver grant provisioning not established');
   }
   async fixtureStart({broadcast,generation,maxMs=12000}){
@@ -44,6 +60,6 @@ export class StudentMedia {
     this.status='fixture-helper-starting';await this.bridge.start();this.status='fixture-helper-ready';
   }
   fixtureFrame(frame,key){return key===this.key&&this.bridge?.offerFixtureAU(frame);}
-  async tick(){if(this.bridge&&performance.now()-this.lastAt>this.leaseMs)await this.stop();}
-  async stop(){const b=this.bridge;this.bridge=null;this.key=null;this.status='stopped';if(b)await b.stop({abort:true});}
+  async tick(){if((this.bridge||this.live)&&performance.now()-this.lastAt>this.leaseMs)await this.stop();}
+  async stop(){const b=this.bridge;this.bridge=null;this.key=null;this.status='stopped';try{if(b)await b.stop({abort:true});}finally{await this.live?.stop();}}
 }

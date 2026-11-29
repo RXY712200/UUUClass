@@ -1,0 +1,29 @@
+✔ default and incomplete account/provider configuration remain disabled (1.7363ms)
+✔ private authenticated grant drives actual B start options; readiness is not playback (1.2908ms)
+✔ claimed grant uses stored metadata, rejects replay, wrong scope and expired grant (0.2738ms)
+✔ uncertain allowance blocks issuance before token creation (0.193ms)
+✔ unconfirmed retirement retains charge, disables replacement and ignores late playback (0.2849ms)
+✔ generation replacement is break-before-make, duplicate retirement settles once (0.447ms)
+✔ stop during private delivery prevents late helper launch (2.7957ms)
+✔ authority lost during issuance refuses delivery and leaves reservation charged (0.2115ms)
+✔ receiver deadline stops helper independently of further classroom updates (69.8786ms)
+✔ invalid provider scope/role and expired receiver input never launch helper (0.7227ms)
+✔ publisher contract stays distinct from student subscription (0.2334ms)
+✔ retirement during issuance cannot resurrect a grant (0.548ms)
+✔ queued obsolete view cannot launch after synchronous mustStop (0.8105ms)
+✔ synthetic credentials cannot invoke the real native bridge (0.0904ms)
+✔ StudentMedia optional private path preserves heartbeat, fences stop; default refuses live (0.2693ms)
+✔ production main gate and staged import closure remain explicit; no preload grant API (0.8494ms)
+✔ 128.1 rejects missing/non-integer coverage and mismatched reservation metadata before issue (0.9ms)
+✔ 128.1 deferred reservation rechecks authority, active flags, binding and deadline before issue (0.3549ms)
+✔ 128.1 retirement during reserve returns unconfirmed and prevents issuer invocation (0.1394ms)
+✔ 128.1 affirmative retirement cannot settle ahead of an outstanding issuer response (0.8584ms)
+✔ 128.1 unknown issuer outcome and uncertain local stop never settle (0.2115ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 159.1501

@@ -1,0 +1,31 @@
+✔ default and incomplete account/provider configuration remain disabled (1.4185ms)
+✔ private authenticated grant drives actual B start options; readiness is not playback (1.3243ms)
+✔ claimed grant uses stored metadata, rejects replay, wrong scope and expired grant (0.2821ms)
+✔ uncertain allowance blocks issuance before token creation (0.1746ms)
+✔ unconfirmed retirement retains charge, disables replacement and ignores late playback (0.2791ms)
+✔ generation replacement is break-before-make, duplicate retirement settles once (0.4222ms)
+✔ stop during private delivery prevents late helper launch (2.9556ms)
+✔ authority lost during issuance refuses delivery and leaves reservation charged (0.2226ms)
+✔ receiver deadline stops helper independently of further classroom updates (65.5572ms)
+✔ invalid provider scope/role and expired receiver input never launch helper (0.5894ms)
+✔ publisher contract stays distinct from student subscription (0.1722ms)
+✔ retirement during issuance cannot resurrect a grant (0.4885ms)
+✔ queued obsolete view cannot launch after synchronous mustStop (0.7799ms)
+✔ synthetic credentials cannot invoke the real native bridge (0.086ms)
+✔ StudentMedia optional private path preserves heartbeat, fences stop; default refuses live (0.2383ms)
+✔ production main gate and staged import closure remain explicit; no preload grant API (0.6316ms)
+✔ explicit open/start, authenticated student demand and stale broadcast refusal (14.2533ms)
+✔ 30+10 system idle stops only broadcast, no automatic resume (4.2804ms)
+✔ teacher lease ends classroom immediately, quota stops only media (10.2571ms)
+✔ automatic check is after media fence; manual check does not stop media (91.3747ms)
+STAGED_ROLE {"ok":true,"role":"teacher","actualStagedMain":true,"actualPreload":true,"dynamicImportClosure":true,"electronAPI":"fixture-not-GUI","handlers":["retrieve-material","read-local-image","app-version","is-remote-student","apply-window-policy","media-frame-ack","media-control","command","send-image","import-roster","thumbnail","review","transport","join-bundle","export-join","student","local-open","local-save","local-save-as","local-discard"],"rendererScriptsParsed":true,"intervals":2}
+STAGED_ROLE {"ok":true,"role":"student","actualStagedMain":true,"actualPreload":true,"dynamicImportClosure":true,"electronAPI":"fixture-not-GUI","handlers":["retrieve-material","read-local-image","app-version","is-remote-student","apply-window-policy","media-control","command","join-status","import-join","pending-archive","dismiss-pending","import-roster","thumbnail","review","student","join-bundle","export-join","local-open","local-save","local-save-as","local-discard"],"rendererScriptsParsed":true,"intervals":1}
+✔ actual staged product main/preload imports and role handlers coexist (4861.9143ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4926.286
