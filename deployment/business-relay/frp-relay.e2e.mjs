@@ -16,6 +16,7 @@ const { Classroom } = require("../../domain.cjs");
 const { Gateway } = require("../../gateway.cjs");
 const TLS = "integration/fixtures/tls";
 const OTHER_CERT = "integration/fixtures/tls/other-cert.pem";
+const CONTROL_TLS = "deployment/business-relay/fixtures";
 const FRP_DIR = process.env.FRP_DIR || ".local/frp/frp_0.72.0_windows_amd64";
 const frpsExe = path.resolve(FRP_DIR, "frps.exe");
 const frpcExe = path.resolve(FRP_DIR, "frpc.exe");
@@ -55,7 +56,10 @@ async function stop(proc) {
   if (!proc || proc.p.exitCode !== null) return;
   proc.p.kill("SIGTERM");
   await new Promise((r) => { proc.p.once("exit", r); setTimeout(r, 3000); });
-  if (proc.p.exitCode === null) proc.p.kill("SIGKILL");
+  if (proc.p.exitCode === null) {
+    proc.p.kill("SIGKILL");
+    await new Promise((r) => { proc.p.once("exit", r); setTimeout(r, 2000); });
+  }
 }
 
 class MemoryCredentialStore {
@@ -87,12 +91,14 @@ test("actual frp loopback relay carries C2 join, draft and submit", async (t) =>
   const host = await startTeacherTransport({ authority, port: 0, tls });
   const token = "frp-test-token";
   const frpsCfg = path.join(dir, "frps.toml");
-  fs.writeFileSync(frpsCfg, `bindAddr = "127.0.0.1"\nbindPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.force = true\n`);
+  fs.writeFileSync(frpsCfg, `bindAddr = "127.0.0.1"\nbindPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.force = true\ntransport.tls.certFile = "${path.resolve(CONTROL_TLS, "control-server.pem").replaceAll("\\", "/")}"\ntransport.tls.keyFile = "${path.resolve(CONTROL_TLS, "control-server-key.pem").replaceAll("\\", "/")}"\nallowPorts = [{ start = ${remotePort}, end = ${remotePort} }]\n`);
   const frpcCfg = path.join(dir, "frpc.toml");
-  fs.writeFileSync(frpcCfg, `serverAddr = "127.0.0.1"\nserverPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.enable = true\n\n[[proxies]]\nname = "c2-route"\ntype = "tcp"\nlocalIP = "127.0.0.1"\nlocalPort = ${host.port}\nremotePort = ${remotePort}\n`);
+  fs.writeFileSync(frpcCfg, `serverAddr = "127.0.0.1"\nserverPort = ${controlPort}\nauth.method = "token"\nauth.token = "${token}"\ntransport.tls.enable = true\ntransport.tls.trustedCaFile = "${path.resolve(CONTROL_TLS, "control-ca.pem").replaceAll("\\", "/")}"\ntransport.tls.serverName = "127.0.0.1"\n\n[[proxies]]\nname = "c2-route"\ntype = "tcp"\nlocalIP = "127.0.0.1"\nlocalPort = ${host.port}\nremotePort = ${remotePort}\n`);
   const frps = start("frps", frpsExe, frpsCfg);
+  t.after(() => stop(frps));
   assert.ok(await waitPort(controlPort), "frps control listener: " + frps.log());
   const frpc = start("frpc", frpcExe, frpcCfg);
+  t.after(() => stop(frpc));
   let frpc2 = null;
   assert.ok(await waitPort(remotePort, 10000), "frpc route listener: " + frpc.log());
   const certificatePem = fs.readFileSync(path.join(TLS, "teacher-cert.pem"), "utf8");

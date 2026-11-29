@@ -25,10 +25,10 @@ the official release. Set `FRP_DIR` to the extracted directory.
 
 ```powershell
 $env:FRP_DIR = "$PWD\.local\frp\frp_0.72.0_windows_amd64"
-node --test --test-force-exit --test-timeout=40000 deployment\business-relay\frp-relay.test.mjs
+node --test --test-timeout=60000 deployment\business-relay\frp-relay.e2e.mjs
 ```
 
-Observed: **1 test passed**, ~10.8 s. The test starts actual `frps.exe` and
+Observed: **1 test passed**, ~30.9 s with full owned-process cleanup (no force-exit). The test starts actual `frps.exe` and
 `frpc.exe`, uses token auth and frp control TLS, joins a student through the
 reverse route, drafts and submits, starts a wrong-token frpc (route remains
 unreachable), stops/restarts frpc on the same route, and retries admission with

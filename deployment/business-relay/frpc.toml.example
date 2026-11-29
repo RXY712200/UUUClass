@@ -1,24 +1,17 @@
-# frpc production template (Windows teacher host) — placeholders only
-
-```toml
-serverAddr = "<relay-host>"
+# Windows teacher frpc template — comments only; replace placeholders.
+serverAddr = "relay.example.invalid"
 serverPort = 7000
 
 auth.method = "token"
 auth.token = "<relay-registration-secret>"
 
-# TLS between frpc and frps; this is separate from teacher end-to-end TLS.
 transport.tls.enable = true
+transport.tls.trustedCaFile = "C:/ProgramData/UUUClass/relay/control-ca.pem"
+transport.tls.serverName = "relay.example.invalid"
 
 [[proxies]]
-name = "uuuclass-<teacher>-<route>"
+name = "uuuclass-teacher-route"
 type = "tcp"
 localIP = "127.0.0.1"
 localPort = 45871
 remotePort = 45871
-```
-
-- `localPort` is the teacher's loopback classroom transport port.
-- `remotePort` is the student-facing route port from the join bundle.
-- Stop frpc to revoke the route; rotate the join bundle and token as required.
-- No inbound listener is opened on the teacher host.

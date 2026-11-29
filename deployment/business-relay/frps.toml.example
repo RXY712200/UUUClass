@@ -1,26 +1,12 @@
-# frps production template (Linux) — placeholders only
-
-```toml
+# Linux frps template — comments only; replace placeholders before use.
 bindAddr = "0.0.0.0"
 bindPort = 7000
 
 auth.method = "token"
 auth.token = "<relay-registration-secret>"
 
-# Require TLS for the frpc control channel.
 transport.tls.force = true
+transport.tls.certFile = "/etc/uuuclass/relay/control-server.pem"
+transport.tls.keyFile = "/etc/uuuclass/relay/control-server-key.pem"
 
-# Keep the student route range explicit; the teacher route uses one port.
 allowPorts = [{ start = 45000, end = 45999 }]
-
-log.to = "console"
-log.level = "info"
-```
-
-Provisioning:
-- Owner creates a high-entropy registration token and stores it outside the repo.
-- frps listens only on the approved relay interface; the control port and route
-  range are firewall-restricted by the deployment owner.
-- Run as an unprivileged dedicated account, not root.
-- The student route is byte-transparent; teacher TLS terminates only in the
-  teacher process.

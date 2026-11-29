@@ -5,8 +5,8 @@
 - Upstream: frp v0.72.0 Windows amd64, Apache-2.0
 - Environment: Windows, Node v24.21.0, loopback only
 - Command:
-  `node --test --test-force-exit --test-timeout=40000 deployment\business-relay\frp-relay.test.mjs`
-- Result: **1 test passed / 0 failed**, duration ~10.8 s.
+  `node --test --test-timeout=60000 deployment\business-relay\frp-relay.e2e.mjs`
+- Result: **1 test passed / 0 failed**, duration ~30.9 s with full cleanup.
 - Actual components: `frps.exe`, `frpc.exe`, real C2 authority, teacher TLS
   transport, real Socket.IO student.
 - Verified: join/draft/submit through frp; wrong teacher cert refused;
@@ -17,7 +17,7 @@
 - Cleanup: only test-owned frps/frpc/teacher processes were stopped; temp
   synthetic data removed.
 - frps/frpc process logs are captured by the test only on assertion failure;
-  the successful raw node test log is in `frp-relay-test.log`.
+  the successful raw node test log is in `frp-relay-e2e.log`; the test uses a separate disposable control CA/server identity and restricted `allowPorts`.
 
 ## Hashes
 

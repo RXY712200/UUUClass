@@ -5,7 +5,8 @@ param(
 $ErrorActionPreference = "Stop"
 if (-not (Test-Path -LiteralPath $Config)) { throw "frpc config missing" }
 if (-not (Get-Command $Frpc -ErrorAction SilentlyContinue)) { throw "frpc executable missing" }
-$proc = Start-Process -FilePath $Frpc -ArgumentList @("-c", (Resolve-Path $Config)) -PassThru -NoNewWindow
+$resolved = (Resolve-Path -LiteralPath $Config).Path
+$proc = Start-Process -FilePath $Frpc -ArgumentList @("-c", "`"$resolved`"") -PassThru -NoNewWindow
 try {
   Wait-Process -Id $proc.Id
   exit $proc.ExitCode
