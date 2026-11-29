@@ -148,6 +148,9 @@ function fakeApp() {
     once(event, handler) {
       handlers[event] = handler;
     },
+    removeListener(event, handler) {
+      if (handlers[event] === handler) delete handlers[event];
+    },
     quit() {
       this.quitCalled = true;
     },
@@ -194,7 +197,10 @@ test("a reservation prepares shutdown, commits only on will-quit, and refuses ot
     actions: {
       check: async () => ({
         action: "restart",
-        commitShutdown: () => calls.push("commit"),
+        commitShutdown: () => {
+          calls.push("commit");
+          return true;
+        },
         cancelShutdown: () => calls.push("cancel"),
       }),
     },
@@ -234,4 +240,72 @@ test("a reservation prepares shutdown, commits only on will-quit, and refuses ot
   assert.ok(!calls.includes("refused-commit"));
   assert.equal(refusedApp.quitCalled, false);
   delete globalThis.__uuuclassReserveUpdate;
+});
+
+
+test("prevented quit, watchdog and failed commit return a cancelled outcome", async () => {
+  async function scenario(handlerOverride, timeout = 8000) {
+    const app = fakeApp();
+    const calls = [];
+    globalThis.__uuuclassReserveUpdate = () => ({
+      valid: async () => true,
+      prepareQuit: async () => true,
+      release: () => calls.push("release"),
+    });
+    const lifecycle = createUpdateLifecycle({
+      app,
+      dialog: fakeDialog(),
+      role: "teacher",
+      dir: ".",
+      canUpdate: () => true,
+      shutdownTimeoutMs: timeout,
+      actions: {
+        check: async () => {
+          const result = {
+            action: "restart",
+            commitShutdown: () => {
+              calls.push("commit");
+              return handlerOverride === "commit-false" ? false : true;
+            },
+            cancelShutdown: () => calls.push("cancel"),
+          };
+          if (handlerOverride === "missing") delete result.commitShutdown;
+          return result;
+        },
+      },
+    });
+    const pending = lifecycle.checkManual();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    if (handlerOverride === "prevented") app.handlers["will-quit"]({ defaultPrevented: true });
+    if (handlerOverride === "commit-false") app.handlers["will-quit"]({ defaultPrevented: false });
+    if (handlerOverride === "missing") {
+      const result = await pending;
+      delete globalThis.__uuuclassReserveUpdate;
+      return { result, calls, app };
+    }
+    const result = await pending;
+    delete globalThis.__uuuclassReserveUpdate;
+    return { result, calls, app };
+  }
+
+  const prevented = await scenario("prevented");
+  assert.equal(prevented.result.action, "enter");
+  assert.equal(prevented.result.reason, "shutdown-cancelled");
+  assert.ok(prevented.calls.includes("cancel"));
+  assert.ok(!prevented.calls.includes("commit"));
+
+  const timeout = await scenario(null, 40);
+  assert.equal(timeout.result.reason, "shutdown-timeout");
+  assert.ok(timeout.calls.includes("cancel"));
+  assert.equal(timeout.app.handlers["will-quit"], undefined, "stale listener removed");
+  assert.ok(timeout.calls.includes("release"));
+
+  const failed = await scenario("commit-false");
+  assert.equal(failed.result.reason, "shutdown-commit-failed");
+  assert.ok(failed.calls.includes("cancel"));
+
+  const missing = await scenario("missing");
+  assert.equal(missing.result.reason, "missing-handoff");
+  assert.equal(missing.app.quitCalled, false);
+  assert.ok(missing.calls.includes("cancel"));
 });

@@ -26,7 +26,7 @@ product source was taken from the provisional PR9 branch).
 | AtomGit-only contract: exact naming/URLs, bounded per-hop redirects, redaction, retry/progress, signed manifest installer-URL match, role/arch/key checks, pre-handoff refusal | done | `atomgit-resolver.test.cjs`, `pointer-mode.test.cjs` |
 | Single update controller: startup + manual single-flight, unknown/active classroom fail-closed, recheck before handoff | done | `update-lifecycle.test.cjs`, `D1-HOOKS.md` |
 | Generic artifact: no `.uuuconfig`/private deployment file staged; public pointer/AtomGit/key only | done | `staging-check.cjs` |
-| Focused tests | 44/44 pass | `focused.log`
+| Focused tests | 45/45 pass | `focused.log`
 
 ## Actual vs simulated
 
@@ -56,3 +56,5 @@ No native NSIS, relaunch or data-preservation result is claimed.
 - §143.2: total-transfer deadline across redirects and body streaming to disk, bounded manifest stream, stalled/oversize abort with partial removal, non-443 host rejection, private `*.uuuconfig` staging guard, and the two-phase commit handshake (go only on will-quit after reservation prepareQuit; cancel watchdog; helper cancel-after-exit) are covered by the focused suite.
 
 - §146.2: commit/cancel callbacks now survive the real gate result; the lifecycle holds the attempt until commit/cancel, commits synchronously in will-quit, releases on every refusal/cancel/error, and rechecks reservation.valid() (not the reservation-blind canUpdate) before handoff. A real loopback AtomGit fixture drives gate→actions→handoff→lifecycle with a labeled helper process double (commit at will-quit, prepareQuit refusal cancels, active reservation refuses before handoff).
+
+- §147.1: terminal outcome now distinguishes committed vs cancelled/prevented/timeout/commit-failed/missing-handoff; restart/updated is returned only after a `true` commit marker in a non-prevented will-quit. Cancellation cancels the helper, releases the reservation, removes the will-quit listener and watchdog, and startup fallback returns `enter` so the intact app loads exactly once; manual cancellations show a dismissible notice. A later unrelated exit cannot commit because the listener and attempt are cancelled. Helper marker write failure and app.quit exceptions are handled explicitly.

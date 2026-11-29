@@ -21,6 +21,7 @@ function createUpdateLifecycle({
   spawnImpl,
   fsImpl,
   onProgress,
+  shutdownTimeoutMs = 8000,
 }) {
   let pendingMode = "startup";
   let reservation = null;
@@ -68,9 +69,24 @@ function createUpdateLifecycle({
     try {
       if (pending.listener && app.removeListener) app.removeListener("will-quit", pending.listener);
     } catch {}
+    pending.listener = null;
+    pending.watchdog = null;
+  }
+
+  function finish(decision) {
+    if (!pending) return;
     const resolve = pending.resolve;
-    pending = null;
-    if (resolve) resolve();
+    cleanupPending();
+    releaseReservation();
+    if (resolve) resolve(decision);
+  }
+
+  function cancelAttempt(result) {
+    if (result && typeof result.cancelShutdown === "function") {
+      try {
+        result.cancelShutdown();
+      } catch {}
+    }
   }
 
   function run(mode, manual) {
@@ -133,42 +149,59 @@ function createUpdateLifecycle({
               };
             }
           }
-          if (typeof result.commitShutdown === "function") {
-            const terminal = new Promise((resolve) => {
-              pending = { resolve, committed: false, watchdog: null, listener: null };
-            });
-            const finish = (committed) => {
-              if (!pending) return;
-              pending.committed = committed;
-              cleanupPending();
-              releaseReservation();
+          if (typeof result.commitShutdown !== "function") {
+            cancelAttempt(result);
+            return {
+              action: "enter",
+              notice: "更新准备不完整，已取消安装并进入当前版本。",
+              reason: "missing-handoff",
             };
-            pending.listener = (event) => {
-              if (event && event.defaultPrevented) {
-                if (typeof result.cancelShutdown === "function") result.cancelShutdown();
-                finish(false);
-                return;
-              }
-              pending.committed = true;
-              // Synchronous commit at the supported final quit decision; no
-              // deferred timer may race the process exit.
-              result.commitShutdown();
-              finish(true);
-            };
-            app.once("will-quit", pending.listener);
-            pending.watchdog = setTimeout(() => {
-              if (!pending || pending.committed) return;
-              if (typeof result.cancelShutdown === "function") result.cancelShutdown();
-              finish(false);
-            }, 8000);
-            
-            app.quit();
-            await terminal;
-            return result;
           }
-          releaseReservation();
-          app.quit();
-          return result;
+          const terminal = new Promise((resolve) => {
+            pending = { resolve, watchdog: null, listener: null };
+          });
+          pending.listener = (event) => {
+            if (event && event.defaultPrevented) {
+              cancelAttempt(result);
+              finish("cancelled");
+              return;
+            }
+            let committed = false;
+            try {
+              committed = result.commitShutdown() === true;
+            } catch {
+              committed = false;
+            }
+            if (!committed) {
+              cancelAttempt(result);
+              finish("commit-failed");
+              return;
+            }
+            finish("committed");
+          };
+          app.once("will-quit", pending.listener);
+          pending.watchdog = setTimeout(() => {
+            cancelAttempt(result);
+            finish("timeout");
+          }, shutdownTimeoutMs);
+          try {
+            app.quit();
+          } catch {
+            cancelAttempt(result);
+            finish("quit-failed");
+          }
+          const decision = await terminal;
+          if (decision === "committed") return result;
+          const notice =
+            decision === "commit-failed"
+              ? "更新安装标记写入失败，已取消安装并进入当前版本。"
+              : "更新安装已取消，已进入当前版本。";
+          if (manual && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+            await dialog
+              .showMessageBox({ type: "info", title: "UUUCLASS 更新", message: notice, buttons: ["确定"] })
+              .catch(() => {});
+          }
+          return { action: "enter", notice, reason: "shutdown-" + decision };
         }
         releaseReservation();
         if (manual && result && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
