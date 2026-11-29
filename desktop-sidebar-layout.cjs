@@ -34,9 +34,15 @@ const large = `<!doctype html>
     const initial = await height();
     assert.ok(initial.height >= 600, JSON.stringify(initial));
     const openStudent = async (id, name) => {
-      const pending = app.waitForEvent("window");
+      const before = new Set(app.windows());
       await teacher.getByRole("button", { name: "打开学生端", exact: true }).click();
-      const page = await pending;
+      let page = null;
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline && !page) {
+        page = app.windows().find((item) => !before.has(item) && item.url().includes("index.html"));
+        if (!page) await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      assert.ok(page, "student BrowserWindow opens");
       await page.waitForFunction(() => typeof classroom !== "undefined");
       await page.getByRole("button", { name: "加入课堂", exact: true }).click();
       await page.waitForSelector("#studentJoinDialog[open]");

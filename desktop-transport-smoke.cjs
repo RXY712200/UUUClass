@@ -138,6 +138,18 @@ async function waitFor(fn, timeout = 20000) {
       ),
       "teacher authority receives the relayed submission",
     );
+    await teacher.waitForFunction(() => {
+      const card = document.querySelector("#gallery article");
+      return card?.dataset.thumbnailSource === "uploaded";
+    }, null, {timeout: 20000});
+    const remoteThumb = await teacher.evaluate(() => {
+      const img = document.querySelector("#gallery article img");
+      return {source: img?.closest("article")?.dataset.thumbnailSource, src: img?.src, width: img?.naturalWidth, height: img?.naturalHeight};
+    });
+    assert.equal(remoteThumb.source, "uploaded");
+    assert.match(remoteThumb.src, /^data:image\/(png|jpeg);base64,/);
+    assert.equal(remoteThumb.width, 1280);
+    assert.equal(remoteThumb.height, 720);
     assert.equal(
       await student.evaluate(async () => {
         try {
@@ -158,16 +170,21 @@ async function waitFor(fn, timeout = 20000) {
 
     // Teacher revocation reaches the relayed student session.
     await teacher.evaluate(() => classroom.act("disconnect", { id: "001" }));
-    assert.ok(
-      await waitFor(() =>
-        student.evaluate(
-          () =>
-            id === "" &&
-            document.getElementById("error").textContent.includes("会话已释放"),
-        ),
+    const revoked = await waitFor(() =>
+      student.evaluate(
+        () =>
+          id === "" &&
+          document.getElementById("error").textContent.includes("会话已释放"),
       ),
-      "revocation fences the relayed student session",
     );
+    if (!revoked) {
+      console.log("REVOKED_STATE", await student.evaluate(() => ({
+        id,
+        error: document.getElementById("error").textContent,
+        status: document.getElementById("status").textContent,
+      })));
+    }
+    assert.ok(revoked, "revocation fences the relayed student session");
     // Wrong teacher identity: valid bundle shape, different certificate.
     wrongApp = await electron.launch({
       args: [".", `--user-data-dir=${wrongData}`, `--join-file=${wrongFile}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: wrongData},
@@ -205,11 +222,14 @@ async function waitFor(fn, timeout = 20000) {
         studentHasNoLocalAuthority: true,
         wrongTeacherIdentityRefused: true,
         teacherRevocationFencesStudent: true,
+        remoteThumbnailUploaded: remoteThumb.source === "uploaded",
+        remoteThumbnailWidth: remoteThumb.width,
+        remoteThumbnailHeight: remoteThumb.height,
       }),
     );
   } finally {
-    agent?.close();
-    await relay.close();
+    try { agent?.close(); } catch {}
+    await relay.close().catch(() => {});
     if (wrongApp) await wrongApp.close().catch(() => {});
     if (studentApp) await studentApp.close().catch(() => {});
     if (teacherApp) await teacherApp.close().catch(() => {});

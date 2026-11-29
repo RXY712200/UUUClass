@@ -2155,7 +2155,7 @@ function gallery() {
                 observer.unobserve(entry.target);
               }
           },
-          { root: g, rootMargin: "300px" },
+          { root: null, rootMargin: "300px" },
         )
       : null;
   g.className = "gallery";
