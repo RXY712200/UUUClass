@@ -7,9 +7,107 @@ sections 10 and 21.1. Existing implementation and reviewed historical evidence
 are retained. The final committed head is recorded in PR #1 and the completion
 report; this document belongs to that source revision.
 
-This remains one local teaching authority. No C.1 transport, cloud/RTC service,
-P2P integration, deployment, merge, tag or release is implemented here. P2P
-branches and PRs #2/#4/#6 remain deferred under the server-first release plan.
+This remains one teaching authority. No cloud/RTC service, P2P integration,
+deployment, merge, tag or release is implemented here. The C.1 classroom
+transport is integrated only on the stacked `integration/a-c1-transport` branch
+described below; P2P branches and PRs #2/#4/#6 remain deferred under the
+server-first release plan.
+
+## C.1 integration branch delta
+
+`integration/a-c1-transport` (stacked on this A candidate at `1442672`, targeting
+this branch, not `main`) connects the same teaching authority to the existing
+classroom transport module. It reuses the A domain/gateway and the C.1 donor
+(`f1277e2`) without a second classroom, roster or store:
+
+- `integration/authority.mjs` maps `Gateway.admit` / `Classroom.act` /
+  `Gateway.studentView` and domain removal events onto the transport authority
+  contract. The teacher process owns every seat, exercise, draft, submission and
+  receipt; the student process has no local classroom.
+- `integration/teacher-host.mjs` serves the transport on loopback HTTP for tests
+  or HTTPS for the production direction; `integration/student-client.mjs`
+  forwards the unchanged renderer IPC over the transport with file-backed
+  credential and pending stores.
+- The domain adds a monotonic `revision`, bounded durable mutation receipts
+  written in the same atomic save as the mutation, change/removal observers, and
+  a durable presence response. `Gateway.admit` is shared by local windows and
+  the transport.
+- One donor delta: `present` is an allowed student transport operation because
+  the A authority owns full-room seat confirmation. No teacher operation is
+  exposed.
+- New evidence: `c1-integration.test.mjs` (11 loopback tests: privacy, teacher
+  denial, resume, revocation, lost mutation ACK, lost join ACK, restart
+  durability, 120 clients + 121st, classroom switch, concurrent admission, TLS)
+  and `desktop-transport-smoke.cjs` (two real Electron processes). See
+  `integration/README.md` for the architecture, commands and limitations.
+
+### C.2 server-route join delta
+
+`docs/C2-JOIN.md` records the C.2 join path added on the same branch:
+
+- Teacher-generated join bundle (HTTPS relay endpoint, classroom, teacher
+  certificate and pinned SHA-256 fingerprint); student import validates the
+  fingerprint, endpoint, classroom and expiry and pins the certificate as the
+  only trusted CA. No trust-on-first-use; normal joining needs no terminal.
+- Smallest deployable outbound relay design documented with pinned frp v0.72.0
+  (Apache-2.0); no binary downloaded, bundled or deployed. The local proof uses
+  a fixture reverse-tunnel relay with the same topology, and the teacher listens
+  only on loopback.
+- Admission retry secrets are persistent, high-entropy and claim-bound; session
+  ownership is socket-bound; receipts are deduplicated before the revision gate,
+  atomically stored, per-identity/global bounded with an explicit horizon and
+  fail closed; reconnects get a new epoch and resync cannot report ready on a
+  stale connection; client stores are scoped, never silently evicted and preserve
+  corrupt files; remote save hints ride the bounded state poll; TLS overrides are
+  refused.
+- New evidence: `c2-join.test.mjs` (join bundle pinning, relay join/TLS,
+  interruption/reconnect, unregistered route and wrong identity refusal, claim
+  conflicts, socket ownership, receipt retention/fail-closed, activity hints,
+  scoped stores) and the relay-based two-process Electron smoke.
+
+### C.2 correctness closure delta (roadmap section 52.1)
+
+- Mutation identity is per logical intent (random per user action, persisted
+  before send), not a payload hash; distinct same-payload actions stay distinct
+  and retries reuse the stored envelope.
+- Operation-aware receipt retention: newest 16 draft receipts per identity with
+  the draft version guard fencing older retries; 30-minute horizon and a
+  64-receipt cap for immutable/idempotent submit/confirm/present; the 6000
+  global bound fails closed instead of evicting unexpired receipts; duplicates
+  report the historical commit revision.
+- Pending operations carry an attempt time and a 30-minute horizon; every
+  authenticated resume reconciles them with post-await epoch/session fencing,
+  expires past-horizon entries into a visible unresolved list and records
+  definite rejections instead of silently dropping work; stores are scoped by
+  teacher fingerprint + classroom so a route refresh preserves recovery.
+- Ownership: the transport's lost-socket cleanup passes the socket id and the
+  authority fences release by owner; authenticated resume may replace a
+  connected session, roster-claim joins cannot.
+- Teacher-issued scoped join capabilities (classroom + route + expiry, hashed at
+  rest, revoked on classroom end) are enforced for normal joins; resume is
+  exempt. The join-bundle fingerprint is documented as internal consistency only;
+  authenticity comes from the out-of-band channel and is stated in the UI.
+- New evidence: `c2-closure.test.mjs` (6 tests, including the 120×25 autosave
+  workload and capability enforcement).
+
+### C.2 data-safety closure delta (roadmap section 60.1)
+
+- Durable teacher-side `identityRef` (HMAC with a persisted classroom salt) binds
+  pending/unresolved work to the authenticated student across sessions,
+  restarts and route refreshes; another identity on the same device is quarantined
+  and never replayed; legacy unbound entries are quarantined.
+- Expired, rejected and quarantined operations are archived with their full
+  immutable envelope in a bounded durable archive (fail-closed when full) and can
+  be viewed, copied or explicitly dismissed in the student app; nothing is
+  auto-replayed past the retry horizon or silently deleted.
+- Network drafts/submits require a positive version so draft-receipt compaction is
+  always fenced by the domain version guard; the local/legacy path is unchanged.
+  Repeated submits of an immutable snapshot report `immutable: true` without
+  fabricating a receipt; deduplication precedes the version/revision gates.
+- Command/reconcile and proxy recovery are fenced by exact
+  connection/socket/session/identity scope across awaits.
+- New evidence: `c2-datasafety.test.mjs` (5 tests) plus the retained 3000-commit
+  workload proof.
 
 ## Corrections
 

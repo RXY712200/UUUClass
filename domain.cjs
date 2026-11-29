@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { randomBytes, createHash } = require("node:crypto");
+const { randomBytes, createHash, createHmac } = require("node:crypto");
 const { validateCSSPolicy, validateCSSFilename } = require("./css-policy.cjs");
 const MAX_STUDENTS = 120;
 const { BUILTIN_HTML } = require("./preview.js");
@@ -8,8 +8,16 @@ class Classroom {
   constructor(file, clock = Date.now, options = {}) {
     this.inactiveMs = options.inactiveMs ?? 300000;
     this.confirmMs = options.confirmMs ?? 15000;
+    this.maxReceipts = options.maxReceipts ?? 6000;
+    this.maxReceiptsPerIdentity = options.maxReceiptsPerIdentity ?? 64;
+    this.draftReceiptWindow = options.draftReceiptWindow ?? 16;
+    this.receiptRetentionMs = options.receiptRetentionMs ?? 30 * 60 * 1000;
     this.file = file;
     this.clock = clock;
+    this.listeners = new Set();
+    this.pendingRemovals = [];
+    this.receiptContext = null;
+    this.replayed = false;
     try {
       this.s = fs.existsSync(file)
         ? JSON.parse(fs.readFileSync(file))
@@ -21,6 +29,12 @@ class Classroom {
       fs.copyFileSync(file, file + ".corrupt");
       fs.copyFileSync(file + ".bak", file);
     }
+    this.s.revision ||= 0;
+    this.s.receipts ||= {};
+    this.s.joinCapabilities ||= {};
+    // Stable, teacher-side opaque identity reference used to scope durable
+    // pending work across sessions/restarts without exposing the record key.
+    this.s.identitySalt ||= randomBytes(32).toString("hex");
     for (const c of this.s.classes) {
       c.retiredSessions ||= {};
       for (const token of Object.values(c.sessions || {}))
@@ -69,6 +83,16 @@ class Classroom {
       limit: MAX_STUDENTS,
     };
   }
+  subscribe(listener) {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  emit(event) {
+    for (const listener of this.listeners)
+      try {
+        listener(event);
+      } catch {}
+  }
   recordRemoval(c, id, reason, revoke = true) {
     if (!Object.hasOwn(c.sessions, id)) return false;
     const token = c.sessions[id],
@@ -82,7 +106,7 @@ class Classroom {
       for (const record of Object.values(c.resume || {}))
         if (record.id === id) record.revoked = true;
     c.events ||= [];
-    c.events.push({
+    const event = {
       id: crypto.randomUUID(),
       type: "participant-removal",
       classroomId: c.id,
@@ -91,7 +115,9 @@ class Classroom {
       sessionGeneration: digest(token),
       reason,
       at: this.clock(),
-    });
+    };
+    c.events.push(event);
+    this.pendingRemovals.push({ kind: "removal", ...event });
     return true;
   }
   admit(c, token) {
@@ -160,18 +186,169 @@ class Classroom {
     )
       throw Error("Invalid correction source");
   }
-  save() {
-    const data = JSON.stringify(this.s);
-    const fd = fs.openSync(this.file + ".tmp", "w");
-    try {
-      fs.writeFileSync(fd, data);
-      fs.fsyncSync(fd);
-    } finally {
-      fs.closeSync(fd);
+  receiptFor(key) {
+    return this.s.receipts?.[key] || null;
+  }
+  identityRef(id) {
+    return createHmac("sha256", this.s.identitySalt)
+      .update(String(id))
+      .digest("hex")
+      .slice(0, 32);
+  }
+  // Receipt retention is operation-aware:
+  // - A draft retry is safe only while it is still newer than the current
+  //   draft; the draft version guard fences older drafts, so the newest
+  //   `draftReceiptWindow` receipts per identity are enough for lost ACKs.
+  // - Submit/confirm/present receipts are retained for the full retry horizon;
+  //   their operations are immutable or idempotent, so compacting beyond the
+  //   per-identity cap cannot duplicate work.
+  // - The global bound never evicts an unexpired receipt to make room: it
+  //   fails closed and the caller reports COMMIT_UNCONFIRMED.
+  pruneReceipts(identityKey, now) {
+    const receipts = this.s.receipts || {};
+    for (const [key, entry] of Object.entries(receipts)) {
+      if (!entry || now - (entry.at || 0) > this.receiptRetentionMs)
+        delete receipts[key];
     }
-    if (fs.existsSync(this.file))
-      fs.copyFileSync(this.file, this.file + ".bak");
-    fs.renameSync(this.file + ".tmp", this.file);
+    if (identityKey) {
+      const ordered = Object.entries(receipts);
+      const newestFirst = (left, right) =>
+        (right[1].at || 0) - (left[1].at || 0) ||
+        (right[2] || 0) - (left[2] || 0);
+      const drafts = ordered
+        .map((entry, index) => [...entry, index])
+        .filter(
+          ([, entry]) =>
+            entry.identityKey === identityKey && entry.operation === "draft",
+        )
+        .sort(newestFirst);
+      for (const [key] of drafts.slice(this.draftReceiptWindow))
+        delete receipts[key];
+      const others = ordered
+        .map((entry, index) => [...entry, index])
+        .filter(
+          ([, entry]) =>
+            entry.identityKey === identityKey && entry.operation !== "draft",
+        )
+        .sort(newestFirst);
+      for (const [key] of others.slice(this.maxReceiptsPerIdentity))
+        delete receipts[key];
+    }
+    const remaining = Object.keys(receipts).length;
+    if (remaining >= this.maxReceipts) {
+      const error = Error("Receipt retention exhausted");
+      error.retention = true;
+      throw error;
+    }
+  }
+  issueJoinCapability({ classroomId, route = "", expiresAt, maxActive = 4 }) {
+    const current = this.s.classes.at(-1);
+    if (!current || current.ended || current.id !== classroomId)
+      throw Error("No active classroom");
+    if (!Number.isFinite(expiresAt) || expiresAt <= this.clock())
+      throw Error("Invalid join capability expiry");
+    const token = randomBytes(32).toString("hex");
+    const before = structuredClone(this.s);
+    try {
+      this.s.joinCapabilities ||= {};
+      const now = this.clock();
+      for (const [key, capability] of Object.entries(this.s.joinCapabilities))
+        if (
+          capability.classroomId !== classroomId ||
+          capability.revoked ||
+          now > capability.expiresAt
+        )
+          delete this.s.joinCapabilities[key];
+      const active = Object.entries(this.s.joinCapabilities)
+        .filter(([, capability]) => capability.classroomId === classroomId)
+        .sort((left, right) => (left[1].createdAt || 0) - (right[1].createdAt || 0));
+      for (const [key] of active.slice(
+        0,
+        Math.max(0, active.length - maxActive + 1),
+      ))
+        delete this.s.joinCapabilities[key];
+      this.s.joinCapabilities[digest(token)] = {
+        classroomId,
+        route: typeof route === "string" ? route.slice(0, 128) : "",
+        createdAt: now,
+        expiresAt,
+      };
+      this.save();
+      return token;
+    } catch (error) {
+      this.s = before;
+      throw error;
+    }
+  }
+  joinCapability(token, { classroomId, route } = {}) {
+    if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token)) return null;
+    const capability = this.s.joinCapabilities?.[digest(token)];
+    if (!capability || capability.revoked || this.clock() > capability.expiresAt)
+      return null;
+    if (classroomId && capability.classroomId !== classroomId) return null;
+    if (route !== undefined && capability.route !== route) return null;
+    return capability;
+  }
+  revokeJoinCapabilities(classroomId) {
+    let changed = false;
+    for (const capability of Object.values(this.s.joinCapabilities || {}))
+      if (!classroomId || capability.classroomId === classroomId)
+        if (!capability.revoked) {
+          capability.revoked = true;
+          changed = true;
+        }
+    if (changed) this.save();
+    return changed;
+  }
+  save() {
+    const receipt = this.receiptContext;
+    if (receipt && !receipt.applied) {
+      this.s.receipts ||= {};
+      this.s.receipts[receipt.key] = {
+        digest: receipt.digest,
+        operation: receipt.operation,
+        at: this.clock(),
+        revision: (this.s.revision || 0) + 1,
+        classroomId: receipt.classroomId || "",
+        identityKey: receipt.identityKey || "",
+      };
+      receipt.applied = true;
+      try {
+        // Prune after inserting so each identity keeps exactly its window.
+        this.pruneReceipts(receipt.identityKey, this.clock());
+      } catch (error) {
+        delete this.s.receipts[receipt.key];
+        throw error;
+      }
+    }
+    this.s.revision = (this.s.revision || 0) + 1;
+    let data;
+    try {
+      data = JSON.stringify(this.s);
+      const fd = fs.openSync(this.file + ".tmp", "w");
+      try {
+        fs.writeFileSync(fd, data);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      if (fs.existsSync(this.file))
+        fs.copyFileSync(this.file, this.file + ".bak");
+      fs.renameSync(this.file + ".tmp", this.file);
+    } catch (error) {
+      error.persistence = true;
+      throw error;
+    }
+    const revision = this.s.revision,
+      removals = this.pendingRemovals;
+    this.pendingRemovals = [];
+    this.emit({
+      kind: "change",
+      classroomId: this.s.classes.at(-1)?.id,
+      revision,
+    });
+    for (const removal of removals)
+      this.emit({ ...removal, revision });
   }
   validateDefinition(a) {
     if (a.css && Object.hasOwn(a, "cssFilename"))
@@ -226,15 +403,42 @@ class Classroom {
         e.submissions[id] = { ...d, at: this.clock(), automatic: true };
     e.closed = true;
   }
-  act(op, a = {}) {
+  act(op, a = {}, options = {}) {
     this.tick();
+    this.replayed = false;
+    // Outcome classification for the transport layer: a repeated submit of an
+    // immutable snapshot is confirmed but not a new durable mutation.
+    this.lastOutcome = null;
     if (op === "state") return structuredClone(this.s);
+    const key = options.receiptKey;
+    if (key) {
+      const prior = this.s.receipts?.[key];
+      if (prior) {
+        if (options.digest && prior.digest !== options.digest)
+          throw Error("Operation conflict");
+        this.replayed = true;
+        return structuredClone(this.s);
+      }
+    }
     const before = structuredClone(this.s);
+    this.receiptContext = key
+      ? {
+          key,
+          digest: options.digest || "",
+          operation: op,
+          identityKey: options.identityKey || "",
+          classroomId: options.classroomId || "",
+          applied: false,
+        }
+      : null;
     try {
       return this.perform(op, a);
     } catch (error) {
       this.s = before;
       throw error;
+    } finally {
+      this.receiptContext = null;
+      this.pendingRemovals = [];
     }
   }
   perform(op, a = {}) {
@@ -462,6 +666,9 @@ class Classroom {
           p.pendingSave = !!a.pendingSave;
           p.submitting = !!a.submitting;
         }
+        // A presence response clears a seat challenge; keep that decision
+        // durable so a crash cannot resurrect a resolved challenge.
+        if (op === "present") this.save();
         return;
       } else if (op === "disconnect") {
         if (a.token && c.sessions[a.id] !== a.token)
@@ -519,6 +726,9 @@ class Classroom {
           if (!check.closed) check.closed = this.clock();
         for (const id of Object.keys(c.sessions))
           this.recordRemoval(c, id, "classroom-ended");
+        // Ending a classroom revokes its teacher-issued join capabilities.
+        for (const capability of Object.values(this.s.joinCapabilities || {}))
+          if (capability.classroomId === c.id) capability.revoked = true;
         c.ended = this.clock();
       } else {
         const e = c.exercises.find((x) => x.id === a.exercise);
@@ -526,7 +736,10 @@ class Classroom {
         if (op === "stop") this.close(e);
         else {
           if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
-          if (e.submissions[a.id]) return structuredClone(e.submissions[a.id]);
+          if (e.submissions[a.id]) {
+            this.lastOutcome = "immutable-submission";
+            return structuredClone(e.submissions[a.id]);
+          }
           if (e.closed)
             throw Error("Exercise closed; no saved content available");
           if (

@@ -77,6 +77,35 @@ class Gateway {
       library: [],
     };
   }
+  // Admission decision shared by the local IPC windows and the transport
+  // authority: one classroom authority, no second roster/identity engine.
+  admit({ id, name, token }) {
+    const c = this.domain.current();
+    if (this.domain.isRetired(c, token)) token = crypto.randomUUID();
+    const record = c.students?.[id],
+      trimmed = typeof name === "string" ? name.trim() : "";
+    // A successful roster match stays a roster identity even when the seat is
+    // already held: the authority rejects the duplicate instead of creating a
+    // second, unattached unknown record.
+    const matches = !!record?.name && record.name === trimmed;
+    let joined, identityId = id;
+    if (matches) joined = this.domain.act("join", { id, token });
+    else {
+      joined = this.domain.act("joinUnknown", {
+        token,
+        claimedId: id,
+        claimedName: trimmed,
+      });
+      identityId = joined.identityId;
+    }
+    if (joined?.admissionPending)
+      throw Error("Attendance confirmation pending");
+    return {
+      identityId,
+      token,
+      resumeCredential: joined?.resumeCredential,
+    };
+  }
   command(role, client, op, args = {}) {
     if (role !== "teacher" && role !== "student") throw Error("Unknown role");
     if (role === "teacher") {
@@ -121,21 +150,13 @@ class Gateway {
           joined = this.domain.act("resume", args);
           id = joined.identityId;
         } else {
-          const record = c.students?.[args.id],
-            name = typeof args.name === "string" ? args.name.trim() : "";
-          // A successful roster match stays a roster identity even when the
-          // seat is already held: the authority rejects the duplicate instead
-          // of creating a second, unattached unknown record.
-          const matches = !!record?.name && record.name === name;
-          if (matches) joined = this.domain.act("join", args);
-          else {
-            joined = this.domain.act("joinUnknown", {
-              token: args.token,
-              claimedId: args.id,
-              claimedName: name,
-            });
-            id = joined.identityId;
-          }
+          const admitted = this.admit(args);
+          joined = {
+            ...admitted,
+            resumeCredential: admitted.resumeCredential,
+          };
+          id = admitted.identityId;
+          args = { ...args, token: admitted.token };
         }
         if (joined?.admissionPending)
           throw Error("Attendance confirmation pending");

@@ -32,6 +32,25 @@ fs.cpSync(
   path.join(application, "node_modules/codemirror"),
   { recursive: true },
 );
+fs.mkdirSync(path.join(application, "integration"), { recursive: true });
+for (const file of [
+  "authority.mjs",
+  "teacher-host.mjs",
+  "student-client.mjs",
+  "join-bundle.mjs",
+])
+  fs.copyFileSync(
+    path.join("integration", file),
+    path.join(application, "integration", file),
+  );
+fs.mkdirSync(path.join(application, "modules/classroom-transport"), {
+  recursive: true,
+});
+fs.cpSync(
+  "modules/classroom-transport/src",
+  path.join(application, "modules/classroom-transport/src"),
+  { recursive: true },
+);
 fs.cpSync("notices", path.join(target, "notices"), { recursive: true });
 for (const role of ["teacher", "student"])
   fs.writeFileSync(

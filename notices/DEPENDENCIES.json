@@ -1605,35 +1605,26 @@
     "development": false
   },
   {
+    "name": "socket.io",
+    "version": "4.8.4",
+    "license": "MIT",
+    "notices": [
+      "LICENSE"
+    ],
+    "development": false
+  },
+  {
+    "name": "socket.io-client",
+    "version": "4.8.4",
+    "license": "MIT",
+    "notices": [
+      "LICENSE"
+    ],
+    "development": false
+  },
+  {
     "name": "stop-iteration-iterator",
     "version": "1.1.0",
-    "license": "MIT",
-    "notices": [
-      "LICENSE"
-    ],
-    "development": false
-  },
-  {
-    "name": "string.prototype.trim",
-    "version": "1.2.11",
-    "license": "MIT",
-    "notices": [
-      "LICENSE"
-    ],
-    "development": false
-  },
-  {
-    "name": "string.prototype.trimend",
-    "version": "1.0.10",
-    "license": "MIT",
-    "notices": [
-      "LICENSE"
-    ],
-    "development": false
-  },
-  {
-    "name": "string.prototype.trimstart",
-    "version": "1.0.8",
     "license": "MIT",
     "notices": [
       "LICENSE"
@@ -1688,6 +1679,33 @@
   {
     "name": "string_decoder",
     "version": "1.1.1",
+    "license": "MIT",
+    "notices": [
+      "LICENSE"
+    ],
+    "development": false
+  },
+  {
+    "name": "string.prototype.trim",
+    "version": "1.2.11",
+    "license": "MIT",
+    "notices": [
+      "LICENSE"
+    ],
+    "development": false
+  },
+  {
+    "name": "string.prototype.trimend",
+    "version": "1.0.10",
+    "license": "MIT",
+    "notices": [
+      "LICENSE"
+    ],
+    "development": false
+  },
+  {
+    "name": "string.prototype.trimstart",
+    "version": "1.0.8",
     "license": "MIT",
     "notices": [
       "LICENSE"

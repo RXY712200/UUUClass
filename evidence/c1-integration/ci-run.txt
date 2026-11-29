@@ -1,0 +1,53 @@
+C.1 product integration evidence (2026-11-29, Asia/Singapore)
+Branch integration/a-c1-transport
+A donor 1442672ab659264e15cf4bc921adbfe59ffd3520; C.1 donor f1277e2cb5b5657870621f017cd02c36febb8d5a
+Stacked draft PR #8 (base phase-a/local-teaching).
+
+Verified heads and exact-head Windows CI:
+  implementation head 3cc2a2234cec3b6a6df2fac8da54557ba252ced9
+    https://github.com/RXY712200/UUUClass/actions/runs/46216521344 - job success
+    79 tests (without the later presence-confirmation test); all functional steps passed.
+  head 9fb4769fa01858f1d4e46527d28359f67865e528 (presence-confirmation test added)
+    https://github.com/RXY712200/UUUClass/actions/runs/46216973002 - job success
+  The final documentation-only head is recorded by the latest run on PR #8; it runs the
+  same tests and steps.
+
+Steps on 9fb4769 (all blocking steps passed):
+  npm ci                                    success
+  npm test                                  success - 80 tests, 80 pass, 0 fail
+      42 A unit tests + 26 classroom-transport module tests + 12 C.1 integration tests
+      observed: 120 logical clients joined over loopback in 6139 ms
+  node --check ui.js / main.cjs / review.cjs / integration/*.mjs / desktop-transport-smoke.cjs
+                                            success
+  npm audit --audit-level=high              success (0 vulnerabilities)
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Historical review, correction copy and review diagnostics        success
+  Separate teacher/student processes over the C.1 transport        success
+      {"ok":true,"actualElectron":true,"separateTeacherStudentProcesses":true,
+       "loopbackTransportJoin":true,"authoritativeExercise":true,
+       "networkedSubmission":true,"studentHasNoLocalAuthority":true,
+       "teacherOnlyDeniedInStudentProcess":true,
+       "teacherRevocationFencesStudent":true,"endpoint":"http://127.0.0.1:49925"}
+  Editing functional checks (native-pixel visual capture deferred) success
+  Deferred native-pixel visual capture    outcome failure UnknownVizError (deferred, non-gating)
+  Build portable Windows demonstration    success
+  Portable demonstration smoke            success
+
+Integration test coverage (c1-integration.test.mjs, real A authority + real Socket.IO over
+loopback, no mock authority):
+  privacy/own-work scoping; teacher operation denial; opaque unknown-record resume;
+  teacher release revocation with preserved history; lost mutation ACK retried without a
+  second mutation and with an OPERATION_CONFLICT for different payloads; lost initial join
+  ACK across a reconnect reusing one seat; durable receipts across authority restart and
+  pre-restart session fencing; 120 mixed logical clients + 121st rejection + release and
+  re-entry; classroom end/switch fencing; concurrent admissions with one admission ID;
+  full-room presence chance and durable present response; HTTPS certificate verification,
+  untrusted CA rejection and refusal of rejectUnauthorized:false.
+
+Local evidence in this window: node --test 80/80 in 9.3 s; npm audit 0 vulnerabilities
+(unit-and-integration.log, audit.log). Electron cannot start in this implementation window
+(minimal non-repository app crashes 0xc0000005 before app.whenReady), so the Electron flows
+ran in Windows CI only.
+
+Visual appearance remains deferred to the owner and is not claimed here.

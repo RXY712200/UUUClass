@@ -1,0 +1,53 @@
+C.2 data-safety closure evidence (roadmap section 60.1)
+Branch integration/a-c1-transport, stacked draft PR #8 (base phase-a/local-teaching).
+Start head f290fb6f929dd43f4d69ab9c3df22db0e7d1d4bd.
+
+Verified implementation head: 6a4da34eb8fd4d79f1e122e9266cda910d2c7f55
+Windows validation: https://github.com/RXY712200/UUUClass/actions/runs/46224326045 - job success
+
+Steps (all blocking steps passed):
+  npm ci                              success
+  npm test                            success - 100 tests, 100 pass, 0 fail
+      42 A unit + 26 classroom-transport module + 12 C.1 + 9 C.2 join
+      + 6 C.2 closure + 5 C.2 data-safety
+      observed: 120 logical clients joined over loopback in 5660 ms
+      observed: 120 identities x 25 drafts = 3000 commits in 75936 ms (CI);
+                receipts=1920, maxPerIdentity=16, stateBytes=656613
+  node --check ui.js / main.cjs / review.cjs / integration/*.mjs / desktop-transport-smoke.cjs
+                                      success
+  npm audit --audit-level=high        success (0 vulnerabilities)
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Historical review, correction copy and review diagnostics        success
+  Separate teacher/student processes over the C.1 transport        success
+      {"ok":true,"actualElectron":true,"relayEndpoint":"https://127.0.0.1:52893",
+       "teacherLocalPort":52891,"studentJoinedThroughRelay":true,
+       "networkedSubmission":true,"studentHasNoLocalAuthority":true,
+       "wrongTeacherIdentityRefused":true,"teacherRevocationFencesStudent":true}
+  Editing functional checks (native-pixel visual capture deferred) success
+  Deferred native-pixel visual capture  outcome failure UnknownVizError (deferred, non-gating)
+  Build portable Windows demonstration  success
+  Portable demonstration smoke          success
+
+Data-safety tests (c2-datasafety.test.mjs, 5):
+  - network draft/submit requires a positive version (MALFORMED_REQUEST); the
+    local/legacy domain path still accepts an unversioned draft.
+  - another identity's durable pending entry on the same device is quarantined
+    into the archive and never replayed under the new authenticated session;
+    A's payload never reaches the classroom.
+  - expired/rejected entries are archived with their full immutable envelope,
+    survive a store restart, the archive is bounded and fails closed, and each
+    entry can be explicitly dismissed.
+  - a repeated submit of an immutable snapshot reports immutable:true and does
+    not fabricate a receipt; the snapshot is unchanged.
+  - the pending scope is stable across a route refresh (same teacher certificate
+    + classroom, different endpoint) and separates teacher/classroom.
+
+Local evidence: node --test 100/100; npm audit 0 vulnerabilities
+(unit-and-integration.log, audit.log). Electron cannot start in this
+implementation window, so all Electron flows ran in Windows CI.
+
+Prior 3000-commit proof retained (receipts bounded, max 16 per identity).
+Remaining limits: no real frp execution/deployment (fixture relay only), no
+physical-120 devices, no absolute power-loss guarantee, visual acceptance
+deferred to the owner.

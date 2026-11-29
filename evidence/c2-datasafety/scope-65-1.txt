@@ -1,0 +1,29 @@
+Scope §65.1 evidence (ordinary archive ownership + read-only state under pressure)
+Branch integration/a-c1-transport, draft stacked PR #8. Start head 8730e323c228c4c0cea15b4108f4422da44e863f.
+
+Verified implementation head: 51a04a729321786f978d3753df3f8e3c21cfffc7
+Windows validation: https://github.com/RXY712200/UUUClass/actions/runs/46225764571 - job success
+
+Changes (minimal, existing mechanisms):
+- Student proxy lists/counts/dismisses archived unconfirmed work only when the
+  archive entry's identityRef equals the current authenticated identity and its
+  classroomId equals the current classroom (filterOwnedArchive). Unbound or
+  other-identity entries remain on disk, are not shown and cannot be dismissed
+  from the ordinary UI.
+- Transport applies pending-queue/full-archive limits only to mutations; the
+  read-only state poll and unrelated classroom reads keep working while
+  unconfirmed work waits (previously they returned RATE_LIMITED).
+
+Tests: 102/102 locally (42 A unit + 26 transport module + 12 C.1 + 9 C.2 join
++ 6 closure + 5 data-safety + 2 ordinary-scope), npm audit 0.
+- ordinary-scope tests: ownership filter (owned / other identity / unbound /
+  other classroom); read-only state with a full pending queue and full archive
+  succeeds while a draft is RATE_LIMITED.
+Prior evidence retained: 120 logical clients, 3000 commits, 1920 receipts,
+max 16 per identity; relay two-process smoke booleans all true; portable
+build/smoke passed. Deferred native-pixel step still UnknownVizError
+(non-gating).
+
+Residual limits: no real frp execution/deployment, no physical-120 devices, no
+absolute power-loss guarantee, no shared-computer identity recovery/anti-cheat
+by owner scope; visual acceptance deferred.

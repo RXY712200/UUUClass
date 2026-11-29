@@ -13,7 +13,9 @@
     "codemirror": "5.65.21",
     "electron": "^45.5.0",
     "exceljs": "^4.4.0",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "socket.io": "4.8.4",
+    "socket.io-client": "4.8.4"
   },
   "devDependencies": {
     "playwright": "^1.65.1",
