@@ -62,6 +62,7 @@ try {
     Write-HandoffLog "parent-still-running"
     exit 12
   }
+  if (Test-Path -LiteralPath $config.cancelFile) { Write-HandoffLog "cancelled-after-exit"; exit 13 }
   # Native NSIS command line: no shell, installer path quoted by the OS, /D last
   # and unquoted so ordinary spaces and non-ASCII paths survive.
   $installer = New-Object System.Diagnostics.ProcessStartInfo
@@ -277,11 +278,26 @@ async function startInstallHandoff({
     } catch {}
     throw error;
   }
-  fsImpl.writeFileSync(config.goFile, "go", "utf8");
+  let committed = false;
+  let cancelled = false;
+  const commit = () => {
+    if (committed || cancelled) return false;
+    fsImpl.writeFileSync(config.goFile, "go", "utf8");
+    committed = true;
+    return true;
+  };
+  const cancel = () => {
+    if (committed) return false;
+    try {
+      fsImpl.writeFileSync(config.cancelFile, "cancel", "utf8");
+    } catch {}
+    cancelled = true;
+    return true;
+  };
   try {
     child.unref();
   } catch {}
-  return { restart: true, handoffFiles: config };
+  return { restart: true, handoffFiles: config, commit, cancel };
 }
 
 module.exports = {

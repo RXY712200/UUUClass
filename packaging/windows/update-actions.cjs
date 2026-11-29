@@ -114,7 +114,11 @@ function createUpdateActions({
         expectedVersion: args.manifest?.version,
         files: Object.keys(outcome.handoffFiles || {}).length,
       });
-      return { restart: true };
+      return {
+        restart: true,
+        commitShutdown: outcome.commit,
+        cancelShutdown: outcome.cancel,
+      };
     });
 
   function log(entry) {
@@ -180,10 +184,7 @@ function createUpdateActions({
       version: result.version || "",
       notice: result.notice || "",
     });
-    if (result.action === "restart") {
-      app.quit();
-      return result;
-    }
+    if (result.action === "restart") return result;
     if (manual && !result.notice)
       result.notice = result.current ? NOTICE_CURRENT : "没有可用更新。";
     return result;

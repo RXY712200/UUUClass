@@ -82,3 +82,5 @@ D1 owns the last safe pre-handoff decision:
 
 Exact interface: one controller (`globalThis.__uuuclassUpdates`), one state probe
 (`globalThis.__uuuclassCanUpdate`), no second controller and no global accelerator.
+
+Implementation status: the packaged lifecycle acquires `__uuuclassReserveUpdate` before any manual download, calls `prepareQuit()`, writes the helper `go` only inside `will-quit` when not prevented, cancels on refusal/timeout, and manual checks fail closed without the hook. Startup uses the safe pre-product path. D1 must implement the hook exactly as above; no shared source is edited by packaging.

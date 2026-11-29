@@ -12,6 +12,7 @@ const {
   isAllowedUrl,
   redactUrl,
   fetchWithBoundedRedirects,
+  fetchJson,
   downloadArtifact,
 } = require("./atomgit-resolver.cjs");
 
@@ -126,4 +127,42 @@ test("download verifies size/hash, retries the stable endpoint, and bounds progr
     }),
     /size mismatch|hash mismatch/,
   );
+});
+
+
+test("stalled bodies and oversize streams are aborted within the deadline", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-stall-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const stalled = new ReadableStream({ start() {} });
+  await assert.rejects(
+    downloadArtifact({
+      url: "https://api.atomgit.com/stall",
+      fetchImpl: async () => ({ status: 200, body: stalled }),
+      allowedHosts: ["api.atomgit.com"],
+      expected: { size: bytes.length, sha512 },
+      targetPath: path.join(dir, "stall.exe"),
+      timeoutMs: 150,
+      overallTimeoutMs: 300,
+      retries: 1,
+    }),
+    /deadline|aborted|size mismatch/,
+  );
+  assert.equal(fs.existsSync(path.join(dir, "stall.exe")), false, "partial file removed");
+
+  const huge = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(68 * 1024));
+      controller.close();
+    },
+  });
+  await assert.rejects(
+    fetchJson({
+      url: "https://api.atomgit.com/huge",
+      fetchImpl: async () => ({ status: 200, body: huge }),
+      allowedHosts: ["api.atomgit.com"],
+      maxBytes: 64 * 1024,
+    }),
+    /oversize/,
+  );
+  assert.equal(isAllowedUrl("https://api.atomgit.com:8443/x", ["api.atomgit.com"]), false);
 });

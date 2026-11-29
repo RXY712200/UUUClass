@@ -44,7 +44,17 @@ function text(value) {
   };
 }
 function json(value) {
-  return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(JSON.stringify(value), "utf8") };
+  const encoded = Buffer.from(JSON.stringify(value), "utf8");
+  return {
+    status: 200,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(encoded));
+        controller.close();
+      },
+    }),
+    arrayBuffer: async () => encoded,
+  };
 }
 function body() {
   return {

@@ -80,7 +80,7 @@ for (const forbidden of [".uuuconfig", "server-profiles.json", "update-config.lo
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) stack.push(full);
-      else if (entry.name === forbidden) problems.push("private deployment file staged: " + path.relative(app, full));
+      else if (entry.name === forbidden || entry.name.endsWith(forbidden)) problems.push("private deployment file staged: " + path.relative(app, full));
     }
   }
 }

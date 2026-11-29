@@ -26,7 +26,7 @@ product source was taken from the provisional PR9 branch).
 | AtomGit-only contract: exact naming/URLs, bounded per-hop redirects, redaction, retry/progress, signed manifest installer-URL match, role/arch/key checks, pre-handoff refusal | done | `atomgit-resolver.test.cjs`, `pointer-mode.test.cjs` |
 | Single update controller: startup + manual single-flight, unknown/active classroom fail-closed, recheck before handoff | done | `update-lifecycle.test.cjs`, `D1-HOOKS.md` |
 | Generic artifact: no `.uuuconfig`/private deployment file staged; public pointer/AtomGit/key only | done | `staging-check.cjs` |
-| Focused tests | 38/38 pass, 554 ms | `focused.log` |
+| Focused tests | 41/41 pass, 580 ms | `focused.log`
 
 ## Actual vs simulated
 
@@ -52,3 +52,5 @@ product source was taken from the provisional PR9 branch).
    packaged layer currently appends a Help item after the product menu loads.
 
 No native NSIS, relaunch or data-preservation result is claimed.
+
+- §143.2: total-transfer deadline across redirects and body streaming to disk, bounded manifest stream, stalled/oversize abort with partial removal, non-443 host rejection, private `*.uuuconfig` staging guard, and the two-phase commit handshake (go only on will-quit after reservation prepareQuit; cancel watchdog; helper cancel-after-exit) are covered by the focused suite.

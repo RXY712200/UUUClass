@@ -103,6 +103,8 @@ test("an attempt commits its own private directory only", async (t) => {
     timeoutMs: 3000,
   });
   assert.equal(outcome.restart, true);
+  assert.equal(outcome.commit(), true);
+  assert.equal(outcome.cancel(), false);
   const config = outcome.handoffFiles;
   assert.equal(fs.existsSync(config.goFile), true);
   assert.equal(fs.existsSync(config.cancelFile), false);
@@ -129,6 +131,8 @@ test("simultaneous attempts keep separate markers and cannot consume each other"
     timeoutMs: 3000,
   });
   const [first, second] = await Promise.all([slow, fast]);
+  first.commit();
+  second.commit();
   assert.notEqual(first.handoffFiles.attemptDir, second.handoffFiles.attemptDir);
   assert.notEqual(first.handoffFiles.attemptId, second.handoffFiles.attemptId);
   assert.equal(fs.existsSync(first.handoffFiles.goFile), true);
@@ -175,6 +179,7 @@ test("a cancelled attempt cannot be recommitted and a retry is independent", asy
     timeoutMs: 3000,
   });
   assert.notEqual(retry.handoffFiles.attemptDir, failedDir);
+  retry.commit();
   assert.equal(fs.existsSync(retry.handoffFiles.goFile), true);
   // The old attempt's files are untouched by the retry.
   assert.equal(fs.existsSync(path.join(failedDir, "config.json")), true);

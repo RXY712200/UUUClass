@@ -37,6 +37,7 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
   function run(mode, manual) {
     if (inFlight) return inFlight;
     pendingMode = mode;
+    let reservation = null;
     inFlight = (async () => {
       try {
         if (manual) {
@@ -74,9 +75,72 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
             }
             return { action: "enter", notice, reason: "busy" };
           }
+          const reserve = globalThis.__uuuclassReserveUpdate;
+          if (typeof reserve !== "function") {
+            return { action: "enter", reason: "no-reservation", notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。" };
+          }
+          try {
+            reservation = reserve();
+          } catch {
+            reservation = null;
+          }
+          if (!reservation) {
+            return { action: "enter", reason: "no-reservation", notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。" };
+          }
         }
         const result = await actions.check({ manual });
-        if (manual && result.action !== "restart" && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+        if (result && result.action === "restart") {
+          if (reservation && typeof reservation.prepareQuit === "function") {
+            let prepared = false;
+            try {
+              prepared = (await reservation.prepareQuit()) === true;
+            } catch {
+              prepared = false;
+            }
+            if (!prepared) {
+              if (typeof result.cancelShutdown === "function") result.cancelShutdown();
+              try {
+                reservation.release?.();
+              } catch {}
+              const notice = "课堂或未保存工作尚未安全结束，已取消本次更新。";
+              if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+                await dialog
+                  .showMessageBox({ type: "info", title: "UUUCLASS 更新", message: notice, buttons: ["确定"] })
+                  .catch(() => {});
+              }
+              return { action: "enter", notice, reason: "shutdown-refused" };
+            }
+          }
+          if (typeof result.commitShutdown === "function") {
+            let committed = false;
+            app.once("will-quit", (event) => {
+              setTimeout(() => {
+                if (event && event.defaultPrevented) {
+                  if (typeof result.cancelShutdown === "function") result.cancelShutdown();
+                  try {
+                    reservation?.release?.();
+                  } catch {}
+                  return;
+                }
+                committed = true;
+                result.commitShutdown();
+              }, 0);
+            });
+            const watchdog = setTimeout(() => {
+              if (!committed && typeof result.cancelShutdown === "function") result.cancelShutdown();
+              try {
+                reservation?.release?.();
+              } catch {}
+            }, 8000);
+            if (watchdog.unref) watchdog.unref();
+          }
+          app.quit();
+          return result;
+        }
+        try {
+          reservation?.release?.();
+        } catch {}
+        if (manual && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
           await dialog
             .showMessageBox({
               type: "info",
