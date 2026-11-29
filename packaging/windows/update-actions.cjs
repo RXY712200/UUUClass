@@ -19,6 +19,13 @@ function readConfig(dir) {
   }
 }
 
+function buildInstallCommand(installerPath, appExe) {
+  const installDir = path.dirname(appExe);
+  // NSIS /D must be last and unquoted; @'start' runs only after the installer
+  // exits. The install directory is the current one, so this upgrades in place.
+  return `"${installerPath}" /S --updated /D=${installDir} & start "" "${appExe}"`;
+}
+
 function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
   const config = readConfig(dir);
   const pick = (envName, configName) =>
@@ -33,16 +40,14 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
     applyUpdate ||
     (({ filePath }) => {
       // The streamed file already matched the pinned signed manifest's size and
-      // SHA-512. The NSIS full package installs in place, keeps user data and
-      // relaunches after the app exits.
-      // NSIS requires /D to be the last argument and unquoted; the install
-      // directory must match the current one so this is an in-place upgrade.
-      const installDir = path.dirname(app.getPath("exe"));
-      const args = ["/S", "--updated", `/D=${installDir}`];
-      const child = spawn(filePath, args, {
+      // SHA-512. Install silently in place, then start the new build after the
+      // installer exits: the NSIS silent update does not relaunch by itself.
+      const command = buildInstallCommand(filePath, app.getPath("exe"));
+      const child = spawn("cmd.exe", ["/c", command], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
+        windowsVerbatimArguments: true,
       });
       child.unref();
       return { restart: true };
@@ -111,4 +116,9 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
   return { check, configured: Boolean(feedUrl && publicKeyPem), feedUrl, allowedHosts };
 }
 
-module.exports = { createUpdateActions, NOTICE_UNCONFIGURED, NOTICE_ERROR };
+module.exports = {
+  createUpdateActions,
+  buildInstallCommand,
+  NOTICE_UNCONFIGURED,
+  NOTICE_ERROR,
+};

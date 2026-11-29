@@ -59,20 +59,23 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $exe = "C:\uuu-verify\app\UUUCLASS-Teacher.exe"
+          # Real teaching record (domain format) in the isolated data directory.
+          node packaging/windows/seed-teaching-record.cjs --file C:\uuu-verify\userdata\classroom.json --expected-out C:\uuu-verify\expected.json
+          if ($LASTEXITCODE -ne 0) { throw "seeding the synthetic teaching record failed" }
           $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
-          Start-Sleep -Seconds 15
-          $proc.Refresh()
-          if ($proc.HasExited) { throw "installed application exited during launch: $($proc.ExitCode)" }
-          $window = Get-Process -Id $proc.Id | Select-Object -ExpandProperty MainWindowTitle
+          $deadline = (Get-Date).AddSeconds(60)
+          $window = ""
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            $proc.Refresh()
+            if ($proc.HasExited) { throw "installed application exited during launch: $($proc.ExitCode)" }
+            $window = (Get-Process -Id $proc.Id).MainWindowTitle
+            if ($window) { break }
+          }
+          if (-not $window) { throw "installed application did not create a window" }
           Write-Output "window-title=$window"
           @{ marker = "uuuclass-verify"; version = "0.1.0" } | ConvertTo-Json |
             Set-Content -Path C:\uuu-verify\userdata\verify-marker.json -Encoding utf8
-          if (Test-Path C:\uuu-verify\userdata\classroom.json) {
-            $json = Get-Content C:\uuu-verify\userdata\classroom.json -Raw | ConvertFrom-Json
-            $id = if ($json.classroomId) { $json.classroomId } elseif ($json.classes -and $json.classes.Count -gt 0) { $json.classes[0].id } else { "empty" }
-            Write-Output "classroom-id-before=$id"
-            $id | Set-Content C:\uuu-verify\classroom-before.txt
-          }
           Stop-Process -Id $proc.Id -Force
           Start-Sleep -Seconds 2
 
@@ -110,6 +113,7 @@ jobs:
             # A forced stop can leave Chromium's single-instance files behind; the
             # next launch would then quit before the update gate runs.
             Remove-Item C:\uuu-verify\userdata\Singleton* -Force -ErrorAction SilentlyContinue
+            $updateStart = Get-Date
             $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
             $deadline = (Get-Date).AddSeconds(180)
             $updated = $false
@@ -122,21 +126,26 @@ jobs:
             $finalVersion = if (Test-Path "C:\uuu-verify\app\resources\version.txt") { (Get-Content "C:\uuu-verify\app\resources\version.txt" -Raw).Trim() } else { "missing" }
             Write-Output "updated=$updated version=$finalVersion"
             if (-not $updated) { throw "automatic full-package update did not install 0.1.1" }
-            Start-Sleep -Seconds 10
-            $relaunched = Get-Process -Name "UUUCLASS-Teacher" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
-            Write-Output "relaunched=$([bool]$relaunched) pid=$($relaunched.Id)"
-            if ($relaunched) { $relaunched | Stop-Process -Force }
+            $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
+            if (-not (Select-String -Path $updateLog -Pattern '"action":"restart"' -Quiet)) { throw "update gate did not report a restart" }
+            # The installer must relaunch the upgraded teacher application, not
+            # just change the version file: wait for a new process with a window.
+            $relaunchDeadline = (Get-Date).AddSeconds(120)
+            $relaunched = $null
+            while ((Get-Date) -lt $relaunchDeadline) {
+              Start-Sleep -Seconds 3
+              $relaunched = Get-Process -Name "UUUCLASS-Teacher" -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $exe -and $_.StartTime -gt $updateStart -and $_.MainWindowTitle } |
+                Select-Object -First 1
+              if ($relaunched) { break }
+            }
+            if (-not $relaunched) { throw "no relaunched teacher window after the upgrade" }
+            Write-Output "relaunched=True pid=$($relaunched.Id) title=$($relaunched.MainWindowTitle)"
+            $relaunched | Stop-Process -Force
+            node packaging/windows/check-teaching-record.cjs --file C:\uuu-verify\userdata\classroom.json --expected C:\uuu-verify\expected.json
+            if ($LASTEXITCODE -ne 0) { throw "teaching record check failed" }
             $marker = Get-Content C:\uuu-verify\userdata\verify-marker.json -Raw | ConvertFrom-Json
             if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
-            $preserved = Test-Path C:\uuu-verify\userdata\classroom.json
-            if (Test-Path C:\uuu-verify\classroom-before.txt) {
-              $before = (Get-Content C:\uuu-verify\classroom-before.txt -Raw).Trim()
-              $json = Get-Content C:\uuu-verify\userdata\classroom.json -Raw | ConvertFrom-Json
-              $after = if ($json.classroomId) { $json.classroomId } elseif ($json.classes -and $json.classes.Count -gt 0) { $json.classes[0].id } else { "empty" }
-              $preserved = $preserved -and ($before -eq $after)
-              Write-Output "classroom-id-after=$after"
-            }
-            if (-not $preserved) { throw "classroom data was not preserved across the update" }
             Write-Output "data-preserved=true"
           } catch {
             Write-Output "update-failure: $($_.Exception.Message)"

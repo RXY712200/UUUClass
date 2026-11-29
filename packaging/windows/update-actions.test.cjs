@@ -10,7 +10,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createUpdateActions } = require("./update-actions.cjs");
+const { createUpdateActions, buildInstallCommand } = require("./update-actions.cjs");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-update-actions-"));
@@ -134,6 +134,14 @@ test("a failed metadata request is classified honestly in the gate result", asyn
   assert.equal(result.reason, "metadata unavailable");
   assert.ok(result.detail, "the failure carries a sanitized detail");
   assert.ok(["ECONNREFUSED", "unknown"].includes(result.detail.code));
+});
+
+test("the silent installer command upgrades in place and relaunches the app", () => {
+  const command = buildInstallCommand(
+    "C:\\tmp\\installer.exe",
+    "C:\\uuu-verify\\app\\UUUCLASS-Teacher.exe",
+  );
+  assert.match(command, /^"C:\\tmp\\installer\.exe" \/S --updated \/D=C:\\uuu-verify\\app & start "" "C:\\uuu-verify\\app\\UUUCLASS-Teacher\.exe"$/);
 });
 
 test("no helper file is accidentally discovered as a test", () => {

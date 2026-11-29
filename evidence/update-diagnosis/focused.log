@@ -1,21 +1,22 @@
-✔ the installed-app gate reaches and verifies a loopback feed (88.7204ms)
-✔ a failed metadata request is classified honestly in the gate result (1.7872ms)
-✔ no helper file is accidentally discovered as a test (0.2095ms)
-✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6165ms)
-✔ equal and newer-local versions enter without downgrade (2.3692ms)
-✔ newer signed artifact verifies, streams to disk and requests restart (7.2887ms)
-✔ offline and malformed metadata show notice and enter (0.9429ms)
-✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5795ms)
-✔ first mirror failure falls back to second full package (1.2022ms)
-✔ mirror probes are bounded (0.7899ms)
-✔ transfer deadline aborts a stalled mirror and fails open (56.8229ms)
-✔ manual check reports the current version explicitly (0.8553ms)
-✔ failed apply preserves intact app and enters (1.2903ms)
-ℹ tests 13
+✔ the installed-app gate reaches and verifies a loopback feed (97.4829ms)
+✔ a failed metadata request is classified honestly in the gate result (2.0889ms)
+✔ the silent installer command upgrades in place and relaunches the app (0.1436ms)
+✔ no helper file is accidentally discovered as a test (0.2394ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6255ms)
+✔ equal and newer-local versions enter without downgrade (2.1494ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (6.7129ms)
+✔ offline and malformed metadata show notice and enter (1.216ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (2.1812ms)
+✔ first mirror failure falls back to second full package (1.4193ms)
+✔ mirror probes are bounded (0.6555ms)
+✔ transfer deadline aborts a stalled mirror and fails open (50.6037ms)
+✔ manual check reports the current version explicitly (0.7564ms)
+✔ failed apply preserves intact app and enters (1.9649ms)
+ℹ tests 14
 ℹ suites 0
-ℹ pass 13
+ℹ pass 14
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 150.8139
+ℹ duration_ms 162.254

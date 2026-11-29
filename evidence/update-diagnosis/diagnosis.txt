@@ -19,3 +19,20 @@
 - Remaining unknown: whether the CI server was actually terminated at the step
   boundary cannot be proven from the old logs (server.log only contains READY).
   The next bounded job's classifier will confirm or refute ECONNREFUSED.
+Additional evidence from run 46240619741 (d7987a0):
+- The corrected feed lifecycle worked: feed-http=200, the gate logged action restart,
+  and the installed version became 0.1.1. The job failed only on weak assertions:
+  relaunched=False was printed without failing, and the marker-only data check
+  required classroom.json, which did not exist because no teaching record had
+  been seeded.
+- This run therefore shows the full-package installer upgrade itself works; the
+  verification needed real assertions.
+- Corrections prepared for the authorized single job:
+  * seed a real synthetic teaching record (domain format: classroom, roster,
+    attendance confirmation, exercise, submission) into the isolated data dir and
+    verify it after the upgrade with check-teaching-record.cjs;
+  * require an initial installed window;
+  * require a relaunched teacher process/window after the upgrade (the silent
+    NSIS installer does not relaunch by itself, so the app now starts the new
+    build after the installer exits via cmd);
+  * require the update log to contain an action restart entry.
