@@ -45,9 +45,11 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $installer = (Get-ChildItem dist/windows/*0.1.0*teacher*.exe | Select-Object -First 1).FullName
-          New-Item -ItemType Directory -Force -Path C:\uuu-verify\app, C:\uuu-verify\userdata | Out-Null
-          Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\uuu-verify\app" -Wait
-          $exe = "C:\uuu-verify\app\UUUCLASS-Teacher.exe"
+          New-Item -ItemType Directory -Force -Path C:\uuu-verify\app dir, C:\uuu-verify\user data | Out-Null
+          $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\uuu-verify\app dir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "initial installer exited $($install.ExitCode)" }
+          Write-Output "initial-installer-exit=$($install.ExitCode)"
+          $exe = "C:\uuu-verify\app dir\UUUCLASS-Teacher.exe"
           if (-not (Test-Path $exe)) { throw "install did not place the application" }
           Write-Output "installed-version=$((Get-Item $exe).VersionInfo.FileVersion)"
 
@@ -55,11 +57,11 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $exe = "C:\uuu-verify\app\UUUCLASS-Teacher.exe"
+          $exe = "C:\uuu-verify\app dir\UUUCLASS-Teacher.exe"
           # Real teaching record (domain format) in the isolated data directory.
-          node packaging/windows/seed-teaching-record.cjs --file C:\uuu-verify\userdata\classroom.json --expected-out C:\uuu-verify\expected.json
+          node packaging/windows/seed-teaching-record.cjs --file C:\uuu-verify\user data\classroom.json --expected-out C:\uuu-verify\expected.json
           if ($LASTEXITCODE -ne 0) { throw "seeding the synthetic teaching record failed" }
-          $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
+          $proc = Start-Process -FilePath $exe -ArgumentList '"--user-data-dir=C:\uuu-verify\user data"' -PassThru
           $deadline = (Get-Date).AddSeconds(60)
           $window = ""
           while ((Get-Date) -lt $deadline) {
@@ -72,7 +74,7 @@ jobs:
           if (-not $window) { throw "installed application did not create a window" }
           Write-Output "window-title=$window"
           @{ marker = "uuuclass-verify"; version = "0.1.0" } | ConvertTo-Json |
-            Set-Content -Path C:\uuu-verify\userdata\verify-marker.json -Encoding utf8
+            Set-Content -Path C:\uuu-verify\user data\verify-marker.json -Encoding utf8
           Stop-Process -Id $proc.Id -Force
           Start-Sleep -Seconds 2
 
@@ -92,7 +94,7 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $exe = "C:\uuu-verify\app\UUUCLASS-Teacher.exe"
+          $exe = "C:\uuu-verify\app dir\UUUCLASS-Teacher.exe"
           # The feed server must live in the same step as the launch: a process
           # started in an earlier step can be torn down with that step, which
           # produced an immediate \"metadata unavailable\" in the previous run.
@@ -109,18 +111,18 @@ jobs:
             $env:UUUCLASS_TEST_UPDATE_HTTP = "1"
             # A forced stop can leave Chromium's single-instance files behind; the
             # next launch would then quit before the update gate runs.
-            Remove-Item C:\uuu-verify\userdata\Singleton* -Force -ErrorAction SilentlyContinue
+            Remove-Item C:\uuu-verify\user data\Singleton* -Force -ErrorAction SilentlyContinue
             $updateStart = Get-Date
-            $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
+            $proc = Start-Process -FilePath $exe -ArgumentList '"--user-data-dir=C:\uuu-verify\user data"' -PassThru
             $deadline = (Get-Date).AddSeconds(180)
             $updated = $false
             while ((Get-Date) -lt $deadline) {
               Start-Sleep -Seconds 3
-              $versionFile = "C:\uuu-verify\app\resources\version.txt"
+              $versionFile = "C:\uuu-verify\app dir\resources\version.txt"
               $version = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "missing" }
               if ($version -eq "0.1.1") { $updated = $true; break }
             }
-            $finalVersion = if (Test-Path "C:\uuu-verify\app\resources\version.txt") { (Get-Content "C:\uuu-verify\app\resources\version.txt" -Raw).Trim() } else { "missing" }
+            $finalVersion = if (Test-Path "C:\uuu-verify\app dir\resources\version.txt") { (Get-Content "C:\uuu-verify\app dir\resources\version.txt" -Raw).Trim() } else { "missing" }
             Write-Output "updated=$updated version=$finalVersion"
             if (-not $updated) { throw "automatic full-package update did not install 0.1.1" }
             $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
@@ -132,16 +134,17 @@ jobs:
             while ((Get-Date) -lt $relaunchDeadline) {
               Start-Sleep -Seconds 3
               $relaunched = Get-Process -Name "UUUCLASS-Teacher" -ErrorAction SilentlyContinue |
-                Where-Object { $_.Path -eq $exe -and $_.StartTime -gt $updateStart -and $_.MainWindowTitle } |
+                Where-Object { $_.Path -eq $exe -and $_.Id -ne $requestPid -and $_.StartTime -gt $updateStart -and $_.MainWindowTitle } |
                 Select-Object -First 1
               if ($relaunched) { break }
             }
-            if (-not $relaunched) { throw "no relaunched teacher window after the upgrade" }
+            if (-not $relaunched) { throw "no distinct relaunched teacher window after the upgrade" }
+            if ($relaunched.Id -eq $requestPid) { throw "relaunch process is the update-request process" }
             Write-Output "relaunched=True pid=$($relaunched.Id) title=$($relaunched.MainWindowTitle)"
             $relaunched | Stop-Process -Force
-            node packaging/windows/check-teaching-record.cjs --file C:\uuu-verify\userdata\classroom.json --expected C:\uuu-verify\expected.json
+            node packaging/windows/check-teaching-record.cjs --file C:\uuu-verify\user data\classroom.json --expected C:\uuu-verify\expected.json
             if ($LASTEXITCODE -ne 0) { throw "teaching record check failed" }
-            $marker = Get-Content C:\uuu-verify\userdata\verify-marker.json -Raw | ConvertFrom-Json
+            $marker = Get-Content C:\uuu-verify\user data\verify-marker.json -Raw | ConvertFrom-Json
             if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
             Write-Output "data-preserved=true"
           } catch {
@@ -150,6 +153,8 @@ jobs:
             if (Test-Path $log) { Write-Output "--- update log ---"; Get-Content $log }
             $feedLog = "C:\uuu-verify\feed\server.log"
             if (Test-Path $feedLog) { Write-Output "--- feed log ---"; Get-Content $feedLog }
+            $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+            if (Test-Path $installLog) { Copy-Item $installLog C:\uuu-verify\install.log -Force; Write-Output "--- install log ---"; Get-Content $installLog }
             $after = (curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8443/latest.json)
             Write-Output "feed-http-after=$after"
             throw
@@ -182,6 +187,7 @@ jobs:
           name: windows-packaging-verification
           path: |
             C:\uuu-verify\feed\server.log
-            C:\uuu-verify\userdata\verify-marker.json
+            C:\uuu-verify\install.log
+            C:\uuu-verify\user data\verify-marker.json
             C:\uuu-verify\classroom-before.txt
           if-no-files-found: ignore

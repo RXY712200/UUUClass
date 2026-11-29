@@ -10,7 +10,12 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createUpdateActions, buildInstallRelaunchCommand } = require("./update-actions.cjs");
+const { EventEmitter } = require("node:events");
+const {
+  createUpdateActions,
+  installUpdate,
+  waitForHandoff,
+} = require("./update-actions.cjs");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-update-actions-"));
@@ -136,20 +141,80 @@ test("a failed metadata request is classified honestly in the gate result", asyn
   assert.ok(["ECONNREFUSED", "unknown"].includes(result.detail.code));
 });
 
-test("the relaunch helper waits for the installer, checks the version and keeps the data dir", () => {
-  const { script, encoded } = buildInstallRelaunchCommand({
-    appExe: "C:\\Program Files\\UUUCLASS Teacher\\UUUCLASS-Teacher.exe",
-    installerPid: 4242,
-    expectedVersion: "0.1.1",
-    userDataDir: "C:\\Users\\owner\\AppData\\Roaming\\uuuclass-teacher",
-    logFile: "C:\\Temp\\uuuclass-install.log",
+function fakeHandoffChild(lines = [], { error = "", exit = null } = {}) {
+  const child = new EventEmitter();
+  child.pid = 77;
+  child.stdout = new EventEmitter();
+  child.stdout.destroy = () => {};
+  child.unref = () => {};
+  child.kill = () => {};
+  setImmediate(() => {
+    if (error) return child.emit("error", new Error(error));
+    for (const line of lines) child.stdout.emit("data", line + "\n");
+    if (exit !== null) child.emit("exit", exit, null);
   });
-  assert.match(script, /WaitForExit\(300000\)/);
-  assert.match(script, /installed-version-mismatch/);
-  assert.match(script, /0\.1\.1/);
-  assert.match(script, /--user-data-dir=C:\\Users\\owner\\AppData\\Roaming\\uuuclass-teacher/);
-  assert.match(script, /Start-Process -FilePath 'C:\\Program Files\\UUUCLASS Teacher\\UUUCLASS-Teacher\.exe'/);
-  assert.equal(Buffer.from(encoded, "base64").toString("utf16le"), script);
+  return child;
+}
+
+test("the app waits for the helper handoff and keeps the original data dir", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-actions-"));
+  const calls = [];
+  const child = fakeHandoffChild(["HANDOFF_OK 555"]);
+  const spawnImpl = (file, args, options) => {
+    calls.push({ file, args, options });
+    return child;
+  };
+  const app = {
+    getVersion: () => "0.1.0",
+    getPath: (name) => (name === "exe" ? path.join(dir, "app dir", "UUUCLASS-Teacher.exe") : dir),
+    quit: () => {},
+  };
+  const outcome = await installUpdate({
+    app,
+    filePath: path.join(dir, "feed", "updater.exe"),
+    manifest: { version: "0.1.1" },
+    spawnImpl,
+    execPath: "electron.exe",
+  });
+  assert.deepEqual(outcome, { restart: true, installerPid: 555 });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].file, "electron.exe");
+  assert.match(calls[0].args[0], /update-install-handoff\.cjs$/);
+  const config = JSON.parse(calls[0].args[1]);
+  assert.equal(config.expectedVersion, "0.1.1");
+  assert.equal(config.userDataDir, dir);
+  assert.equal(calls[0].options.env.ELECTRON_RUN_AS_NODE, "1");
+});
+
+test("helper launch errors, early exits and timeouts fail the handoff without restarting", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-actions-"));
+  const app = {
+    getVersion: () => "0.1.0",
+    getPath: () => dir,
+    quit: () => {},
+  };
+  const cases = [
+    { make: () => fakeHandoffChild([], { error: "EACCES" }), reason: /helper-error/ },
+    { make: () => fakeHandoffChild([], { exit: 1 }), reason: /helper-exit-1/ },
+    { make: () => fakeHandoffChild(["HANDOFF_ERROR installer-timeout"]), reason: /installer-timeout/ },
+  ];
+  for (const item of cases) {
+    await assert.rejects(
+      installUpdate({
+        app,
+        filePath: path.join(dir, "u.exe"),
+        manifest: { version: "0.1.1" },
+        spawnImpl: () => item.make(),
+        execPath: "electron.exe",
+      }),
+      item.reason,
+    );
+  }
+  const timeout = await waitForHandoff(fakeHandoffChild([], {}), { timeoutMs: 30 });
+  assert.equal(timeout.ok, false);
+  assert.match(timeout.reason, /handoff-timeout/);
+  const ok = await waitForHandoff(fakeHandoffChild(["HANDOFF_OK 9"]));
+  assert.deepEqual(ok, { ok: true, installerPid: 9 });
 });
 
 test("no helper file is accidentally discovered as a test", () => {

@@ -16,6 +16,8 @@ for (const file of ["main.cjs", "preload.cjs", "domain.cjs", "roster-import.cjs"
 fs.copyFileSync(path.join(__dirname, "entry.cjs"), path.join(out, "entry.cjs"));
 fs.copyFileSync(path.join(__dirname, "update-gate.cjs"), path.join(out, "update-gate.cjs"));
 fs.copyFileSync(path.join(__dirname, "update-actions.cjs"), path.join(out, "update-actions.cjs"));
+fs.copyFileSync(path.join(__dirname, "update-handoff.cjs"), path.join(out, "update-handoff.cjs"));
+fs.copyFileSync(path.join(__dirname, "update-install-handoff.cjs"), path.join(out, "update-install-handoff.cjs"));
 fs.writeFileSync(
   path.join(out, "update-config.json"),
   JSON.stringify({

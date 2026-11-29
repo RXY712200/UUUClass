@@ -1,22 +1,29 @@
-✔ the installed-app gate reaches and verifies a loopback feed (82.3315ms)
-✔ a failed metadata request is classified honestly in the gate result (1.7592ms)
-✔ the relaunch helper waits for the installer, checks the version and keeps the data dir (0.2141ms)
-✔ no helper file is accidentally discovered as a test (0.212ms)
-✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6021ms)
-✔ equal and newer-local versions enter without downgrade (2.1287ms)
-✔ newer signed artifact verifies, streams to disk and requests restart (6.4372ms)
-✔ offline and malformed metadata show notice and enter (0.8723ms)
-✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5629ms)
-✔ first mirror failure falls back to second full package (1.1724ms)
-✔ mirror probes are bounded (0.9622ms)
-✔ transfer deadline aborts a stalled mirror and fails open (54.8212ms)
-✔ manual check reports the current version explicitly (0.5664ms)
-✔ failed apply preserves intact app and enters (1.0856ms)
-ℹ tests 14
+✔ the installed-app gate reaches and verifies a loopback feed (100.8326ms)
+✔ a failed metadata request is classified honestly in the gate result (2.1399ms)
+✔ the app waits for the helper handoff and keeps the original data dir (1.5815ms)
+✔ helper launch errors, early exits and timeouts fail the handoff without restarting (40.0235ms)
+✔ no helper file is accidentally discovered as a test (0.4987ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6375ms)
+✔ equal and newer-local versions enter without downgrade (2.4763ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (6.6593ms)
+✔ offline and malformed metadata show notice and enter (0.9309ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (1.7768ms)
+✔ first mirror failure falls back to second full package (1.0698ms)
+✔ mirror probes are bounded (0.6643ms)
+✔ transfer deadline aborts a stalled mirror and fails open (54.1932ms)
+✔ manual check reports the current version explicitly (0.6737ms)
+✔ failed apply preserves intact app and enters (1.476ms)
+✔ the NSIS command keeps the installer quoted and /D unquoted with spaces (1.0005ms)
+✔ relaunch arguments keep the original data dir and normal role arguments (0.1073ms)
+✔ successful installer exit and matching version relaunch the new app (5.6682ms)
+✔ a nonzero installer exit never relaunches and reports the code (4.0257ms)
+✔ a launch error or timeout never relaunches and is bounded (35.4755ms)
+✔ a version mismatch keeps the old installation and does not relaunch (3.8274ms)
+ℹ tests 21
 ℹ suites 0
-ℹ pass 14
+ℹ pass 21
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 141.9234
+ℹ duration_ms 208.4646

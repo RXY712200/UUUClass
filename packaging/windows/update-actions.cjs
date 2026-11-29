@@ -19,37 +19,73 @@ function readConfig(dir) {
   }
 }
 
-// The NSIS silent update does not relaunch by itself. A bounded, detached
-// helper waits for the installer process, verifies the installed version and
-// only then starts the upgraded app with the same user-data directory. Paths
-// and arguments go through -EncodedCommand, so spaces are safe and nothing is
-// interpolated into a shell command string.
-function buildInstallRelaunchCommand({ appExe, installerPid, expectedVersion, userDataDir, logFile }) {
-  const quote = (value) => String(value).replace(/'/g, "''");
-  const versionFile = path.join(path.dirname(appExe), "resources", "version.txt");
-  const script = [
-    '$ErrorActionPreference = "Stop"',
-    `$log = '${quote(logFile)}'`,
-    'function Write-InstallLog($text) { Add-Content -Path $log -Value ((Get-Date).ToString("o") + " " + $text) -ErrorAction SilentlyContinue }',
-    "try {",
-    `  $proc = Get-Process -Id ${installerPid} -ErrorAction SilentlyContinue`,
-    '  if ($proc) { if (-not $proc.WaitForExit(300000)) { Write-InstallLog "timeout-waiting-for-installer"; exit 3 } }',
-    `  $versionFile = '${quote(versionFile)}'`,
-    '  $installed = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "" }',
-    '  Write-InstallLog ("installed-version=" + $installed)',
-    `  if ($installed -ne '${quote(expectedVersion)}') { Write-InstallLog "installed-version-mismatch"; exit 2 }`,
-    `  Start-Process -FilePath '${quote(appExe)}' -ArgumentList @('--user-data-dir=${quote(userDataDir)}')`,
-    '  Write-InstallLog "relaunched"',
-    '} catch { Write-InstallLog ("error: " + $_.Exception.Message); exit 1 }',
-    "",
-  ].join("\n");
-  return {
-    script,
-    encoded: Buffer.from(script, "utf16le").toString("base64"),
-  };
+// The packaged app hands the installer to a detached helper (Electron running
+// as Node) so the helper can observe the real installer exit code and relaunch
+// only after the installed version matches. The app waits for the helper's
+// handoff line before quitting; failures keep the intact app running.
+function waitForHandoff(child, { timeoutMs = 15000 } = {}) {
+  return new Promise((resolve) => {
+    let settled = false;
+    let buffer = "";
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { child.stdout?.removeAllListeners?.("data"); } catch {}
+      try { child.removeListener?.("error", onError); } catch {}
+      try { child.removeListener?.("exit", onExit); } catch {}
+      resolve(value);
+    };
+    const onData = (chunk) => {
+      buffer += String(chunk);
+      const line = buffer.split(/\r?\n/)[0];
+      if (!line) return;
+      if (line.startsWith("HANDOFF_OK"))
+        finish({ ok: true, installerPid: Number(line.split(" ")[1]) || null });
+      else if (line.startsWith("HANDOFF_ERROR"))
+        finish({ ok: false, reason: line.slice("HANDOFF_ERROR".length).trim() || "helper-error" });
+    };
+    const onError = (error) =>
+      finish({ ok: false, reason: "helper-error:" + (error.code || error.message) });
+    const onExit = (code) => finish({ ok: false, reason: "helper-exit-" + code });
+    const timer = setTimeout(() => finish({ ok: false, reason: "handoff-timeout" }), timeoutMs);
+    child.stdout?.on?.("data", onData);
+    child.once?.("error", onError);
+    child.once?.("exit", onExit);
+  });
 }
 
-function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
+async function installUpdate({ app, filePath, manifest, spawnImpl = spawn, execPath = process.execPath }) {
+  const appExe = app.getPath("exe");
+  const installDir = path.dirname(appExe);
+  const userDataDir = app.getPath("userData");
+  const logFile = path.join(app.getPath("temp"), "uuuclass-install.log");
+  if (!manifest || typeof manifest.version !== "string" || !manifest.version)
+    throw new Error("manifest version missing");
+  const helper = path.join(__dirname, "update-install-handoff.cjs");
+  const config = {
+    installerPath: filePath,
+    installDir,
+    expectedVersion: manifest.version,
+    appExe,
+    userDataDir,
+    extraArgs: process.argv.slice(1),
+    logFile,
+  };
+  const child = spawnImpl(execPath, [helper, JSON.stringify(config)], {
+    detached: true,
+    stdio: ["ignore", "pipe", "ignore"],
+    windowsHide: true,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+  });
+  const handoff = await waitForHandoff(child);
+  try { child.stdout?.destroy?.(); } catch {}
+  try { child.unref(); } catch {}
+  if (!handoff.ok) throw new Error("installer handoff failed: " + handoff.reason);
+  return { restart: true, installerPid: handoff.installerPid };
+}
+
+function createUpdateActions({ app, dialog, role, dir, applyUpdate, spawnImpl = spawn, execPath = process.execPath }) {
   const config = readConfig(dir);
   const pick = (envName, configName) =>
     process.env[envName] || (typeof config[configName] === "string" ? config[configName] : "");
@@ -61,37 +97,13 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
     .filter(Boolean);
   const install =
     applyUpdate ||
-    (({ filePath, manifest }) => {
-      // The streamed file already matched the pinned signed manifest's size and
-      // SHA-512. Spawn the NSIS installer directly (the earlier cmd wrapper did
-      // not run reliably), then let a bounded helper verify the installed
-      // version and relaunch with the original user-data directory.
-      const appExe = app.getPath("exe");
-      const installDir = path.dirname(appExe);
-      const userDataDir = app.getPath("userData");
-      const logFile = path.join(app.getPath("temp"), "uuuclass-install.log");
-      const child = spawn(filePath, ["/S", "--updated", `/D=${installDir}`], {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
+    (async (args) => {
+      const outcome = await installUpdate({ app, ...args, spawnImpl, execPath });
+      log({
+        action: "installer-handoff",
+        installerPid: outcome.installerPid || 0,
+        expectedVersion: args.manifest?.version,
       });
-      child.unref();
-      if (!Number.isInteger(child.pid))
-        throw new Error("installer did not start");
-      const { encoded } = buildInstallRelaunchCommand({
-        appExe,
-        installerPid: child.pid,
-        expectedVersion: manifest?.version,
-        userDataDir,
-        logFile,
-      });
-      const helper = spawn(
-        "powershell.exe",
-        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded],
-        { detached: true, stdio: "ignore", windowsHide: true },
-      );
-      helper.unref();
-      log({ action: "installer-spawned", installerPid: child.pid, expectedVersion: manifest?.version });
       return { restart: true };
     });
 
@@ -160,7 +172,8 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
 
 module.exports = {
   createUpdateActions,
-  buildInstallRelaunchCommand,
+  installUpdate,
+  waitForHandoff,
   NOTICE_UNCONFIGURED,
   NOTICE_ERROR,
 };

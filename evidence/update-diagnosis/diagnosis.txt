@@ -71,3 +71,27 @@ Authorized job 46241537655 at pushed head 32472e5 (2026-11-29):
   seeded; the check required that file, so it failed on absence, not on changed
   or lost data. The seeded-record check added in 32472e5 addresses the assertion.
 - Local focused tests: update-actions + update-gate 14/14.
+§125.1 correction (PR9 updater source):
+- App-side install is now a bounded handoff: the app spawns update-install-handoff.cjs
+  through ELECTRON_RUN_AS_NODE, waits up to 15 s for HANDOFF_OK/HANDOFF_ERROR on
+  stdout, closes the pipe and quits only after confirmation. Spawn errors, early
+  exits, helper errors and timeouts throw before app.quit, so the intact app
+  stays open with the normal fail-open notice.
+- The detached helper owns the installer child: it uses cmd /d /s /c with the
+  installer path quoted and /D=<install dir> unquoted (NSIS semantics), observes
+  the real exit code with a 300 s bound, reads resources/version.txt and only
+  relaunches the app when the installed version equals the signed manifest
+  version. Relaunch arguments are passed as a native argv array (Node quoting),
+  preserving --user-data-dir=<original> plus ordinary --role/--relay style args
+  with spaces and non-ASCII paths.
+- Failures: pre-handoff failures keep the app running; post-handoff failures
+  (nonzero exit, timeout, version mismatch, relaunch error) log bounded outcomes
+  to %TEMP%\uuuclass-install.log and never start a partially verified build.
+  No rollback engine.
+- Dedicated workflow (dispatch-only) now also requires the initial installer exit
+  code 0, a distinct relaunched teacher process (not the update-request PID),
+  spaced install/user-data paths, and collects the helper log. No run triggered.
+- Focused simulated regression: 21/21 (handoff command/quoting, exit codes,
+  timeout, version mismatch, app-side handoff success/error/exit/timeout).
+  Actual native installer execution remains unproven; simulated evidence is
+  labelled as such.
