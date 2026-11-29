@@ -45,12 +45,19 @@ class MemoryPolicy:
         self._pressure_since: Optional[float] = None
         self._last_pressure_at: Optional[float] = None
         self._low_since: Optional[float] = None
+        self._recovered_at: Optional[float] = None
+        self.max_age_s = 2.0
+        self.max_gap_s = 2.0
 
     def _valid(self, s: MemorySample) -> bool:
         if s.total_bytes <= 0 or s.available_bytes < 0 or s.available_bytes > s.total_bytes:
             return False
-        if self._last is not None and s.monotonic_s <= self._last.monotonic_s:
+        if not (isinstance(s.monotonic_s, (int, float)) and s.monotonic_s == s.monotonic_s):
             return False
+        if self._last is not None:
+            gap = s.monotonic_s - self._last.monotonic_s
+            if gap <= 0 or gap > self.max_gap_s or s.total_bytes != self._last.total_bytes:
+                return False
         return True
 
     def evaluate(self, s: MemorySample) -> MemoryDecision:
@@ -61,12 +68,16 @@ class MemoryPolicy:
         ratio = s.available_bytes / s.total_bytes
         if s.available_bytes < self.floor_bytes:
             if self._low_since is None: self._low_since = s.monotonic_s
+            self._last_pressure_at = s.monotonic_s
+            self._healthy_since = None; self._pressure_since = None; self._recovered_at = None
             return MemoryDecision(False, True, True, "emergency", "floor")
         if ratio < self.emergency_ratio:
             if self._low_since is None: self._low_since = s.monotonic_s
+            self._last_pressure_at = s.monotonic_s
+            self._healthy_since = None; self._pressure_since = None; self._recovered_at = None
             return MemoryDecision(False, True, True, "emergency", "below-15")
         if ratio < self.block_ratio:
-            self._healthy_since = None
+            self._healthy_since = None; self._recovered_at = None
             if self._pressure_since is None: self._pressure_since = s.monotonic_s
             reclaim = s.monotonic_s - self._pressure_since >= self.pressure_s
             if reclaim: self._last_pressure_at = s.monotonic_s
@@ -74,15 +85,17 @@ class MemoryPolicy:
         if ratio <= self.start_ratio:
             self._healthy_since = None
             self._pressure_since = None
+            self._recovered_at = s.monotonic_s
             return MemoryDecision(False, False, False, "maintain", "below-35")
         self._pressure_since = None
+        if self._recovered_at is None: self._recovered_at = s.monotonic_s
         if self._healthy_since is None: self._healthy_since = s.monotonic_s
         expand = s.monotonic_s - self._healthy_since >= self.healthy_s
         return MemoryDecision(expand, False, False, "healthy", "")
 
     def can_start(self, s: MemorySample, projected_peak_bytes: int) -> bool:
         d = self.evaluate(s)
-        if not d.expand or projected_peak_bytes <= 0:
+        if not d.expand or projected_peak_bytes < self.startup_reserve_bytes:
             return False
         after = s.available_bytes - projected_peak_bytes
         return after >= max(self.floor_bytes,
@@ -90,7 +103,8 @@ class MemoryPolicy:
                             self.startup_reserve_bytes)
 
     def can_restart(self, now: float) -> bool:
-        return self._last_pressure_at is None or now - self._last_pressure_at >= self.recovery_s
+        base = self._last_pressure_at if self._last_pressure_at is not None else self._recovered_at
+        return base is None or now - base >= self.recovery_s
 
 
 class ConfigStore:
@@ -126,7 +140,7 @@ class UsageLedger:
     """Durable per-app allowance ledger; no cross-app transfer."""
     def __init__(self, path: str):
         self.path = path
-        self.db = sqlite3.connect(path)
+        self.db = sqlite3.connect(path, timeout=10, check_same_thread=False, isolation_level=None)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("""CREATE TABLE IF NOT EXISTS reservations(
             op_id TEXT PRIMARY KEY, app_id TEXT, kind TEXT, seconds REAL,
@@ -141,13 +155,20 @@ class UsageLedger:
     def remaining(self, app_id, budget_minutes):
         with self.lock:
             consumed, uncertain, _ = self._row(app_id)
-            return max(0.0, budget_minutes - (consumed + uncertain) / 60.0)
+            reserved = self.db.execute("SELECT COALESCE(SUM(seconds),0) FROM reservations WHERE app_id=? AND state='reserved'", (app_id,)).fetchone()[0]
+            if not (isinstance(budget_minutes, (int,float)) and budget_minutes > 0): return 0.0
+            return max(0.0, budget_minutes - (consumed + uncertain + reserved) / 60.0)
     def reserve(self, app_id, op_id, seconds, budget_minutes, kind="publisher"):
+        if not isinstance(seconds, (int,float)) or not isinstance(budget_minutes, (int,float)) or seconds < 0 or budget_minutes <= 0:
+            return False
         with self.lock:
-            row = self.db.execute("SELECT state FROM reservations WHERE op_id=?", (op_id,)).fetchone()
-            if row: return row[0] in ("reserved", "committed")
+            row = self.db.execute("SELECT app_id,kind,seconds,state FROM reservations WHERE op_id=?", (op_id,)).fetchone()
+            if row:
+                return row[0] == app_id and row[1] == kind and abs(row[2] - seconds) < 1e-9 and row[3] in ("reserved", "committed")
+            self.db.execute("BEGIN IMMEDIATE")
             consumed, uncertain, _ = self._row(app_id)
-            if consumed + uncertain + seconds > budget_minutes * 60:
+            outstanding = self.db.execute("SELECT COALESCE(SUM(seconds),0) FROM reservations WHERE app_id=? AND state='reserved'", (app_id,)).fetchone()[0]
+            if consumed + uncertain + outstanding + seconds > budget_minutes * 60:
                 self.db.execute("INSERT INTO reservations VALUES(?,?,?,?,?,?)",
                                 (op_id, app_id, kind, seconds, "rejected", time.time()))
                 self.db.commit(); return False
@@ -157,7 +178,8 @@ class UsageLedger:
     def commit(self, app_id, op_id, uncertain=False):
         with self.lock:
             row = self.db.execute("SELECT app_id,seconds,state FROM reservations WHERE op_id=?", (op_id,)).fetchone()
-            if not row or row[2] != "reserved": return False
+            if not row or row[2] != "reserved" or row[0] != app_id: return False
+            self.db.execute("BEGIN IMMEDIATE")
             if uncertain:
                 self.db.execute("UPDATE usage SET uncertain=uncertain+? WHERE app_id=?", (row[1], app_id))
             else:
@@ -165,9 +187,12 @@ class UsageLedger:
             self.db.execute("UPDATE reservations SET state='committed' WHERE op_id=?", (op_id,))
             self.db.commit(); return True
     def reconcile(self, app_id, watermark):
+        if not isinstance(watermark, (int,float)) or watermark < 0: return False
         with self.lock:
+            cur = self._row(app_id)[2]
+            if watermark < cur: return False
             self.db.execute("UPDATE usage SET watermark=? WHERE app_id=?", (watermark, app_id))
-            self.db.commit()
+            self.db.commit(); return True
 
 
 @dataclass

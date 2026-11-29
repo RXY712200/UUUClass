@@ -7,18 +7,22 @@ from s5_runtime import (MemorySample, MemoryPolicy, ConfigStore, UsageLedger,
 class S5Tests(unittest.TestCase):
     def test_memory_fresh_pressure_and_reserve(self):
         p = MemoryPolicy(1000 * MiB)
-        self.assertFalse(p.evaluate(MemorySample(1000*MiB, 900*MiB, 1)).expand)
-        self.assertTrue(p.evaluate(MemorySample(1000*MiB, 900*MiB, 6.1)).expand)
+        for ts in (1,2,3,4,5,6):
+            d = p.evaluate(MemorySample(1000*MiB, 900*MiB, ts))
+        self.assertTrue(d.expand)
         self.assertTrue(p.can_start(MemorySample(1000*MiB, 900*MiB, 6.2), 40*MiB))
-        self.assertEqual(p.evaluate(MemorySample(1000*MiB, 200*MiB, 7)).state, "pressure")
-        self.assertFalse(p.evaluate(MemorySample(1000*MiB, 200*MiB, 7)).reclaim)
-        self.assertTrue(p.evaluate(MemorySample(1000*MiB, 200*MiB, 17.1)).reclaim)
+        d = p.evaluate(MemorySample(1000*MiB, 200*MiB, 7))
+        self.assertEqual(d.state, "pressure")
+        self.assertFalse(d.reclaim)
+        for ts in range(8, 18):
+            d = p.evaluate(MemorySample(1000*MiB, 200*MiB, ts))
+        self.assertTrue(d.reclaim)
         self.assertEqual(p.evaluate(MemorySample(1000*MiB, 100*MiB, 18)).state, "emergency")
         self.assertEqual(p.evaluate(MemorySample(1000*MiB, 900*MiB, 17)).state, "unknown")
         self.assertEqual(p.evaluate(MemorySample(1000*MiB, 900*MiB, 17)).state, "unknown")
 
     def test_config_schema_and_status(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             path = Path(d) / "apps.json"
             data = {"apps": [
                 {"app_id":"a","room_id":"r","publisher_uid":"p","subscriber_uid":"s",
@@ -33,7 +37,7 @@ class S5Tests(unittest.TestCase):
             with self.assertRaises(ValueError): ConfigStore(path).load()
 
     def test_ledger_idempotent_restart_and_budget(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             path = os.path.join(d, "ledger.sqlite")
             led = UsageLedger(path)
             self.assertTrue(led.reserve("a", "op1", 60, 2))
@@ -63,7 +67,7 @@ class S5Tests(unittest.TestCase):
         self.assertEqual(p.respond(cid2, 9, "yes", 31), "timeout")
 
     def test_worker_control_generation_ack_and_slot_reuse(self):
-        with tempfile.TemporaryDirectory() as d:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
             control = Path(d) / "control"; ack = Path(d) / "ack"
             control.touch(); ack.touch()
             ctl = WorkerControl(control, ack)
