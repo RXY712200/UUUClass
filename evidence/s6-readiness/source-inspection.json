@@ -1,0 +1,74 @@
+{
+  "nativeRebuilt": false,
+  "headersCopied": false,
+  "readOnly": true,
+  "observations": [
+    {
+      "declarations": [
+        {
+          "symbol": "virtual int updateToken(const char* token) = 0;",
+          "line": 139
+        }
+      ],
+      "externalPath": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Windows_3.60.107.2100_x64\\VolcEngineRTC_Windows_3.60.107.2100\\VolcEngineRTC\\include\\bytertc_rts_room.h",
+      "platform": "windows",
+      "sha256": "8872a5d883c014d6e866509c6c57faf75342dc721d330adfe773c7f1d4653be5"
+    },
+    {
+      "declarations": [
+        {
+          "symbol": "virtual int subscribeStreamVideo(const char *stream_id, bool subscribe) = 0;",
+          "line": 176
+        }
+      ],
+      "externalPath": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Windows_3.60.107.2100_x64\\VolcEngineRTC_Windows_3.60.107.2100\\VolcEngineRTC\\include\\bytertc_room.h",
+      "platform": "windows",
+      "sha256": "acda52a45bb6e50ebd09b08365dec108c1444f22c2c1edd783e87ac78ae1eca4"
+    },
+    {
+      "declarations": [
+        {
+          "symbol": "virtual void onTokenWillExpire() {",
+          "line": 164
+        }
+      ],
+      "externalPath": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Windows_3.60.107.2100_x64\\VolcEngineRTC_Windows_3.60.107.2100\\VolcEngineRTC\\include\\bytertc_room_event_handler.h",
+      "platform": "windows",
+      "sha256": "64e93f82fc1879afac9df811227185a32287991ef7666dfa7e3dbc1e01c7cf32"
+    },
+    {
+      "declarations": [
+        {
+          "symbol": "virtual int updateToken(const char* token) = 0;",
+          "line": 231
+        }
+      ],
+      "externalPath": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Linux_3.60.107.700_x86_64_Server\\VolcEngineRTC_Linux_3.60.107.700_x86_64_Release\\include\\bytertc_rts_room.h",
+      "platform": "linux",
+      "sha256": "c2dbb5762038f2bb5c4cfec7bac6674fee593be592f461e65158829bea1d1f48"
+    },
+    {
+      "declarations": [
+        {
+          "symbol": "virtual int subscribeStreamVideo(const char *stream_id, bool subscribe) = 0;",
+          "line": 302
+        }
+      ],
+      "externalPath": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Linux_3.60.107.700_x86_64_Server\\VolcEngineRTC_Linux_3.60.107.700_x86_64_Release\\include\\bytertc_room.h",
+      "platform": "linux",
+      "sha256": "e9c6331e63f64b8cc947812e59e8b2424c2fc59d53232241b8da96a750ba5739"
+    },
+    {
+      "declarations": [
+        {
+          "symbol": "virtual void onTokenWillExpire() {",
+          "line": 248
+        }
+      ],
+      "externalPath": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Linux_3.60.107.700_x86_64_Server\\VolcEngineRTC_Linux_3.60.107.700_x86_64_Release\\include\\bytertc_room_event_handler.h",
+      "platform": "linux",
+      "sha256": "0fdfbc2afbc4a9d605eb7769fc4b7ddbe59ed6305b179fcc3055e4a4647c7326"
+    }
+  ],
+  "reviewDate": "2026-11-29"
+}
