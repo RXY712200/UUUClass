@@ -1,5 +1,4 @@
-// Roadmap section 65.1: ordinary-student archive ownership filter and
-// read-only state not blocked by mutation-queue limits.
+// Roadmap section 67.1: authenticated read-only state poll is non-persistent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,11 +7,8 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { createClassroomAuthority } from "./integration/authority.mjs";
 import { startTeacherTransport } from "./integration/teacher-host.mjs";
-import { filterOwnedArchive } from "./integration/student-client.mjs";
-import {
-  createClassroomTransportClient,
-  ErrorCode,
-} from "./modules/classroom-transport/src/transport.mjs";
+import { ScopedPendingStore } from "./integration/student-client.mjs";
+import { createClassroomTransportClient } from "./modules/classroom-transport/src/transport.mjs";
 
 const require = createRequire(import.meta.url);
 const { Classroom } = require("./domain.cjs");
@@ -20,42 +16,12 @@ const { Gateway } = require("./gateway.cjs");
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test("the ordinary archive view/dismiss is limited to the current authenticated identity and classroom", () => {
-  const entry = (identityRef, classroomId, html) => ({
-    id: identityRef + "-" + classroomId,
-    reason: "expired",
-    at: 1,
-    entry: {
-      envelope: { operation: "draft", args: { html } },
-      classroomId,
-      identityRef,
-    },
-  });
-  const items = [
-    entry("identity-a", "class-1", "A"),
-    entry("identity-b", "class-1", "B"),
-    entry("", "class-1", "unbound"),
-    entry("identity-a", "class-2", "A-other-class"),
-  ];
-  const owned = filterOwnedArchive(items, {
-    classroomId: "class-1",
-    identityRef: "identity-a",
-  });
-  assert.deepEqual(owned.map((item) => item.entry.envelope.args.html), ["A"]);
-  assert.deepEqual(filterOwnedArchive(items, { classroomId: "class-1", identityRef: "" }), []);
-  assert.equal(
-    filterOwnedArchive(items, { classroomId: "class-1", identityRef: "identity-c" }).length,
-    0,
-  );
-});
-
-test("read-only state is not blocked by a full pending queue or archive", async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-ro-"));
+test("read-only state works on a full persistent queue and never persists or archives", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-ro2-"));
   const classroom = new Classroom(path.join(dir, "classroom.json"));
   classroom.act("create", { title: "ro" });
   classroom.act("importRoster", { records: [{ id: "001", name: "示例甲" }] });
   classroom.act("publish", { title: "练习", minutes: 30, html: "", css: "" });
-  const exercise = classroom.s.classes.at(-1).exercises.at(-1).id;
   const classroomId = classroom.s.classes.at(-1).id;
   const authority = createClassroomAuthority({
     classroom,
@@ -68,14 +34,17 @@ test("read-only state is not blocked by a full pending queue or archive", async 
     authority.close();
     fs.rmSync(dir, { recursive: true, force: true });
   });
-  const store = new Map();
-  store.set("blocker", {
-    envelope: { version: 1, requestId: "b", operationId: "b", operation: "draft", args: {} },
-    status: "uncertain",
-    at: Date.now(),
-    classroomId,
-    identityRef: "x",
-  });
+  const pendingFile = path.join(dir, "pending.json");
+  const store = new ScopedPendingStore(pendingFile, 16, 50);
+  for (let index = 0; index < 16; index++)
+    store.set(`key-${index}`, {
+      envelope: { version: 1, requestId: `r${index}`, operationId: `o${index}`, operation: "draft", args: {} },
+      status: "uncertain",
+      at: Date.now(),
+      classroomId,
+      identityRef: "x",
+    });
+  const before = fs.readFileSync(pendingFile, "utf8");
   store.archiveFull = true;
   const client = createClassroomTransportClient({
     endpoint: `http://127.0.0.1:${host.port}`,
@@ -86,7 +55,7 @@ test("read-only state is not blocked by a full pending queue or archive", async 
       setAdmissionId: () => {},
     },
     pendingStore: store,
-    limits: { maxPendingCommands: 1 },
+    limits: { maxPendingCommands: 16, ackTimeoutMs: 500 },
     allowLoopbackHttp: true,
   });
   t.after(() => client.close());
@@ -101,17 +70,38 @@ test("read-only state is not blocked by a full pending queue or archive", async 
     name: "示例甲",
   });
   assert.equal(joined.ok, true, JSON.stringify(joined));
-  const state = await client.command({
-    operation: "state",
-    operationId: "state-ro",
-    args: {},
-  });
+  const state = await client.command({ operation: "state", operationId: "state-ro", args: {} });
   assert.equal(state.ok, true, JSON.stringify(state));
-  const mutation = await client.command({
-    operation: "draft",
-    operationId: "draft-blocked",
-    args: { exercise, html: "<h1>x</h1>", css: "", version: 1 },
+  assert.equal(store.size, 16, "a state read must not add a pending entry");
+  assert.equal(store.listArchive().length, 0, "a state read must not archive");
+  assert.equal(fs.readFileSync(pendingFile, "utf8"), before, "the durable store is unchanged");
+  // A timed-out read also leaves no durable entry.
+  await host.close();
+  client.connect();
+  await sleep(50);
+  const timedOut = await client.command({ operation: "state", operationId: "state-timeout", args: {} });
+  assert.equal(timedOut.ok, false);
+  assert.equal(store.size, 16);
+  assert.equal(store.listArchive().length, 0);
+  assert.equal(fs.readFileSync(pendingFile, "utf8"), before);
+});
+
+test("the ordinary archive view is limited to the current authenticated identity and classroom", async () => {
+  const { filterOwnedArchive } = await import("./integration/student-client.mjs");
+  const entry = (identityRef, classroomId, html) => ({
+    id: identityRef + "-" + classroomId,
+    reason: "expired",
+    at: 1,
+    entry: { envelope: { operation: "draft", args: { html } }, classroomId, identityRef },
   });
-  assert.equal(mutation.ok, false);
-  assert.equal(mutation.error.code, ErrorCode.RATE_LIMITED);
+  const items = [
+    entry("identity-a", "class-1", "A"),
+    entry("identity-b", "class-1", "B"),
+    entry("", "class-1", "unbound"),
+    entry("identity-a", "class-2", "A-other-class"),
+  ];
+  const owned = filterOwnedArchive(items, { classroomId: "class-1", identityRef: "identity-a" });
+  assert.deepEqual(owned.map((item) => item.entry.envelope.args.html), ["A"]);
+  assert.deepEqual(filterOwnedArchive(items, { classroomId: "class-1", identityRef: "" }), []);
+  assert.equal(filterOwnedArchive(items, { classroomId: "class-1", identityRef: "identity-c" }).length, 0);
 });

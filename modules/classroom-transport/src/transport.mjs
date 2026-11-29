@@ -718,6 +718,16 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       args,
     };
     if (expectedRevision !== undefined) envelope.expectedRevision = expectedRevision;
+    // Read-only state never enters the durable mutation store or archive: it is
+    // sent over the existing ACK path with the exact session/connection fence.
+    if (!mutation) {
+      const fence = { epoch: connectionEpoch, sessionId: state.session.sessionId, identityRef: state.identityRef, socket };
+      const response = await withAck("classroom:command", envelope);
+      if (!sameFence(fence))
+        return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "session or connection changed during command" } };
+      if (response.ok) updateRevision(response.revision);
+      return response;
+    }
     // Pending entries are bound to the teacher-issued stable identity reference
     // plus the unique operation id. A different authenticated identity on the
     // same device can never reconcile (replay) another identity's work.
