@@ -54,7 +54,7 @@ async function stopFrps(x) { if(!x || x.p.exitCode!==null) return; x.p.kill("SIG
     assert.equal(setup.bundle.endpoint, `https://127.0.0.1:${routePort}`);
     joinFile = path.join(teacherData, "join.json");
     fs.writeFileSync(joinFile, JSON.stringify(setup.bundle));
-    studentApp = await electron.launch({ args: [".", `--user-data-dir=${studentData}`], env: childEnv });
+    studentApp = await electron.launch({ args: [".", `--user-data-dir=${studentData}`, "--role=student"], env: childEnv });
     const student = await studentApp.firstWindow();
     await student.waitForFunction(() => typeof classroom !== "undefined");
     async function joinThroughForm(file) {
@@ -66,6 +66,8 @@ async function stopFrps(x) { if(!x || x.p.exitCode!==null) return; x.p.kill("SIG
       assert.ok(await waitFor(() => student.evaluate(() => typeof id !== "undefined" && id !== "")), "student joins via frp form");
     }
     await joinThroughForm(joinFile);
+    assert.equal(await student.evaluate(async () => { try { await classroom.act("publish", { title: "x", minutes: 1 }); return false; } catch { return true; } }), true, "remote student has no teacher authority");
+    assert.equal(fs.existsSync(path.join(studentData, "classroom.json")), false, "remote student has no local classroom store");
     await student.evaluate(async () => { h.setValue("<!doctype html><html><body><h1>frp submit</h1></body></html>"); await save("submit"); });
     assert.ok(await waitFor(() => teacher.evaluate(() => Object.keys(e?.submissions || {}).length === 1)), "teacher receives submit");
     // Consecutive classroom in the same teacher and student processes; route

@@ -18,7 +18,9 @@ function argValue(name, envName) {
 // A student application process joins a teacher-owned authority through a
 // teacher-provided join bundle. Without one it keeps the local window mode.
 const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
-const remoteStudent = !!joinFile;
+const explicitRole = argValue("role", "UUUCLASS_ROLE");
+const explicitStudent = explicitRole === "student";
+const remoteStudent = !!joinFile || explicitStudent;
 const transportPort = Number.parseInt(
   argValue("transport-port", "UUUCLASS_TRANSPORT_PORT") || "0",
   10,
@@ -199,12 +201,14 @@ app.whenReady().then(async () => {
     studentProxy = createStudentTransportProxy({
       dataDir: app.getPath("userData"),
     });
-    try {
-      studentProxy.configure(fs.readFileSync(joinFile, "utf8"));
-    } catch (error) {
-      // Surface the reason through join status; the UI stays usable so the
-      // student can import a corrected bundle.
-      console.error("Join information rejected:", error.message);
+    if (joinFile) {
+      try {
+        studentProxy.configure(fs.readFileSync(joinFile, "utf8"));
+      } catch (error) {
+        // Surface the reason through join status; the UI stays usable so the
+        // student can import a corrected bundle.
+        console.error("Join information rejected:", error.message);
+      }
     }
     ipcMain.handle("command", (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
@@ -396,8 +400,8 @@ app.whenReady().then(async () => {
       console.error("Classroom persistence failed", error);
     }
   }, 500);
-  open(process.argv.includes("student") ? "student" : "teacher");
+  open(process.argv.includes("student") || explicitStudent ? "student" : "teacher");
 });
 app.on("second-instance", (_, args) =>
-  open(args.includes("student") ? "student" : "teacher"),
+  open(args.includes("student") || args.includes("--role=student") ? "student" : "teacher"),
 );

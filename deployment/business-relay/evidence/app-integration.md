@@ -19,15 +19,28 @@ execution remains blocked on this host.
 - Application quit waits for owned cleanup before exiting.
 - Teacher `transport` IPC now reports relay requested/ready/error/endpoint/route.
 - No relay args means the ordinary local teacher app remains unchanged.
+- Explicit remote student: `--role=student` or `UUUCLASS_ROLE=student` starts
+  only the existing student proxy and import IPC, with no join file required and
+  no Classroom/teacher authority initialized. The join-file path remains
+  supported.
 
 ## Evidence
 
 - Focused C2 suite: 34 passed / 0 failed; raw log `evidence/c2-unit.txt`.
-- Actual local frp C2 test through the lifecycle adapter: 1 passed, ~11.8 s; raw
+- Actual local frp C2 test through the lifecycle adapter: 1 passed, ~26.0 s; raw
   log `evidence/frp-relay-e2e.log`.
 - `desktop-frp-smoke.cjs` now drives the teacher app-owned relay: it does not
   start frpc itself. Actual Electron launch on this host fails before a window
   (`Process failed to launch!`); no desktop join/submit result is claimed.
+
+## Desktop smoke
+
+The staged smoke launches the student with `--role=student` and no join file,
+imports join information through the actual file input, fills the join form,
+clicks join, submits, then ends and creates a second classroom in the same
+processes and repeats import/join/submit. It also asserts the student has no
+teacher authority and no local classroom store. Local Electron launch remains
+blocked before a window, so this run is not executed here.
 
 ## Portable staging\n\n`build-demo.cjs` copies only `deployment/business-relay/frp-lifecycle.cjs` into\nthe portable application; no test fixtures, frp binaries or private keys are\nbundled.\n\n## Remaining
 

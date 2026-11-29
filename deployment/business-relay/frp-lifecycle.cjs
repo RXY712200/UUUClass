@@ -9,12 +9,17 @@ function waitPort(port, timeoutMs = 10000, host = "127.0.0.1") {
     const end = Date.now() + timeoutMs;
     const attempt = () => {
       const s = net.connect(port, host);
-      s.once("connect", () => { s.destroy(); resolve(true); });
-      s.once("error", () => {
+      let settled = false;
+      const retry = () => {
+        if (settled) return;
+        settled = true;
         s.destroy();
         if (Date.now() >= end) resolve(false);
         else setTimeout(attempt, 100);
-      });
+      };
+      s.setTimeout(1500, retry);
+      s.once("connect", () => { if (settled) return; settled = true; s.destroy(); resolve(true); });
+      s.once("error", retry);
     };
     attempt();
   });
@@ -70,14 +75,21 @@ class FrpLifecycle {
     this.ready = false;
     p.kill("SIGTERM");
     await new Promise((resolve) => {
-      p.once("exit", resolve);
+      let done = false;
+      const finish = () => { if (done) return; done = true; resolve(); };
+      p.once("exit", finish);
       setTimeout(() => {
         if (p.exitCode === null) p.kill("SIGKILL");
-        setTimeout(resolve, 1500);
+        setTimeout(finish, 1500);
       }, 3000);
     });
+    if (p.exitCode === null) {
+      this.ready = false;
+      return false;
+    }
     this.proc = null;
     this.stopping = false;
+    return true;
   }
   status() {
     return { ready: this.ready, remotePort: this.remotePort, localPort: this.localPort,
