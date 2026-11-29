@@ -48,9 +48,20 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
       return { restart: true };
     });
 
+  function log(entry) {
+    try {
+      fs.appendFileSync(
+        path.join(app.getPath("temp"), "uuuclass-update.log"),
+        JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n",
+      );
+    } catch {}
+  }
+
   async function check({ manual = false } = {}) {
-    if (!feedUrl || !publicKeyPem)
+    if (!feedUrl || !publicKeyPem) {
+      log({ action: "enter", reason: "unconfigured" });
       return { action: "enter", notice: NOTICE_UNCONFIGURED, configured: false };
+    }
     let result;
     try {
       result = await runStartupGate({
@@ -67,6 +78,7 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
     } catch {
       result = { action: "enter", notice: NOTICE_ERROR };
     }
+    log({ action: result.action, reason: result.reason || "", current: result.current === true, updated: result.updated === true, version: result.version || "", notice: result.notice || "" });
     if (result.action === "restart") {
       app.quit();
       return result;

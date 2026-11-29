@@ -48,6 +48,7 @@ if (process.env.UUUCLASS_SKIP_DEP_COPY === "1") {
   if (copied === 0) throw new Error("no production dependencies staged");
   console.log("staged production dependency entries=" + copied);
 }
+fs.writeFileSync(path.join(out, "version.txt"), process.env.UUUCLASS_VERSION || JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version);
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const deps = { ...pkg.dependencies };
 const electronVersion = deps.electron;

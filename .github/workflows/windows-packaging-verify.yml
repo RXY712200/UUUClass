@@ -108,10 +108,12 @@ jobs:
           $updated = $false
           while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 3
-            $version = (Get-Item $exe).VersionInfo.FileVersion
-            if ($version -like "0.1.1*") { $updated = $true; break }
+            $versionFile = "C:\uuu-verify\app\resources\version.txt"
+            $version = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "missing" }
+            if ($version -eq "0.1.1") { $updated = $true; break }
           }
-          Write-Output "updated=$updated version=$((Get-Item $exe).VersionInfo.FileVersion)"
+          $finalVersion = if (Test-Path "C:\uuu-verify\app\resources\version.txt") { (Get-Content "C:\uuu-verify\app\resources\version.txt" -Raw).Trim() } else { "missing" }
+          Write-Output "updated=$updated version=$finalVersion"
           if (-not $updated) { throw "automatic full-package update did not install 0.1.1" }
           Start-Sleep -Seconds 10
           $relaunched = Get-Process -Name "UUUCLASS-Teacher" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
@@ -129,6 +131,13 @@ jobs:
           }
           if (-not $preserved) { throw "classroom data was not preserved across the update" }
           Write-Output "data-preserved=true"
+
+      - name: Print update diagnostics
+        if: always()
+        shell: powershell
+        run: |
+          $log = Join-Path $env:TEMP "uuuclass-update.log"
+          if (Test-Path $log) { Get-Content $log } else { Write-Output "no update log" }
 
       - name: Stop the test feed and summarize
         if: always()
