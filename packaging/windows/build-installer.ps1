@@ -18,7 +18,7 @@ node (Join-Path $here "stage-app.cjs")
 Push-Location $root
 try {
   $electronDist = Join-Path $tooling "node_modules/electron/dist"
-  $args = @($builder,"--win","nsis","--x64","--config",(Join-Path $here "electron-builder.yml"),"--config.productName=$product","--config.appId=$env:UUUCLASS_APP_ID","--config.electronDist=$electronDist")
+  $args = @($builder,"--win","nsis","--x64","--config",(Join-Path $here "electron-builder.yml"),"--config.productName=$product","--config.appId=$env:UUUCLASS_APP_ID","--config.electronDist=$electronDist","--publish","never")
   & node @args
   if ($LASTEXITCODE -ne 0) { throw "electron-builder failed with exit code $LASTEXITCODE" }
 } finally { Pop-Location }
