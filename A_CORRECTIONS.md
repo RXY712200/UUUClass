@@ -243,6 +243,54 @@ weakened:
 Functional and visual results must be reported separately. No claim is made
 that native-pixel rendering or the previous full CI gate passed.
 
+## Section 105.1 — ordinary local source files and teacher statistics (D1 task)
+
+- Student editor: explicit Open / Save / Save As for local HTML/CSS with
+  Ctrl+S, ordinary dirty state, Save / Don't Save / Cancel when replacing or
+  closing a dirty document, and separate HTML + sibling CSS files that follow
+  the existing internal/external CSS modes. Preview stays in-memory; there is no
+  autosave or recovery archive.
+- Class end keeps the question and editor buffer available for local editing;
+  submission to the ended exercise is rejected and the existing timed collection
+  still records in-class work. The remote draft/submit buttons are disabled,
+  while manual local save stays available.
+- Teacher statistics files: readable JSON built from the unified member view
+  (known/numbered-unknown identities, recorded status, attendance, exercise/
+  submission, manual and automatic check counts). A temp snapshot is written
+  every 10 minutes while a class is active; at most three are kept and the
+  oldest is removed only after a fourth successful write. Manual saves are never
+  rotated. End-class and teacher-window close offer an optional save; the "统计"
+  menu can save manually or open a historical record read-only without creating a
+  classroom or connecting any network.
+- Tests: `local-source.test.cjs`, `statistics.test.cjs`, `end-class.test.cjs`
+  (real temporary files, deterministic 10-minute rotation, offline historical
+  read, end-class rejection). GUI window behavior is source-evidenced only in
+  this environment (host Electron cannot start).
+- §108.1 corrections: the shared `button` helper returns the created element (no
+  student startup TypeError); the pure dirty-state helper lives in
+  `local-document.cjs` and is used by the renderer, including never-saved
+  documents, CSS mode/name changes, a fresh baseline and cleared save target on
+  each genuine exercise, and standalone HTML/CSS opening without stale CSS; the
+  editor stays editable after class end or identity loss while network
+  draft/submit are recomputed every state update and a per-exercise optional
+  save bar is offered; the 10-minute snapshot scheduler is wired into the
+  existing 500 ms tick (retry bounded, no writes after end, errors throttled);
+  statistics counts only participant exercise rounds and the history viewer shows
+  Chinese status plus manual/automatic/total checks; the teacher close prompt
+  honors Cancel; the exact desktop menu expectation now includes "统计".
+- §111.2 corrections: internal-CSS documents save as a single HTML file (the
+  CSS already lives in the HTML `<style>`), so reopening never invents or loses
+  internal CSS; external documents keep a real sibling stylesheet linked from the
+  HTML, and an unreferenced sibling file is not loaded on open. Teacher prompt
+  bookkeeping is a small tested helper: Cancel, a cancelled save dialog or a
+  failed save leave the prompt available for a later normal close, while a
+  saved/skipped decision is remembered per classroom. The close guard no longer
+  skips an ended class whose optional end save was cancelled or failed.
+- §112.1 correction: the renderer converts its document state through the
+  tested `localSavePayload` (cssMode/cssFilename) before calling
+  saveLocalSource/SaveAs, so external saves actually write the linked sibling
+  CSS; internal mode stays one HTML file.
+
 ## Validation and reproducibility
 
 Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under

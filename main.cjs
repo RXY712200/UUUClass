@@ -3,6 +3,15 @@ const { createDiagnostics } = require("./diagnostics.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
 const { Classroom } = require("./domain.cjs");
+const {
+  saveTempSnapshot,
+  saveManualSnapshot,
+  readStatisticsFile,
+  renderStatisticsHtml,
+  createStatisticsScheduler,
+  createPromptBookkeeper,
+} = require("./statistics.cjs");
+const { readSourceFile, writeSourceFile } = require("./local-source.cjs");
 const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
 let service, gateway, transportHost, authority, studentProxy, teacherCertificatePem, joinBundleModule;
 let relayController = null;
@@ -35,6 +44,149 @@ const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 const transportRoute = argValue("route", "UUUCLASS_ROUTE");
 const relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
 const frpcPath = argValue("frpc", "UUUCLASS_FRPC");
+const statsPrompted = createPromptBookkeeper();
+function statisticsTempDir() {
+  return path.join(app.getPath("userData"), "statistics-temp");
+}
+function currentClassroom() {
+  try {
+    return service?.s?.classes?.at(-1) || null;
+  } catch {
+    return null;
+  }
+}
+async function saveStatisticsDialog(win) {
+  const current = currentClassroom();
+  if (!current) throw Error("没有可保存的课堂统计");
+  const result = await dialog.showSaveDialog(win || undefined, {
+    title: "保存学生统计文件",
+    defaultPath: "uuuclass-statistics-" + current.id.slice(0, 8) + ".json",
+    filters: [{ name: "学生统计 JSON", extensions: ["json"] }],
+  });
+  if (result.canceled || !result.filePath) return { saved: false };
+  saveManualSnapshot(result.filePath, current);
+  return { saved: true, path: result.filePath };
+}
+function showStatisticsWindow(statistics) {
+  const viewer = new BrowserWindow({
+    width: 1080,
+    height: 720,
+    title: "学生统计（只读）",
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  viewer.setMenu(null);
+  viewer.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  viewer.loadURL(
+    "data:text/html;charset=utf-8," + encodeURIComponent(renderStatisticsHtml(statistics)),
+  );
+  return viewer;
+}
+async function openStatisticsDialog(win) {
+  const result = await dialog.showOpenDialog(win || undefined, {
+    title: "打开学生统计文件（只读）",
+    properties: ["openFile"],
+    filters: [{ name: "学生统计 JSON", extensions: ["json"] }],
+  });
+  if (result.canceled || !result.filePaths?.length) return { opened: false };
+  const statistics = readStatisticsFile(result.filePaths[0]);
+  showStatisticsWindow(statistics);
+  return { opened: true, path: result.filePaths[0] };
+}
+async function promptStatisticsSave(win) {
+  const current = currentClassroom();
+  if (!current || !statsPrompted.shouldPrompt(current.id)) return "skipped";
+  const { response } = await dialog.showMessageBox(win || undefined, {
+    type: "question",
+    title: "保存学生统计",
+    message: "是否保存本次课堂的学生统计文件？",
+    detail: "统计文件只用于历史查看，不包含可恢复的课堂或练习源码。",
+    buttons: ["保存统计文件…", "不保存", "取消"],
+    defaultId: 0,
+    cancelId: 2,
+  });
+  if (response === 2) return statsPrompted.record(current.id, "cancel");
+  if (response === 0) {
+    try {
+      const result = await saveStatisticsDialog(win);
+      if (!result.saved) return statsPrompted.record(current.id, "cancel");
+      return statsPrompted.record(current.id, "saved");
+    } catch (error) {
+      await dialog.showMessageBox(win || undefined, {
+        type: "warning",
+        title: "保存失败",
+        message: "统计文件保存失败：" + error.message,
+        buttons: ["确定"],
+      });
+      return statsPrompted.record(current.id, "error");
+    }
+  }
+  return statsPrompted.record(current.id, "skipped");
+}
+function registerLocalSourceIpc() {
+  const studentWindow = (event) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+    if (roles.get(event.sender.id) !== "student") throw Error("Student only");
+    return roles.get(event.sender.id);
+  };
+  ipcMain.handle("local-open", async (event) => {
+    studentWindow(event);
+    const result = await dialog.showOpenDialog({
+      title: "打开本地源代码",
+      properties: ["openFile"],
+      filters: [
+        { name: "网页或样式", extensions: ["html", "htm", "css"] },
+      ],
+    });
+    if (result.canceled || !result.filePaths?.length) return null;
+    return readSourceFile(result.filePaths[0]);
+  });
+  ipcMain.handle("local-save", async (event, value) => {
+    studentWindow(event);
+    if (!value || typeof value.filePath !== "string") throw Error("缺少保存路径");
+    return writeSourceFile(value.filePath, value);
+  });
+  ipcMain.handle("local-save-as", async (event, value) => {
+    studentWindow(event);
+    const result = await dialog.showSaveDialog({
+      title: "保存本地源代码",
+      defaultPath: (value?.suggestedName || "exercise") + ".html",
+      filters: [{ name: "网页文件", extensions: ["html"] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    return writeSourceFile(result.filePath, value || {});
+  });
+  ipcMain.handle("local-discard", async (event) => {
+    studentWindow(event);
+    const { response } = await dialog.showMessageBox({
+      type: "question",
+      title: "未保存的本地修改",
+      message: "当前文档有未保存的本地修改。",
+      buttons: ["保存", "不保存", "取消"],
+      defaultId: 0,
+      cancelId: 2,
+    });
+    return response === 0 ? "save" : response === 1 ? "discard" : "cancel";
+  });
+  ipcMain.on("local-dirty", (event, dirty) => {
+    if (event.senderFrame !== event.sender.mainFrame) return;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) win.__localDirty = dirty === true;
+  });
+  ipcMain.on("local-save-done", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame) return;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win?.__pendingClose) {
+      win.__forceClose = true;
+      win.__pendingClose = false;
+      win.close();
+    }
+  });
+  ipcMain.on("local-save-cancelled", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame) return;
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) win.__pendingClose = false;
+  });
+}
 function open(role) {
   const w = new BrowserWindow({
     title: role === "teacher" ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端",
@@ -100,6 +252,45 @@ function open(role) {
         },
       ],
     },
+    ...(role === "teacher"
+      ? [
+          {
+            label: "统计",
+            submenu: [
+              {
+                label: "保存统计文件…",
+                click: async () => {
+                  try {
+                    await saveStatisticsDialog(w);
+                  } catch (error) {
+                    await dialog.showMessageBox(w, {
+                      type: "warning",
+                      title: "保存失败",
+                      message: "统计文件保存失败：" + error.message,
+                      buttons: ["确定"],
+                    });
+                  }
+                },
+              },
+              {
+                label: "打开统计文件（只读）…",
+                click: async () => {
+                  try {
+                    await openStatisticsDialog(w);
+                  } catch (error) {
+                    await dialog.showMessageBox(w, {
+                      type: "warning",
+                      title: "打开失败",
+                      message: "统计文件打开失败：" + error.message,
+                      buttons: ["确定"],
+                    });
+                  }
+                },
+              },
+            ],
+          },
+        ]
+      : []),
     {
       label: "窗口",
       submenu: [
@@ -112,6 +303,40 @@ function open(role) {
   w.setMenu(menu);
   const client = w.webContents.id;
   roles.set(client, role);
+  if (role === "student") {
+    w.on("close", async (event) => {
+      if (w.__forceClose || !w.__localDirty) return;
+      event.preventDefault();
+      const { response } = await dialog.showMessageBox(w, {
+        type: "question",
+        title: "未保存的本地修改",
+        message: "当前文档有未保存的本地修改。",
+        buttons: ["保存", "不保存", "取消"],
+        defaultId: 0,
+        cancelId: 2,
+      });
+      if (response === 2) return;
+      if (response === 0) {
+        w.__pendingClose = true;
+        w.webContents.send("local-save-and-close");
+        return;
+      }
+      w.__forceClose = true;
+      w.close();
+    });
+  }
+  if (role === "teacher") {
+    w.on("close", async (event) => {
+      if (w.__forceClose) return;
+      const current = currentClassroom();
+      if (!current || !statsPrompted.shouldPrompt(current.id)) return;
+      event.preventDefault();
+      const decision = await promptStatisticsSave(w);
+      if (decision === "cancel" || decision === "error") return;
+      w.__forceClose = true;
+      w.close();
+    });
+  }
   w.on("closed", () => {
     if (!remoteStudent) gateway?.release(client);
     roles.delete(client);
@@ -285,6 +510,7 @@ app.whenReady().then(async () => {
     ipcMain.handle("join-bundle", teacherOnly);
     ipcMain.handle("export-join", teacherOnly);
     app.on("before-quit", () => studentProxy?.close());
+    registerLocalSourceIpc();
     open("student");
     return;
   }
@@ -340,6 +566,8 @@ app.whenReady().then(async () => {
         classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
       });
     if (op === "end") await stopOwnedRelay();
+    if (op === "end" && result?.ok !== false)
+      promptStatisticsSave(BrowserWindow.fromWebContents(event.sender)).catch(() => {});
     if (op === "create" && result?.ok !== false) await startOwnedRelay();
     return result;
   });
@@ -440,13 +668,30 @@ app.whenReady().then(async () => {
       throw Error("Teacher only");
     open("student");
   });
+  const statisticsScheduler = createStatisticsScheduler({
+    save: (classroom) => saveTempSnapshot(statisticsTempDir(), classroom),
+  });
+  let lastSnapshotErrorAt = 0;
   setInterval(() => {
     try {
       service.tick();
     } catch (error) {
       console.error("Classroom persistence failed", error);
     }
+    const snapshot = statisticsScheduler.tick(currentClassroom());
+    if (snapshot?.error && Date.now() - lastSnapshotErrorAt > 10 * 60 * 1000) {
+      lastSnapshotErrorAt = Date.now();
+      dialog
+        .showMessageBox({
+          type: "warning",
+          title: "统计快照失败",
+          message: "临时统计快照写入失败：" + snapshot.error.message,
+          buttons: ["确定"],
+        })
+        .catch(() => {});
+    }
   }, 500);
+  registerLocalSourceIpc();
   open(process.argv.includes("student") || explicitStudent ? "student" : "teacher");
 });
 app.on("second-instance", (_, args) =>
