@@ -507,6 +507,10 @@ class Classroom {
       "getMaterial",
       "windowPolicy",
       "setVersion",
+      "adminConnection",
+      "adminAttendance",
+      "adminCheck",
+      "adminWindow",
       "publish",
       "end",
       "stop",
@@ -549,6 +553,9 @@ class Classroom {
         windowPolicy: { global: false, onTop: false, overrides: {} },
         teacherVersion: typeof a.teacherVersion === "string" ? a.teacherVersion.slice(0, 40) : "",
         studentVersions: {},
+        maintenanceAudit: [],
+        adminConnection: {},
+        adminWindow: {},
         exercises: [],
       });
     } else if (op === "prepare") {
@@ -750,6 +757,54 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op.startsWith("admin")) {
+        const reason = typeof a.reason === "string" ? a.reason.trim().slice(0, 300) : "";
+        if (!reason) throw Error("Maintenance reason required");
+        if (!a.studentId) throw Error("Maintenance student required");
+        c.maintenanceAudit ||= [];
+        c.adminConnection ||= {};
+        c.adminWindow ||= {};
+        let before, after;
+        if (op === "adminConnection") {
+          if (!["connected", "disconnected", "clear"].includes(a.status))
+            throw Error("Invalid connection status correction");
+          before = c.adminConnection[a.studentId] || null;
+          if (a.status === "clear") delete c.adminConnection[a.studentId];
+          else c.adminConnection[a.studentId] = { status: a.status, at: this.clock() };
+          after = c.adminConnection[a.studentId] || null;
+        } else if (op === "adminAttendance") {
+          const check = c.attendance.find((item) => item.id === a.check);
+          if (!check) throw Error("Unknown attendance check");
+          before = !!check.confirmations[a.studentId];
+          if (a.value === true) check.confirmations[a.studentId] = this.clock();
+          else delete check.confirmations[a.studentId];
+          after = !!check.confirmations[a.studentId];
+        } else if (op === "adminCheck") {
+          const check = c.checks?.find((item) => item.id === a.check);
+          if (!check) throw Error("Unknown classroom check");
+          before = check.outcomes?.[a.studentId] || null;
+          if (!["confirmed", "declined", "missed", "unknown"].includes(a.outcome))
+            throw Error("Invalid check outcome correction");
+          check.outcomes ||= {};
+          check.outcomes[a.studentId] = a.outcome;
+          if (a.outcome === "confirmed") check.confirmed[a.studentId] = this.clock();
+          else delete check.confirmed[a.studentId];
+          if (a.outcome === "declined") check.declined[a.studentId] = this.clock();
+          else delete check.declined[a.studentId];
+          after = a.outcome;
+        } else if (op === "adminWindow") {
+          if (!["follow", "enable", "exempt"].includes(a.mode))
+            throw Error("Invalid window exemption");
+          before = c.windowPolicy?.overrides?.[a.studentId] || "follow";
+          c.windowPolicy ||= { global: false, onTop: false, overrides: {} };
+          c.windowPolicy.overrides ||= {};
+          if (a.mode === "follow") delete c.windowPolicy.overrides[a.studentId];
+          else c.windowPolicy.overrides[a.studentId] = a.mode;
+          after = c.windowPolicy.overrides[a.studentId] || "follow";
+          c.adminWindow[a.studentId] = { mode: after, at: this.clock() };
+        }
+        c.maintenanceAudit.push({ at: this.clock(), action: op, studentId: a.studentId, before, after, reason });
+        c.maintenanceAudit = c.maintenanceAudit.slice(-200);
       } else if (op === "setVersion") {
         const version = typeof a.version === "string" ? a.version.trim().slice(0, 40) : "";
         if (!version) return;

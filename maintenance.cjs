@@ -1,0 +1,63 @@
+"use strict";
+// Host-owner maintenance gate. Disabled unless the owner provisions a verifier.
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const FILE = "maintenance.json";
+const MAX_ATTEMPTS = 5;
+const WINDOW_MS = 60_000;
+
+function configPath(userData) { return path.join(userData, FILE); }
+function loadProvisioning(userData) {
+  try {
+    const value = JSON.parse(fs.readFileSync(configPath(userData), "utf8"));
+    if (value?.enabled !== true) return null;
+    if (typeof value.salt !== "string" || typeof value.hash !== "string") return null;
+    if (!Number.isSafeInteger(value.N) || !Number.isSafeInteger(value.r) || !Number.isSafeInteger(value.p)) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+function verifyPassword(config, password) {
+  if (!config || typeof password !== "string" || !password || password.length > 256) return false;
+  const actual = crypto.scryptSync(password, Buffer.from(config.salt, "base64"), 32, {
+    N: config.N, r: config.r, p: config.p, maxmem: 128 * 1024 * 1024,
+  });
+  const expected = Buffer.from(config.hash, "base64");
+  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+function createMaintenance({ userData }) {
+  let active = false;
+  let classroomId = "";
+  let attempts = [];
+  function status() {
+    return {
+      provisioned: !!loadProvisioning(userData),
+      active,
+      classroomId,
+    };
+  }
+  function activate(password, currentClassroomId) {
+    if (!currentClassroomId) throw Error("No active classroom");
+    const config = loadProvisioning(userData);
+    if (!config) throw Error("Maintenance is not provisioned by the host owner");
+    const now = Date.now();
+    attempts = attempts.filter((at) => now - at < WINDOW_MS);
+    if (attempts.length >= MAX_ATTEMPTS) throw Error("Too many maintenance attempts");
+    attempts.push(now);
+    if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+    active = true;
+    classroomId = currentClassroomId;
+    attempts = [];
+    return status();
+  }
+  function deactivate() { active = false; classroomId = ""; return status(); }
+  function requireActive(currentClassroomId) {
+    if (!active || !classroomId || classroomId !== currentClassroomId)
+      throw Error("Maintenance mode is not active for this classroom");
+  }
+  return { status, activate, deactivate, requireActive };
+}
+module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };
