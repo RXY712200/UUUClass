@@ -1,22 +1,22 @@
-S5_DURABLE_SEAM {"fixtureOnly":true,"actualPythonSQLite":true,"actualAgentPrivateCommand":true,"nativeControl":"synthetic","before":{"charges":2,"remaining":14.95,"grants":[]},"during":{"charges":2,"remaining":14.95,"grants":[["15433eb7-4719-4b61-b78c-0a3eb1401611","reserved"]]},"after":{"charges":2,"remaining":14.95,"grants":[["15433eb7-4719-4b61-b78c-0a3eb1401611","retired"]]},"rtcJoined":false}
-✔ real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund (185.3204ms)
-✔ allowance ACK uncertainty and missing retirement proof fail closed (0.395ms)
-✔ agent startup failure clears leases/pending work and cannot renew dead controller (1.2553ms)
-S5_RENEWAL {"fixtureOnly":true,"actualPythonScheduler":true,"actualSQLite":true,"first":"97fad743-1dbd-408f-885f-665090ad7ea8","second":"044bae39-3ef6-487b-b16d-eb11f05e3478","charges":3,"rtcJoined":false}
-✔ actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new charge (179.4814ms)
-✔ all 15 provisioned slots validate; missing slots are reported (1.8687ms)
-✔ disabled slots are legal but provisioned slots require refs and budget (0.1429ms)
-✔ the full pool converts to the existing S5 15-app config (0.2308ms)
-✔ the owner's protected operator file is read-only and reports missing labels (0.4932ms)
-✔ formal runtime requires all 15 slots plus explicit approvals (1.2246ms)
-✔ grants derive scope/worker from the server; clients cannot pass booleans or functions (2.4345ms)
-✔ unique identities, claim, renewal and confirmed retirement (0.687ms)
-✔ serialized host frames expose stop/command and preserve the existing agent envelope (0.5295ms)
-✔ wire-serialized frames preserve scope and contain no client functions (0.3741ms)
-✔ official token tool is invoked through stdin and returns a bound grant (53.5015ms)
-✔ retirement uses the documented BanRoomUser action; usage keeps the delayed API (4.9813ms)
-✔ v4 signing is deterministic and exposes only the signed header set (0.3064ms)
-✔ retirement is unconfirmed without local stop/status evidence (2.2758ms)
+S5_DURABLE_SEAM {"fixtureOnly":true,"actualPythonSQLite":true,"actualAgentPrivateCommand":true,"nativeControl":"synthetic","before":{"charges":2,"remaining":14.95,"grants":[]},"during":{"charges":2,"remaining":14.95,"grants":[["9247e9d4-732b-4020-b7f0-d3e82fc948ec","reserved"]]},"after":{"charges":2,"remaining":14.95,"grants":[["9247e9d4-732b-4020-b7f0-d3e82fc948ec","retired"]]},"rtcJoined":false}
+✔ real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund (190.7648ms)
+✔ allowance ACK uncertainty and missing retirement proof fail closed (0.4107ms)
+✔ agent startup failure clears leases/pending work and cannot renew dead controller (1.2882ms)
+S5_RENEWAL {"fixtureOnly":true,"actualPythonScheduler":true,"actualSQLite":true,"first":"3f804cfa-a305-4f17-a2ed-b6ddd085c5c4","second":"b887b80a-fcac-4be1-bc7c-e24fd3a2291a","charges":3,"rtcJoined":false}
+✔ actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new charge (189.5952ms)
+✔ all 15 provisioned slots validate; missing slots are reported (2.9422ms)
+✔ disabled slots are legal but provisioned slots require refs and budget (0.2378ms)
+✔ the full pool converts to the existing S5 15-app config (0.3081ms)
+✔ the owner's protected operator file is read-only and reports missing labels (0.662ms)
+✔ formal runtime requires all 15 slots plus explicit approvals (0.813ms)
+✔ grants derive scope/worker from the server; clients cannot pass booleans or functions (2.245ms)
+✔ unique identities, claim, renewal and confirmed retirement (0.7598ms)
+✔ serialized host frames expose stop/command and preserve the existing agent envelope (0.5059ms)
+✔ wire-serialized frames preserve scope and contain no client functions (0.3356ms)
+✔ official token tool is invoked through stdin and returns a bound grant (54.7786ms)
+✔ retirement uses the documented BanRoomUser action; usage keeps the delayed API (5.1616ms)
+✔ v4 signing is deterministic and exposes only the signed header set (0.2888ms)
+✔ retirement is unconfirmed without local stop/status evidence (3.0893ms)
 ℹ tests 17
 ℹ suites 0
 ℹ pass 17
@@ -24,4 +24,4 @@ S5_RENEWAL {"fixtureOnly":true,"actualPythonScheduler":true,"actualSQLite":true,
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 426.1347
+ℹ duration_ms 449.5676

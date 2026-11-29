@@ -114,6 +114,7 @@ async function started(t) {
     body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 100000 },
   });
   f.runtime.agent.emit("event", { event: "workerReady", worker: "worker-1" });
+  f.runtime.publisherStreams.set("app-01", "publisher-stream");
   for (const participant of ["participant", "participant-b"]) {
     f.runtime.agent.emit("event", { event: "mediaAssignment", viewer: participant, appId: "app-01", worker: "worker-1", workerGeneration: 1, generation: 1, leaseEndsAt: 200000 });
   }
@@ -140,6 +141,8 @@ test("grants derive scope/worker from the server; clients cannot pass booleans o
   assert.equal(granted.rtc.appId, "app-01");
   assert.equal(granted.rtc.roomId, "room-01");
   assert.equal(granted.rtc.streamId, "publisher-stream-1");
+  assert.equal(f.runtime.readiness().ready, true);
+  assert.equal(f.runtime.readiness().provisioned, 15);
   assert.equal(granted.rtc.userId.startsWith("u"), true);
   assert.notEqual(granted.rtc.userId, "participant.session");
   assert.equal(f.issued[0].issuerRef, "secret://issuer/01");
@@ -173,7 +176,7 @@ test("unique identities, claim, renewal and confirmed retirement", async (t) => 
 });
 
 test("serialized host frames expose stop/command and preserve the existing agent envelope", async (t) => {
-  const f = await started(t);
+  const f = fixture(t);
   const agent = new FormalMediaAgent({ runtime: f.runtime, agent: f.runtime.agent });
   const start = await agent.handle({ request: "s2", op: "start", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1 } });
   assert.equal(start.ok, true);

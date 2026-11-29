@@ -105,3 +105,11 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - mediaAssignment now includes scheduler-owned appId; FormalPoolRuntime derives viewer appId/worker/generation from that assignment and status returns sanitized readiness/assignments for D1.
 - Publisher stream identity is used for viewer grants (asserted); native worker still does not consume PUBLISHER_STREAM_ID, so the pinned SDK publisher stream contract remains an explicit SDK/live proof, not claimed.
 - Focused JS 17/17 (formal 13 + real cross-language 4), Python 42 (40 pass/2 skips). Ordinary push CI rerun after commit.
+
+## §168 S.5 closure
+
+- Real readiness replaces the hardcoded `approved:true`: 15 configured/provisioned slots, 15 approved AppIds, explicit approvals and verified provider are checked; status exposes scopeState/readiness/missing conditions without secrets.
+- Assignment cache is cleared on stop/new scope/loss/mediaStopRequired; viewer issue/claim/renew require exact assignment generation and worker; stale claims are refused. Scheduler replay of an existing grant only succeeds when the charge is the viewer's current reservation; stale/conflicting retries do not repoint or charge.
+- Start now enters a pending/preparing state before credential issuance, rejects duplicate starts, aborts on loss/refusal, and only marks active after successful native start; credentials are still parallel and pre-controller. Grant lifetime is bounded by the active host lease and scheduler assignment, not an independent rolling horizon.
+- No viewer-stream fallback: a missing publisher stream identity refuses viewer issuance.
+- Full focused JS 17/17 and Python 42 (40 pass/2 skip), including the actual JS→Python Scheduler/SQLite claimed renewal fixture. Native SDK publisher stream consumption remains external proof.

@@ -23,9 +23,14 @@ still reads `result.ingress`:
   `{ v, ok: false, reason }`.
 
 `demand` is forwarded as the existing `command` with `body.op="demand"`;
-`status` reports the server-owned active scope, observed workers, current
-scheduler assignments (viewer/app/worker/generation/lease) and sanitized pool
-readiness (configured/provisioned counts, grant cap, approvals), never secrets.
+`status` reports the server-owned active scope/scopeState, observed workers,
+current scheduler assignments (viewer/app/worker/generation/lease) and sanitized
+pool readiness (`ready`, configured/provisioned/approved counts, missing
+conditions, grant cap); no false approval, no secrets. Assignment cache is
+cleared on stop/new scope/loss/mediaStopRequired; claim/issue/renew require the
+exact current assignment generation and worker. A terminal SDK stream mapping
+that lacks a publisher stream is refused, never silently replaced by a viewer
+stream.
 Viewer grants derive appId/worker from the exact current assignment; caller
 mismatches/stale generations are refused. Top-level
 `retire` maps to the existing command `release`. `stop` keeps the active scope
@@ -59,7 +64,8 @@ renewal (`renewal:true`), using the request's bounded `fromMs` as the charge
 start so JS-origin timestamps are accepted; the old charge/grant must already
 be retired. The new charge is bound only on success; a bind failure marks the
 new charge uncertain and blocks the slot, never stranding or refunding
-liability. Actual JS→Python Scheduler/SQLite fixture verifies a claimed grant
+liability. Replayed/retired operation IDs cannot repoint the current assignment;
+conflicting retries leave assignment and liability unchanged. Actual JS→Python Scheduler/SQLite fixture verifies a claimed grant
 renewal allocates a new charge and a new grant (charges=3, old retired/new
 reserved). Receiver
 grants target the publisher stream identity issued for the slot, not an

@@ -160,8 +160,11 @@ class Scheduler:
         if type(q.get('participantSeconds')) is not int or q['participantSeconds']<(q['coverageUntilMs']-q['fromMs']+999)//1000:return False
         existing_charge=self.ledger.grant_charge(q.get('operationId'))
         if existing_charge:
+            # Replay/retry must not repoint the current assignment. Only the
+            # already-current operation for this viewer is idempotent.
+            if role=='viewer' and existing_charge != v['reservation']:
+                return False
             charge=existing_charge
-            if role=='viewer':v['reservation']=charge
         elif role=='viewer' and q.get('renewal') is True:
             if self.ledger.grant_state(charge)!='retired':return False
             newop=uuid.uuid4().hex
