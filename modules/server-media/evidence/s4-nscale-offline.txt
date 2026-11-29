@@ -1,0 +1,83 @@
+# S.4 N-worker offline scale preparation — 2026-11-29
+
+Status: **PASS for no-room N=3/N=5 native fanout.** No RTC room was joined.
+
+## Executable changes
+
+- Supervisor now accepts `--worker-binary <path>` plus either `--workers N`
+  (offline) or `--worker-configs a,b,c` (live), 1..15 workers.
+- Sequential start with per-worker projected reserve
+  (`--startup-reserve-kb`, default 20 MiB) and 5 s live post-READY observation
+  (300 ms offline); failure rolls back already-started workers.
+- Each worker has separate queue/writer/ACK, exact READY, STOP, exit status and
+  drop-to-IDR recovery.
+- Per-worker PSS/RSS/CPU sampled at ready and pre-cleanup; whole `eth0` RX/TX
+  deltas captured. PSS was unavailable from this host (0); RSS fallback is
+  present.
+- Receiver guard now uses a temporary receiver config with `RunSeconds` (default
+  45) shorter than its external deadline, so the receiver can leave before the
+  process-tree kill. Only the temporary local config is removed after use.
+
+## N=3 normal
+
+```text
+sender 44 frames
+supervisor workers READY=3 live=0
+worker1/2/3 received=44 dropped=0 recovery=0 exit=0
+accepted=44 all_exact=1 all_exit=1 stop=1 protocol_failed=0
+supervisor exit 0
+```
+
+## N=5 normal
+
+```text
+sender 42 frames
+workers READY=5 live=0
+worker1..5 received=42 dropped=0 exit=0
+accepted=42 all_exact=1 all_exit=1 stop=1 protocol_failed=0
+supervisor exit 0
+worker RSS 12,288 KiB each; cpu_ticks 0..1
+net_rx_delta=650,964 net_tx_delta=141,394
+```
+
+## N=3 slow peer
+
+`--worker1-delay-ms 500`:
+
+```text
+sender 74 frames
+worker1 received=17 dropped=9 recovery=6 exit=0
+worker2/3 received=74
+accepted=74 all_exact=0 all_exit=1 stop=1 protocol_failed=0
+supervisor exit 16
+```
+
+Healthy peers continued; the slow worker had fresh-IDR recoveries. Exact
+all-worker delivery correctly did not claim success.
+
+## Memory refusal
+
+`--workers 3 --startup-reserve-kb 999999`:
+
+```text
+memory admission failed before startup
+supervisor exit 3
+no s4_worker remained
+```
+
+## Limits
+
+- No live RTC join and no additional AppIds.
+- PSS was zero/unavailable; RSS/CPU/network are diagnostics, not per-instance
+  cost proof.
+- N=5 live requires 5 publisher + 5 receiver configs; those AppId credentials
+  are not supplied and no live authorization exists.
+- N=3/N=5 results do not establish 13/14/15 capacity.
+
+## Source hashes
+
+```text
+B1448B6DC8C22B2D0011C2686EFBE7288990201C765E182D14C1618A2AE485B2  src/s4_native_supervisor.cpp
+151E3EB4B306E8C8702D0EF074A2B87EBB6B190C97650212B57C373ECF1AEB68  src/s4_worker.cpp
+7DE6327E351A97AA088CEF6FE4F4F1684D98DE7AD8E4A16F80DE0E3ED836554A  scripts/s4-receiver-guard.ps1
+```

@@ -1,0 +1,53 @@
+# S.4 native pre-live safety gate 鈥?2026-11-29
+
+Status: **PASS for native no-room validation**. No RTC engine/room was used.
+No APP_02 secret, public listener, purchase or live run.
+
+## Executable path
+
+Windows sender -> SSH tunnel -> TLS 1.3/mTLS loopback ingress ->
+`s4_native_supervisor` -> two native `s4_worker` processes. Offline workers skip
+engine/room initialization. Live mode requires `--allow-live` plus
+`UUUCLASS_S4_LIVE=1` at both entrypoints, two distinct allowed AppIds, readable
+configs and bounded `MAX_SECONDS`/`BUDGET_PARTICIPANT_MINUTES`; live workers start
+only after mTLS and HELLO validation. Worker READY is emitted only after live
+room state 0 and encoder start.
+
+- worker: `151E3EB4B306E8C8702D0EF074A2B87EBB6B190C97650212B57C373ECF1AEB68`
+- supervisor: `6506128EEF9FA2C7D6CD8B339E71BB5247FD4288A32A9566BFB294F936D97DC4`
+- wire: `A379562C9DA6A044DEAC4E65ADB63B2235AA482AF8F7F10C1B6FCA8B6FF2F85F`
+- queue: `5BD54AC4DFDC41359521FCCB14C05F6CBBCEB6DCA6B4F8E67790283FAE245052`
+- fixture: `B1DBBD2658FEEEFE0C91CCB8DC34FDA72F4756A1E7C0920C0E84E4E2EBA03201`
+
+## Finite native pass
+
+| Case | Actual result |
+|---|---|
+| Normal 60-AU/4-IDR fixture | 71 accepted; 71/71 per worker; `stop=1`; exits 0/0; supervisor exit **0** |
+| Slow worker 150 ms | 85 accepted; healthy 85, slow 41; 3 drops; 3 fresh-IDR recoveries; 3 keyframe requests; exit **16** |
+| Bad hash after valid AU | 1 accepted; `protocol_failed=1`; exit **16** |
+| Malformed HELLO (8 bytes) | `HELLO size rejected`; exit **13**; no READY |
+| Truncated stream (3 frames, no STOP) | accepted 3; `stop=0`; exit **16** |
+| Memory floor below 200 MiB / high floor | exit **3**; no workers |
+| Live env=1 but no `--allow-live` | exit **3** |
+| Live same AppId/different config mismatch | `distinct AppIds required`; exit **3** |
+| Cleanup | no native supervisor/worker/listener left |
+
+Normal run memory admission before/after each worker was above the fixed 200 MiB
+floor; independent watchdog sampled during startup/runtime. Queue limits are
+8 frames and 8 MiB per worker. After overflow, stale inter AUs are discarded
+until a fresh IDR; the slow-worker run observed 3 fresh-IDR recoveries while the
+healthy peer continued.
+
+## Remaining limitations
+
+- Offline workers load the SDK shared library but do not initialize an engine or
+  join a room.
+- The live worker room/encoder path is compiled but not executed.
+- Full live provider quota reconciliation and production S.5/S.6 policy remain
+  later gates.
+- This is not 13/14/15 live capacity proof.
+
+External prerequisites for one live run remain: provider permission for two
+applications, valid tokens/verified allowance, and separate owner authorization
+for 8 participant-minutes total / 60 seconds per role including cleanup.

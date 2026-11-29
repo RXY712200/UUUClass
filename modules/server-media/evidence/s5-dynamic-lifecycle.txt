@@ -1,0 +1,38 @@
+﻿# S.5 dynamic worker lifecycle evidence — 2026-11-29
+
+Status: **PASS for no-room demand-based native worker lifecycle.**
+
+- Supervisor source SHA256: D90CAFC094F05F876DCE44637A89EF47DDEC281B8A289413C4624F4F057A52AA
+- Starts with zero workers (--workers 0 --control-file ...), emits READY,
+  accepts one immutable stream, and adds/drains workers while frames continue.
+- Control commands observed:
+  - ADD worker-1 at stream runtime
+  - ADD worker-2, ADD worker-3
+  - DRAIN worker-2
+- Actual ACK/hash counts: worker1=159, worker2=56 (drained), worker3=129;
+  all exits 0; supervisor exit 0; STOP=1.
+- Slow joiners dropped inter frames until the next IDR; drops worker1=10,
+  worker2=1, worker3=1. No unknown viewer or process state was treated as empty.
+- Per-worker RSS 12,288 KiB each; CPU ticks 3/1/2; PSS unavailable (0).
+- Network delta RX 3,094,678 B, TX 86,737 B.
+- No worker/listener survived; control file is a trusted local path, not a
+  public API.
+
+## N=3/N=5 offline
+
+- N=3 normal: 44/44/44, exit 0.
+- N=5 normal: 42/42/42/42/42, exit 0; RSS 12,288 KiB each; net RX 650,964 /
+  TX 141,394 bytes.
+- N=3 slow peer: healthy 74, slow 17, 9 drops, 6 IDR recoveries, exit 16.
+- Memory admission refusal: exit 3, no workers.
+
+## Not implemented in this finite pass
+
+- Centralized owner-managed configuration/schema and durable per-AppId ledger
+  are not yet connected to the native manager; existing JS controller primitives
+  remain policy references.
+- Viewer presence/retirement and S.6 authority event boundary are not connected
+  to the native worker manager.
+- Receiver graceful shutdown is implemented in the guard (RunSeconds + temp
+  config) but not re-exercised live in this pass.
+- No live RTC join, additional AppIds, purchase, public listener or deployment.

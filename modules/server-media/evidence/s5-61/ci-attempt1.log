@@ -1,0 +1,132 @@
+s5-offline	Set up job	﻿2026-11-29T07:04:14.4278108Z Current runner version: '2.338.2'
+s5-offline	Set up job	2026-11-29T07:04:14.4299738Z ##[group]Runner Image Provisioner
+s5-offline	Set up job	2026-11-29T07:04:14.4300462Z Hosted Compute Agent
+s5-offline	Set up job	2026-11-29T07:04:14.4300906Z Version: 20261111.635
+s5-offline	Set up job	2026-11-29T07:04:14.4301431Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+s5-offline	Set up job	2026-11-29T07:04:14.4301958Z Build Date: 2026-11-11T01:49:01Z
+s5-offline	Set up job	2026-11-29T07:04:14.4302487Z Worker ID: {330b9dce-4b96-42bb-a90b-b27a8e6442d2}
+s5-offline	Set up job	2026-11-29T07:04:14.4302985Z Region: us-west-2
+s5-offline	Set up job	2026-11-29T07:04:14.4303374Z Cloud: AWS
+s5-offline	Set up job	2026-11-29T07:04:14.4304015Z ##[endgroup]
+s5-offline	Set up job	2026-11-29T07:04:14.4305065Z ##[group]Operating System
+s5-offline	Set up job	2026-11-29T07:04:14.4305531Z Ubuntu
+s5-offline	Set up job	2026-11-29T07:04:14.4306024Z 24.04.5
+s5-offline	Set up job	2026-11-29T07:04:14.4306380Z LTS
+s5-offline	Set up job	2026-11-29T07:04:14.4306790Z ##[endgroup]
+s5-offline	Set up job	2026-11-29T07:04:14.4307170Z ##[group]Runner Image
+s5-offline	Set up job	2026-11-29T07:04:14.4307617Z Image: ubuntu-24.04
+s5-offline	Set up job	2026-11-29T07:04:14.4308010Z Version: 20261122.23.1
+s5-offline	Set up job	2026-11-29T07:04:14.4308741Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+s5-offline	Set up job	2026-11-29T07:04:14.4310026Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+s5-offline	Set up job	2026-11-29T07:04:14.4310730Z ##[endgroup]
+s5-offline	Set up job	2026-11-29T07:04:14.4311501Z ##[group]GITHUB_TOKEN Permissions
+s5-offline	Set up job	2026-11-29T07:04:14.4313456Z Contents: read
+s5-offline	Set up job	2026-11-29T07:04:14.4314114Z Metadata: read
+s5-offline	Set up job	2026-11-29T07:04:14.4314505Z ##[endgroup]
+s5-offline	Set up job	2026-11-29T07:04:14.4316315Z Secret source: Actions
+s5-offline	Set up job	2026-11-29T07:04:14.4317237Z Cache mode: write
+s5-offline	Set up job	2026-11-29T07:04:14.4317754Z Prepare workflow directory
+s5-offline	Set up job	2026-11-29T07:04:14.4565911Z Prepare all required actions
+s5-offline	Set up job	2026-11-29T07:04:14.4604493Z Getting action download info
+s5-offline	Set up job	2026-11-29T07:04:14.8006210Z Download action repository 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683' (SHA:11bd71901bbe5b1630ceea73d27597364c9af683)
+s5-offline	Set up job	2026-11-29T07:04:16.3515060Z Complete job name: s5-offline
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	﻿2026-11-29T07:04:16.4282683Z ##[group]Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4284616Z with:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4285432Z   persist-credentials: false
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4286375Z   repository: RXY712200/UUUClass
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4292881Z   token: ***
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4293781Z   ssh-strict: true
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4294648Z   ssh-user: git
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4295387Z   clean: true
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4296174Z   sparse-checkout-cone-mode: true
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4297126Z   fetch-depth: 1
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4297889Z   fetch-tags: false
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4298726Z   show-progress: true
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4299491Z   lfs: false
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4300227Z   submodules: false
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4301045Z   set-safe-directory: true
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:16.4302173Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.5237304Z Syncing repository: RXY712200/UUUClass
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.5238743Z ##[group]Getting Git version info
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.5239143Z Working directory is '/home/runner/work/UUUClass/UUUClass'
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.5239892Z [command]/usr/bin/git version
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8463027Z git version 2.56.1
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8476783Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8487974Z Temporarily overriding HOME='/home/runner/work/_temp/f69717fa-2a6e-4f7a-a5cd-d8a1d35f7588' before making global git config changes
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8489123Z Adding repository directory to the temporary git global config as a safe directory
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8492198Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/UUUClass/UUUClass
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8865021Z Deleting the contents of '/home/runner/work/UUUClass/UUUClass'
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8868461Z ##[group]Initializing the repository
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.8873039Z [command]/usr/bin/git init /home/runner/work/UUUClass/UUUClass
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9379918Z hint: Using 'master' as the name for the initial branch. This default branch name
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9380697Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9381289Z hint: to use in all of your new repositories, which will suppress this warning,
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9382070Z hint: call:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9382334Z hint:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9382672Z hint: 	git config --global init.defaultBranch <name>
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9383021Z hint:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9383366Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9384019Z hint: 'development'. The just-created branch can be renamed via this command:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9384390Z hint:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9384639Z hint: 	git branch -m <name>
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9384932Z hint:
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9385277Z hint: Disable this message with "git config set advice.defaultBranchName false"
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9390309Z Initialized empty Git repository in /home/runner/work/UUUClass/UUUClass/.git/
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9399093Z [command]/usr/bin/git remote add origin https://github.com/RXY712200/UUUClass
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9454689Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9455488Z ##[group]Disabling automatic garbage collection
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9457134Z [command]/usr/bin/git config --local gc.auto 0
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9483111Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9483897Z ##[group]Setting up auth
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9487812Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:19.9519819Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:20.4138448Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:20.4168291Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:20.4335666Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:20.4367597Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:20.4380091Z ##[group]Fetching the repository
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:20.4380869Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +49bd521e0be9964a41c97ffcf47ea263666eed2e:refs/remotes/origin/module/server-media
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0029178Z From https://github.com/RXY712200/UUUClass
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0029968Z  * [new ref]         49bd521e0be9964a41c97ffcf47ea263666eed2e -> origin/module/server-media
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0034370Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0034982Z ##[group]Determining the checkout info
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0035990Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0041150Z [command]/usr/bin/git sparse-checkout disable
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0119164Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0144729Z ##[group]Checking out the ref
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0148261Z [command]/usr/bin/git checkout --progress --force -B module/server-media refs/remotes/origin/module/server-media
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0431459Z Switched to a new branch 'module/server-media'
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0437886Z branch 'module/server-media' set up to track 'origin/module/server-media'.
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0485472Z ##[endgroup]
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0489088Z [command]/usr/bin/git log -1 --format=%H
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0516755Z 49bd521e0be9964a41c97ffcf47ea263666eed2e
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0523413Z ##[group]Removing auth
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0526842Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0550812Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0717795Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0743323Z http.https://github.com/.extraheader
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0748891Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0774975Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+s5-offline	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.0931181Z ##[endgroup]
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	﻿2026-11-29T07:04:21.1098866Z ##[group]Run bash modules/server-media/scripts/run-s5-offline.sh
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.1099449Z ^[[36;1mbash modules/server-media/scripts/run-s5-offline.sh^[[0m
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6378108Z shell: /usr/bin/bash -e {0}
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6378780Z ##[endgroup]
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6474010Z /usr/bin/g++
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6474347Z /usr/bin/pkg-config
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6474626Z /usr/bin/openssl
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6475003Z /usr/local/bin/node
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6475287Z /usr/bin/python3
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:04:21.6487925Z ##[error]Process completed with exit code 1.
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	﻿2026-11-29T07:04:21.6596313Z Post job cleanup.
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7252092Z [command]/usr/bin/git version
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7279915Z git version 2.56.1
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7309312Z Temporarily overriding HOME='/home/runner/work/_temp/bd7d5f55-4ff2-421f-9600-738ee593b1fb' before making global git config changes
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7310041Z Adding repository directory to the temporary git global config as a safe directory
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7314612Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/UUUClass/UUUClass
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7349548Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7376715Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7547503Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+s5-offline	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:04:21.7584893Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+s5-offline	Complete job	﻿2026-11-29T07:04:21.7912916Z Cleaning up orphan processes
+s5-offline	Complete job	2026-11-29T07:04:21.8203435Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

@@ -1,0 +1,6 @@
+{"event":"ready","hwnd":"19399134","width":32,"height":18}
+{"event":"presented","frame":1,"received":1,"generation":1,"decodedOrdinal":1,"pixelSampleHash":84696351,"stride":128,"doubleBuffered":true,"frontPixel":255}
+{"event":"reset","generation":2}
+{"event":"presented","frame":2,"received":2,"generation":2,"decodedOrdinal":1,"pixelSampleHash":2047574606,"stride":128,"doubleBuffered":true,"frontPixel":16711680}
+{"event":"closed","received":2,"presented":2}
+{"ok":true,"nativeGenerationFence":true,"oldGenerationDiscarded":true,"ordinalIsRawDecodedFrameNotAU":true}

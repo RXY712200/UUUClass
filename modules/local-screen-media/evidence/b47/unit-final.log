@@ -1,0 +1,24 @@
+✔ receiver copies callback memory immediately, rejects replay and fences recovery state (53.6398ms)
+✔ bounded pipe stall is an error and cleanup still attempts every owned resource (30.7214ms)
+✔ SDK observer copies before return; explicit discontinuity changes epoch without inventing network IDs (61.6548ms)
+✔ Electron adapter enforces host role/main-frame boundary; renderer cannot inject source config (0.5505ms)
+✔ DXGI mapping binds both adapter device and output; missing adapter is rejected (0.4169ms)
+✔ AUD parser survives every byte boundary and emits owned Annex-B units (1.1524ms)
+✔ AU bound and incomplete recovery rejected (7.1018ms)
+✔ exactly 2 MiB AU accepts a byte-split following AUD; invalid HELLO flags rejected (15.7293ms)
+✔ S.3 exact offsets, SHA256, first HELLO and monotonic sequences/timestamps (0.3412ms)
+✔ S.3 rejects oversized, reserved, forged flags and post-STOP data (0.2209ms)
+✔ bounded slow consumer drops reference chain and recovers only on complete IDR (0.2298ms)
+✔ source selection is explicit and argument-safe; rates bounded (0.2222ms)
+✔ native receiver IPC survives every header/payload split and owns callback data (1.0275ms)
+✔ corrupt, oversize and truncated receiver IPC fail before being delivered (0.6176ms)
+✔ main/helper private session is bounded, contains no AppKey field, and rejects unbounded duration (0.4045ms)
+✔ SDK mode requires literal main-process opt-in before creating a native helper (0.766ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 227.2239

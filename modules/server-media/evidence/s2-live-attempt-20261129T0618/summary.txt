@@ -1,0 +1,43 @@
+# S.2 live attempt — 2026-11-29T06:18 (Asia/Singapore)
+
+Status: **FAILED before media reception**. No retry was performed.
+
+## Authorization and billing basis
+
+- Application display name: UUUCLASS01 (actual AppId not recorded here).
+- Room: uuuclass-s2-test.
+- Users: teacher-test / student-test.
+- Free package: 10,000 participant-minutes/month, ordinary 1080p at 1:1.
+- Settlement: beginning of the following month.
+- Authorized combined cap: 4 participant-minutes.
+- Maximum execution window: 60 seconds per process.
+- VPS: not used.
+- Purchases: none.
+
+## Execution
+
+One receiver and one publisher were started, receiver first. External PowerShell
+supervision waited up to 70 seconds; neither process needed a forced kill. No
+retry or rejoin was issued.
+
+## Result
+
+- Publisher: room state 0 (join success), encoded stream started, 786 pushed
+  frames. No publisher stderr.
+- Receiver: room state **-1000** (`kRoomStateChangeReasonInvalidToken`), 0
+  encoded frames, 0 bytes captured. No received bitstream existed to decode.
+- Decode/readability check: not possible because the receiver captured zero
+  bytes.
+
+The subscriber token was rejected as invalid. This is a concrete blocker, not a
+media-path result. Token values are not included.
+
+## Sanitized logs
+
+- `publisher.stdout.log`
+- `publisher.stderr.log`
+- `receiver.stdout.log`
+- `receiver.stderr.log`
+
+The logs contain only SDK version/status lines, redacted config-presence flags,
+room state codes and frame counts.

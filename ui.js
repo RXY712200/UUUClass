@@ -930,6 +930,7 @@ async function update() {
   if (request < appliedRequest) return;
   appliedRequest = request;
   state = result;
+  window.mediaCompositionView?.(result);
   const previousClass = c?.id,
     previousExerciseTitle = e?.title;
   c = state.classes.at(-1);

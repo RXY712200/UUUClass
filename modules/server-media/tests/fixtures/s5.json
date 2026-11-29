@@ -1,0 +1,6 @@
+{
+  "source": "Synthetic white 1920x1080 15fps, no capture",
+  "generator": "FFmpeg 9.0.2 external development tool; libx264 ultrafast, 1 second, g=5, aud=1, repeat-headers=1",
+  "bytes": 19417,
+  "sha256": "337babbb8c64eec073d737cc6fe786a0c6dae54743f96f87ea0dff8b2e26cf04"
+}

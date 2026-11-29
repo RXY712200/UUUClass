@@ -1,0 +1,28 @@
+✔ memory-only admission: healthy, maintain, block, emergency, unknown (0.8554ms)
+✔ memory admission uses projected post-start reserve, not only current ratio (0.198ms)
+✔ deterministic AppId selection uses normalized remaining allowance and stable ties (7.4571ms)
+✔ running worker selection prefers headroom and normalized remaining (0.2103ms)
+✔ retirement favors confirmed-empty then least disruption and stable tie (0.1754ms)
+✔ quota ledger charges publisher overhead and conservative uncertain intervals (0.1912ms)
+✔ presence prompt: yes, no, timeout, replay, late, undelivered and one outstanding (0.8839ms)
+✔ all pending viewer responses resolve without removing classroom identity (0.1754ms)
+✔ unknown policy values fail closed rather than expanding (0.1184ms)
+✔ pressure recovery cooldown prevents immediate restart oscillation (0.1663ms)
+✔ sequential startup permits one pending worker and rolls back a failed post-start check (0.3166ms)
+✔ partial viewer responses leave unknown viewers pending and do not release identity (0.1169ms)
+✔ two destinations receive identical immutable payloads in order (3.7222ms)
+✔ slow destination does not block healthy destination or source (119.0769ms)
+✔ crashed destination is isolated and remains failed (0.8916ms)
+✔ stopped destination accepts no new frames while healthy continues (0.2993ms)
+✔ bounded queue drops without corrupting healthy destination hashes (622.5762ms)
+✔ close drains and stops all destinations (0.3696ms)
+✔ process workers isolate slow and crashed peers while hashes/order stay exact (139.7796ms)
+✔ manual stop is isolated from healthy worker (131.8194ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 834.1408

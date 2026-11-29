@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
@@ -22,6 +22,7 @@ function argValue(name, envName) {
 // teacher-provided join bundle. Without one it keeps the local window mode.
 const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
 const explicitRole = argValue("role", "UUUCLASS_ROLE");
+let mediaMain=null, remoteMedia=null;
 const explicitStudent = explicitRole === "student";
 const remoteStudent = !!joinFile || explicitStudent;
 const transportPort = Number.parseInt(
@@ -114,6 +115,7 @@ function open(role) {
   const client = w.webContents.id;
   roles.set(client, role);
   w.on("closed", () => {
+    if(role==="teacher" && ![...roles.entries()].some(([id,r])=>id!==client&&r==="teacher"))void mediaMain?.shutdown();
     if (!remoteStudent) gateway?.release(client);
     roles.delete(client);
     if (roles.size === 0) app.quit();
@@ -294,6 +296,7 @@ app.whenReady().then(async () => {
         diagnostics?.log("warn", "student", "join", { phase: "rejected", error: error.message });
       }
     }
+    remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles});
     ipcMain.handle("command", async (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw Error("Frame access denied");
@@ -306,7 +309,7 @@ app.whenReady().then(async () => {
             correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
             classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
           });
-        return result;
+        return remoteMedia.apply(event.sender,result);
       } catch (error) {
         diagnostics.log("error", "student", "command", { operation: String(op).slice(0, 40), ok: false, code: error.message });
         throw error;
@@ -382,11 +385,16 @@ app.whenReady().then(async () => {
     }
   }
   await startOwnedRelay();
+  // Recovered unfinished history is not live classroom/broadcast authorization.
+  if(service.s.classes.at(-1) && !service.s.classes.at(-1).ended)service.act("end");
+  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:argValue("media-config")});
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     const started = Date.now();
-    const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
+    const role=roles.get(event.sender.id);
+    if(role==="student"&&["mediaDemand","mediaRelease","mediaStatus"].includes(op))return mediaMain.before(role,event.sender.id,op,a);
+    const result = await gateway.command(role, event.sender.id, op, a);
     if (String(op) !== "state")
       diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
         operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
@@ -395,7 +403,7 @@ app.whenReady().then(async () => {
       });
     if (op === "end") await stopOwnedRelay();
     if (op === "create" && result?.ok !== false) await startOwnedRelay();
-    return result;
+    return mediaMain.after(role,event.sender,op,a,result);
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
   ipcMain.handle("send-image", async (event, payload) => {
@@ -425,10 +433,10 @@ app.whenReady().then(async () => {
     return result;
   });
   app.on("before-quit", (event) => {
-    if (relayController && !relayQuitStarted) {
+    if ((relayController || mediaMain) && !relayQuitStarted) {
       event.preventDefault();
       relayQuitStarted = true;
-      stopOwnedRelay().finally(() => app.quit());
+      Promise.allSettled([mediaMain?.shutdown(),stopOwnedRelay()]).finally(() => app.quit());
       return;
     }
     thumbnails.close();

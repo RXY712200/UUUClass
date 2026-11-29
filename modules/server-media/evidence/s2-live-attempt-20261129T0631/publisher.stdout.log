@@ -1,0 +1,9 @@
+espresso version: 2.12.84.1031
+mobilecv2: 1.8.19.0902
+ByteNN version: 3.4.26.
+config valid: app_id=present publisher_token=present subscriber_token=present max_seconds=60
+publisher: fixture access_units=60 idr=4 sps=4 pps=4
+publisher: encoded stream start
+room: state=0
+publisher: keyframe requested
+publisher: pushed_frames=783

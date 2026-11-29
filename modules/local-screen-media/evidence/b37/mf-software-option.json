@@ -1,0 +1,32 @@
+{
+  "source": "synthetic packaging feasibility only",
+  "exitCode": 0,
+  "frames": 3,
+  "stderr": "Input #0, lavfi, from 'testsrc2=size=1920x1080:rate=15':\r\n  Duration: N/A, start: 0.000000, bitrate: N/A\r\n  Stream #0:0: Video: wrapped_avframe, yuv420p, 1920x1080 [SAR 1:1 DAR 16:9], 15 fps, 15 tbr, 15 tbn\r\nStream mapping:\r\n  Stream #0:0 -> #0:0 (wrapped_avframe (native) -> h264 (h264_mf))\r\nPress [q] to stop, [?] for help\r\n[h264_mf @ 000001f2b7080540] MFT name: 'H264 Encoder MFT'\r\nOutput #0, h264, to 'pipe:1':\r\n  Metadata:\r\n    encoder         : Lavf63.1.102\r\n  Stream #0:0: Video: h264, nv12(progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 1500 kb/s, 15 fps, 15 tbn\r\n    Metadata:\r\n      encoder         : Lavc63.1.102 h264_mf\r\n[out#0/h264 @ 000001f2b4eb6900] video:164KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.000000%\r\nframe=    3 fps=0.0 q=-0.0 Lsize=     164KiB time=00:00:00.20 bitrate=6706.6kbits/s speed=2.01x elapsed=0:00:00.09    \r\n",
+  "args": [
+    "-hide_banner",
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc2=size=1920x1080:rate=15",
+    "-frames:v",
+    "3",
+    "-pix_fmt",
+    "nv12",
+    "-c:v",
+    "h264_mf",
+    "-hw_encoding",
+    "0",
+    "-b:v",
+    "1500000",
+    "-g",
+    "15",
+    "-bf",
+    "0",
+    "-bsf:v",
+    "h264_metadata=aud=remove,h264_metadata=aud=insert",
+    "-f",
+    "h264",
+    "pipe:1"
+  ]
+}

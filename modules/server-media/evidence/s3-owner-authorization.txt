@@ -1,0 +1,15 @@
+# S.3 owner authorization (sanitized)
+
+Date: 2026-11-29 (Asia/Singapore)
+
+- One bounded S.3 run authorized in principle.
+- VPS access method: owner-mediated, details to be provided separately.
+- Budget: 4 participant-minutes total; 60 seconds per process.
+- Existing UUUCLASS01 application, room and tokens may be reused only after
+  validity is confirmed.
+- No retry, second AppId, purchase or additional cloud resource authorized.
+- No SSH host, account, host-key fingerprint, package balance or token values
+  were supplied in this authorization.
+
+Status: **offline preparation complete; VPS/live blocked pending secure access
+details and a fresh credential/package check.**

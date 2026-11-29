@@ -1,0 +1,4 @@
+espresso version: 2.12.82.0412
+mobilecv2: 1.8.19.0902
+engine_probe: initialized=8 sdk=3.60.107.700
+engine_probe: destroyed=8 errors=0
