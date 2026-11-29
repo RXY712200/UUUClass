@@ -51,3 +51,10 @@ RTC capacity, owner 15-slot provisioning/rights/allowance, authorized VPS,
 installer/update publication and physical 3–5 computers remain external. The
 generic app was refreshed from this candidate with private data preserved; no
 new installer/trial bundle was produced.
+- Generic app `UUUClass-final-product` fast-forwarded to candidate `79df340`; its
+  private config/user data and untracked `.smoke-temp` were preserved. `npm ci`
+  dependencies available. `node desktop-smoke.cjs` was attempted and failed before
+  application assertions with Playwright `Process failed to launch!` (Electron
+  binary present); no UI screenshot/120-card visual run could be completed in
+  this session. This is an environment/runtime launch blocker, not a passing
+  visual claim.
