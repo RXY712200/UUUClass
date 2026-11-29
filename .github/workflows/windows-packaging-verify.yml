@@ -83,10 +83,13 @@ jobs:
           ./packaging/windows/build-installer.ps1 -Role teacher -Version 0.1.1
           New-Item -ItemType Directory -Force -Path C:\uuu-verify\feed | Out-Null
           $artifact = (Get-ChildItem dist/windows/*0.1.1*teacher*.exe | Select-Object -First 1).FullName
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout C:\uuu-verify\feed\key.pem -out C:\uuu-verify\feed\cert.pem -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout C:\uuu-verify\feed\key.pem -out C:\uuu-verify\feed\cert.pem -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" -addext "keyUsage=critical,digitalSignature,keyEncipherment" -addext "extendedKeyUsage=serverAuth"
           Copy-Item $artifact C:\uuu-verify\feed\artifact.bin
           $url = "https://127.0.0.1:8443/artifact.bin"
           node packaging/windows/make-test-manifest.cjs --artifact $artifact --version 0.1.1 --role teacher --url $url --out C:\uuu-verify\feed\latest.json --public-key-out C:\uuu-verify\feed\public.pem --private-key C:\uuu-verify\feed\key.pem
+          # Disposable runner only: trust the throwaway test certificate in the
+          # current-user store so Electron's network stack can reach the feed.
+          Import-Certificate -FilePath C:\uuu-verify\feed\cert.pem -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
           $server = Start-Process -FilePath node -ArgumentList @("packaging/windows/test-update-server.cjs", "--cert", "C:\uuu-verify\feed\cert.pem", "--key", "C:\uuu-verify\feed\key.pem", "--dir", "C:\uuu-verify\feed", "--port", "8443") -PassThru -RedirectStandardOutput C:\uuu-verify\feed\server.log
           Start-Sleep -Seconds 3
           $code = (curl.exe -k -s -o NUL -w "%{http_code}" https://127.0.0.1:8443/health)
