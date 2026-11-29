@@ -243,6 +243,30 @@ weakened:
 Functional and visual results must be reported separately. No claim is made
 that native-pixel rendering or the previous full CI gate passed.
 
+## Section 105.1 — ordinary local source files and teacher statistics (D1 task)
+
+- Student editor: explicit Open / Save / Save As for local HTML/CSS with
+  Ctrl+S, ordinary dirty state, Save / Don't Save / Cancel when replacing or
+  closing a dirty document, and separate HTML + sibling CSS files that follow
+  the existing internal/external CSS modes. Preview stays in-memory; there is no
+  autosave or recovery archive.
+- Class end keeps the question and editor buffer available for local editing;
+  submission to the ended exercise is rejected and the existing timed collection
+  still records in-class work. The remote draft/submit buttons are disabled,
+  while manual local save stays available.
+- Teacher statistics files: readable JSON built from the unified member view
+  (known/numbered-unknown identities, recorded status, attendance, exercise/
+  submission, manual and automatic check counts). A temp snapshot is written
+  every 10 minutes while a class is active; at most three are kept and the
+  oldest is removed only after a fourth successful write. Manual saves are never
+  rotated. End-class and teacher-window close offer an optional save; the "统计"
+  menu can save manually or open a historical record read-only without creating a
+  classroom or connecting any network.
+- Tests: `local-source.test.cjs`, `statistics.test.cjs`, `end-class.test.cjs`
+  (real temporary files, deterministic 10-minute rotation, offline historical
+  read, end-class rejection). GUI window behavior is source-evidenced only in
+  this environment (host Electron cannot start).
+
 ## Validation and reproducibility
 
 Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under

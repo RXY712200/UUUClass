@@ -26,6 +26,8 @@ for (const file of [
   "preview.js",
   "css-policy.cjs",
   "diagnostics.cjs",
+  "statistics.cjs",
+  "local-source.cjs",
 ])
   fs.copyFileSync(file, path.join(application, file));
 fs.cpSync(
