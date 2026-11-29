@@ -23,17 +23,29 @@ fs.cpSync(path.join(root, "modules/classroom-transport/src"), path.join(out, "mo
 fs.cpSync(path.join(root, "notices"), path.join(out, "notices"), { recursive: true });
 if (process.env.UUUCLASS_SKIP_DEP_COPY === "1") {
   console.warn("WARNING: dependency copy explicitly skipped; installer is build-only");
-} else if (fs.existsSync(path.join(root, "node_modules"))) {
-  fs.cpSync(path.join(root, "node_modules"), path.join(out, "node_modules"), { recursive: true });
 } else {
-  console.warn("WARNING: node_modules absent; staged app is incomplete for runtime");
+  const lock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
+  let copied = 0;
+  for (const [location, info] of Object.entries(lock.packages || {})) {
+    if (!location || info.dev) continue;
+    if (location === "node_modules/electron" || location.startsWith("node_modules/electron/")) continue;
+    if (location.startsWith("node_modules/electron-builder")) continue;
+    if (location.startsWith("node_modules/playwright")) continue;
+    const src = path.join(root, location);
+    if (!fs.existsSync(src)) throw new Error("missing production dependency: " + location);
+    fs.cpSync(src, path.join(out, location), { recursive: true });
+    copied += 1;
+  }
+  if (copied === 0) throw new Error("no production dependencies staged");
+  console.log("staged production dependency entries=" + copied);
 }
 const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const deps = { ...pkg.dependencies };
 const electronVersion = deps.electron;
 delete deps.electron;
 fs.writeFileSync(path.join(out, "package.json"), JSON.stringify({
-  name: "uuuclass", version: pkg.version, private: true, role,
+  name: "uuuclass-" + role, version: pkg.version, private: true, role,
+  productName: role === "teacher" ? "UUUCLASS Teacher" : "UUUCLASS Student",
   main: "entry.cjs", dependencies: deps,
   devDependencies: electronVersion ? { electron: electronVersion } : {},
 }, null, 2));

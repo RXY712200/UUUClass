@@ -1,5 +1,6 @@
 appId: com.uuuclass.desktop
 productName: UUUCLASS
+npmRebuild: false
 copyright: UUUCLASS
 directories:
   app: packaging/windows/app
@@ -10,11 +11,13 @@ files:
 extraMetadata:
   role: ${env.UUUCLASS_ROLE}
 win:
+  signAndEditExecutable: false
   target:
     - target: nsis
       arch: [x64]
   artifactName: UUUCLASS-${version}-${env.UUUCLASS_ROLE}-x64.exe
 nsis:
+  differentialPackage: false
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

@@ -7,7 +7,8 @@ async function start() {
   let result = { action: "enter", notice: "更新服务未配置，已进入当前版本。" };
   const url = process.env.UUUCLASS_UPDATE_FEED;
   const key = process.env.UUUCLASS_UPDATE_PUBLIC_KEY;
-  const role = process.env.UUUCLASS_ROLE || "teacher";
+  const pkg = require("./package.json");
+  const role = pkg.role || process.env.UUUCLASS_ROLE || "teacher";
   if (url && key) {
     result = await runStartupGate({
       currentVersion: app.getVersion(),
@@ -23,7 +24,7 @@ async function start() {
       },
     });
   }
-  if (result.notice) {
+  if (result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
     await dialog.showMessageBox({ type: "warning", title: "UUUCLASS 更新", message: result.notice, buttons: ["确定"] });
   }
   if (result.action === "restart") {
@@ -31,10 +32,12 @@ async function start() {
     app.exit(0);
     return;
   }
+  process.argv.push(role);
   require("./main.original.cjs");
 }
 
 app.whenReady().then(start).catch(async (error) => {
   try { await dialog.showMessageBox({ type: "warning", title: "UUUCLASS", message: "更新检查异常，已进入当前版本。" }); } catch {}
+  process.argv.push(role);
   require("./main.original.cjs");
 });

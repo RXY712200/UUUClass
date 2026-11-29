@@ -87,6 +87,20 @@ test("tampered manifest, wrong role, wrong origin and hash fail open", async () 
   }
 });
 
+test("first mirror failure falls back to second full package", async () => {
+  const meta = metadata({ mirrors: ["https://assets.example/first.exe", "https://assets.example/second.exe"] });
+  let second = false;
+  const fetchImpl = async (url) => {
+    if (url.includes("latest.json")) return response(JSON.stringify(meta));
+    if (url.includes("first.exe")) throw new Error("timeout");
+    if (url.includes("second.exe")) { second = true; return response("", artifact); }
+    throw new Error("unexpected");
+  };
+  const r = await runStartupGate(opts({ meta: { mirrors: ["https://assets.example/first.exe", "https://assets.example/second.exe"] }, fetchImpl, now: () => Date.parse(meta.publishedAt) }));
+  assert.equal(r.action, "restart");
+  assert.equal(second, true);
+});
+
 test("failed apply preserves intact app and enters", async () => {
   const r = await runStartupGate(opts({ applyUpdate: async () => { throw new Error("locked"); } }));
   assert.deepEqual([r.action, r.notice], ["enter", NOTICE]);

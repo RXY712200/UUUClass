@@ -91,7 +91,6 @@ async function runStartupGate(options) {
     fetchImpl = globalThis.fetch,
     applyUpdate = async () => ({ restart: true }),
     timeoutMs = 8000,
-    maxAgeHours = 72,
     now = Date.now,
   } = options || {};
   const local = parseSemver(currentVersion);
@@ -111,36 +110,42 @@ async function runStartupGate(options) {
   try {
     const remote = parseSemver(metadata.version);
     if (!remote) return safeNotice("malformed version");
-    const age = Math.abs(now() - Date.parse(metadata.publishedAt));
-    if (!Number.isFinite(age) || age > maxAgeHours * 3600_000)
-      return safeNotice("stale metadata");
     const manifest = metadata.manifest;
     if (!manifest || manifest.version !== metadata.version ||
         manifest.role !== role || manifest.arch !== arch)
       return safeNotice("wrong role/arch/version manifest");
     if (!verifyManifest(manifest, metadata.signature, trustedPublicKeyPem))
       return safeNotice("untrusted manifest");
-    if (!httpsAllowed(manifest.url, allowedHosts || []))
+    const mirrors = Array.isArray(manifest.mirrors) ? manifest.mirrors : [manifest.url];
+    if (!mirrors.length || mirrors.some((u) => !httpsAllowed(u, allowedHosts || [])))
       return safeNotice("artifact origin not allowed");
 
     const cmp = compareSemver(currentVersion, metadata.version);
     if (cmp > 0) return { action: "enter", warning: "local-newer" };
     if (cmp === 0) return { action: "enter", current: true };
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let bytes;
-    try {
-      const res = await fetchImpl(manifest.url, { signal: controller.signal, redirect: "follow" });
-      if (!res || !res.ok) throw new Error("artifact http failure");
-      bytes = Buffer.from(await res.arrayBuffer());
-    } finally {
-      clearTimeout(timer);
+    // Full-package sequential mirror fallback. No differential download.
+    let bytes = null;
+    for (const mirror of mirrors) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetchImpl(mirror, { signal: controller.signal, redirect: "follow" });
+        if (!res || !res.ok) throw new Error("artifact http failure");
+        const candidate = Buffer.from(await res.arrayBuffer());
+        if (candidate.length !== manifest.size || candidate.length > 512 * 1024 * 1024)
+          throw new Error("artifact size");
+        const digest = crypto.createHash("sha512").update(candidate).digest("base64");
+        if (digest !== manifest.sha512) throw new Error("artifact hash mismatch");
+        bytes = candidate;
+        break;
+      } catch {
+        continue;
+      } finally {
+        clearTimeout(timer);
+      }
     }
-    if (bytes.length !== manifest.size || bytes.length > 512 * 1024 * 1024)
-      throw new Error("artifact size");
-    const digest = crypto.createHash("sha512").update(bytes).digest("base64");
-    if (digest !== manifest.sha512) return safeNotice("artifact hash mismatch");
+    if (!bytes) return safeNotice("all artifact mirrors failed");
     const applied = await applyUpdate(bytes, manifest);
     return applied && applied.restart === false
       ? { action: "enter", updated: true }

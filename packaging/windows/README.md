@@ -15,7 +15,7 @@ powershell -ExecutionPolicy Bypass -File packaging\windows\build-installer.ps1 -
 `build-installer.ps1` stages `packaging/windows/app`, then runs pinned
 electron-builder NSIS with `packaging/windows/electron-builder.yml`.
 The current host has Node but no `node_modules`/electron-builder, so installer
-execution is **blocked**; no install was claimed.
+execution succeeded after installing the existing lock closure and a local NSIS cache; no installation was executed.
 
 ## Installer behavior
 
