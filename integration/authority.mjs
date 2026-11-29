@@ -532,7 +532,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         return { ok: false, error: { code: "STALE_REVISION", message: "Stale draft version" }, revision: revision() };
       if (operation === "getMaterial") {
         try {
-          return { ok: true, durableCommit: true, result: { material: classroom.act("getMaterial", bound) }, revision: revision() };
+          return { ok: true, result: { material: classroom.act("getMaterial", bound) }, revision: revision() };
         } catch (error) {
           return { ok: false, error: { code: errorCodeFor(error.message), message: error.message }, revision: revision() };
         }

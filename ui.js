@@ -81,20 +81,31 @@ const viewerTitle = document.createElement("p");
 viewerTitle.id = "viewerTitle";
 const viewerTools = document.createElement("div");
 let viewerScale = 1, viewerRotation = 0;
+imageViewer.style.overflow = "auto";
+viewerImage.style.transformOrigin = "0 0";
+viewerImage.style.maxWidth = "none";
 function applyViewer() {
   viewerImage.style.transform = `scale(${viewerScale}) rotate(${viewerRotation}deg)`;
 }
+function fitViewer() {
+  if (!viewerImage.naturalWidth || !viewerImage.naturalHeight) return;
+  const maxW = window.innerWidth * 0.78, maxH = window.innerHeight * 0.68;
+  viewerScale = Math.min(1, maxW / viewerImage.naturalWidth, maxH / viewerImage.naturalHeight);
+  viewerRotation = 0;
+  applyViewer();
+}
+viewerImage.onload = fitViewer;
 function openImageViewer(src, name = "课堂图片") {
   if (!src) return;
   viewerImage.src = src;
   viewerTitle.textContent = name;
-  viewerScale = 1; viewerRotation = 0; applyViewer();
+  viewerScale = 1; viewerRotation = 0; applyViewer(); fitViewer();
   if (!imageViewer.open) imageViewer.showModal();
 }
 for (const [label, action] of [
   ["放大", () => { viewerScale = Math.min(5, viewerScale + 0.2); applyViewer(); }],
   ["缩小", () => { viewerScale = Math.max(0.2, viewerScale - 0.2); applyViewer(); }],
-  ["适应窗口", () => { viewerScale = 0.8; viewerRotation = 0; applyViewer(); }],
+  ["适应窗口", fitViewer],
   ["实际大小", () => { viewerScale = 1; applyViewer(); }],
   ["旋转", () => { viewerRotation = (viewerRotation + 90) % 360; applyViewer(); }],
 ]) {
@@ -483,7 +494,7 @@ if (teacher) {
   document.body.append(imagePreviewDialog);
   const previewTeacherFile = (file) => {
     if (!file || !/^image\//.test(file.type)) return;
-    if (file.size > 700000) { $("error").textContent = "图片过大"; return; }
+    if (file.size > 25 * 1024 * 1024) { $("error").textContent = "图片过大"; return; }
     const reader = new FileReader();
     reader.onload = () => {
       pendingImage = { name: file.name || "课堂图片", dataUrl: String(reader.result) };
@@ -866,13 +877,15 @@ async function syncMaterials(materials = []) {
   for (const material of materials) {
     if (materialCache.get(material.id)?.status === "available") continue;
     if (materialCache.get(material.id)?.status === "loading") continue;
-    materialCache.set(material.id, { status: "loading", meta: material });
+    const prior = materialCache.get(material.id);
+    if (prior?.status === "failed" && (prior.attempts || 0) >= 2) continue;
+    materialCache.set(material.id, { status: "loading", meta: material, attempts: prior?.attempts || 0 });
     try {
       const result = await classroom.retrieveMaterial(material);
       if (!result?.ok || !result.dataUrl) throw Error("download failed");
       materialCache.set(material.id, { status: "available", meta: material, dataUrl: result.dataUrl });
     } catch (error) {
-      materialCache.set(material.id, { status: "failed", meta: material, error: error.message });
+      materialCache.set(material.id, { status: "failed", meta: material, error: error.message, attempts: (prior?.attempts || 0) + 1 });
     }
   }
   const box = document.getElementById("materials");
