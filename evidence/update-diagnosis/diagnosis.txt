@@ -124,4 +124,4 @@ Authorized job 46241537655 at pushed head 32472e5 (2026-11-29):
 - Cancelled attempts write their own cancel and can never be recommitted; a retry gets a fresh directory and never removes or reuses another attempt's files.
 - Cleanup is bounded: only attempt directories older than 24 hours are pruned (the current attempt is explicitly kept), diagnostics stay in the shared append-only %TEMP%\uuuclass-install.log with an [attempt <id>] prefix, and no installer process is ever touched by cleanup.
 - Existing architecture retained unchanged: system PowerShell helper, .NET ProcessStartInfo, parent-exit handshake, real exit/version checks, clean relaunch env, signed gate.
-- Focused simulated regression 22/22 (handoff 7 incl. simultaneous attempts and cancelled-then-retry, actions/gate 15); no native installer executed.
+- Focused simulated regression 20/20 (handoff 7 incl. simultaneous attempts and cancelled-then-retry, actions 3, gate 10); no native installer executed.
