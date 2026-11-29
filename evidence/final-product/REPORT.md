@@ -257,7 +257,7 @@ rights/keys/VPS; the desktop factories do not fake a live call.
 
 ### Verification
 
-- Full Node suite: **277/277 pass**, `full-tests.log` (46.5 s).
+- Full Node suite: **277/277 pass**, `full-tests.log` (~49 s).
 - GUI owner script: passed, `gui-owner-check.log`; actual Electron at 1440×900
   and 1024×700.
 - Formal wire fixture: 2/2 in the full suite, including serialized host/grant
