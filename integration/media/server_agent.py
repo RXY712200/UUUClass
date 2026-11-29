@@ -13,10 +13,17 @@ def main():
     for field in ('classroom','broadcast','broadcast-generation'):ap.add_argument('--'+field,required=True)
     a=ap.parse_args()
     cfg=json.loads(protected(a.config).read_text())
-    if cfg.get('mode')!='no-room':raise ValueError('Live mode not provisioned/authorized')
+    mode=cfg.get('mode')
+    if mode not in ('no-room','formal'):raise ValueError('Unsupported media mode')
+    formal=mode=='formal'
     os.umask(0o077)
     parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
     command=[sys.executable,str(ROOT/'modules/server-media/src/s5_controller.py'),'--authority-fd',str(child.fileno()),'--s6-break-before-make']
+    if formal:
+        if cfg.get('allowLive') is not True:raise ValueError('Formal live gate not authorized')
+        if not cfg.get('credentialMap'):raise ValueError('Formal credential map required')
+        command+=['--allow-live','--formal','--credential-map',str(cfg['credentialMap'])]
+        if cfg.get('seconds') is not None:command+=['--seconds',str(cfg['seconds'])]
     command+=['--classroom',a.classroom,'--broadcast',a.broadcast,'--broadcast-generation',a.broadcast_generation]
     for key in ('config','ledger','supervisor','worker-binary','cert','key','ca','trace','seconds'):
         command+=['--'+key,str(cfg[key])]

@@ -16,7 +16,7 @@ export const sameBinding=(a,b)=>[...ids,...generations].every(k=>a?.[k]===b?.[k]
 
 export class LiveGrantAuthority {
   #entries=new Map();#used=new Set();
-  constructor({profile={},provider,allowance,now=Date.now}={}){this.profile=profile;this.provider=provider;this.allowance=allowance;this.now=now;}
+  constructor({profile={},provider,allowance,now=Date.now,capMs=LIVE_CAP_MS}={}){this.profile=profile;this.provider=provider;this.allowance=allowance;this.now=now;if(!Number.isSafeInteger(capMs)||capMs<1000||capMs>3600000)throw Error('Media grant cap invalid');this.capMs=capMs;}
   get fixture(){return this.profile.mode==='synthetic-fixture';}
   readiness(){
     const p=this.profile,fixture=this.fixture;
@@ -35,7 +35,7 @@ export class LiveGrantAuthority {
     // One outstanding interval per participant/role; uncertainty is never a free slot.
     for(const e of this.#entries.values())if(e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired')throw Error('Previous grant retirement unconfirmed');
     if(this.#entries.size>=1024)throw Error('Grant retention bound');
-    const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+LIVE_CAP_MS);
+    const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+this.capMs);
     if(!Number.isSafeInteger(now)||!Number.isSafeInteger(expiresAtMs+40000))throw Error('Grant clock/deadline invalid');
     const participantSeconds=Math.ceil((expiresAtMs-now)/1000)+40;
     const entry={id,binding,role:context.role,workerId:context.workerId,expiresAtMs,stopAtMs:expiresAtMs-2000,state:'reserving',fixture:this.fixture,inFlight:true};
@@ -48,7 +48,7 @@ export class LiveGrantAuthority {
     };
     this.#entries.set(id,entry);
     try{
-      entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:now,coverageUntilMs:expiresAtMs+40000,participantSeconds});
+      entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:now,coverageUntilMs:expiresAtMs+40000,participantSeconds,renewal:context.renewal===true});
       const r=entry.reservation;
       if(r?.approved!==true||r.uncertain!==false||r.operationId!==id||r.role!==entry.role||r.workerId!==entry.workerId||!sameBinding(r.binding,binding)||
         !bounded(r.id)||!bounded(r.appId)||!Number.isSafeInteger(r.fromMs)||r.fromMs!==now||
@@ -66,7 +66,7 @@ export class LiveGrantAuthority {
       const expected=entry.role==='viewer'?['subscribe']:['publish'];
       if(token?.appId!==r.appId||!bounded(token.roomId)||token.roomId==='*'||!bounded(token.userId)||!bounded(token.streamId)||!bounded(token.token,8192)||token.expiresAtMs!==expiresAtMs||JSON.stringify(token.privileges)!==JSON.stringify(expected))throw Error('Issuer returned mismatched role/room/expiry');
       current();
-      entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,token:token.token,maxSeconds:Math.min(3600,Math.floor((expiresAtMs-this.now())/1000))});entry.state='issued';
+      entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,token:token.token,maxSeconds:Math.min(Math.floor(this.capMs/1000),Math.floor((expiresAtMs-this.now())/1000))});entry.state='issued';
       return this.delivery(id);
     }catch{
       entry.state='uncertain';if(entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
@@ -111,10 +111,10 @@ export class LiveGrantAuthority {
 
 // Main-only receiver validator. The token arrives via the private authenticated
 // transport path, never through a classroom view/command/preload result.
-export function receiverGrant(delivery,expected,now=Date.now()){
+export function receiverGrant(delivery,expected,now=Date.now(),capMs=LIVE_CAP_MS){
   checkedBinding(expected);
-  if(!delivery||delivery.role!=='viewer'||!bounded(delivery.id)||!sameBinding(delivery.binding,expected)||!Number.isSafeInteger(delivery.expiresAtMs)||!Number.isSafeInteger(delivery.stopAtMs)||delivery.stopAtMs<=now||delivery.expiresAtMs-now>LIVE_CAP_MS||delivery.stopAtMs>delivery.expiresAtMs-2000)throw Error('Receiver grant scope/expiry invalid');
+  if(!delivery||delivery.role!=='viewer'||!bounded(delivery.id)||!sameBinding(delivery.binding,expected)||!Number.isSafeInteger(delivery.expiresAtMs)||!Number.isSafeInteger(delivery.stopAtMs)||delivery.stopAtMs<=now||delivery.expiresAtMs-now>capMs||delivery.stopAtMs>delivery.expiresAtMs-2000)throw Error('Receiver grant scope/expiry invalid');
   const rtc=delivery.rtc;
-  if(!rtc||['appId','roomId','userId','streamId','token'].some(k=>!bounded(rtc[k],k==='token'?8192:256))||rtc.roomId==='*'||!Number.isInteger(rtc.maxSeconds)||rtc.maxSeconds<1||rtc.maxSeconds>3600||rtc.maxSeconds*1000>delivery.expiresAtMs-now)throw Error('Receiver RTC grant invalid');
+  if(!rtc||['appId','roomId','userId','streamId','token'].some(k=>!bounded(rtc[k],k==='token'?8192:256))||rtc.roomId==='*'||!Number.isInteger(rtc.maxSeconds)||rtc.maxSeconds<1||rtc.maxSeconds>Math.floor(capMs/1000)||rtc.maxSeconds*1000>delivery.expiresAtMs-now)throw Error('Receiver RTC grant invalid');
   return delivery;
 }

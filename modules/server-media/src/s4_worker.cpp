@@ -144,7 +144,10 @@ int main(int argc, char** argv) {
         const char* env = std::getenv("UUUCLASS_S4_LIVE");
         if (!allow_live || !env || std::string(env) != "1") { std::cerr << "live requires --allow-live and UUUCLASS_S4_LIVE=1\n"; return 3; }
         if (config_path.empty() || !load_config(config_path, config)) { std::cerr << "live config invalid\n"; return 3; }
-        if (config.max_seconds <= 0 || config.max_seconds > 60 || config.budget_minutes <= 0 || config.budget_minutes > 8) {
+        const bool formal = std::getenv("UUUCLASS_FORMAL") && std::string(std::getenv("UUUCLASS_FORMAL")) == "1";
+        int max_seconds = formal ? std::atoi(std::getenv("UUUCLASS_FORMAL_MAX_SECONDS") ? std::getenv("UUUCLASS_FORMAL_MAX_SECONDS") : "3600") : 60;
+        int max_budget = formal ? std::atoi(std::getenv("UUUCLASS_FORMAL_MAX_BUDGET_PER_APP") ? std::getenv("UUUCLASS_FORMAL_MAX_BUDGET_PER_APP") : "100000") : 8;
+        if (config.max_seconds <= 0 || config.max_seconds > max_seconds || config.budget_minutes <= 0 || config.budget_minutes > max_budget) {
             std::cerr << "live budget gate failed\n"; return 3;
         }
         bytertc::EngineConfig ec;
