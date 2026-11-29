@@ -91,6 +91,7 @@ function createUpdateActions({
   dir,
   applyUpdate,
   beforeInstall,
+  onProgress,
   spawnImpl = require("node:child_process").spawn,
   fsImpl = fs,
 }) {
@@ -169,6 +170,11 @@ function createUpdateActions({
         onProgress: (progress) => {
           if (progress.received === progress.total || progress.received % (10 * 1024 * 1024) < 65536)
             log({ action: "download-progress", received: progress.received, total: progress.total });
+          if (typeof onProgress === "function") {
+            try {
+              onProgress(progress);
+            } catch {}
+          }
         },
       });
     } catch (error) {

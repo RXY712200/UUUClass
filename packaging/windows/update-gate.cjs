@@ -315,7 +315,13 @@ async function runStartupGate(options) {
         } catch {}
         return { action: "enter", updated: true };
       }
-      return { action: "restart", updated: true, version: metadata.version };
+      return {
+        action: "restart",
+        updated: true,
+        version: metadata.version,
+        commitShutdown: applied && typeof applied.commitShutdown === "function" ? applied.commitShutdown : undefined,
+        cancelShutdown: applied && typeof applied.cancelShutdown === "function" ? applied.cancelShutdown : undefined,
+      };
     } catch (error) {
       return { ...safeNotice("update verification/install failure", manual), detail: describeError(error) };
     }

@@ -43,6 +43,14 @@ const updates = createUpdateLifecycle({
   dir: __dirname,
   // D1 defines this global once the product knows whether a classroom is
   // active; until then manual checks fail closed (unknown state).
+  onProgress: (progress) => {
+    try {
+      const win = BrowserWindow.getAllWindows()[0];
+      if (!win || typeof win.setProgressBar !== "function") return;
+      if (progress && progress.done) win.setProgressBar(-1);
+      else if (progress && progress.total) win.setProgressBar(Math.min(1, progress.received / progress.total));
+    } catch {}
+  },
   canUpdate: async () => {
     const probe = globalThis.__uuuclassCanUpdate;
     if (typeof probe !== "function") return null;

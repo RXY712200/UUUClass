@@ -199,11 +199,12 @@ test("a reservation prepares shutdown, commits only on will-quit, and refuses ot
       }),
     },
   });
-  await lifecycle.checkManual();
+  const pending = lifecycle.checkManual();
+  await new Promise((resolve) => setTimeout(resolve, 50));
   assert.equal(app.quitCalled, true);
   assert.ok(!calls.includes("commit"), "commit waits for the actual shutdown");
   app.handlers["will-quit"]();
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  await pending;
   assert.ok(calls.includes("commit"));
   assert.ok(!calls.includes("cancel"));
   delete globalThis.__uuuclassReserveUpdate;

@@ -1,8 +1,9 @@
 "use strict";
 // The single update lifecycle shared by the packaged startup check and every
 // manual entry point. One controller, one in-flight attempt, one policy:
-// manual checks fail closed while the classroom state is active or unknown, and
-// the same recheck runs immediately before the executable handoff.
+// manual checks require an explicit D1 reservation and fail closed while the
+// classroom state is active or unknown. The helper commit is written only at a
+// verified final quit decision (will-quit) and cancellation releases everything.
 const { createUpdateActions } = require("./update-actions.cjs");
 
 function refusedNotice(reason) {
@@ -10,8 +11,22 @@ function refusedNotice(reason) {
   return "无法确认课堂状态，已暂不检查更新。";
 }
 
-function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: injectedActions }) {
+function createUpdateLifecycle({
+  app,
+  dialog,
+  role,
+  dir,
+  canUpdate,
+  actions: injectedActions,
+  spawnImpl,
+  fsImpl,
+  onProgress,
+}) {
   let pendingMode = "startup";
+  let reservation = null;
+  let pending = null;
+  let inFlight = null;
+
   const actions =
     injectedActions ||
     createUpdateActions({
@@ -19,65 +34,72 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
       dialog,
       role,
       dir,
+      spawnImpl,
+      fsImpl,
+      onProgress,
       beforeInstall: async () => {
-        // The startup attempt runs before the product loads, so no classroom can
-        // be active. A manual attempt must re-confirm the product state at the
-        // last safe point before the handoff; unknown state fails closed.
+        // Startup runs before the product exists. A manual attempt re-confirms
+        // the underlying classroom state through the D1 reservation; the plain
+        // canUpdate probe is reservation-blind and would deadlock.
         if (pendingMode !== "manual") return true;
-        if (typeof canUpdate !== "function") return false;
-        try {
-          return (await canUpdate()) === true;
-        } catch {
-          return false;
+        if (reservation && typeof reservation.valid === "function") {
+          try {
+            return (await reservation.valid()) === true;
+          } catch {
+            return false;
+          }
         }
+        return false;
       },
     });
-  let inFlight = null;
+
+  function releaseReservation() {
+    try {
+      reservation?.release?.();
+    } catch {}
+    reservation = null;
+  }
+
+  function cleanupPending() {
+    if (!pending) return;
+    try {
+      if (pending.watchdog) clearTimeout(pending.watchdog);
+    } catch {}
+    try {
+      if (pending.listener && app.removeListener) app.removeListener("will-quit", pending.listener);
+    } catch {}
+    const resolve = pending.resolve;
+    pending = null;
+    if (resolve) resolve();
+  }
 
   function run(mode, manual) {
     if (inFlight) return inFlight;
     pendingMode = mode;
-    let reservation = null;
     inFlight = (async () => {
       try {
         if (manual) {
-          if (typeof canUpdate !== "function") {
-            const notice = refusedNotice("unknown");
-            if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-              await dialog
-                .showMessageBox({
-                  type: "info",
-                  title: "UUUCLASS 更新",
-                  message: notice,
-                  buttons: ["确定"],
-                })
-                .catch(() => {});
-            }
-            return { action: "enter", notice, reason: "unknown-state" };
-          }
+          if (typeof canUpdate !== "function")
+            return { action: "enter", notice: refusedNotice("unknown"), reason: "unknown-state" };
           let state = null;
           try {
             state = await canUpdate();
           } catch {
             state = null;
           }
-          if (state !== true) {
-            const notice = refusedNotice(state === false ? "busy" : "unknown");
-            if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-              await dialog
-                .showMessageBox({
-                  type: "info",
-                  title: "UUUCLASS 更新",
-                  message: notice,
-                  buttons: ["确定"],
-                })
-                .catch(() => {});
-            }
-            return { action: "enter", notice, reason: "busy" };
-          }
+          if (state !== true)
+            return {
+              action: "enter",
+              notice: refusedNotice(state === false ? "busy" : "unknown"),
+              reason: state === false ? "busy" : "unknown-state",
+            };
           const reserve = globalThis.__uuuclassReserveUpdate;
           if (typeof reserve !== "function") {
-            return { action: "enter", reason: "no-reservation", notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。" };
+            return {
+              action: "enter",
+              reason: "no-reservation",
+              notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。",
+            };
           }
           try {
             reservation = reserve();
@@ -85,7 +107,11 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
             reservation = null;
           }
           if (!reservation) {
-            return { action: "enter", reason: "no-reservation", notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。" };
+            return {
+              action: "enter",
+              reason: "no-reservation",
+              notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。",
+            };
           }
         }
         const result = await actions.check({ manual });
@@ -99,48 +125,53 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
             }
             if (!prepared) {
               if (typeof result.cancelShutdown === "function") result.cancelShutdown();
-              try {
-                reservation.release?.();
-              } catch {}
-              const notice = "课堂或未保存工作尚未安全结束，已取消本次更新。";
-              if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-                await dialog
-                  .showMessageBox({ type: "info", title: "UUUCLASS 更新", message: notice, buttons: ["确定"] })
-                  .catch(() => {});
-              }
-              return { action: "enter", notice, reason: "shutdown-refused" };
+              releaseReservation();
+              return {
+                action: "enter",
+                notice: "课堂或未保存工作尚未安全结束，已取消本次更新。",
+                reason: "shutdown-refused",
+              };
             }
           }
           if (typeof result.commitShutdown === "function") {
-            let committed = false;
-            app.once("will-quit", (event) => {
-              setTimeout(() => {
-                if (event && event.defaultPrevented) {
-                  if (typeof result.cancelShutdown === "function") result.cancelShutdown();
-                  try {
-                    reservation?.release?.();
-                  } catch {}
-                  return;
-                }
-                committed = true;
-                result.commitShutdown();
-              }, 0);
+            const terminal = new Promise((resolve) => {
+              pending = { resolve, committed: false, watchdog: null, listener: null };
             });
-            const watchdog = setTimeout(() => {
-              if (!committed && typeof result.cancelShutdown === "function") result.cancelShutdown();
-              try {
-                reservation?.release?.();
-              } catch {}
+            const finish = (committed) => {
+              if (!pending) return;
+              pending.committed = committed;
+              cleanupPending();
+              releaseReservation();
+            };
+            pending.listener = (event) => {
+              if (event && event.defaultPrevented) {
+                if (typeof result.cancelShutdown === "function") result.cancelShutdown();
+                finish(false);
+                return;
+              }
+              pending.committed = true;
+              // Synchronous commit at the supported final quit decision; no
+              // deferred timer may race the process exit.
+              result.commitShutdown();
+              finish(true);
+            };
+            app.once("will-quit", pending.listener);
+            pending.watchdog = setTimeout(() => {
+              if (!pending || pending.committed) return;
+              if (typeof result.cancelShutdown === "function") result.cancelShutdown();
+              finish(false);
             }, 8000);
-            if (watchdog.unref) watchdog.unref();
+            
+            app.quit();
+            await terminal;
+            return result;
           }
+          releaseReservation();
           app.quit();
           return result;
         }
-        try {
-          reservation?.release?.();
-        } catch {}
-        if (manual && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+        releaseReservation();
+        if (manual && result && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
           await dialog
             .showMessageBox({
               type: "info",
@@ -152,6 +183,15 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
         }
         return result;
       } catch (error) {
+        releaseReservation();
+        if (pending) {
+          try {
+            if (pending.watchdog) clearTimeout(pending.watchdog);
+            if (pending.listener && app.removeListener)
+              app.removeListener("will-quit", pending.listener);
+          } catch {}
+          pending = null;
+        }
         const notice = "检查更新失败：" + (error && error.message ? error.message : "未知错误");
         if (manual && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
           await dialog
@@ -167,6 +207,9 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
       }
     })().finally(() => {
       inFlight = null;
+      try {
+        if (typeof onProgress === "function") onProgress({ done: true });
+      } catch {}
     });
     return inFlight;
   }
