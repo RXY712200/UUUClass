@@ -471,6 +471,59 @@ function teachingDialog(title) {
   return dialog;
 }
 let importDialog, membersDialog;
+let aboutDialog = null;
+async function showAboutDialog() {
+  if (!aboutDialog) {
+    aboutDialog = document.createElement("dialog"); aboutDialog.id = "aboutDialog";
+    const title = document.createElement("h2"); title.textContent = "关于 UUUCLASS";
+    const body = document.createElement("p"); body.id = "aboutBody";
+    const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => aboutDialog.close();
+    aboutDialog.append(title, body, close);
+    aboutDialog.tabIndex = 0;
+    let sequence = "";
+    aboutDialog.addEventListener("keydown", (event) => {
+      if (!/^[A-Za-z]$/.test(event.key)) { sequence = ""; return; }
+      sequence = (sequence + event.key.toUpperCase()).slice(-7);
+      if (!teacher && sequence === "QUIVELD") {
+        sequence = "";
+        showStudentMaintenanceDialog().catch(() => {});
+      }
+    });
+    document.body.append(aboutDialog);
+  }
+  const info = await classroom.appVersion().catch(() => "");
+  aboutDialog.querySelector("#aboutBody").textContent = `${teacher ? "教师端" : "学生端"} · 版本 ${info || "未知"} · UUUCLASS`;
+  aboutDialog.showModal();
+  aboutDialog.focus();
+}
+async function showStudentMaintenanceDialog() {
+  let status = { provisioned: false };
+  try { if (classroom.studentMaintenanceStatus) status = await classroom.studentMaintenanceStatus(); } catch {}
+  const dialog = document.createElement("dialog");
+  const title = document.createElement("h2"); title.textContent = "本地维护";
+  const body = document.createElement("p");
+  body.textContent = status.provisioned
+    ? "本机维护凭据已配置。请输入本机所有者设置的凭据；仅允许本地主机所有者授权范围。"
+    : "本机维护未配置，普通学生入口不可用。";
+  const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => dialog.close();
+  dialog.append(title, body);
+  if (status.provisioned) {
+    const password = document.createElement("input"); password.type = "password"; password.placeholder = "本机维护凭据"; password.autocomplete = "off";
+    const submit = document.createElement("button"); submit.textContent = "验证";
+    submit.onclick = async () => {
+      try {
+        await classroom.authenticateStudentMaintenance(password.value);
+        password.value = "";
+        body.textContent = "本机维护已认证。当前候选不提供未授权记录修改或远程权限。";
+        submit.disabled = true;
+      } catch (error) { body.textContent = error.message; password.value = ""; }
+    };
+    dialog.append(password, submit);
+  }
+  dialog.append(close); document.body.append(dialog);
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  dialog.showModal();
+}
 let serverProfileDialog = null;
 async function openServerProfileDialog() {
   if (!serverProfileDialog) {
@@ -486,6 +539,11 @@ async function openServerProfileDialog() {
     const port = document.createElement("input"); port.type = "number"; port.placeholder = "端口"; port.id = "profilePort";
     const route = document.createElement("input"); route.placeholder = "中继公开路由"; route.id = "profileRoute";
     const appIds = document.createElement("input"); appIds.placeholder = "AppId 列表（逗号分隔，仅标识）"; appIds.id = "profileAppIds";
+    const trust = document.createElement("input"); trust.placeholder = "信任/CA 引用"; trust.id = "profileTrust";
+    const relayConfig = document.createElement("input"); relayConfig.placeholder = "本机 frpc 配置文件绝对路径（受保护）"; relayConfig.id = "profileRelayConfig";
+    const frpc = document.createElement("input"); frpc.placeholder = "本机 frpc 可执行文件绝对路径（受保护）"; frpc.id = "profileFrpc";
+    const tlsCert = document.createElement("input"); tlsCert.placeholder = "本机 TLS 证书绝对路径（受保护）"; tlsCert.id = "profileTlsCert";
+    const tlsKey = document.createElement("input"); tlsKey.placeholder = "本机 TLS 私钥绝对路径（受保护）"; tlsKey.id = "profileTlsKey";
     const note = document.createElement("p"); note.textContent = "实验性功能：未经真实服务器测试，不保证实际可用性。";
     const list = document.createElement("pre"); list.id = "serverProfileList";
     const choice = document.createElement("select"); choice.id = "serverProfileChoice";
@@ -494,9 +552,19 @@ async function openServerProfileDialog() {
     const remove = document.createElement("button"); remove.textContent = "删除配置";
     const check = document.createElement("button"); check.textContent = "连接检查";
     const exportButton = document.createElement("button"); exportButton.textContent = "导出公开配置";
-    const importBox = document.createElement("textarea"); importBox.placeholder = "粘贴公开配置 JSON"; importBox.id = "serverProfileImport";
-    const trust = document.createElement("input"); trust.type = "checkbox"; trust.id = "serverProfileTrust";
-    const importButton = document.createElement("button"); importButton.textContent = "确认导入";
+    const chooseFile = document.createElement("button"); chooseFile.textContent = "选择教师配置文件…";
+    const importBox = document.createElement("textarea"); importBox.placeholder = "公开配置预览（只读）"; importBox.id = "serverProfileImport"; importBox.readOnly = true;
+    let pendingPreview = null;
+    chooseFile.onclick = async () => {
+      try {
+        pendingPreview = await classroom.chooseServerProfileFile();
+        if (!pendingPreview) return;
+        importBox.value = pendingPreview.profiles.map((p) => `${p.name} · ${p.mode} · ${p.endpoint || "未填写"}`).join("\n");
+        status.textContent = "已选择文件，请确认后导入。";
+      } catch (error) { status.textContent = error.message; }
+    };
+    const trustCheck = document.createElement("input"); trustCheck.type = "checkbox"; trustCheck.id = "serverProfileTrust";
+    const importButton = document.createElement("button"); importButton.textContent = "确认导入已选文件";
     const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => serverProfileDialog.close();
     let current = null;
     async function refresh() {
@@ -511,6 +579,8 @@ async function openServerProfileDialog() {
           name: name.value, mode: mode.value, endpoint: endpoint.value,
           port: port.value ? Number(port.value) : 0, route: route.value,
           appIdPool: appIds.value.split(",").map((s) => s.trim()).filter(Boolean),
+          trust: trust.value, relayConfigPath: relayConfig.value, frpcPath: frpc.value,
+          tlsCertPath: tlsCert.value, tlsKeyPath: tlsKey.value,
         });
         await refresh();
       } catch (error) { status.textContent = error.message; }
@@ -530,10 +600,14 @@ async function openServerProfileDialog() {
     check.onclick = async () => { try { status.textContent = JSON.stringify(await classroom.checkServerProfile(), null, 2); } catch (error) { status.textContent = error.message; } };
     exportButton.onclick = async () => { importBox.value = await classroom.exportServerProfiles(); };
     importButton.onclick = async () => {
-      try { await classroom.importServerProfiles(importBox.value, trust.checked); await refresh(); }
-      catch (error) { status.textContent = error.message; }
+      try {
+        if (!pendingPreview) throw Error("请先选择教师配置文件");
+        if (!trustCheck.checked) throw Error("请确认导入内容可信");
+        await classroom.confirmServerProfileFile();
+        pendingPreview = null; importBox.value = ""; await refresh();
+      } catch (error) { status.textContent = error.message; }
     };
-    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, save, select, remove, check, exportButton, importBox, trust, "我确认导入内容可信", importButton, close);
+    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, trust, relayConfig, frpc, tlsCert, tlsKey, save, select, remove, check, exportButton, chooseFile, importBox, trustCheck, "我确认导入内容可信", importButton, close);
     document.body.append(serverProfileDialog);
   }
   serverProfileDialog.showModal();
@@ -563,6 +637,11 @@ function showTeachingPanel(name) {
   const dialog = name === "import" ? importDialog : membersDialog;
   if (name === "members") renderMembers();
   if (dialog && !dialog.open) dialog.showModal();
+}
+if (classroom.onPanel) classroom.onPanel(dispatchPanel);
+function dispatchPanel(name) {
+  if (name === "about") return showAboutDialog();
+  if (teacher) showTeachingPanel(name);
 }
 function checkCounts(c, sid) {
   const result = { manual: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 }, automatic: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 } };
@@ -704,8 +783,6 @@ if (teacher) {
   const nav = document.querySelector("nav");
   button(nav, "导入名单", () => showTeachingPanel("import"));
   button(nav, "学生名单", () => showTeachingPanel("members"));
-  button(nav, "维护与关于", () => openMaintenanceDialog());
-  classroom.onPanel(showTeachingPanel);
   const reviewPanel = document.createElement("p");
   reviewPanel.id = "reviewDiagnostics";
   reviewPanel.setAttribute("role", "status");

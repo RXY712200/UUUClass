@@ -1,9 +1,10 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
-const { createMaintenance } = require("./maintenance.cjs");
+const { createMaintenance, loadProvisioning, verifyPassword } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
-const { loadStore, storePath } = require("./server-profiles.cjs");
+const { loadStore, storePath, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
+const { createUpdateHooks } = require("./update-hooks.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -47,12 +48,12 @@ const transportPort = Number.parseInt(
 );
 const transportHostName =
   argValue("transport-host", "UUUCLASS_TRANSPORT_HOST") || "127.0.0.1";
-const tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
-const tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
-const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
-const transportRoute = argValue("route", "UUUCLASS_ROUTE");
-const relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
-const frpcPath = argValue("frpc", "UUUCLASS_FRPC");
+let tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
+let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
+let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
+let transportRoute = argValue("route", "UUUCLASS_ROUTE");
+let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
+let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
 const statsPrompted = createPromptBookkeeper();
 function statisticsTempDir() {
   return path.join(app.getPath("userData"), "statistics-temp");
@@ -244,12 +245,14 @@ function open(role) {
         { label: "全屏", role: "togglefullscreen" },
       ],
     },
-    {
-      label: "设置",
-      submenu: [
-        { label: "服务器配置…", click: () => panel("server-profile") },
-      ],
-    },
+    ...(role === "teacher"
+      ? [{
+          label: "设置",
+          submenu: [
+            { label: "服务器配置…", click: () => panel("server-profile") },
+          ],
+        }]
+      : []),
     {
       label: "诊断",
       submenu: [
@@ -307,6 +310,13 @@ function open(role) {
         ]
       : []),
     {
+      label: "帮助",
+      submenu: [
+        { label: "关于 UUUCLASS", click: () => panel("about") },
+        { label: "检查更新…", click: () => dialog.showMessageBox({ type: "info", title: "检查更新", message: "当前本地候选未安装更新控制器。请使用 D2 构建的已签名正式包检查更新。" }) },
+      ],
+    },
+    {
       label: "窗口",
       submenu: [
         { label: "最小化", role: "minimize" },
@@ -314,7 +324,7 @@ function open(role) {
       ],
     },
   ]);
-  if (role === "teacher") Menu.setApplicationMenu(menu);
+  Menu.setApplicationMenu(menu);
   w.setMenu(menu);
   const client = w.webContents.id;
   roles.set(client, role);
@@ -546,6 +556,8 @@ app.whenReady().then(async () => {
         throw Error("Frame access denied");
       const started = Date.now();
       try {
+        if (studentUpdateHooks?.reserved && ["join", "importJoin"].includes(String(op)))
+          throw Error("Update handoff in progress");
         const result = await studentProxy.command(roles.get(event.sender.id), event.sender.id, op, a);
         if (String(op) !== "state")
           diagnostics.log(result?.ok === false ? "warn" : "info", "student", "command", {
@@ -559,12 +571,32 @@ app.whenReady().then(async () => {
         throw error;
       }
     });
+    const studentMaintenanceAttempts = [];
+    ipcMain.handle("student-maintenance-status", (event) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
+      return maintenance.status();
+    });
+    ipcMain.handle("student-maintenance-authenticate", (event, password) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
+      const config = loadProvisioning(app.getPath("userData"));
+      if (!config) throw Error("Maintenance is not provisioned by the host owner");
+      const now = Date.now();
+      while (studentMaintenanceAttempts.length && now - studentMaintenanceAttempts[0] > 60_000) studentMaintenanceAttempts.shift();
+      if (studentMaintenanceAttempts.length >= 5) throw Error("Too many maintenance attempts");
+      studentMaintenanceAttempts.push(now);
+      if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+      studentMaintenanceAttempts.length = 0;
+      return { ok: true, scope: "local-host-owner", classroomId: null };
+    });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
       return studentProxy.status();
     });
     ipcMain.handle("import-join", async (event, value) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      if (studentUpdateHooks?.reserved) throw Error("Update handoff in progress");
       if (typeof value !== "string" || value.length > 64 * 1024)
         throw Error("课堂加入信息无效");
       const result = await studentProxy.configure(value);
@@ -586,6 +618,15 @@ app.whenReady().then(async () => {
     ipcMain.handle("join-bundle", teacherOnly);
     ipcMain.handle("export-join", teacherOnly);
     app.on("before-quit", () => studentProxy?.close());
+    const studentUpdateHooks = createUpdateHooks({
+      canUpdate: () => {
+        const phase = studentProxy?.status?.()?.phase;
+        return ["unconfigured", "error", "disconnected", "revoked"].includes(phase);
+      },
+      prepareQuit: async () => { studentProxy?.close(); return true; },
+    });
+    globalThis.__uuuclassCanUpdate = studentUpdateHooks.canUpdate;
+    globalThis.__uuuclassReserveUpdate = studentUpdateHooks.reserveUpdate;
     registerLocalSourceIpc();
     open("student");
     return;
@@ -593,6 +634,18 @@ app.whenReady().then(async () => {
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
   maintenance.bindClassroom(service);
   gateway = new (require("./gateway.cjs").Gateway)(service);
+  serverProfileStoreFile = storePath(app.getPath("userData"));
+  const profileStore = loadStore(serverProfileStoreFile);
+  serverProfileStartup = profileStore.profiles.find((profile) => profile.id === profileStore.selectedId) || null;
+  if (serverProfileStartup?.mode === "volcengine-vps") {
+    const routed = startupRouting(serverProfileStartup, { endpoint: publicEndpoint, route: transportRoute });
+    publicEndpoint = routed.endpoint;
+    transportRoute = routed.route;
+    if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
+    if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
+    if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
+    if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
+  }
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");
   const { createJoinBundle, parseJoinBundle } = await import(
@@ -633,15 +686,33 @@ app.whenReady().then(async () => {
   await startOwnedRelay();
   // Recovered unfinished history is not live classroom/broadcast authorization.
   if(service.s.classes.at(-1) && !service.s.classes.at(-1).ended)service.act("end");
-  serverProfileStoreFile = storePath(app.getPath("userData"));
-  const profileStore = loadStore(serverProfileStoreFile);
-  serverProfileStartup = profileStore.profiles.find((profile) => profile.id === profileStore.selectedId) || null;
-  // The selected profile is loaded for the teacher session and status/UI.
+  // The selected profile was loaded before transport bootstrap; media remains
+  // fail-closed until an actual backend is provisioned.
   // No live media configuration is invented for an unavailable backend.
   const mediaConfigPath = argValue("media-config");
   mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath});
   registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
-  registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "" });
+  registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "", dialog });
+  const updateHooks = createUpdateHooks({
+    canUpdate: () => {
+      const current = service.s.classes.at(-1);
+      const mediaState = mediaMain?.media?.snapshot?.state;
+      return (!current || current.ended) && !relayState.ready && mediaState === "stopped";
+    },
+    prepareQuit: async () => {
+      const teacherWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "teacher");
+      if (teacherWindow) {
+        const decision = await promptStatisticsSave(teacherWindow);
+        if (decision === "cancel" || decision === "error") return false;
+      }
+      await mediaMain.shutdown().catch(() => {});
+      await stopOwnedRelay();
+      maintenance.clear();
+      return true;
+    },
+  });
+  globalThis.__uuuclassCanUpdate = updateHooks.canUpdate;
+  globalThis.__uuuclassReserveUpdate = updateHooks.reserveUpdate;
   diagnostics.log("info", "server-profile", "startup", { selected: serverProfileStartup?.id || "", mode: serverProfileStartup?.mode || "none" });
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
@@ -650,6 +721,8 @@ app.whenReady().then(async () => {
     const role=roles.get(event.sender.id);
     if (String(op).startsWith("admin"))
       throw Error("Maintenance operations require the owner-authorized boundary");
+    if (op === "create" && updateHooks.reserved)
+      throw Error("Update handoff in progress");
     const commandArgs = op === "create"
       ? { ...a, teacherVersion: app.getVersion() }
       : role === "student" ? { ...a, appVersion: app.getVersion() } : a;

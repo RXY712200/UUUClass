@@ -1,0 +1,26 @@
+{
+  "schema": "uuuclass.server-profile/1",
+  "selectedId": "example-teacher-profile",
+  "profiles": [
+    {
+      "id": "example-teacher-profile",
+      "name": "Example operator VPS (fictional)",
+      "mode": "volcengine-vps",
+      "endpoint": "https://relay.example.invalid",
+      "port": 443,
+      "route": "example-classroom-route",
+      "appIdPool": ["example-app-01"],
+      "trust": "operator-provided TLS trust reference"
+    },
+    {
+      "id": "example-experimental-profile",
+      "name": "Experimental self-hosted (unavailable)",
+      "mode": "self-hosted-experimental",
+      "endpoint": "",
+      "port": 0,
+      "route": "",
+      "appIdPool": [],
+      "trust": ""
+    }
+  ]
+}

@@ -13,6 +13,10 @@
 * {
   box-sizing: border-box;
 }
+html,
+body {
+  height: 100%;
+}
 body {
   margin: 0;
   padding: 0;
@@ -23,6 +27,7 @@ body {
     "Microsoft YaHei UI",
     sans-serif;
   display: grid;
+  overflow: auto;
   grid-template-columns: 292px minmax(0, 1fr);
   grid-template-rows: 56px auto auto auto;
   gap: 0;
@@ -69,9 +74,31 @@ nav span {
   grid-column: 1;
   grid-row: 2 / span 5;
   min-width: 0;
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
   padding: 20px 16px;
   background: var(--surface);
   border-right: 1px solid var(--line);
+}
+#controls > button {
+  max-width: 100%;
+  white-space: normal;
+}
+dialog {
+  max-width: min(960px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+dialog button {
+  margin: 8px 8px 8px 0;
+}
+dialog input,
+dialog select,
+dialog textarea {
+  max-width: 100%;
 }
 #controls > input:not([type="file"]),
 #controls > textarea {
@@ -110,6 +137,8 @@ input[type="number"] {
 }
 select {
   width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
 }
 button {
   font: inherit;
@@ -159,6 +188,7 @@ button.danger {
   overflow-wrap: anywhere;
 }
 #answer {
+  overflow: auto;
   grid-column: 2;
   min-width: 0;
   margin: 20px 24px 24px;
@@ -169,7 +199,7 @@ button.danger {
 }
 #answer::before {
   grid-column: 1/-1;
-  content: "作答状态：" attr(data-save-state);
+  content: "\4f5c\7b54\72b6\6001\ff1a" attr(data-save-state);
   display: block;
   background: transparent;
   padding: 0;
@@ -246,7 +276,7 @@ article {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 3px;
-  overflow: hidden;
+  overflow: auto;
   box-shadow: none;
   font-size: 13px;
 }
@@ -320,17 +350,24 @@ body.student #controls {
   border-bottom: 1px solid var(--line);
   padding: 12px 24px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  max-height: none;
+  overflow: visible;
 }
 body.student #controls input {
-  width: 200px;
+  width: min(200px, calc(50vw - 40px));
   margin: 0;
+}
+body.student #controls button {
+  white-space: normal;
 }
 body.student #controls button {
   margin: 0;
 }
 body.student #answer {
+  overflow: auto;
   max-width: 1500px;
   margin: 20px auto;
   padding: 0 24px;
@@ -347,6 +384,7 @@ body.student #error {
     grid-template-columns: 260px minmax(0, 1fr);
   }
   #answer {
+  overflow: auto;
     grid-template-columns: 1fr;
   }
   .editors {
@@ -372,7 +410,7 @@ body.student #error {
 }
 
 body.teacher #answer::before {
-  content: "练习编辑与作品预览";
+  content: "\7ec3\4e60\7f16\8f91\4e0e\4f5c\54c1\9884\89c8";
 }
 .editors > div {
   min-width: 0;
@@ -467,6 +505,7 @@ nav button:hover {
 }
 
 #answer {
+  overflow: auto;
   grid-template-areas: "save save" "title title" "tools tools" "note note" "editors preview" "editors refresh" "editors actions";
 }
 #answer::before {
@@ -515,6 +554,7 @@ body.external-css .CodeMirror {
   grid-area: actions;
 }
 body.student.preview-collapsed #answer {
+  overflow: auto;
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "save" "title" "tools" "note" "editors" "actions";
 }
@@ -524,6 +564,7 @@ body.student.preview-collapsed #refresh {
 }
 @media (max-width: 1100px) {
   #answer {
+  overflow: auto;
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "save" "title" "tools" "note" "editors" "preview" "refresh" "actions";
   }

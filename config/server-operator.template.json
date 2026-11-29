@@ -1,0 +1,34 @@
+{
+  "schema": "uuuclass.operator-provisioning/1",
+  "provider": "volcengine-rtc",
+  "apps": [
+    { "slot": "01", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "02", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "03", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "04", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "05", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "06", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "07", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "08", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "09", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "10", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "11", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "12", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "13", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "14", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" },
+    { "slot": "15", "appId": "", "room": "", "publisherUserRef": "", "subscriberUserRef": "", "tokenIssuerRef": "" }
+  ],
+  "allowance": {
+    "approvedAppIds": [],
+    "mediaUnitConversion": "",
+    "expiryPolicy": "",
+    "overagePolicy": "prohibited"
+  },
+  "server": {
+    "endpoint": "",
+    "port": 0,
+    "route": "",
+    "trustReference": "",
+    "tokenIssuerEndpoint": ""
+  }
+}

@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld("classroom", {
   applyWindowPolicy: (policy) => ipcRenderer.invoke("apply-window-policy", policy),
   isRemoteStudent: () => ipcRenderer.invoke("is-remote-student"),
   appVersion: () => ipcRenderer.invoke("app-version"),
+  studentMaintenanceStatus: () => ipcRenderer.invoke("student-maintenance-status"),
+  authenticateStudentMaintenance: (password) => ipcRenderer.invoke("student-maintenance-authenticate", password),
   maintenanceStatus: () => ipcRenderer.invoke("maintenance-status"),
   maintenanceToggle: (password, enable) => ipcRenderer.invoke("maintenance-toggle", password, enable),
   maintenanceCorrect: (action, payload) => ipcRenderer.invoke("maintenance-correct", action, payload),
@@ -25,6 +27,9 @@ contextBridge.exposeInMainWorld("classroom", {
   checkServerProfile: () => ipcRenderer.invoke("server-profiles-check"),
   exportServerProfiles: () => ipcRenderer.invoke("server-profiles-export"),
   importServerProfiles: (value, confirmed) => ipcRenderer.invoke("server-profiles-import", value, confirmed),
+  chooseServerProfileFile: () => ipcRenderer.invoke("server-profiles-choose"),
+  confirmServerProfileFile: () => ipcRenderer.invoke("server-profiles-confirm"),
+  cancelServerProfileFile: () => ipcRenderer.invoke("server-profiles-cancel"),
   joinBundle: () => ipcRenderer.invoke("join-bundle"),
   exportJoin: () => ipcRenderer.invoke("export-join"),
   importJoin: (value) => ipcRenderer.invoke("import-join", value),
@@ -44,7 +49,7 @@ contextBridge.exposeInMainWorld("classroom", {
   saveAndCloseCancelled: () => ipcRenderer.send("local-save-cancelled"),
   onPanel: (callback) => {
     ipcRenderer.on("show-panel", (_, name) => {
-      if (name === "import" || name === "members") callback(name);
+      if (["import", "members", "server-profile", "about"].includes(name)) callback(name);
     });
   },
 });

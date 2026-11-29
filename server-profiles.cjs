@@ -10,6 +10,18 @@ const EXPERIMENTAL = "实验性功能：未经真实服务器测试，不保证�
 const FORBIDDEN = /secret|token|password|private.?key|credential|api.?key/i;
 
 function storePath(userData) { return path.join(userData, "server-profiles.json"); }
+function startupRouting(profile, { endpoint = "", route = "" } = {}) {
+  if (profile?.mode !== "volcengine-vps") return { endpoint, route };
+  let selectedEndpoint = endpoint;
+  let selectedRoute = route;
+  if (!selectedEndpoint && profile.endpoint) {
+    const url = new URL(profile.endpoint);
+    if (profile.port) url.port = String(profile.port);
+    selectedEndpoint = url.origin;
+  }
+  if (!selectedRoute && profile.route) selectedRoute = profile.route;
+  return { endpoint: selectedEndpoint, route: selectedRoute };
+}
 function publicProfile(profile) {
   return {
     id: profile.id, name: profile.name, mode: profile.mode,
@@ -20,7 +32,11 @@ function publicProfile(profile) {
 }
 function validateProfile(input) {
   if (!input || typeof input !== "object") throw Error("Invalid server profile");
-  for (const key of Object.keys(input)) if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
+  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath"]);
+  for (const key of Object.keys(input)) {
+    if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
+    if (!allowed.has(key)) throw Error("Unknown server profile field");
+  }
   if (!MODES.has(input.mode)) throw Error("Unsupported server mode");
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (!name || name.length > 80) throw Error("Server profile name required");
@@ -28,7 +44,8 @@ function validateProfile(input) {
   if (endpoint) {
     let url;
     try { url = new URL(endpoint); } catch { throw Error("Invalid server endpoint"); }
-    if (url.protocol !== "https:" || url.username || url.password) throw Error("Server endpoint must be HTTPS without credentials");
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || (url.pathname && url.pathname !== "/"))
+      throw Error("Server endpoint must be a bare HTTPS origin without credentials, query, fragment or path");
   }
   const port = input.port === undefined || input.port === "" ? 0 : Number(input.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error("Invalid server port");
@@ -37,9 +54,17 @@ function validateProfile(input) {
     ? [...new Set(input.appIdPool.filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)))]
     : [];
   const trust = typeof input.trust === "string" ? input.trust.trim().slice(0, 200) : "";
+  const localRef = (value) => {
+    if (value === undefined || value === "") return "";
+    if (typeof value !== "string" || value.length > 500 || !path.isAbsolute(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value))
+      throw Error("Protected local reference must be an absolute filesystem path");
+    return value;
+  };
   return {
     id: typeof input.id === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(input.id) ? input.id : crypto.randomUUID(),
     name, mode: input.mode, endpoint, port, route, appIdPool, trust,
+    relayConfigPath: localRef(input.relayConfigPath), frpcPath: localRef(input.frpcPath),
+    tlsCertPath: localRef(input.tlsCertPath), tlsKeyPath: localRef(input.tlsKeyPath),
   };
 }
 function emptyStore() { return { schema: SCHEMA, selectedId: "", profiles: [] }; }
@@ -75,4 +100,4 @@ function readiness(profile) {
 function publicExport(store) {
   return JSON.stringify({ schema: SCHEMA, selectedId: store.selectedId, profiles: store.profiles.map(publicProfile) }, null, 2);
 }
-module.exports = { SCHEMA, MODES, EXPERIMENTAL, storePath, validateProfile, loadStore, saveStore, readiness, publicExport, publicProfile };
+module.exports = { SCHEMA, MODES, EXPERIMENTAL, storePath, validateProfile, loadStore, saveStore, readiness, publicExport, publicProfile, startupRouting };

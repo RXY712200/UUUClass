@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
-const { storePath, validateProfile, loadStore, saveStore, publicExport, readiness, EXPERIMENTAL } = require("./server-profiles.cjs");
+const { storePath, validateProfile, loadStore, saveStore, publicExport, readiness, EXPERIMENTAL, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
 
 test("server profiles persist safely, reject secrets and mark backends unavailable", () => {
@@ -64,4 +64,41 @@ test("profile export/import is explicit, secret-free and bounded", () => {
     assert.equal(imported.profiles.length, 1);
     assert.equal(imported.selectedId, "");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("distinct selected profiles produce distinct endpoint and route without CLI override", () => {
+  const a = validateProfile({ name: "A", mode: "volcengine-vps", endpoint: "https://a.example.test", port: 7443, route: "route-a" });
+  const b = validateProfile({ name: "B", mode: "volcengine-vps", endpoint: "https://b.example.test", port: 8443, route: "route-b" });
+  assert.deepEqual(startupRouting(a), { endpoint: "https://a.example.test:7443", route: "route-a" });
+  assert.deepEqual(startupRouting(b), { endpoint: "https://b.example.test:8443", route: "route-b" });
+  assert.deepEqual(startupRouting(a, { endpoint: "https://cli.example.test", route: "cli" }), { endpoint: "https://cli.example.test", route: "cli" });
+  const experimental = validateProfile({ name: "E", mode: "self-hosted-experimental", endpoint: "https://e.example.test" });
+  assert.deepEqual(startupRouting(experimental), { endpoint: "", route: "" });
+});
+
+test("main-owned chooser previews and imports selected private file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-choose-"));
+  try {
+    const source = path.join(dir, "owner.uuuconfig");
+    const profile = validateProfile({ name: "Owner", mode: "volcengine-vps", endpoint: "https://owner.example.test", port: 7443, route: "owner-route", appIdPool: ["app-1"] });
+    fs.writeFileSync(source, JSON.stringify({ schema: "uuuclass.server-profile/1", selectedId: profile.id, profiles: [profile] }));
+    const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    const handlers = new Map(), roles = new Map([[1, "teacher"]]);
+    registerServerProfileIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom, storeFile: storePath(dir), startupSelectedId: "", dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [source] }) } });
+    const frame = {}, event = { senderFrame: frame, sender: { id: 1, mainFrame: frame } };
+    const preview = await handlers.get("server-profiles-choose")(event);
+    assert.equal(preview.profiles.length, 1);
+    assert.equal(preview.profiles[0].endpoint, "https://owner.example.test");
+    const imported = handlers.get("server-profiles-confirm")(event);
+    assert.equal(imported.selectedId, profile.id);
+    assert.equal(imported.profiles.length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("protected operator references are local-only and never public", () => {
+  const profile = validateProfile({ name: "Protected", mode: "volcengine-vps", endpoint: "https://p.example.test", relayConfigPath: "C:\\protected\\frpc.toml", tlsCertPath: "C:\\protected\\cert.pem" });
+  assert.equal(profile.relayConfigPath, "C:\\protected\\frpc.toml");
+  assert.throws(() => validateProfile({ name: "Bad", mode: "volcengine-vps", relayConfigPath: "relative.toml" }), /absolute/);
+  const exported = publicExport({ schema: "uuuclass.server-profile/1", selectedId: profile.id, profiles: [profile] });
+  assert.doesNotMatch(exported, /frpc\.toml|cert\.pem/);
 });
