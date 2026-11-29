@@ -18,8 +18,14 @@ function createUpdateHooks({ canUpdate, prepareQuit }) {
       async prepareQuit() {
         if (used || reservation !== token) return false;
         used = true;
-        try { return (await prepareQuit()) === true; }
-        finally { if (reservation === token) reservation = null; }
+        try {
+          const ready = (await prepareQuit()) === true;
+          if (!ready && reservation === token) reservation = null;
+          return ready;
+        } catch {
+          if (reservation === token) reservation = null;
+          return false;
+        }
       },
     };
   }

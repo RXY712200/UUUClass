@@ -1,6 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
-const { createMaintenance } = require("./maintenance.cjs");
+const { createMaintenance, loadProvisioning, verifyPassword } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
 const { loadStore, storePath, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
@@ -48,12 +48,12 @@ const transportPort = Number.parseInt(
 );
 const transportHostName =
   argValue("transport-host", "UUUCLASS_TRANSPORT_HOST") || "127.0.0.1";
-const tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
-const tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
+let tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
+let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 let transportRoute = argValue("route", "UUUCLASS_ROUTE");
-const relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
-const frpcPath = argValue("frpc", "UUUCLASS_FRPC");
+let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
+let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
 const statsPrompted = createPromptBookkeeper();
 function statisticsTempDir() {
   return path.join(app.getPath("userData"), "statistics-temp");
@@ -313,6 +313,7 @@ function open(role) {
       label: "帮助",
       submenu: [
         { label: "关于 UUUCLASS", click: () => panel("about") },
+        { label: "检查更新…", click: () => dialog.showMessageBox({ type: "info", title: "检查更新", message: "当前本地候选未安装更新控制器。请使用 D2 构建的已签名正式包检查更新。" }) },
       ],
     },
     {
@@ -555,6 +556,8 @@ app.whenReady().then(async () => {
         throw Error("Frame access denied");
       const started = Date.now();
       try {
+        if (studentUpdateHooks?.reserved && ["join", "importJoin"].includes(String(op)))
+          throw Error("Update handoff in progress");
         const result = await studentProxy.command(roles.get(event.sender.id), event.sender.id, op, a);
         if (String(op) !== "state")
           diagnostics.log(result?.ok === false ? "warn" : "info", "student", "command", {
@@ -568,10 +571,24 @@ app.whenReady().then(async () => {
         throw error;
       }
     });
+    const studentMaintenanceAttempts = [];
     ipcMain.handle("student-maintenance-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
         throw Error("Student only");
       return maintenance.status();
+    });
+    ipcMain.handle("student-maintenance-authenticate", (event, password) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
+      const config = loadProvisioning(app.getPath("userData"));
+      if (!config) throw Error("Maintenance is not provisioned by the host owner");
+      const now = Date.now();
+      while (studentMaintenanceAttempts.length && now - studentMaintenanceAttempts[0] > 60_000) studentMaintenanceAttempts.shift();
+      if (studentMaintenanceAttempts.length >= 5) throw Error("Too many maintenance attempts");
+      studentMaintenanceAttempts.push(now);
+      if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+      studentMaintenanceAttempts.length = 0;
+      return { ok: true, scope: "local-host-owner", classroomId: null };
     });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
@@ -579,6 +596,7 @@ app.whenReady().then(async () => {
     });
     ipcMain.handle("import-join", async (event, value) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      if (studentUpdateHooks?.reserved) throw Error("Update handoff in progress");
       if (typeof value !== "string" || value.length > 64 * 1024)
         throw Error("课堂加入信息无效");
       const result = await studentProxy.configure(value);
@@ -623,6 +641,10 @@ app.whenReady().then(async () => {
     const routed = startupRouting(serverProfileStartup, { endpoint: publicEndpoint, route: transportRoute });
     publicEndpoint = routed.endpoint;
     transportRoute = routed.route;
+    if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
+    if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
+    if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
+    if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
   }
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");

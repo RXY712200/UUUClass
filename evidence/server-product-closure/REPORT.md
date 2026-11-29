@@ -84,3 +84,22 @@ Actual packaged Electron launched on this host through Playwright (no
   page scrollWidth 1009 < viewport, vertical scroll available; CSS label now
   renders `作答状态：`.
 - Screenshots and details: `evidence/server-product-closure/gui/`.
+
+
+## §148.1 follow-up
+
+- Update reservation now remains held after successful prepareQuit until explicit
+  terminal `release()`; failed prepare releases. Teacher create and student
+  join/import-join are blocked while reserved. `valid()` remains available.
+- Selected formal profile can carry protected local absolute references for
+  relay config, frpc binary, TLS certificate/key; they are applied before
+  transport/relay bootstrap when CLI is absent and never appear in public export.
+- Teacher/student role-specific menus and ordinary About preserved; Check Updates
+  menu is visible and truthfully reports that this local candidate has no
+  packaged update controller.
+- Student hidden QUIVELD maintenance dialog uses the existing scrypt verifier,
+  bounded to 5 attempts/minute, only when a per-install verifier exists. It does
+  not grant remote/host data mutation. Current local file is unprovisioned, so it
+  reports unavailable.
+- Formal live media adapter/provider issuance remains external; no mode guard was
+  flipped or synthetic live path claimed.

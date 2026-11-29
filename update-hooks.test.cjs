@@ -23,6 +23,8 @@ test("update hooks require idle state and release/cancel truthfully", async () =
   allow = true;
   assert.equal(await second.prepareQuit(), true);
   assert.equal(await second.prepareQuit(), false, "one-shot reservation");
+  assert.equal(hooks.canUpdate(), false, "reservation retained until terminal release");
+  second.release();
   assert.equal(hooks.canUpdate(), true);
   const third = hooks.reserveUpdate();
   third.release();

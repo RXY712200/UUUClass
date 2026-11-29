@@ -94,3 +94,11 @@ test("main-owned chooser previews and imports selected private file", async () =
     assert.equal(imported.profiles.length, 1);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("protected operator references are local-only and never public", () => {
+  const profile = validateProfile({ name: "Protected", mode: "volcengine-vps", endpoint: "https://p.example.test", relayConfigPath: "C:\\protected\\frpc.toml", tlsCertPath: "C:\\protected\\cert.pem" });
+  assert.equal(profile.relayConfigPath, "C:\\protected\\frpc.toml");
+  assert.throws(() => validateProfile({ name: "Bad", mode: "volcengine-vps", relayConfigPath: "relative.toml" }), /absolute/);
+  const exported = publicExport({ schema: "uuuclass.server-profile/1", selectedId: profile.id, profiles: [profile] });
+  assert.doesNotMatch(exported, /frpc\.toml|cert\.pem/);
+});

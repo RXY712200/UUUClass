@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("classroom", {
   isRemoteStudent: () => ipcRenderer.invoke("is-remote-student"),
   appVersion: () => ipcRenderer.invoke("app-version"),
   studentMaintenanceStatus: () => ipcRenderer.invoke("student-maintenance-status"),
+  authenticateStudentMaintenance: (password) => ipcRenderer.invoke("student-maintenance-authenticate", password),
   maintenanceStatus: () => ipcRenderer.invoke("maintenance-status"),
   maintenanceToggle: (password, enable) => ipcRenderer.invoke("maintenance-toggle", password, enable),
   maintenanceCorrect: (action, payload) => ipcRenderer.invoke("maintenance-correct", action, payload),

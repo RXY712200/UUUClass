@@ -32,7 +32,7 @@ function publicProfile(profile) {
 }
 function validateProfile(input) {
   if (!input || typeof input !== "object") throw Error("Invalid server profile");
-  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust"]);
+  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath"]);
   for (const key of Object.keys(input)) {
     if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
     if (!allowed.has(key)) throw Error("Unknown server profile field");
@@ -54,9 +54,17 @@ function validateProfile(input) {
     ? [...new Set(input.appIdPool.filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)))]
     : [];
   const trust = typeof input.trust === "string" ? input.trust.trim().slice(0, 200) : "";
+  const localRef = (value) => {
+    if (value === undefined || value === "") return "";
+    if (typeof value !== "string" || value.length > 500 || !path.isAbsolute(value) || /^[a-z][a-z0-9+.-]*:\/\//i.test(value))
+      throw Error("Protected local reference must be an absolute filesystem path");
+    return value;
+  };
   return {
     id: typeof input.id === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(input.id) ? input.id : crypto.randomUUID(),
     name, mode: input.mode, endpoint, port, route, appIdPool, trust,
+    relayConfigPath: localRef(input.relayConfigPath), frpcPath: localRef(input.frpcPath),
+    tlsCertPath: localRef(input.tlsCertPath), tlsKeyPath: localRef(input.tlsKeyPath),
   };
 }
 function emptyStore() { return { schema: SCHEMA, selectedId: "", profiles: [] }; }
