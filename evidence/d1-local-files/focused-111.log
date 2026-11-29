@@ -1,0 +1,26 @@
+✔ after class end the old exercise rejects submission and keeps the in-class work (27.1022ms)
+✔ end and rejoin control decisions use the production helpers (0.1113ms)
+✔ the renderer and main process wire the tested helpers and scheduler (0.6162ms)
+✔ explicit save writes real HTML and sibling CSS files that can be opened again (3.2791ms)
+✔ a never-saved edited document is dirty; an untouched empty one is not (0.6702ms)
+✔ a genuine new document resets the baseline and drops the previous save target (0.1306ms)
+✔ CSS mode and stylesheet name participate in the dirty decision (0.0723ms)
+✔ the editor stays editable after class end while a manual submission locks it (0.0767ms)
+✔ network draft/submit controls follow the active exercise, identity and end state (0.0765ms)
+✔ the chosen path gets an html extension and spaces/Chinese paths are supported (1.3898ms)
+✔ the statistics record contains the unified student fields including unknown identities (40.957ms)
+✔ ten-minute snapshots keep at most three files and rotate only after a fourth success (29.1574ms)
+✔ a manual statistics file is readable offline and renders a read-only table (26.2851ms)
+✔ late joiners count only their participant exercise rounds (25.0849ms)
+✔ the active-class scheduler writes one snapshot per ten minutes and nothing after end (29.5607ms)
+✔ a failed snapshot retries on the next tick without losing the schedule (25.5386ms)
+✔ a cancel or cancelled save keeps the later close prompt available (0.1245ms)
+✔ unsupported or broken statistics files are rejected (1.7938ms)
+ℹ tests 18
+ℹ suites 0
+ℹ pass 18
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 258.5892

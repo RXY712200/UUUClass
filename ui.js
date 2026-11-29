@@ -133,6 +133,19 @@ let state,
   token = sessionStorage.getItem("sessionToken") || crypto.randomUUID(),
   loaded = "",
   dirty = false;
+// Ordinary manual local file state (no autosave, no recovery archive).
+let localDirty = false,
+  classEndPromptedFor = "";
+const localDocument = window.LocalDocument.createLocalDocument();
+function localSnapshot() {
+  return {
+    html: h.getValue(),
+    css: s.getValue(),
+    mode: $("externalCSS").checked ? "external" : "internal",
+    name: $("cssFilename").value.trim(),
+    path: localDocument.path,
+  };
+}
 sessionStorage.setItem("sessionToken", token);
 const h = CodeMirror.fromTextArea($("html"), {
     mode: "xml",
@@ -217,6 +230,8 @@ function loadStartMode(mode) {
     s.setValue("");
   }
   $("initialContent").value = mode;
+  localDocument.load({ ...localSnapshot(), path: "" });
+  syncLocalDirty();
 }
 
 function preview() {
@@ -236,10 +251,10 @@ function applyCSSLayout(changed = false) {
   $("internalCSS").checked = !input.checked;
   input.disabled =
     policy !== "choice" ||
-    (!teacher && (!id || !e || e.closed || !!e.submissions[id]));
+    (!teacher && (!e || !!e.submissions[id]));
   $("internalCSS").disabled = input.disabled;
   $("cssFilename").disabled =
-    !teacher && (!id || !e || e.closed || !!e.submissions[id]);
+    !teacher && (!e || !!e.submissions[id]);
   const layoutChanged =
     document.body.classList.contains("external-css") !== input.checked;
   document.body.classList.toggle("external-css", input.checked);
@@ -253,6 +268,7 @@ function applyCSSLayout(changed = false) {
     $("cssModeNote").textContent += " 本练习已由教师锁定写法。";
   if (changed) {
     dirty = true;
+    markLocalChanged();
     revision++;
     if (!input.checked && id && e)
       sessionStorage.setItem(
@@ -292,6 +308,7 @@ $("internalCSS").onchange = () => requestCSSMode(false);
 $("cssFilename").oninput = () => {
   legacyPreviewCSS = false;
   applyCSSLayout(true);
+  markLocalChanged();
 };
 const togglePreview = $("togglePreview");
 $("previewSwitch").hidden = teacher;
@@ -312,17 +329,114 @@ togglePreview.onchange = () => {
 };
 h.on("change", () => {
   dirty = true;
+  markLocalChanged();
   legacyPreviewCSS = false;
   revision++;
   preview();
 });
 s.on("change", () => {
   dirty = true;
+  markLocalChanged();
   legacyPreviewCSS = false;
   revision++;
   preview();
 });
 $("refresh").onclick = preview;
+function syncLocalDirty() {
+  const value = localDocument.isDirty(localSnapshot());
+  if (value === localDirty) return;
+  localDirty = value;
+  try {
+    classroom.setLocalDirty(value);
+  } catch {}
+}
+function markLocalChanged() {
+  syncLocalDirty();
+}
+if (!teacher && classroom.onSaveAndClose) {
+  classroom.onSaveAndClose(async () => {
+    const ok = await saveLocal();
+    if (ok) classroom.saveAndCloseDone();
+    else classroom.saveAndCloseCancelled();
+  });
+}
+async function saveLocal({ saveAs = false } = {}) {
+  const document = localSnapshot();
+  try {
+    const payload = window.LocalDocument.localSavePayload(document);
+    const result =
+      saveAs || !document.path
+        ? await classroom.saveLocalSourceAs({
+            ...payload,
+            suggestedName: "exercise-" + (e?.id || "source"),
+          })
+        : await classroom.saveLocalSource({
+            ...payload,
+            filePath: document.path,
+          });
+    if (!result) return false;
+    document.path = result.path;
+    localDocument.markSaved(document);
+    syncLocalDirty();
+    $("error").textContent =
+      "已保存本地文件：" + result.path + (result.cssPath ? "（CSS：" + result.cssPath + "）" : "");
+    return true;
+  } catch (error) {
+    $("error").textContent = "保存本地文件失败：" + error.message;
+    return false;
+  }
+}
+async function openLocalFile() {
+  if (!(await confirmLocalDiscard())) return;
+  try {
+    const opened = await classroom.openLocalSource();
+    if (!opened) return;
+    if (opened.kind === "css") {
+      // A standalone stylesheet: keep the HTML, replace the CSS, require a new
+      // save target (never silently overwrite the previous document).
+      s.setValue(opened.content);
+      $("cssFilename").value = opened.name;
+      $("externalCSS").checked = true;
+      $("internalCSS").checked = false;
+      localDocument.load({ ...localSnapshot(), path: "" });
+    } else {
+      h.setValue(opened.content);
+      s.setValue(opened.css || "");
+      $("cssFilename").value = opened.cssFilename || "";
+      $("externalCSS").checked = Boolean(opened.cssFilename);
+      $("internalCSS").checked = !opened.cssFilename;
+      localDocument.load({ ...localSnapshot(), path: opened.path });
+    }
+    applyCSSLayout();
+    syncLocalDirty();
+    $("error").textContent = "已打开本地文件：" + opened.path;
+  } catch (error) {
+    $("error").textContent = "打开本地文件失败：" + error.message;
+  }
+}
+async function confirmLocalDiscard() {
+  if (!localDocument.isDirty(localSnapshot())) return true;
+  const answer = await classroom.confirmDiscard();
+  if (answer === "cancel") return false;
+  if (answer === "save") return saveLocal();
+  return true;
+}
+function showClassEndPrompt() {
+  const existing = document.getElementById("classEndSave");
+  if (existing) existing.remove();
+  const bar = document.createElement("div");
+  bar.id = "classEndSave";
+  const text = document.createElement("span");
+  text.textContent = "课堂已结束，可继续编辑。是否保存本地源代码？";
+  const save = document.createElement("button");
+  save.textContent = "保存到本地…";
+  save.onclick = () => saveLocal();
+  const later = document.createElement("button");
+  later.textContent = "稍后";
+  later.onclick = () => bar.remove();
+  bar.append(text, save, later);
+  $("actions").after(bar);
+}
 async function act(op, a) {
   try {
     await classroom.act(op, a);
@@ -341,6 +455,7 @@ function button(parent, label, fn) {
   b.textContent = label;
   b.onclick = fn;
   parent.append(b);
+  return b;
 }
 function teachingDialog(title) {
   const dialog = document.createElement("dialog");
@@ -741,8 +856,29 @@ if (teacher) {
     } catch (err) { $("error").textContent = "无法读取图片：" + err.message; }
   };
   ctl.append(importJoin, joinInfoFile, joinStatusText, checkPrompt, materialsBox, localImage, pendingArchive);
-  button($("actions"), "保存草稿", () => save("draft"));
-  button($("actions"), "提交作答", () => save("submit"));
+  const draftButton = button($("actions"), "保存草稿", () => save("draft"));
+  draftButton.id = "draftAction";
+  const submitButton = button($("actions"), "提交作答", () => save("submit"));
+  submitButton.id = "submitAction";
+  const localOpen = document.createElement("button");
+  localOpen.id = "localOpen";
+  localOpen.textContent = "打开本地文件";
+  localOpen.onclick = openLocalFile;
+  const localSave = document.createElement("button");
+  localSave.id = "localSave";
+  localSave.textContent = "保存到本地";
+  localSave.onclick = () => saveLocal();
+  const localSaveAs = document.createElement("button");
+  localSaveAs.id = "localSaveAs";
+  localSaveAs.textContent = "另存为";
+  localSaveAs.onclick = () => saveLocal({ saveAs: true });
+  $("actions").append(localOpen, localSave, localSaveAs);
+  document.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      saveLocal({ saveAs: event.shiftKey });
+    }
+  });
   const pending = document.createElement("button");
   pending.id = "pendingDrafts";
   pending.textContent = "查看未提交暂存";
@@ -972,7 +1108,7 @@ async function update() {
         );
       id = "";
       identityLabel = "";
-      loaded = "";
+      // Keep the current editor buffer and question; no automatic overwrite.
     } else {
       id = result.identity.id;
       identityLabel = result.identity.label || "";
@@ -1168,14 +1304,48 @@ async function update() {
       loadingEditor = false;
     }
     dirty = false;
+    // A genuine new exercise starts a fresh local document: no stale save
+    // target, no stale CSS, and a clean baseline for the dirty decision.
+    localDocument.load({ ...localSnapshot(), path: "" });
+    syncLocalDirty();
     applyCSSLayout();
     $("exerciseTitle").textContent = e.title;
   }
   if (!teacher) {
     applyCSSLayout();
-    const locked = !id || !e || e.closed || !!e.submissions[id];
+    // After class ends the editor keeps the question and buffer usable
+    // (ordinary local editing); an immutable submission stays read-only.
+    const submission = e?.submissions?.[id];
+    const locked = window.LocalDocument.editorLocked({
+      hasExercise: Boolean(e),
+      submitted: Boolean(submission),
+      submissionAutomatic: submission?.automatic === true,
+      exerciseClosed: Boolean(e?.closed),
+    });
     h.setOption("readOnly", locked);
     s.setOption("readOnly", locked);
+    const canNetwork = window.LocalDocument.networkActionsEnabled({
+      classroomEnded: Boolean(c?.ended),
+      hasExercise: Boolean(e),
+      exerciseClosed: Boolean(e?.closed),
+      identity: id,
+      submitted: Boolean(e?.submissions?.[id]),
+    });
+    for (const actionId of ["draftAction", "submitAction"]) {
+      const action = document.getElementById(actionId);
+      if (action) action.disabled = !canNetwork;
+    }
+    if (e?.closed && classEndPromptedFor !== e.id) {
+      classEndPromptedFor = e.id;
+      $("error").textContent =
+        "课堂已结束。可继续编辑并保存本地文件，但不能提交；已提交内容保持不变。";
+      showClassEndPrompt();
+    }
+    if (!e?.closed) {
+      const bar = document.getElementById("classEndSave");
+      if (bar) bar.remove();
+      classEndPromptedFor = "";
+    }
     if (e?.closed && dirty && id) {
       const key = "pending:" + e.id + ":" + id,
         value = JSON.stringify({

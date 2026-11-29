@@ -1,0 +1,18 @@
+✔ after class end the old exercise rejects submission and keeps the draft (22.6783ms)
+✔ the editor lock and local save wiring preserve the buffer after class end (0.6565ms)
+✔ explicit save writes real HTML and sibling CSS files that can be opened again (3.3392ms)
+✔ internal-CSS save keeps HTML and CSS in separate readable files (1.2816ms)
+✔ the unsaved decision follows ordinary editor semantics (0.2072ms)
+✔ the chosen path gets an html extension and spaces/Chinese paths are supported (1.216ms)
+✔ the statistics record contains the unified student fields including unknown identities (35.8037ms)
+✔ ten-minute snapshots keep at most three files and rotate only after a fourth success (30.9912ms)
+✔ a manual statistics file is readable offline and renders a read-only table (27.5726ms)
+✔ unsupported or broken statistics files are rejected (1.6556ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 185.0297

@@ -18,6 +18,16 @@ contextBridge.exposeInMainWorld("classroom", {
   pendingArchive: () => ipcRenderer.invoke("pending-archive"),
   dismissPending: (id) => ipcRenderer.invoke("dismiss-pending", id),
   student: () => ipcRenderer.invoke("student"),
+  openLocalSource: () => ipcRenderer.invoke("local-open"),
+  saveLocalSource: (value) => ipcRenderer.invoke("local-save", value),
+  saveLocalSourceAs: (value) => ipcRenderer.invoke("local-save-as", value),
+  confirmDiscard: () => ipcRenderer.invoke("local-discard"),
+  setLocalDirty: (dirty) => ipcRenderer.send("local-dirty", dirty === true),
+  onSaveAndClose: (callback) => {
+    ipcRenderer.on("local-save-and-close", () => callback());
+  },
+  saveAndCloseDone: () => ipcRenderer.send("local-save-done"),
+  saveAndCloseCancelled: () => ipcRenderer.send("local-save-cancelled"),
   onPanel: (callback) => {
     ipcRenderer.on("show-panel", (_, name) => {
       if (name === "import" || name === "members") callback(name);
