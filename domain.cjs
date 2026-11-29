@@ -373,7 +373,47 @@ class Classroom {
     if (!c || c.ended) throw Error("No active classroom");
     return c;
   }
+  noteCheckPresence(c, id, event) {
+    for (const check of c.checks || []) {
+      if (!check.participants?.includes(id)) continue;
+      if (event === "leave") check.lastDisconnectAt ||= {};
+      else check.lastJoinAt ||= {};
+      check[event === "leave" ? "lastDisconnectAt" : "lastJoinAt"][id] = this.clock();
+    }
+  }
+  markCheckPresence(id, event) {
+    const c = this.s.classes.at(-1);
+    if (!c || c.ended || !id) return;
+    this.finalizeChecks(c);
+    this.noteCheckPresence(c, id, event === "leave" ? "leave" : "join");
+    this.save();
+  }
+  finalizeChecks(c) {
+    let changed = false;
+    for (const check of c.checks || []) {
+      if (check.finalized || this.clock() < check.until) continue;
+      check.outcomes = {};
+      for (const id of check.participants) {
+        if (check.confirmed[id]) check.outcomes[id] = "confirmed";
+        else if (check.declined[id]) check.outcomes[id] = "declined";
+        else {
+          const lastJoin = check.lastJoinAt?.[id] || 0;
+          const lastLeave = check.lastDisconnectAt?.[id] || 0;
+          const disconnectedAtDeadline = lastLeave > 0 && lastLeave <= check.until &&
+            !(lastJoin > lastLeave && lastJoin <= check.until);
+          if (check.delivered[id] && !disconnectedAtDeadline) check.outcomes[id] = "missed";
+          else check.outcomes[id] = "unknown";
+        }
+      }
+      check.finalized = this.clock();
+      changed = true;
+    }
+    return changed;
+  }
   tick() {
+    let checksChanged = false;
+    for (const c of this.s.classes) if (this.finalizeChecks(c)) checksChanged = true;
+    if (checksChanged) this.save();
     if (
       !this.s.classes.some((c) =>
         c.exercises.some((e) => !e.closed && this.clock() >= e.deadline),
@@ -460,6 +500,9 @@ class Classroom {
       "attendance",
       "closeAttendance",
       "confirm",
+      "check",
+      "checkAck",
+      "checkRespond",
       "publish",
       "end",
       "stop",
@@ -497,6 +540,7 @@ class Classroom {
         roster: [],
         sessions: {},
         attendance: [],
+        checks: [],
         exercises: [],
       });
     } else if (op === "prepare") {
@@ -698,6 +742,48 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op === "check") {
+        const now = this.clock();
+        c.checks ||= [];
+        if ((c.checks || []).some((item) => !item.finalized && item.until > now))
+          throw Error("Classroom check already active");
+        const trigger = a.trigger === "automatic" ? "automatic" : "manual";
+        const current = trigger === "automatic"
+          ? [...Object.keys(c.sessions)]
+          : [...new Set([...c.roster, ...Object.keys(c.sessions)])];
+        if (trigger === "automatic" && !Array.isArray(a.participants))
+          throw Error("Automatic classroom check requires explicit targets");
+        const participants = Array.isArray(a.participants)
+          ? current.filter((id) => a.participants.includes(id))
+          : current;
+        if (!participants.length) throw Error("Classroom check has no current targets");
+        const record = {
+          id: crypto.randomUUID(),
+          started: now,
+          until: now + 10000,
+          trigger,
+          participants,
+          delivered: {},
+          confirmed: {},
+          declined: {},
+          lastJoinAt: Object.fromEntries(Object.keys(c.sessions).map((id) => [id, now])),
+          lastDisconnectAt: {},
+        };
+        c.checks.push(record);
+      } else if (op === "checkAck" || op === "checkRespond") {
+        if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
+        c.checks ||= [];
+        const check = a.check
+          ? c.checks.find((x) => x.id === a.check)
+          : c.checks.filter((x) => x.until > this.clock()).at(-1);
+        if (!check || check.until <= this.clock()) throw Error("Classroom check expired");
+        if (!check.participants.includes(a.id)) throw Error("Classroom check not addressed");
+        check.delivered[a.id] ||= this.clock();
+        if (op === "checkRespond" && !check.confirmed[a.id] && !check.declined[a.id]) {
+          if (a.decision === "confirm") check.confirmed[a.id] = this.clock();
+          else if (a.decision === "decline") check.declined[a.id] = this.clock();
+          else throw Error("Invalid classroom-check decision");
+        }
       } else if (op === "publish") {
         this.validateDefinition(a);
         this.validateSource(a.source);

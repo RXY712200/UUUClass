@@ -143,6 +143,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       revoked: false,
     };
     sessions.set(record.sessionId, record);
+    try { classroom.markCheckPresence(identityId, "join"); } catch {}
     return record;
   }
   function resultFor(record, extra = {}) {
@@ -356,6 +357,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         if (live && !live.revoked) {
           live.connected = true;
           live.socketId = socketId || live.socketId;
+          try { classroom.markCheckPresence(live.identityId, "join"); } catch {}
           clearTimer(live.sessionId);
           return resultFor(live, { idempotent: true });
         }
@@ -486,7 +488,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if (!["draft", "submit", "confirm", "present"].includes(operation))
+      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
       // already committed operation must return its durable outcome or a
@@ -609,6 +611,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       // A replaced socket must not release the seat that its replacement now
       // owns; only the current socket may mark the session disconnected.
       if (socketId && record.socketId && socketId !== record.socketId) return;
+      try { classroom.markCheckPresence(record.identityId, "leave"); } catch {}
       record.connected = false;
       record.socketId = "";
       clearTimer(record.sessionId);

@@ -1,10 +1,12 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require("electron");
+const { createDiagnostics } = require("./diagnostics.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
 const { Classroom } = require("./domain.cjs");
 const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
 let service, gateway, transportHost, authority, studentProxy, teacherCertificatePem, joinBundleModule;
 let relayController = null;
+let diagnostics = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
@@ -82,6 +84,23 @@ function open(role) {
       ],
     },
     {
+      label: "诊断",
+      submenu: [
+        { label: "打开日志文件夹", click: () => diagnostics && shell.openPath(diagnostics.folder()) },
+        {
+          label: "导出诊断日志",
+          click: async () => {
+            if (!diagnostics) return;
+            const result = await dialog.showSaveDialog({
+              title: "导出诊断日志",
+              defaultPath: "uuuclass-diagnostics.log",
+            });
+            if (!result.canceled && result.filePath) diagnostics.exportTo(result.filePath);
+          },
+        },
+      ],
+    },
+    {
       label: "窗口",
       submenu: [
         { label: "最小化", role: "minimize" },
@@ -155,8 +174,10 @@ async function startOwnedRelay() {
     await relayController.start();
     await verifyRouteTls(url.hostname, remotePort);
     relayState.ready = true;
+    diagnostics?.log("info", "relay", "ready", { relayReady: true });
   } catch (error) {
     relayState.error = error.message;
+    diagnostics?.log("error", "relay", "startup-failed", { error: error.message });
     if (relayController) await relayController.stop().catch(() => {});
     relayController = null;
   }
@@ -166,6 +187,7 @@ async function stopOwnedRelay() {
   if (relayController) await relayController.stop().catch(() => {});
   relayController = null;
   relayState.ready = false;
+  diagnostics?.log("info", "relay", "stopped", { relayReady: false });
 }
 
 function currentJoinBundle() {
@@ -193,6 +215,13 @@ function currentJoinBundle() {
   });
 }
 app.whenReady().then(async () => {
+  diagnostics = createDiagnostics({
+    userData: app.getPath("userData"),
+    role: remoteStudent ? "student" : "teacher",
+    version: app.getVersion(),
+  });
+  diagnostics.log("info", "app", "startup", { phase: "ready" });
+  app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
   if (remoteStudent) {
     // Networked student process: no local Classroom, no teaching authority.
     const { createStudentTransportProxy } = await import(
@@ -208,17 +237,26 @@ app.whenReady().then(async () => {
         // Surface the reason through join status; the UI stays usable so the
         // student can import a corrected bundle.
         console.error("Join information rejected:", error.message);
+        diagnostics?.log("warn", "student", "join", { phase: "rejected", error: error.message });
       }
     }
-    ipcMain.handle("command", (event, op, a = {}) => {
+    ipcMain.handle("command", async (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw Error("Frame access denied");
-      return studentProxy.command(
-        roles.get(event.sender.id),
-        event.sender.id,
-        op,
-        a,
-      );
+      const started = Date.now();
+      try {
+        const result = await studentProxy.command(roles.get(event.sender.id), event.sender.id, op, a);
+        if (String(op) !== "state")
+          diagnostics.log(result?.ok === false ? "warn" : "info", "student", "command", {
+            operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
+            correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
+            classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
+          });
+        return result;
+      } catch (error) {
+        diagnostics.log("error", "student", "command", { operation: String(op).slice(0, 40), ok: false, code: error.message });
+        throw error;
+      }
     });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
@@ -228,7 +266,9 @@ app.whenReady().then(async () => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
       if (typeof value !== "string" || value.length > 64 * 1024)
         throw Error("课堂加入信息无效");
-      return studentProxy.configure(value);
+      const result = await studentProxy.configure(value);
+      diagnostics.log("info", "student", "join", { phase: "configured", ok: true });
+      return result;
     });
     ipcMain.handle("pending-archive", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
@@ -291,7 +331,14 @@ app.whenReady().then(async () => {
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
+    const started = Date.now();
     const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
+    if (String(op) !== "state")
+      diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
+        operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
+        correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
+        classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
+      });
     if (op === "end") await stopOwnedRelay();
     if (op === "create" && result?.ok !== false) await startOwnedRelay();
     return result;

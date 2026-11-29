@@ -317,69 +317,63 @@ function showTeachingPanel(name) {
   if (name === "members") renderMembers();
   if (dialog && !dialog.open) dialog.showModal();
 }
+function checkCounts(c, sid) {
+  const result = { manual: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 }, automatic: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 } };
+  for (const check of c.checks || []) {
+    if (!check.participants?.includes(sid)) continue;
+    const bucket = result[check.trigger === "automatic" ? "automatic" : "manual"];
+    if (check.delivered?.[sid]) bucket.delivered += 1;
+    const final = check.outcomes?.[sid];
+    if (final === "confirmed") bucket.confirmed += 1;
+    else if (final === "declined") bucket.declined += 1;
+    else if (final === "missed") bucket.missed += 1;
+    else if (final === "unknown") bucket.unknown += 1;
+  }
+  return result;
+}
+function checkCell(bucket) {
+  if (!bucket.delivered && !bucket.unknown) return "未抽查";
+  return `${bucket.delivered}/${bucket.confirmed}/${bucket.missed}/${bucket.declined}/${bucket.unknown}`;
+}
 function renderMembers() {
   const content = $("memberContents");
   if (!content) return;
   content.replaceChildren();
-  if (!c) {
-    content.textContent = "请先创建课堂";
-    return;
-  }
-  const count = c.capacity,
-    check = c.attendance.at(-1),
-    summary = document.createElement("p");
-  summary.textContent = `名单共 ${count.roster} 人 · 当前在场 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮已签到 ${Object.keys(check?.confirmations || {}).length} 人 · 本次已交卷 ${Object.keys(e?.submissions || {}).length} 份`;
+  if (!c) { content.textContent = "请先创建课堂"; return; }
+  const count = c.capacity, check = c.attendance.at(-1), summary = document.createElement("p");
+  summary.textContent = `名单共 ${count.roster} 人 · 当前在线 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮签到 ${Object.keys(check?.confirmations || {}).length}/${(check?.participants || c.roster).length} · 本次交卷 ${Object.keys(e?.submissions || {}).length}/${(e?.participants || c.roster).length}`;
   content.append(summary);
-  const table = document.createElement("table"),
-    head = document.createElement("tr");
-  for (const label of [
-    "学号与姓名",
-    "当前在场",
-    "曾加入",
-    "本轮签到",
-    "本次作答",
-    "操作",
-  ]) {
-    const th = document.createElement("th");
-    th.textContent = label;
-    head.append(th);
+  const table = document.createElement("table"), head = document.createElement("tr");
+  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "操作"]) {
+    const th = document.createElement("th"); th.textContent = label; head.append(th);
   }
   table.append(head);
   for (const sid of studentKeys(c)) {
     const row = document.createElement("tr");
-    for (const text of [
-      studentLabel(c, sid),
-      c.sessions[sid] ? "在场" : "不在场",
-      c.identityArchive?.[sid] ? "已加入过" : "尚未加入",
-      check?.confirmations[sid] ? "已签到" : "未签到",
-      e?.submissions[sid]
-        ? "已交卷"
-        : e?.drafts[sid]
-          ? "已保存草稿"
-          : "暂无作答",
-    ]) {
-      const td = document.createElement("td");
-      td.textContent = text;
-      row.append(td);
+    const counts = checkCounts(c, sid);
+    const total = { delivered: counts.manual.delivered + counts.automatic.delivered, confirmed: counts.manual.confirmed + counts.automatic.confirmed, missed: counts.manual.missed + counts.automatic.missed, declined: counts.manual.declined + counts.automatic.declined, unknown: counts.manual.unknown + counts.automatic.unknown };
+    const presence = c.presence?.[sid];
+    const recentlySeen = presence?.lastSeen && Date.now() - presence.lastSeen < 30000;
+    const state = c.sessions[sid]
+      ? recentlySeen ? "在线" : "已加入（连接可能中断）"
+      : c.identityArchive?.[sid] ? "曾加入，当前离线" : "从未加入";
+    const attendanceRounds = c.attendance.filter((a) => a.participants?.includes(sid));
+    const attendanceYes = attendanceRounds.filter((a) => a.confirmations?.[sid]).length;
+    const workRounds = c.exercises.filter((x) => x.participants?.includes(sid));
+    const workSubmitted = workRounds.filter((x) => x.submissions?.[sid]).length;
+    for (const text of [studentLabel(c, sid), state, `${attendanceYes}/${attendanceRounds.length}`, `${workSubmitted}/${workRounds.length}`, checkCell(counts.manual), checkCell(counts.automatic), checkCell(total)]) {
+      const td = document.createElement("td"); td.textContent = text; row.append(td);
     }
     const actions = document.createElement("td");
     if (c.sessions[sid]) {
-      const classroomId = c.id,
-        sessionToken = c.sessions[sid];
-      button(actions, "释放席位", async () => {
-        await act("disconnect", {
-          id: sid,
-          classroom: classroomId,
-          token: sessionToken,
-        });
-        renderMembers();
-      });
+      const classroomId = c.id, sessionToken = c.sessions[sid];
+      button(actions, "释放席位", async () => { await act("disconnect", { id: sid, classroom: classroomId, token: sessionToken }); renderMembers(); });
     }
-    row.append(actions);
-    table.append(row);
+    row.append(actions); table.append(row);
   }
   content.append(table);
 }
+
 if (teacher) {
   importDialog = teachingDialog("导入学生名单");
   importDialog.id = "importDialog";
@@ -427,6 +421,7 @@ if (teacher) {
   button(ctl, "保存名单", () => act("roster", { text: $("roster").value }));
   button(ctl, "打开学生端", () => classroom.student());
   button(ctl, "发起签到", () => act("attendance"));
+  button(ctl, "课堂抽查", () => act("check", { trigger: "manual" }));
   button(ctl, "新建普通练习", () => {
     correctionSource = undefined;
     clearReview();
@@ -625,7 +620,10 @@ if (teacher) {
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     dialog.showModal();
   };
-  ctl.append(importJoin, joinInfoFile, joinStatusText, pendingArchive);
+  const checkPrompt = document.createElement("div");
+  checkPrompt.id = "checkPrompt";
+  checkPrompt.hidden = true;
+  ctl.append(importJoin, joinInfoFile, joinStatusText, checkPrompt, pendingArchive);
   button($("actions"), "保存草稿", () => save("draft"));
   button($("actions"), "提交作答", () => save("submit"));
   const pending = document.createElement("button");
@@ -775,6 +773,7 @@ async function save(op, queued) {
     }
   }
 }
+const acknowledgedChecks = new Set();
 async function update() {
   const request = ++updateRequest;
   const result = await classroom.act("state");
@@ -841,6 +840,27 @@ async function update() {
     $("recoveryWarning").textContent = state.recoveryWarning
       ? "数据文件曾损坏，已从备份恢复，近期记录可能丢失。损坏原件已保留，请核对课堂历史。"
       : "";
+  if (!teacher && $("checkPrompt")) {
+    const prompt = $("checkPrompt");
+    prompt.replaceChildren();
+    if (result.check && result.check.until > Date.now()) {
+      prompt.hidden = false;
+      const line = document.createElement("p");
+      line.textContent = (result.check.trigger === "automatic" ? "随机抽查：" : "课堂抽查：") + Math.max(0, Math.ceil((result.check.until - Date.now()) / 1000)) + " 秒内确认";
+      const yes = document.createElement("button");
+      yes.textContent = "已确认";
+      yes.onclick = async () => { if (await act("checkRespond", { id, token, check: result.check.id, decision: "confirm" })) $("error").textContent = "抽查结果已记录"; };
+      const no = document.createElement("button");
+      no.textContent = "无法确认";
+      no.onclick = async () => { if (await act("checkRespond", { id, token, check: result.check.id, decision: "decline" })) $("error").textContent = "抽查结果已记录"; };
+      prompt.append(line, yes, no);
+      if (!acknowledgedChecks.has(result.check.id)) {
+        classroom.act("checkAck", { id, token, check: result.check.id })
+          .then(() => acknowledgedChecks.add(result.check.id))
+          .catch(() => {});
+      }
+    } else prompt.hidden = true;
+  }
   e = c?.exercises.at(-1);
   const status = [];
   if (c) {

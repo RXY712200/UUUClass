@@ -28,7 +28,7 @@ const { _electron: electron } = require("playwright"),
     const labels = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().items.map((item) => item.label),
     );
-    assert.deepEqual(labels, ["课堂", "编辑", "查看", "窗口"]);
+    assert.deepEqual(labels, ["课堂", "编辑", "查看", "诊断", "窗口"]);
     await teacher
       .getByRole("button", { name: "导入名单", exact: true })
       .click();
@@ -66,7 +66,7 @@ const { _electron: electron } = require("playwright"),
       .click();
     assert.match(
       await teacher.locator("#membersDialog").innerText(),
-      /当前在场 1 人/,
+      /当前在线 1 人（已知 0，未知 1）/,
     );
     assert.match(
       await teacher.locator("#membersDialog").innerText(),
