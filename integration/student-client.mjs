@@ -494,8 +494,8 @@ export function createStudentTransportProxy({
       fingerprintSha256: bundle?.fingerprintSha256 || "",
       hasJoinCapability: !!bundle?.joinCapability,
       unresolved: client?.getState()?.unresolved || { expired: 0, rejected: 0, quarantined: 0 },
-      archived,
-      archiveFull,
+      archived: client?.getUnresolved?.().archived || 0,
+      archiveFull: client?.getUnresolved?.().archiveFull === true,
     };
   }
 
