@@ -1,35 +1,82 @@
 "use strict";
-// Packaging-owned manual update lifecycle. The packaged entry registers a
-// Ctrl+Alt+U accelerator; D1 can add the returned menu item to each role's
-// product menu (see D1-HOOKS.md). Checks are single-flight, never overlap an
-// update attempt, and return/display a truthful result. `canUpdate` is supplied
-// by the product layer so a check is refused during an active classroom.
+// The single update lifecycle shared by the packaged startup check and every
+// manual entry point. One controller, one in-flight attempt, one policy:
+// manual checks fail closed while the classroom state is active or unknown, and
+// the same recheck runs immediately before the executable handoff.
 const { createUpdateActions } = require("./update-actions.cjs");
 
+function refusedNotice(reason) {
+  if (reason === "busy") return "课堂进行中，暂不检查更新。请在课堂结束后重试。";
+  return "无法确认课堂状态，已暂不检查更新。";
+}
+
 function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: injectedActions }) {
-  const actions = injectedActions || createUpdateActions({ app, dialog, role, dir });
+  let pendingMode = "startup";
+  const actions =
+    injectedActions ||
+    createUpdateActions({
+      app,
+      dialog,
+      role,
+      dir,
+      beforeInstall: async () => {
+        // The startup attempt runs before the product loads, so no classroom can
+        // be active. A manual attempt must re-confirm the product state at the
+        // last safe point before the handoff; unknown state fails closed.
+        if (pendingMode !== "manual") return true;
+        if (typeof canUpdate !== "function") return false;
+        try {
+          return (await canUpdate()) === true;
+        } catch {
+          return false;
+        }
+      },
+    });
   let inFlight = null;
 
-  function checkManual() {
+  function run(mode, manual) {
     if (inFlight) return inFlight;
+    pendingMode = mode;
     inFlight = (async () => {
       try {
-        if (typeof canUpdate === "function" && !(await canUpdate())) {
-          const notice = "课堂进行中，暂不检查更新。请在课堂结束后重试。";
-          if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-            await dialog
-              .showMessageBox({
-                type: "info",
-                title: "UUUCLASS 更新",
-                message: notice,
-                buttons: ["确定"],
-              })
-              .catch(() => {});
+        if (manual) {
+          if (typeof canUpdate !== "function") {
+            const notice = refusedNotice("unknown");
+            if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+              await dialog
+                .showMessageBox({
+                  type: "info",
+                  title: "UUUCLASS 更新",
+                  message: notice,
+                  buttons: ["确定"],
+                })
+                .catch(() => {});
+            }
+            return { action: "enter", notice, reason: "unknown-state" };
           }
-          return { action: "enter", notice, reason: "busy" };
+          let state = null;
+          try {
+            state = await canUpdate();
+          } catch {
+            state = null;
+          }
+          if (state !== true) {
+            const notice = refusedNotice(state === false ? "busy" : "unknown");
+            if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+              await dialog
+                .showMessageBox({
+                  type: "info",
+                  title: "UUUCLASS 更新",
+                  message: notice,
+                  buttons: ["确定"],
+                })
+                .catch(() => {});
+            }
+            return { action: "enter", notice, reason: "busy" };
+          }
         }
-        const result = await actions.check({ manual: true });
-        if (result.action !== "restart" && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+        const result = await actions.check({ manual });
+        if (manual && result.action !== "restart" && result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
           await dialog
             .showMessageBox({
               type: "info",
@@ -42,7 +89,7 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
         return result;
       } catch (error) {
         const notice = "检查更新失败：" + (error && error.message ? error.message : "未知错误");
-        if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+        if (manual && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
           await dialog
             .showMessageBox({
               type: "warning",
@@ -60,16 +107,17 @@ function createUpdateLifecycle({ app, dialog, role, dir, canUpdate, actions: inj
     return inFlight;
   }
 
-  function menuItem() {
-    return {
+  return {
+    checkStartup: () => run("startup", false),
+    checkManual: () => run("manual", true),
+    menuItem: () => ({
       label: "检查更新…",
       click: () => {
-        checkManual().catch(() => {});
+        run("manual", true).catch(() => {});
       },
-    };
-  }
-
-  return { checkManual, menuItem, inFlight: () => inFlight !== null };
+    }),
+    inFlight: () => inFlight !== null,
+  };
 }
 
 module.exports = { createUpdateLifecycle };

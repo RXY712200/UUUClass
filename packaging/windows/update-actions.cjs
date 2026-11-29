@@ -1,11 +1,13 @@
 "use strict";
 // Shared startup/manual update actions for the packaged UUUCLASS roles.
-// Configuration precedence: environment variables, then the embedded
-// update-config.json written at build time. No production host/key is baked in.
+// Configuration is immutable and embedded at build time. Runtime environment
+// overrides are accepted only in an explicitly gated loopback test mode; a
+// production trust key is never overridden by the environment.
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { runStartupGate, NOTICE_CURRENT } = require("./update-gate.cjs");
+const { startInstallHandoff } = require("./update-handoff.cjs");
 
 const NOTICE_UNCONFIGURED = "未配置更新服务，已进入当前版本。";
 const NOTICE_ERROR = "更新检查异常，已进入当前版本。";
@@ -19,7 +21,59 @@ function readConfig(dir) {
   }
 }
 
-const { startInstallHandoff } = require("./update-handoff.cjs");
+function splitHosts(value) {
+  if (Array.isArray(value)) return value.filter((item) => typeof item === "string" && item);
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function templateList(value) {
+  if (Array.isArray(value)) return value.filter((item) => typeof item === "string" && item);
+  if (typeof value !== "string" || !value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === "string" && item) : [];
+  } catch {
+    return [];
+  }
+}
+
+function loopbackUrl(url) {
+  return /^http:\/\/(127\.0\.0\.1|localhost)([:/]|$)/.test(url || "");
+}
+
+function loadUpdateConfig(dir) {
+  const raw = readConfig(dir);
+  const embedded = {
+    versionPointerUrl: typeof raw.versionPointerUrl === "string" ? raw.versionPointerUrl : "",
+    manifestTemplates: templateList(raw.manifestUrls),
+    feedUrl: typeof raw.feedUrl === "string" ? raw.feedUrl : "",
+    publicKeyPem: typeof raw.publicKeyPem === "string" ? raw.publicKeyPem : "",
+    allowedHosts: splitHosts(raw.allowedHosts),
+  };
+  const envPointer = process.env.UUUCLASS_UPDATE_VERSION_POINTER || "";
+  const envFeed = process.env.UUUCLASS_UPDATE_FEED || "";
+  // A production build embeds a non-loopback pointer/feed and cannot be
+  // overridden. Only an unconfigured local test build with a loopback target may
+  // take runtime feed/key/hosts overrides.
+  const testMode =
+    process.env.UUUCLASS_TEST_UPDATE_HTTP === "1" &&
+    loopbackUrl(envPointer || envFeed) &&
+    !embedded.versionPointerUrl &&
+    !embedded.feedUrl;
+  const config = testMode
+    ? {
+        versionPointerUrl: envPointer,
+        manifestTemplates: templateList(process.env.UUUCLASS_UPDATE_MANIFEST_URLS),
+        feedUrl: envFeed,
+        publicKeyPem: process.env.UUUCLASS_UPDATE_PUBLIC_KEY || "",
+        allowedHosts: splitHosts(process.env.UUUCLASS_UPDATE_HOSTS),
+      }
+    : embedded;
+  return { config, testMode: testMode && (loopbackUrl(config.versionPointerUrl) || loopbackUrl(config.feedUrl)) };
+}
 
 function createUpdateActions({
   app,
@@ -27,18 +81,15 @@ function createUpdateActions({
   role,
   dir,
   applyUpdate,
+  beforeInstall,
   spawnImpl = require("node:child_process").spawn,
   fsImpl = fs,
 }) {
-  const config = readConfig(dir);
-  const pick = (envName, configName) =>
-    process.env[envName] || (typeof config[configName] === "string" ? config[configName] : "");
-  const feedUrl = pick("UUUCLASS_UPDATE_FEED", "feedUrl");
-  const publicKeyPem = pick("UUUCLASS_UPDATE_PUBLIC_KEY", "publicKeyPem");
-  const allowedHosts = pick("UUUCLASS_UPDATE_HOSTS", "allowedHosts")
-    .split(",")
-    .map((value) => value.trim())
-    .filter(Boolean);
+  const { config, testMode } = loadUpdateConfig(dir);
+  const hasPointer = Boolean(config.versionPointerUrl && config.manifestTemplates.length);
+  const targetUrl = hasPointer ? config.versionPointerUrl : config.feedUrl;
+  const configured = Boolean(config.publicKeyPem && targetUrl && (hasPointer || config.feedUrl));
+
   const install =
     applyUpdate ||
     (async (args) => {
@@ -67,7 +118,7 @@ function createUpdateActions({
   }
 
   async function check({ manual = false } = {}) {
-    if (!feedUrl || !publicKeyPem) {
+    if (!configured) {
       log({ action: "enter", reason: "unconfigured" });
       return { action: "enter", notice: NOTICE_UNCONFIGURED, configured: false };
     }
@@ -77,7 +128,14 @@ function createUpdateActions({
       version: app.getVersion(),
       role,
       arch: process.arch,
-      feedHost: (() => { try { return new URL(feedUrl).hostname; } catch { return "invalid"; } })(),
+      mode: hasPointer ? "pointer" : "manifest",
+      targetHost: (() => {
+        try {
+          return new URL(targetUrl).hostname;
+        } catch {
+          return "invalid";
+        }
+      })(),
       configured: true,
     });
     try {
@@ -85,15 +143,16 @@ function createUpdateActions({
         currentVersion: app.getVersion(),
         role,
         arch: process.arch === "arm64" ? "arm64" : "x64",
-        metadataUrl: feedUrl,
-        allowedHosts,
-        trustedPublicKeyPem: publicKeyPem,
+        metadataUrl: hasPointer ? "" : config.feedUrl,
+        versionPointerUrl: hasPointer ? config.versionPointerUrl : "",
+        manifestTemplates: config.manifestTemplates,
+        allowedHosts: config.allowedHosts,
+        trustedPublicKeyPem: config.publicKeyPem,
         manual,
-        allowInsecureHttp:
-          process.env.UUUCLASS_TEST_UPDATE_HTTP === "1" &&
-          /^http:\/\/(127\.0\.0\.1|localhost)([:/]|$)/.test(feedUrl),
+        allowInsecureHttp: testMode,
         tempDir: app.getPath("temp"),
         applyUpdate: install,
+        beforeInstall,
       });
     } catch (error) {
       log({ action: "enter", reason: "exception", error: String((error && error.stack) || error) });
@@ -117,7 +176,7 @@ function createUpdateActions({
     return result;
   }
 
-  return { check, configured: Boolean(feedUrl && publicKeyPem), feedUrl, allowedHosts };
+  return { check, configured, mode: hasPointer ? "pointer" : "feed", targetUrl, allowedHosts: config.allowedHosts };
 }
 
 module.exports = {

@@ -21,15 +21,26 @@ if (!dir) {
   process.exit(2);
 }
 
-const types = { ".json": "application/json", ".exe": "application/octet-stream", ".bin": "application/octet-stream" };
+const types = {
+  ".json": "application/json",
+  ".txt": "text/plain; charset=utf-8",
+  ".exe": "application/octet-stream",
+  ".bin": "application/octet-stream",
+};
 const handler = (request, response) => {
-    const name = path.basename((request.url || "/").split("?")[0]);
-    if (name === "health") {
+    const requestPath = decodeURIComponent((request.url || "/").split("?")[0]);
+    if (requestPath === "/health") {
       response.writeHead(200, { "content-type": "text/plain" });
       response.end("ok");
       return;
     }
-    const file = path.join(dir, name);
+    const relative = requestPath.replace(/^\/+/, "");
+    if (!relative || relative.includes("..") || relative.includes("\\") || path.isAbsolute(relative)) {
+      response.writeHead(404);
+      response.end("not found");
+      return;
+    }
+    const file = path.join(dir, relative);
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
       response.writeHead(404);
       response.end("not found");

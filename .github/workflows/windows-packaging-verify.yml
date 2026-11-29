@@ -48,7 +48,7 @@ jobs:
         run: node packaging/windows/tooling/node_modules/electron/install.js
 
       - name: Updater unit tests
-        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs packaging/windows/update-lifecycle.test.cjs packaging/windows/entry.test.cjs
+        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs packaging/windows/update-lifecycle.test.cjs packaging/windows/entry.test.cjs packaging/windows/version-pointer.test.cjs packaging/windows/pointer-mode.test.cjs
 
       - name: Staging closure (canonical build-demo stageApplication)
         shell: powershell
@@ -94,6 +94,10 @@ jobs:
           }
           @{ marker = "uuuclass-verify"; role = $role } | ConvertTo-Json |
             Set-Content -Path "$userData\verify-marker.json" -Encoding utf8
+          if ($role -eq "teacher") {
+            '{"schema":"uuuclass.server-profile/1","profiles":[],"selected":""}' |
+              Set-Content -Path "$userData\server-profiles.json" -Encoding utf8
+          }
           $proc = Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="' + $userData + '"') -PassThru
           $deadline = (Get-Date).AddSeconds(60)
           $window = ""
@@ -122,12 +126,13 @@ jobs:
           ./packaging/windows/build-installer.ps1 -Role $role -Version "${{ inputs.target_version }}"
           if ($LASTEXITCODE -ne 0) { throw "target installer build failed" }
           $feed = "C:\uuu-verify\$role\feed"
-          New-Item -ItemType Directory -Force -Path $feed | Out-Null
+          New-Item -ItemType Directory -Force -Path $feed, "$feed\$role" | Out-Null
           $artifact = (Get-ChildItem dist/windows/*${{ inputs.target_version }}*$role*.exe | Select-Object -First 1).FullName
-          $url = "http://127.0.0.1:$port/artifact.bin"
-          node packaging/windows/make-test-manifest.cjs --artifact $artifact --version "${{ inputs.target_version }}" --role $role --url $url --mirror "http://127.0.0.1:$port/missing.bin" --out "$feed\latest.json" --public-key-out "$feed\public.pem" --private-key "$feed\key.pem"
+          $url = "http://127.0.0.1:$port/$role/artifact.bin"
+          node packaging/windows/make-test-manifest.cjs --artifact $artifact --version "${{ inputs.target_version }}" --role $role --url $url --mirror "http://127.0.0.1:$port/$role/missing.bin" --out "$feed\$role\manifest.json" --public-key-out "$feed\public.pem" --private-key "$feed\key.pem"
           if ($LASTEXITCODE -ne 0) { throw "test manifest generation failed" }
-          Write-Output "feed-prepared role=$role"
+          "${{ inputs.target_version }}" | Set-Content -Path "$feed\version.txt" -Encoding ascii -NoNewline
+          Write-Output "feed-prepared role=$role pointer=$((Get-Content "$feed\version.txt" -Raw).Trim())"
 
       - name: Full-package update, relaunch and data preservation
         shell: powershell
@@ -142,10 +147,11 @@ jobs:
           $server.Id | Set-Content "C:\uuu-verify\$role\server.pid"
           try {
             Start-Sleep -Seconds 3
-            $code = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/latest.json")
-            Write-Output "feed-http=$code"
-            if ($code -ne "200") { throw "feed not reachable before launch (http $code)" }
-            $env:UUUCLASS_UPDATE_FEED = "http://127.0.0.1:$port/latest.json"
+            $code = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/version.txt")
+            Write-Output "pointer-http=$code"
+            if ($code -ne "200") { throw "version pointer not reachable before launch (http $code)" }
+            $env:UUUCLASS_UPDATE_VERSION_POINTER = "http://127.0.0.1:$port/version.txt"
+            $env:UUUCLASS_UPDATE_MANIFEST_URLS = '["http://127.0.0.1:' + $port + '/' + $role + '/missing.json","http://127.0.0.1:' + $port + '/' + $role + '/manifest.json"]'
             $env:UUUCLASS_UPDATE_HOSTS = "127.0.0.1"
             $env:UUUCLASS_UPDATE_PUBLIC_KEY = Get-Content "$feed\public.pem" -Raw
             $env:UUUCLASS_TEST_UPDATE_HTTP = "1"
@@ -187,6 +193,10 @@ jobs:
             if ($roleMarker.userData -ne $userData) { throw "packaged user-data marker mismatch" }
             $marker = Get-Content "$userData\verify-marker.json" -Raw | ConvertFrom-Json
             if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
+            if ($role -eq "teacher") {
+              $profile = Get-Content "$userData\server-profiles.json" -Raw | ConvertFrom-Json
+              if ($profile.schema -ne "uuuclass.server-profile/1") { throw "selected classroom profile was not preserved" }
+            }
             $diag = "$userData\logs\diagnostics.log"
             if (-not (Select-String -Path $diag -Pattern ('"version":"' + "${{ inputs.target_version }}" + '"') -Quiet)) { throw "relaunched diagnostics version mismatch" }
             Write-Output "data-preserved=true role=$($roleMarker.role)"
@@ -200,8 +210,8 @@ jobs:
             if (Test-Path $installLog) { Write-Output "--- install log ---"; Get-Content $installLog }
             $feedLog = "$feed\server.log"
             if (Test-Path $feedLog) { Write-Output "--- feed log ---"; Get-Content $feedLog }
-            $after = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/latest.json")
-            Write-Output "feed-http-after=$after"
+            $after = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/version.txt")
+            Write-Output "pointer-http-after=$after"
             $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
             $installLog = Join-Path $env:TEMP "uuuclass-install.log"
             if (Test-Path $updateLog) { Copy-Item $updateLog "C:\uuu-verify\$role\update.log" -Force }

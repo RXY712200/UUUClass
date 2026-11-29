@@ -3,8 +3,7 @@
 // one bounded startup update attempt, then the intact application.
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, dialog, BrowserWindow, globalShortcut } = require("electron");
-const { createUpdateActions } = require("./update-actions.cjs");
+const { app, dialog, BrowserWindow } = require("electron");
 const { createUpdateLifecycle } = require("./update-lifecycle.cjs");
 const pkg = require("./package.json");
 
@@ -15,7 +14,7 @@ const ROLE = pkg.role === "student" ? "student" : "teacher";
 process.argv = process.argv.filter((value) => !/^--role(?:=|$)/.test(value));
 process.argv.push("--role=" + ROLE);
 process.env.UUUCLASS_ROLE = ROLE;
-// Lets shared main skip its duplicate single-instance bootstrap (see D1-HOOKS.md).
+// Lets shared main skip its duplicate single-instance bootstrap (D1-HOOKS.md).
 process.env.UUUCLASS_PACKAGED_ENTRY = "1";
 
 // Explicit, stable, role-scoped user data before the single-instance lock and
@@ -34,10 +33,27 @@ try {
   fs.mkdirSync(USER_DATA, { recursive: true });
 } catch {}
 
-const actions = createUpdateActions({ app, dialog, role: ROLE, dir: __dirname });
-// Manual check state is shared by the packaged accelerator and, once D1
-// integrates the hook, the product menu item. Single-flight, truthful notice.
-const updates = createUpdateLifecycle({ app, dialog, role: ROLE, dir: __dirname });
+// One lifecycle for startup and every future manual entry point. D1 reads it
+// from globalThis.__uuuclassUpdates inside the product menu template; no second
+// controller is created there.
+const updates = createUpdateLifecycle({
+  app,
+  dialog,
+  role: ROLE,
+  dir: __dirname,
+  // D1 defines this global once the product knows whether a classroom is
+  // active; until then manual checks fail closed (unknown state).
+  canUpdate: async () => {
+    const probe = globalThis.__uuuclassCanUpdate;
+    if (typeof probe !== "function") return null;
+    try {
+      return await probe();
+    } catch {
+      return null;
+    }
+  },
+});
+globalThis.__uuuclassUpdates = updates;
 
 function writeRoleMarker() {
   try {
@@ -68,14 +84,9 @@ if (!app.requestSingleInstanceLock()) {
     .whenReady()
     .then(async () => {
       writeRoleMarker();
-      try {
-        globalShortcut.register("CommandOrControl+Alt+U", () => {
-          updates.checkManual().catch(() => {});
-        });
-      } catch {}
       let result;
       try {
-        result = await actions.check({ manual: false });
+        result = await updates.checkStartup();
       } catch {
         result = { action: "enter", notice: "更新检查失败，已进入当前版本。" };
       }
@@ -106,9 +117,4 @@ if (!app.requestSingleInstanceLock()) {
       }
       enterApp();
     });
-  app.on("will-quit", () => {
-    try {
-      globalShortcut.unregisterAll();
-    } catch {}
-  });
 }

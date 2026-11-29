@@ -22,7 +22,10 @@ product source was taken from the provisional PR9 branch).
 | Packaged entry startup fixture (Electron double): role pinning, argv/env override refusal, role-scoped user data before lock, marker | done | `entry.test.cjs` |
 | Manual update lifecycle: single-flight, busy refusal, truthful notice/error, menu item | done | `update-lifecycle.test.cjs`, `D1-HOOKS.md` |
 | Same-machine role isolation job prepared | done (not run) | workflow job `role-isolation` |
-| Focused tests | 26/26 pass, 529 ms | `focused.log` |
+| QUIVELD TXT pointer: strict parse/fetch validation, 0.0.0/current/newer handling | done | `version-pointer.test.cjs` |
+| Version-selected signed manifest: CNB primary → AtomGit fallback, role/arch/key checks, pre-handoff refusal | done | `pointer-mode.test.cjs` |
+| Single update controller: startup + manual single-flight, unknown/active classroom fail-closed, recheck before handoff | done | `update-lifecycle.test.cjs`, `D1-HOOKS.md` |
+| Focused tests | 37/37 pass, 525 ms | `focused.log` |
 
 ## Actual vs simulated
 
@@ -30,7 +33,8 @@ product source was taken from the provisional PR9 branch).
 - Updater and entry tests are simulated process/file doubles plus a real loopback
   signed feed; the PowerShell helper, Electron and NSIS installer were **not**
   executed. Entry tests run the real packaged entry against a labeled Electron
-  double; no GUI result is claimed.
+  double; no GUI result is claimed. The CNB/AtomGit templates and QUIVELD
+  deployment remain operator-owned; the fixture uses loopback only.
 - The verification workflow was not run; no installer was built for this
   candidate.
 

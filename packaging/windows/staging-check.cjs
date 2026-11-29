@@ -19,6 +19,7 @@ for (const file of [
   "update-actions.cjs",
   "update-handoff.cjs",
   "update-lifecycle.cjs",
+  "version-pointer.cjs",
   "preload.cjs",
   "index.html",
   "desktop.css",

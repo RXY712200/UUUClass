@@ -22,16 +22,51 @@ in-place upgrades.
 Set these before building each role; they are embedded in `update-config.json`:
 
 ```text
-UUUCLASS_UPDATE_FEED        = https://<update-host>/<channel>/latest.json
+UUUCLASS_UPDATE_VERSION_POINTER = https://quiveld.com/assets/updates/uuuclass/version.txt
+UUUCLASS_UPDATE_MANIFEST_URLS = ["https://<cnb-namespace>/uuuclass/<version>/<role>/manifest.json","https://<atomgit-namespace>/uuuclass/<version>/<role>/manifest.json"]
 UUUCLASS_UPDATE_PUBLIC_KEY  = <Ed25519 release public key PEM>
-UUUCLASS_UPDATE_HOSTS       = <update-host>,<mirror-host>
+UUUCLASS_UPDATE_HOSTS       = quiveld.com,<cnb-asset-host>,<atomgit-asset-host>
 UUUCLASS_VERSION            = <semver>            # build script -Version
 ```
 
-Runtime environment overrides are supported for disposable tests only
-(`UUUCLASS_UPDATE_FEED`, `UUUCLASS_UPDATE_PUBLIC_KEY`, `UUUCLASS_UPDATE_HOSTS`,
-`UUUCLASS_TEST_UPDATE_HTTP=1` for a loopback-only feed). Production builds must
-embed real values and must not ship test flags.
+Runtime environment overrides are accepted only in a gated loopback test build
+(`UUUCLASS_TEST_UPDATE_HTTP=1` with a 127.0.0.1/localhost target and no embedded
+production feed): `UUUCLASS_UPDATE_VERSION_POINTER`,
+`UUUCLASS_UPDATE_MANIFEST_URLS`, `UUUCLASS_UPDATE_PUBLIC_KEY`,
+`UUUCLASS_UPDATE_HOSTS`. A production build embeds its pointer/templates/key and
+the environment cannot override them. Test flags are never shipped.
+
+## QUIVELD pointer and signed CNB/AtomGit resolution
+
+1. **QUIVELD TXT (agreed contract)**: one fixed, public, unauthenticated
+   `GET https://quiveld.com/assets/updates/uuuclass/version.txt` returning
+   `text/plain; charset=utf-8`, status 200, UTF-8 without BOM, ≤ 64 bytes, and
+   exactly `MAJOR.MINOR.PATCH` (no leading zero, optional trailing LF/CRLF).
+   `0.0.0` means "no version published": enter the app intact with a notice. A
+   pointer at or below the installed version enters without downloading a
+   manifest; newer-local (installed > pointer) is not downgraded. Malformed,
+   oversized, redirected, wrong-content-type or unavailable pointers fail open.
+   The pointer is only a version selector — never trust — and the request uses
+   `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` and
+   `Pragma: no-cache`.
+2. **Per-role signed manifest selection**: the pointer selects
+   `<version>/<role>/manifest.json`; the configured ordered templates are tried
+   in order (CNB primary, AtomGit fallback). Each candidate must come from an
+   allowlisted host and is only accepted after Ed25519 verification, with
+   `manifest.version` equal to the pointer, the correct role/arch, size and
+   SHA-512. A CNB failure (unreachable, 4xx/5xx, bad signature) moves to AtomGit.
+3. **Installer mirrors**: `manifest.mirrors` (for example the CNB asset host and
+   the AtomGit asset host) are probed sequentially up to a bound; each URL must
+   be allowlisted and the bytes must match size/SHA-512. All failures enter the
+   intact app with a notice.
+4. **No invented production hosts**: the templates and host allowlist above are
+   placeholders supplied by the operator when the domestic platform handoff is
+   available; this repository contains no real CNB/AtomGit namespace or key. The
+   QUIVELD TXT host is the agreed public pointer; until it is actually deployed
+   the gate fails open and the verification workflow uses a loopback fixture.
+5. **Immutable trust**: the pinned Ed25519 key is embedded in the build;
+   production never reads it from the environment. Test keys exist only in the
+   disposable loopback job.
 
 ## Feed and manifest layout
 

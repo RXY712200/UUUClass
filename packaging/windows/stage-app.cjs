@@ -21,7 +21,7 @@ stageApplication(out);
 
 // main.cjs becomes the original main; entry.cjs is the packaged entrypoint.
 fs.renameSync(path.join(out, "main.cjs"), path.join(out, "main.original.cjs"));
-for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "update-handoff.cjs", "update-lifecycle.cjs"]) {
+for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "update-handoff.cjs", "update-lifecycle.cjs", "version-pointer.cjs"]) {
   fs.copyFileSync(path.join(__dirname, file), path.join(out, file));
 }
 fs.cpSync(path.join(root, "notices"), path.join(out, "notices"), { recursive: true });
@@ -29,6 +29,15 @@ fs.writeFileSync(
   path.join(out, "update-config.json"),
   JSON.stringify(
     {
+      versionPointerUrl: process.env.UUUCLASS_UPDATE_VERSION_POINTER || "",
+      manifestUrls: (() => {
+        try {
+          const value = JSON.parse(process.env.UUUCLASS_UPDATE_MANIFEST_URLS || "[]");
+          return Array.isArray(value) ? value : [];
+        } catch {
+          return [];
+        }
+      })(),
       feedUrl: process.env.UUUCLASS_UPDATE_FEED || "",
       publicKeyPem: process.env.UUUCLASS_UPDATE_PUBLIC_KEY || "",
       allowedHosts: process.env.UUUCLASS_UPDATE_HOSTS || "",

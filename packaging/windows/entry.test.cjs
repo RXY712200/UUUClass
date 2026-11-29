@@ -22,6 +22,7 @@ function buildApp(t, role) {
     "update-actions.cjs",
     "update-handoff.cjs",
     "update-lifecycle.cjs",
+    "version-pointer.cjs",
   ])
     fs.copyFileSync(path.join(packaging, file), path.join(appDir, file));
   fs.writeFileSync(
@@ -75,6 +76,7 @@ fs.writeFileSync(
     userData: electron.app.getPath("userData"),
     log: electron.__log,
     roleMarker: (() => { try { return JSON.parse(fs.readFileSync(path.join(electron.app.getPath("userData"), "packaged-role.json"), "utf8")); } catch { return null; } })(),
+    hasLifecycle: typeof globalThis.__uuuclassUpdates?.menuItem === "function",
   }),
 );`,
   );

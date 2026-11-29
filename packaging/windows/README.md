@@ -62,9 +62,12 @@ runtime.
 
 ## Update path
 
-Startup runs one bounded, fail-open check. A manual check is available through
-the packaged accelerator Ctrl+Alt+U; D1 adds the menu item with the small
-documented hook in D1-HOOKS.md (the entry no longer mutates menus on a timer). The full package is verified against the pinned
+Startup runs one bounded, fail-open check through the QUIVELD plain-text pointer
+and version-selected signed manifest (configurable CNB-primary/AtomGit-fallback
+templates). Manual checks use the same packaged controller: D1 adds the menu item
+with the small documented hook in D1-HOOKS.md; the controller is single-flight
+across startup and manual entries and fails closed when classroom state is
+unknown or active. The full package is verified against the pinned
 Ed25519 manifest (role, arch, version, size, SHA-512), streamed to a temp file,
 and handed to a per-attempt PowerShell helper: it waits for the committed go
 signal and the original process exit, runs the NSIS installer without a shell,

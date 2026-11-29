@@ -1,17 +1,16 @@
 # D1 integration hooks required by packaging
 
-The packaged layer cannot edit shared product source. These are the exact,
-minimal hooks D1 (or the coordinator at final composition) must provide. Until
-then the packaged app still works: role is fixed, data is role-scoped, the
-startup update gate runs, and the manual check is available on the packaging
-accelerator `Ctrl+Alt+U`.
+The packaged layer cannot edit shared product source. One controller is created
+by `entry.cjs` and exposed as `globalThis.__uuuclassUpdates`; D1 must use that
+same instance (no second controller, no own update gate). Until D1 integrates the
+menu item, no manual entry point exists in the packaged app (the previous
+timer-based menu mutation and global accelerator were removed).
 
 ## 1. Single-instance ownership
 
-`entry.cjs` already acquires `app.requestSingleInstanceLock()` before the update
-gate and sets `UUUCLASS_PACKAGED_ENTRY=1`. Shared `main.cjs` currently calls
-`requestSingleInstanceLock()` again; in the same process this returns true and is
-inert, but ownership should be explicit:
+`entry.cjs` owns `app.requestSingleInstanceLock()` before the update gate and sets
+`UUUCLASS_PACKAGED_ENTRY=1`. Shared `main.cjs` currently calls the lock again; in
+the same process it is inert, but make ownership explicit:
 
 ```js
 // main.cjs (D1)
@@ -19,48 +18,44 @@ if (!process.env.UUUCLASS_PACKAGED_ENTRY && !app.requestSingleInstanceLock())
   app.quit();
 ```
 
-The un-packaged development path keeps the current behaviour.
-
-## 2. Manual update menu item
-
-`update-lifecycle.cjs` is staged and exports `createUpdateLifecycle`:
+## 2. Manual update menu item (same controller)
 
 ```js
 // main.cjs (D1), once per process
-const { createUpdateLifecycle } = require("./update-lifecycle.cjs");
-const updates = createUpdateLifecycle({
-  app,
-  dialog,
-  role,                       // "teacher" | "student"
-  dir: __dirname,
-  canUpdate: () => !service.s.classes.some((item) => !item.ended), // no active class
-});
-
-// In each role's window menu template (teacher and student):
+const updates = globalThis.__uuuclassUpdates; // created by entry.cjs
+// ... when building each role window's menu template:
 submenu: [ ...existingItems, updates.menuItem() ]
 ```
 
-`menuItem()` returns `{ label: "检查更新…", click }`; `checkManual()` is
-single-flight, shows a truthful current/failure/update notice, and refuses while
-`canUpdate()` is false. It never bypasses the normal quit/close handlers: the
-installer path calls `app.quit()`, so relay stop, media cleanup, statistics and
-student save prompts still run.
+The controller is single-flight across startup and all manual entries. It fails
+closed when `canUpdate` is absent or false, shows truthful current/busy/error/
+update notices, and re-checks `canUpdate` immediately before the executable
+handoff. Packaging must receive the product's classroom state:
 
-The packaged accelerator `Ctrl+Alt+U` calls the same controller; once D1 adds the
-menu item, both entries share the in-flight state.
+```js
+// Passed to the controller only if D1 constructs it early; the packaged entry
+// creates it first, so D1 exposes state instead:
+globalThis.__uuuclassCanUpdate = () =>
+  !service.s.classes.some((item) => !item.ended); // no active/unknown classroom
+```
+
+`entry.cjs` reads `globalThis.__uuuclassCanUpdate` when the menu is first used;
+until D1 defines it, manual checks refuse with an honest "cannot confirm
+classroom state" notice. Startup checks run before the product loads and are
+allowed.
 
 ## 3. Classroom profile selection (D1-owned)
 
-The public classroom profile import/selection is D1/business scope. Packaging
-only preserves whatever the app stores under the role-scoped user data
-(`%APPDATA%\uuuclass-teacher`) across in-place updates; the updater relaunches
-with the same `--user-data-dir`. When D1 commits the profile schema, packaging
-needs only the exact user-data-relative path (documented in
-`DEPLOYMENT.md`) to include it in the persistence verification; no schema is
-invented here.
+The public classroom profile import/selection and its schema are D1/business
+scope. Packaging only preserves the role-scoped user-data directory across
+in-place updates (`%APPDATA%\uuuclass-teacher\server-profiles.json` currently
+mirrored by the verification fixture). When D1 commits the schema, document the
+exact user-data-relative path; packaging needs no schema change.
 
 ## 4. Update lifecycle vs media/close
 
-Do not start an update while a classroom is active (`canUpdate`), do not bypass
-close/save/media cleanup, and do not open a second update attempt: the
-controller is single-flight and the packaged entry owns the startup check.
+Do not start an update while a classroom is active or its state is unknown
+(`globalThis.__uuuclassCanUpdate`), do not bypass normal close/save/media cleanup,
+and do not open a second update attempt: the packaged controller is single-flight
+and owns the startup attempt. The installer path calls `app.quit()`, so existing
+`before-quit`/window close handlers still run.

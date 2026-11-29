@@ -3,6 +3,10 @@
 // Mandatory bounded attempt, fail-open into the intact installed app on any
 // failure. Full-package only: no delta/patch path.
 const crypto = require("node:crypto");
+const {
+  fetchVersionPointer,
+  manifestUrlsFor,
+} = require("./version-pointer.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -165,12 +169,16 @@ async function runStartupGate(options) {
     role,
     arch,
     metadataUrl,
+    versionPointerUrl,
+    manifestTemplates = [],
     allowedHosts,
     trustedPublicKeyPem,
     fetchImpl = globalThis.fetch,
     applyUpdate = async () => ({ restart: true }),
+    beforeInstall,
     manual = false,
     metadataTimeoutMs = 8000,
+    pointerTimeoutMs = 5000,
     transferTimeoutMs = 120000,
     maxMirrors = 3,
     allowInsecureHttp = false,
@@ -181,9 +189,155 @@ async function runStartupGate(options) {
     throw new Error("invalid local gate input");
   if (typeof fetchImpl !== "function" || typeof trustedPublicKeyPem !== "string")
     return safeNotice("missing update transport/trust", manual);
+
+  async function installFromManifest(metadata, expectedVersion) {
+    try {
+      const manifest = metadata && metadata.manifest;
+      if (
+        !manifest ||
+        metadata.version !== expectedVersion ||
+        manifest.version !== metadata.version ||
+        manifest.role !== role ||
+        manifest.arch !== arch
+      )
+        return safeNotice("wrong role/arch/version manifest", manual);
+      if (!verifyManifest(manifest, metadata.signature, trustedPublicKeyPem))
+        return safeNotice("untrusted manifest", manual);
+      const candidates = (
+        Array.isArray(manifest.mirrors) && manifest.mirrors.length
+          ? manifest.mirrors
+          : [manifest.url]
+      ).slice(0, Math.max(1, maxMirrors));
+      if (
+        !candidates.length ||
+        candidates.some((url) => !httpsAllowed(url, allowedHosts || [], allowInsecureHttp))
+      )
+        return safeNotice("artifact origin not allowed", manual);
+      const cmp = compareSemver(currentVersion, metadata.version);
+      if (cmp > 0) return { action: "enter", warning: "local-newer" };
+      if (cmp === 0)
+        return {
+          action: "enter",
+          current: true,
+          ...(manual ? { notice: NOTICE_CURRENT } : {}),
+        };
+      let filePath = null;
+      let lastDetail = null;
+      for (const mirror of candidates) {
+        const target = path.join(tempDir, `uuuclass-update-${crypto.randomUUID()}.exe`);
+        try {
+          filePath = await downloadToFile(fetchImpl, mirror, target, {
+            size: manifest.size,
+            sha512: manifest.sha512,
+            timeoutMs: transferTimeoutMs,
+          });
+          break;
+        } catch (error) {
+          filePath = null;
+          lastDetail = describeError(error);
+        }
+      }
+      if (!filePath)
+        return {
+          ...safeNotice("all artifact mirrors failed", manual),
+          detail: lastDetail || { code: "no-mirror", message: "no mirror was reachable" },
+        };
+      // Last safe point before the executable handoff: the product layer may
+      // refuse (active classroom / unknown state), and the downloaded file is
+      // discarded without any install.
+      if (typeof beforeInstall === "function") {
+        let allowed = false;
+        try {
+          allowed = await beforeInstall();
+        } catch {
+          allowed = false;
+        }
+        if (allowed === false) {
+          try {
+            fs.rmSync(filePath, { force: true });
+          } catch {}
+          return {
+            action: "enter",
+            notice: manual ? "课堂状态已变化，本次更新已取消。" : NOTICE,
+            reason: "update refused",
+            detail: { code: "refused", message: "classroom active or state unknown" },
+          };
+        }
+      }
+      let applied;
+      try {
+        applied = await applyUpdate({ filePath, manifest });
+      } catch (error) {
+        try {
+          fs.rmSync(filePath, { force: true });
+        } catch {}
+        return { ...safeNotice("install failed", manual), detail: describeError(error) };
+      }
+      if (!applied || applied.restart === false) {
+        try {
+          fs.rmSync(filePath, { force: true });
+        } catch {}
+        return { action: "enter", updated: true };
+      }
+      return { action: "restart", updated: true, version: metadata.version };
+    } catch (error) {
+      return { ...safeNotice("update verification/install failure", manual), detail: describeError(error) };
+    }
+  }
+
+  // Pointer mode: QUIVELD selects the version, then each configured signed
+  // manifest origin (CNB primary, AtomGit fallback) is tried in order.
+  if (versionPointerUrl) {
+    if (!httpsAllowed(versionPointerUrl, allowedHosts || [], allowInsecureHttp))
+      return safeNotice("pointer origin not allowed", manual);
+    let pointer;
+    try {
+      pointer = await fetchVersionPointer({
+        url: versionPointerUrl,
+        fetchImpl,
+        allowedHosts: allowedHosts || [],
+        allowInsecureHttp,
+        timeoutMs: pointerTimeoutMs,
+      });
+    } catch (error) {
+      return { ...safeNotice("version pointer unavailable", manual), detail: describeError(error) };
+    }
+    if (pointer === "0.0.0")
+      return { action: "enter", notice: "尚未发布可用版本，已进入当前版本。", reason: "no-version" };
+    const cmp = compareSemver(currentVersion, pointer);
+    if (cmp > 0) return { action: "enter", warning: "local-newer" };
+    if (cmp === 0)
+      return { action: "enter", current: true, ...(manual ? { notice: NOTICE_CURRENT } : {}) };
+    const urls = manifestUrlsFor({ templates: manifestTemplates, version: pointer, role, arch });
+    if (!urls.length) return safeNotice("no manifest origin configured", manual);
+    if (urls.some((url) => !httpsAllowed(url, allowedHosts || [], allowInsecureHttp)))
+      return safeNotice("manifest origin not allowed", manual);
+    let lastDetail = null;
+    for (const url of urls) {
+      let metadata;
+      try {
+        const text = await fetchText(fetchImpl, url, metadataTimeoutMs);
+        metadata = JSON.parse(text);
+      } catch (error) {
+        lastDetail = describeError(error);
+        continue;
+      }
+      const outcome = await installFromManifest(metadata, pointer);
+      if (outcome.reason === "wrong role/arch/version manifest" || outcome.reason === "untrusted manifest") {
+        lastDetail = { code: "manifest-invalid", message: outcome.reason };
+        continue;
+      }
+      return outcome;
+    }
+    return {
+      ...safeNotice("signed manifest unavailable", manual),
+      detail: lastDetail || { code: "manifest-unavailable", message: "no manifest origin responded" },
+    };
+  }
+
+  // Legacy direct-manifest mode.
   if (!httpsAllowed(metadataUrl, allowedHosts || [], allowInsecureHttp))
     return safeNotice("metadata origin not allowed", manual);
-
   let text;
   try {
     text = await fetchText(fetchImpl, metadataUrl, metadataTimeoutMs);
@@ -199,73 +353,9 @@ async function runStartupGate(options) {
       detail: { code: "invalid-json", message: "latest.json is not valid JSON" },
     };
   }
-  try {
-    const remote = parseSemver(metadata.version);
-    if (!remote) return safeNotice("malformed version", manual);
-    const manifest = metadata.manifest;
-    if (
-      !manifest ||
-      manifest.version !== metadata.version ||
-      manifest.role !== role ||
-      manifest.arch !== arch
-    )
-      return safeNotice("wrong role/arch/version manifest", manual);
-    if (!verifyManifest(manifest, metadata.signature, trustedPublicKeyPem))
-      return safeNotice("untrusted manifest", manual);
-    const candidates = (
-      Array.isArray(manifest.mirrors) && manifest.mirrors.length ? manifest.mirrors : [manifest.url]
-    ).slice(0, Math.max(1, maxMirrors));
-    if (!candidates.length || candidates.some((u) => !httpsAllowed(u, allowedHosts || [], allowInsecureHttp)))
-      return safeNotice("artifact origin not allowed", manual);
-
-    const cmp = compareSemver(currentVersion, metadata.version);
-    if (cmp > 0) return { action: "enter", warning: "local-newer" };
-    if (cmp === 0) return { action: "enter", current: true, ...(manual ? { notice: NOTICE_CURRENT } : {}) };
-
-    // Sequential full-package mirror fallback with one bounded probe per mirror.
-    let filePath = null;
-    let lastDetail = null;
-    for (const mirror of candidates) {
-      const target = path.join(
-        tempDir,
-        `uuuclass-update-${crypto.randomUUID()}.exe`,
-      );
-      try {
-        filePath = await downloadToFile(fetchImpl, mirror, target, {
-          size: manifest.size,
-          sha512: manifest.sha512,
-          timeoutMs: transferTimeoutMs,
-        });
-        break;
-      } catch (error) {
-        filePath = null;
-        lastDetail = describeError(error);
-      }
-    }
-    if (!filePath)
-      return {
-        ...safeNotice("all artifact mirrors failed", manual),
-        detail: lastDetail || { code: "no-mirror", message: "no mirror was reachable" },
-      };
-    let applied;
-    try {
-      applied = await applyUpdate({ filePath, manifest });
-    } catch (error) {
-      try {
-        fs.rmSync(filePath, { force: true });
-      } catch {}
-      return { ...safeNotice("install failed", manual), detail: describeError(error) };
-    }
-    if (!applied || applied.restart === false) {
-      try {
-        fs.rmSync(filePath, { force: true });
-      } catch {}
-      return { action: "enter", updated: true };
-    }
-    return { action: "restart", updated: true, version: metadata.version };
-  } catch (error) {
-    return { ...safeNotice("update verification/install failure", manual), detail: describeError(error) };
-  }
+  const remote = parseSemver(metadata.version);
+  if (!remote) return safeNotice("malformed version", manual);
+  return installFromManifest(metadata, metadata.version);
 }
 
 module.exports = {
