@@ -62,8 +62,8 @@ function parseArgs(argv) {
     console.error("--ready-timeout-ms must be in [1000,30000]");
     process.exit(2);
   }
-  if (!Number.isFinite(out.mediaSeconds) || out.mediaSeconds < 0 || out.mediaSeconds > 20) {
-    console.error("--media-seconds must be in [0,20]");
+  if (!Number.isFinite(out.mediaSeconds) || out.mediaSeconds < 0 || out.mediaSeconds > out.seconds) {
+    console.error("--media-seconds must be in [0,seconds]");
     process.exit(2);
   }
   if (!Number.isFinite(out.fps) || out.fps < 5 || out.fps > 30) {

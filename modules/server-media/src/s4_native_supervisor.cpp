@@ -10,6 +10,10 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
+#include <spawn.h>
+#include <map>
+extern char **environ;
 #include <unistd.h>
 
 #include <openssl/err.h>
@@ -78,7 +82,9 @@ struct Worker {
 
 bool write_all(int fd, const uint8_t* data, size_t size) {
     size_t done = 0;
+    const auto write_deadline=std::chrono::steady_clock::now()+std::chrono::seconds(2);
     while (done < size) {
+        if(std::chrono::steady_clock::now()>=write_deadline)return false;
         pollfd p{fd, POLLOUT, 0};
         if (poll(&p, 1, 2000) <= 0) return false;
         const ssize_t n = write(fd, data + done, size - done);
@@ -107,6 +113,7 @@ bool read_line(Worker& w, std::string& line, int timeout_ms) {
         const ssize_t n = read(w.out, buf, sizeof(buf));
         if (n <= 0) return false;
         w.buffer.append(buf, static_cast<size_t>(n));
+        if (w.buffer.size()>4096) return false;
     }
 }
 
@@ -164,7 +171,7 @@ void worker_writer(Worker* w) {
 
 bool enqueue(Worker& w, const std::vector<uint8_t>& bytes, uint64_t sequence,
              const std::array<uint8_t, 32>& hash, bool idr) {
-    if (!w.alive.load()) return false;
+    if (!w.alive.load() || w.stop.load()) return false;
     std::lock_guard<std::mutex> lock(w.mutex);
     if ((w.needs_idr || w.awaiting_idr) && !idr) {
         w.dropped.fetch_add(1);
@@ -198,24 +205,19 @@ bool spawn_worker(Worker& w, const std::string& path, const std::string& config,
                   bool live, int delay_ms) {
     int in_pipe[2], out_pipe[2];
     if (pipe2(in_pipe, O_CLOEXEC) != 0 || pipe2(out_pipe, O_CLOEXEC) != 0) return false;
-    w.pid = fork();
-    if (w.pid == 0) {
-        prctl(PR_SET_PDEATHSIG, SIGKILL);
-        if (getppid() == 1) _exit(126);
-        dup2(in_pipe[0], 0);
-        dup2(out_pipe[1], 1);
-        close(in_pipe[0]); close(in_pipe[1]);
-        close(out_pipe[0]); close(out_pipe[1]);
-        std::string delay = std::to_string(delay_ms);
-        if (live) {
-            execl(path.c_str(), path.c_str(), "--live", "--allow-live", "--config", config.c_str(),
-                  "--id", w.id.c_str(), "--delay-ms", delay.c_str(), nullptr);
-        } else {
-            execl(path.c_str(), path.c_str(), "--offline", "--id", w.id.c_str(),
-                  "--delay-ms", delay.c_str(), nullptr);
-        }
-        _exit(127);
-    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions,in_pipe[0],0);
+    posix_spawn_file_actions_adddup2(&actions,out_pipe[1],1);
+    posix_spawn_file_actions_addclose(&actions,in_pipe[1]);
+    posix_spawn_file_actions_addclose(&actions,out_pipe[0]);
+    std::string delay = std::to_string(delay_ms);
+    std::vector<std::string> args{path,live?"--live":"--offline","--id",w.id,"--delay-ms",delay};
+    if(live) {args.push_back("--allow-live");args.push_back("--config");args.push_back(config);}
+    std::vector<char*> av;for(auto& a:args)av.push_back(a.data());av.push_back(nullptr);
+    const int spawned=posix_spawn(&w.pid,path.c_str(),&actions,nullptr,av.data(),environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if(spawned) { close(in_pipe[0]);close(in_pipe[1]);close(out_pipe[0]);close(out_pipe[1]);w.pid=-1;return false; }
     close(in_pipe[0]); close(out_pipe[1]);
     w.in = in_pipe[1]; w.out = out_pipe[0];
     fcntl(w.in, F_SETFL, fcntl(w.in, F_GETFL, 0) | O_NONBLOCK);
@@ -232,6 +234,7 @@ bool spawn_worker(Worker& w, const std::string& path, const std::string& config,
     }
     if (!saw_ready) {
         kill(w.pid, SIGKILL); waitpid(w.pid, nullptr, 0);
+        w.pid=-1; w.exit_status=137; close(w.in);close(w.out);w.in=w.out=-1;
         return false;
     }
     w.alive.store(true);
@@ -241,30 +244,16 @@ bool spawn_worker(Worker& w, const std::string& path, const std::string& config,
 
 void stop_worker(Worker& w) {
     if (w.pid <= 0 && w.in < 0 && w.out < 0) return;
-    // Drain queued frames briefly, then send an explicit STOP so the worker can
-    // leave/destroy cleanly before any escalation.
-    const auto drain_until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (std::chrono::steady_clock::now() < drain_until) {
-        bool empty;
-        {
-            std::lock_guard<std::mutex> lock(w.mutex);
-            empty = w.queue.empty();
-        }
-        if (empty) break;
-        usleep(50000);
-    }
-    if (w.in >= 0) {
-        auto stop_frame = uuuclass::s3::encode([] {
-            uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::Stop; return f;
-        }());
-        std::lock_guard<std::mutex> lock(w.write_mutex);
-        write_all(w.in, stop_frame.data(), stop_frame.size());
+    // First stop the sole writer (one in-flight bounded write/ACK), then wire STOP.
+    // Never read/write the worker pipes from two threads at once.
+    { std::lock_guard<std::mutex> lock(w.mutex); w.queue.clear();w.queued_bytes=0;w.stop.store(true); }
+    w.ready.notify_all();
+    if(w.writer.joinable()) w.writer.join();
+    if(w.in>=0) {
+        auto frame=uuuclass::s3::encode([]{uuuclass::s3::Frame f;f.type=uuuclass::s3::FrameType::Stop;return f;}());
+        write_all(w.in,frame.data(),frame.size()); close(w.in);w.in=-1;
     }
     w.alive.store(false);
-    w.stop.store(true);
-    w.ready.notify_all();
-    if (w.in >= 0) { close(w.in); w.in = -1; }
-    if (w.writer.joinable()) w.writer.join();
     if (w.pid > 0) {
         int status = 0;
         const auto grace_until = std::chrono::steady_clock::now() + std::chrono::seconds(3);
@@ -336,7 +325,8 @@ bool sample_worker_resources(Worker& w, bool start) {
         std::ifstream sm("/proc/" + std::to_string(w.pid) + "/smaps_rollup");
         std::string key; uint64_t value = 0; std::string unit;
         std::string line;
-        while (sm >> key >> value >> unit) {
+        while (std::getline(sm,line)) {
+            std::istringstream row(line); if(!(row>>key>>value>>unit)) continue;
             if (key == "Pss:") w.pss_kb = value;
             if (key == "Rss:") w.rss_kb = value;
         }
@@ -425,14 +415,17 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
 }
 } // namespace
 
+#include "s5_native.inc"
+
 int main(int argc, char** argv) {
+    for(int i=1;i<argc;++i) if(!std::strcmp(argv[i],"--s5-control-fd")) return s5_main(argc,argv);
     std::string cert, key, ca, client_cn = "teacher-test", ready_file;
     std::string worker_binary, worker_configs_csv, worker1_config, worker2_config, control_file, control_ack;
     std::string worker1, worker2;
     int port = 19449, max_seconds = 60, worker_count = 0;
     int delay1_ms = 0, delay2_ms = 0;
     uint64_t floor_kb = 200 * 1024;
-    uint64_t startup_reserve_kb = 20 * 1024;
+    uint64_t startup_reserve_kb = 40 * 1024;
     bool allow_live = false;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--cert") && i + 1 < argc) cert = argv[++i];
@@ -457,6 +450,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--control-file") && i + 1 < argc) control_file = argv[++i];
         else if (!std::strcmp(argv[i], "--control-ack") && i + 1 < argc) control_ack = argv[++i];
     }
+    if(!control_file.empty() || !control_ack.empty()) { std::cerr<<"legacy file IPC disabled; use private S5 control fd\n";return 2;}
     std::vector<std::string> configs;
     if (!worker_configs_csv.empty()) {
         std::string::size_type pos = 0;

@@ -9,3 +9,6 @@ evidence/build/
 *.dll
 *.so
 *.lib
+
+__pycache__/
+*.pyc

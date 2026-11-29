@@ -18,11 +18,18 @@
 #include <thread>
 #include <vector>
 
+#ifndef UUUCLASS_NO_SDK
 #include "bytertc_engine.h"
 #include "bytertc_room_event_handler.h"
 #include "rtc/bytertc_video_defines.h"
 #include "rtc/bytertc_video_frame.h"
+#endif
 #include "s3_wire.h"
+#ifdef __linux__
+#include <sys/prctl.h>
+#include <unistd.h>
+#include <signal.h>
+#endif
 
 namespace {
 struct Config { std::string app_id, room_id, user_id, token; int max_seconds = 0; int budget_minutes = 0; };
@@ -77,6 +84,7 @@ bool read_exact(uint8_t* data, size_t size) {
     }
     return true;
 }
+#ifndef UUUCLASS_NO_SDK
 class EngineEvents final : public bytertc::IRTCEngineEventHandler {
 public:
     void onError(int code) override { error_.store(code); std::cerr << "worker engine_error=" << code << "\n"; }
@@ -100,6 +108,7 @@ public:
     std::atomic<bool> started_{false};
     std::atomic<bool> keyframe_{false};
 };
+#endif
 } // namespace
 
 int main(int argc, char** argv) {
@@ -117,6 +126,13 @@ int main(int argc, char** argv) {
     }
     if (worker_id.empty()) { std::cerr << "worker id required\n"; return 2; }
 
+#ifdef __linux__
+    prctl(PR_SET_PDEATHSIG, SIGKILL);
+    if (getppid()==1) return 126;
+#endif
+#ifdef UUUCLASS_NO_SDK
+    if (live) { std::cerr << "SDK-free worker hard rejects live\n"; return 3; }
+#else
     Config config;
     bytertc::IRTCEngine* engine = nullptr;
     bytertc::IRTCRoom* room = nullptr;
@@ -164,6 +180,7 @@ int main(int argc, char** argv) {
             room->leaveRoom(); engine->destroyRTCEngine(); return 9;
         }
     }
+    #endif
     std::cout << "READY " << worker_id << "\n" << std::flush;
 
     uint64_t last_sequence = 0;
@@ -183,9 +200,11 @@ int main(int argc, char** argv) {
         if (!parsed.ok) { std::cerr << "worker decode: " << parsed.error << "\n"; break; }
         if (frame.type == uuuclass::s3::FrameType::Stop) { stop_received = true; break; }
         if (frame.type != uuuclass::s3::FrameType::Video) break;
+        #ifndef UUUCLASS_NO_SDK
         if (live && std::chrono::steady_clock::now() - live_started > std::chrono::seconds(config.max_seconds)) {
             std::cerr << "worker live budget exceeded\n"; live_timeout = true; break;
         }
+        #endif
         if (frame.sequence <= last_sequence) { std::cerr << "worker sequence\n"; break; }
         const auto digest = sha256(frame.payload.data(), frame.payload.size());
         if (digest != frame.sha256) { std::cerr << "worker hash mismatch\n"; break; }
@@ -195,6 +214,7 @@ int main(int argc, char** argv) {
         if (idr && (!sps || !pps)) break;
         if (!idr && !synchronized) break;
         if (idr) synchronized = true;
+        #ifndef UUUCLASS_NO_SDK
         if (live) {
             auto* owned = new uint8_t[frame.payload.size()];
             std::memcpy(owned, frame.payload.data(), frame.payload.size());
@@ -211,15 +231,21 @@ int main(int argc, char** argv) {
             if (engine->pushExternalEncodedVideoFrame(0, encoded) != 0) { encoded->release(); break; }
             encoded->release();
         }
+        #endif
         last_sequence = frame.sequence;
         if (delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
         pushed++;
         std::cout << "ACK " << frame.sequence << " " << hex(digest) << "\n" << std::flush;
+        #ifndef UUUCLASS_NO_SDK
         if (live && encoder_events.keyframe_.exchange(false)) std::cout << "KEYFRAME\n" << std::flush;
+        #endif
     }
+    #ifndef UUUCLASS_NO_SDK
     if (room) { room->publishStreamVideo(false); room->leaveRoom(); }
     if (engine) { engine->setExternalVideoEncoderEventHandler(nullptr); engine->destroyRTCEngine(); }
+    if (engine_events.error_.load() != 0) return 10;
+    #endif
     std::cerr << "worker " << worker_id << " pushed=" << pushed << "\n";
-    if (live_timeout || engine_events.error_.load() != 0 || !stop_received || pushed == 0) return 10;
+    if (live_timeout || !stop_received) return 10;
     return 0;
 }
