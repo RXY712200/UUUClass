@@ -873,6 +873,7 @@ async function save(op, queued) {
 }
 const acknowledgedChecks = new Set();
 const materialCache = new Map();
+let lastJoinPhase = "";
 async function syncMaterials(materials = []) {
   for (const material of materials) {
     if (materialCache.get(material.id)?.status === "available") continue;
@@ -959,6 +960,10 @@ async function update() {
       try {
         const info = await classroom.joinStatus();
         if ($("joinStatus")) $("joinStatus").textContent = info.message;
+        if (info.phase === "ready" && lastJoinPhase !== "ready") {
+          for (const [key, item] of materialCache) if (item.status === "failed") materialCache.delete(key);
+        }
+        lastJoinPhase = info.phase;
         if ($("pendingArchive"))
           $("pendingArchive").hidden = !(
             info.archived ||

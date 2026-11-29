@@ -186,6 +186,11 @@ class Gateway {
         this.domain.markCheckPresence(identity.id, "join");
       }
     } else {
+      if (op === "getMaterial") {
+        if (!identity) throw Error("Invalid session");
+        const material = this.domain.act("getMaterial", { ...args, id: identity.id, token: identity.token });
+        return { ok: true, material };
+      }
       if (
         op !== "state" &&
         (!identity || identity.id !== args.id || identity.token !== args.token)

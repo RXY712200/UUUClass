@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
+const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
 const { Classroom } = require("./domain.cjs");
@@ -223,12 +224,11 @@ app.whenReady().then(async () => {
   diagnostics.log("info", "app", "startup", { phase: "ready" });
   app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
     ipcMain.handle("retrieve-material", async (event, material) => {
-      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
       if (!material || typeof material.id !== "string" || typeof material.type !== "string") throw Error("Invalid material");
       const dir = path.join(app.getPath("userData"), "materials");
-      fs.mkdirSync(dir, { recursive: true });
-      const ext = ({ "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/bmp": ".bmp", "image/gif": ".gif" })[material.type] || ".bin";
-      const file = path.join(dir, material.id.replace(/[^A-Za-z0-9_-]/g, "") + ext);
+      const file = materialFile(dir, material);
       if (fs.existsSync(file)) return { ok: true, path: file, cached: true, dataUrl: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
       let payload;
       if (remoteStudent) {
@@ -246,14 +246,13 @@ app.whenReady().then(async () => {
       const image = nativeImage.createFromBuffer(bytes);
       if (image.isEmpty()) throw Error("Invalid image");
       const png = image.toPNG();
-      const temp = file + ".tmp";
-      fs.writeFileSync(temp, png);
-      fs.renameSync(temp, file);
+      const saved = saveMaterialFile(dir, material, png);
       diagnostics.log("info", "student", "material", { operation: "retrieve", ok: true });
-      return { ok: true, path: file, dataUrl: "data:image/png;base64," + png.toString("base64") };
+      return { ok: true, path: saved.path, dataUrl: "data:image/png;base64," + png.toString("base64") };
     });
     ipcMain.handle("read-local-image", async (event) => {
-      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
       const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
       if (picked.canceled || !picked.filePaths[0]) return null;
       const file = picked.filePaths[0];
