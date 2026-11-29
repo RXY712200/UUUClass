@@ -506,6 +506,7 @@ class Classroom {
       "addMaterial",
       "getMaterial",
       "windowPolicy",
+      "setVersion",
       "publish",
       "end",
       "stop",
@@ -546,6 +547,8 @@ class Classroom {
         checks: [],
         materials: [],
         windowPolicy: { global: false, onTop: false, overrides: {} },
+        teacherVersion: typeof a.teacherVersion === "string" ? a.teacherVersion.slice(0, 40) : "",
+        studentVersions: {},
         exercises: [],
       });
     } else if (op === "prepare") {
@@ -747,6 +750,13 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op === "setVersion") {
+        const version = typeof a.version === "string" ? a.version.trim().slice(0, 40) : "";
+        if (!version) return;
+        c.teacherVersion ||= "";
+        c.studentVersions ||= {};
+        if (a.studentId) c.studentVersions[a.studentId] = version;
+        else c.teacherVersion = version;
       } else if (op === "windowPolicy") {
         c.windowPolicy ||= { global: false, onTop: false, overrides: {} };
         if (a.studentId) {

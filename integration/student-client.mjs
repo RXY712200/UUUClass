@@ -212,6 +212,7 @@ export class ScopedPendingStore {
 
 export function createStudentTransportProxy({
   dataDir,
+  appVersion = "",
   limits = {},
   connectTimeoutMs = 8000,
 }) {
@@ -537,7 +538,7 @@ export function createStudentTransportProxy({
           return { ...(lastView || revokedView()), notice };
         }
         try {
-          return await send("state", { activity: activityHint });
+          return await send("state", { activity: activityHint, appVersion });
         } catch (error) {
           return { ...(lastView || revokedView()), notice: error.message };
         }
