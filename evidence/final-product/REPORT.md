@@ -284,3 +284,71 @@ rights/keys/VPS; the desktop factories do not fake a live call.
   private trial zip is not regenerated. The owner’s private 15-slot pool is not
   complete (only three AppIds), so full 15-slot and 3–5-computer acceptance
   remain external. D2 formal server-runtime work remains the separate lane.
+
+
+## Round1 unified client verification (PR33 base a70ec2de)
+
+Branch `verify/complete-product-client`; isolated from frozen PR29. Direct ordinary
+teacher and student launches were run separately from Playwright using isolated
+synthetic userData. Both opened their real BrowserWindow titles (`UUU课堂 ·
+教师端`, `UUU课堂 · 学生端`) and remained responsive. Local `npm ci` did not
+postinstall the Electron binary in this checkout; the local binary was staged
+from the existing installation for verification only. No product source change
+was needed for startup.
+
+Actual client flows exercised on this candidate:
+
+- Teacher/student join, attendance, exercise publish/submit, gallery, correction
+  and classroom end: passed (`client-round1/gui-owner.log`,
+  `client-round1/desktop-smoke.log`).
+- 120-card gallery with viewport lazy loading, representative first/last visible
+  card scrolling and 1280×720 readable fallback images: passed.
+- Distributed 1280×720 student thumbnail upload with automatic upload before any
+  explicit probe; teacher gallery reported `uploaded`, 1280×720, ~66,766 bytes:
+  `client-round1/thumbnail-auto.log`.
+- Remote student over the authenticated relay: automatic thumbnail upload,
+  receipt and no local authority; teacher revocation now shows the authoritative
+  released-session outcome, not a transient reconnect, and remote thumbnail
+  dimensions were 1280×720: `client-round1/transport.log`.
+- Native sidebar with two large submissions/review/correction preserved its
+  viewport height and resized from 782 to 594 px with the native window:
+  `client-round1/sidebar.log`.
+- Native maximize/restore and historical startup isolation:
+  `client-round1/native.log`.
+- Mandatory complete-document HTML validation, teacher/student preview toggle,
+  manual refresh recovery and visible content:
+  `client-round1/html.log`.
+- Empty versus real classroom statistics prompts and persisted decisions:
+  `client-round1/statistics.log`.
+- Synthetic remote receiver first-frame status/ACK at both the main IPC boundary
+  and the actual student preload/renderer:
+  `client-round1/remote-frame.log`, `client-round1/renderer-frame.log`.
+
+Concrete client corrections made in this round:
+
+- Gallery thumbnails now use a viewport IntersectionObserver root instead of the
+  gallery itself; the previous root made every card intersect immediately and
+  defeated lazy loading, causing the 120-card high-resolution gallery to load all
+  images at once and lose the page during the practical test.
+- Remote media watchdog no longer calls `expireTeacherAuthority()`; media
+  heartbeat expiry stops receivers but does not revoke healthy classroom
+  business authority.
+- A revoked student session now retains the authoritative released-session
+  notice when the authority immediately disconnects the socket, instead of
+  overwriting it with “正在重连”.
+- Client GUI tests now select the intended student BrowserWindow rather than
+  accidentally catching hidden thumbnail-renderer windows; the 120-card test
+  verifies representative visible 1280×720 images and the teacher fallback
+  instead of requiring every lazy image to decode.
+
+Actual owner generic application at
+`C:\Users\rxy71\.uuuclass\UUUCLASS-generic` was inspected read-only: both
+`teacher.cmd` and `student.cmd` are present, but the generic `ui.js`, `main.cjs`,
+`preview.js` and `thumbnails.cjs` hashes differ from this candidate. It was not
+refreshed because the assignment explicitly defers shared generic refresh until
+candidate composition is settled.
+
+Remaining limits: D2 server runtime/provider/SDK/VPS/RTC and full 15-slot owner
+provisioning remain external; no physical 3–5 computer trial; no installer,
+signing, deployment, manual CI, merge/tag/release, or new distribution zip. The
+shared generic application remains stale until the coordinator's single refresh.

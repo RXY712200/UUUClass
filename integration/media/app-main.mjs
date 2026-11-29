@@ -92,7 +92,7 @@ export async function installRemoteStudentMedia({ipcMain,proxy,roles,privateLive
   ipcMain.handle('media-control',(event,op)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized media caller');if(op!=='state')throw Error('Teacher broadcast authorization required');return publicView(event.sender.id);});
   const timer=setInterval(()=>{
     if(expired&&proxy.authorityAge()<1000&&proxy.info().phase==='ready')expired=false;
-    if(!expired&&proxy.authorityAge()>6000){expired=true;proxy.expireTeacherAuthority();for(const r of receivers.values())void r.stop();}
+    if(!expired&&proxy.authorityAge()>6000){expired=true;for(const r of receivers.values())void r.stop();}
   },500);timer.unref?.();
   return {
     async apply(sender,result){

@@ -45,22 +45,6 @@ const submitted = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"
     }, submitted);
     assert.equal(saved.html, submitted);
     assert.ok(saved.version >= 1);
-    const probe = await student.evaluate(async () => await classroom.uploadSubmissionThumbnail({
-      exercise: e.id,
-      version: e.submissions[id].version,
-      html: e.submissions[id].html,
-      css: e.submissions[id].css,
-      cssMode: e.submissions[id].cssMode,
-      cssFilename: e.submissions[id].cssFilename,
-    }));
-    console.log("thumbnail probe", probe);
-    await teacher.waitForTimeout(2000);
-    console.log("teacher gallery", await teacher.evaluate(() => ({
-      revision: c?.thumbnailRevision,
-      source: document.querySelector("#gallery article")?.dataset.thumbnailSource,
-      text: document.querySelector("#gallery article")?.innerText,
-      cards: document.querySelectorAll("#gallery article").length,
-    })));
     await teacher.waitForFunction(() => {
       const card = document.querySelector("#gallery article");
       return card?.dataset.thumbnailSource === "uploaded";

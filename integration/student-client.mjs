@@ -294,7 +294,10 @@ export function createStudentTransportProxy({
       socketOptions: { ca: [parsed.certificatePem] },
     });
     client.on("disconnect", () => {
-      notice = DISCONNECTED_NOTICE;
+      // A revoked session is often disconnected by the authority immediately
+      // after its sync event. Preserve the authoritative revoked notice instead
+      // of presenting it as a transient network reconnect.
+      notice = revoked ? REVOKED_NOTICE : DISCONNECTED_NOTICE;
     });
     client.on("connect_error", (event) => {
       lastError = String(event?.error?.message || event?.error || "连接失败");
