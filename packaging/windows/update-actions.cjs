@@ -63,6 +63,14 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
       return { action: "enter", notice: NOTICE_UNCONFIGURED, configured: false };
     }
     let result;
+    log({
+      action: "gate-start",
+      version: app.getVersion(),
+      role,
+      arch: process.arch,
+      feedHost: (() => { try { return new URL(feedUrl).hostname; } catch { return "invalid"; } })(),
+      configured: true,
+    });
     try {
       result = await runStartupGate({
         currentVersion: app.getVersion(),
@@ -75,7 +83,8 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
         tempDir: app.getPath("temp"),
         applyUpdate: install,
       });
-    } catch {
+    } catch (error) {
+      log({ action: "enter", reason: "exception", error: String((error && error.stack) || error) });
       result = { action: "enter", notice: NOTICE_ERROR };
     }
     log({ action: result.action, reason: result.reason || "", current: result.current === true, updated: result.updated === true, version: result.version || "", notice: result.notice || "" });
