@@ -2721,3 +2721,14 @@ After the four rounds have produced the initial complete formal candidate, the o
 This is an owner-approved distinction in release semantics and final release authorization, NOT a fifth numbered development round or permission to subdivide the four rounds. Interpret Round4 in §186 as preparation of the complete private release candidate, final documentation/rights/artifact readiness and eventual owner-authorized public release; the final owner/Codex polish may occur after the initial candidate has been produced and before the public release is authorized. The public Stable publication gate remains open until the owner confirms the corrected candidate is ready. No automatic public release, tag, AtomGit upload or nonzero Quiveld version pointer advancement on initial candidate completion. Preserve immutable already published artifacts; use appropriate versioning for actual publication. The eventual publicly released, owner-approved version is what the owner calls genuinely Stable. The precise version/tag name and Codex activation timing remain owner decisions; do not invent them.
 
 Current Round1, D1 ongoing client assignment §187 and D2 frozen PR33 per §188 unchanged. Codex is still paused for now; no immediate new task, no code change, no extra tests or external operation authorized. Fixed four-round plan and historical step counts unchanged.
+
+
+## 190. 所有者确认 — 固定跨窗口交接入口与整阶段任务分配（2026-11-29）
+
+所有者明确：此前发给中央协调者的完整接管消息是本项目长期固定、跨 AI 窗口通用的转接文本，不是为某一个窗口临时编写的。未来无论当前 ChatGPT 窗口、后续 ChatGPT 或其他 AI 接管，所有者均可原样发送同一段话，无需修改、补充最新进展或另行搬运聊天记录。固定入口为 main 分支的 PROJECT_HANDOFF.md（原始需求与交接基线）和 PROJECT_ROADMAP.md（持续更新的权威决策、任务、验收与进度），以及由其指向的实际 GitHub 源码、提交、PR、CI 和原始证据。后续窗口必须读取完整路线图，后文最新有效决策覆盖冲突的旧规定。
+
+中央协调者应沿用既有路线图的追加更新方式，及时把重要所有者决策、实际进度、验收结论、任务分配、冻结的分支及精确 SHA、剩余阻塞与接续安排记录到 main 的同一 PROJECT_ROADMAP.md；保留旧记录及追溯关系。不应随意创建独立交接文件、任务文件或新的入口，不应要求所有者在固定接管消息中添加新的链接。较长英文执行指令也优先直接写入现有路线图，由短执行指令明确指向当前阶段及对应内容。必要的工程源码、测试证据与产品文档仍可按既有工程授权存放并由路线图链接，不能成为需要所有者另行传递的隐藏接管前提。更新前核对最新 main 及现有文档，避免覆盖其他窗口的更新。路线图记录不等于实施、验收、合并或正式发布授权。
+
+任务分配以当前项目阶段及进度表中的一个完整、有限的阶段/工作包为单位，使用清楚的阶段名称和目标，不再把路线图的特殊章节符号或小节编号当作新的任务划分或逐条下达的执行目标。普通实现、自查、修复、验证和交付一并包含在同一个任务中，不拆成多个细碎任务或反复要求局部完成报告。现有阶段编号和章节编号仅保留用于历史追溯和定位。当前剩余工作严格沿用已批准的四轮整包计划（第186节），不再细分四轮；现有并行工作、验收边界和第189节初始正式版与真正公开 Stable 的区分不变。完成一轮并经独立验收后进入下一轮；真实缺陷或外部阻塞在同一轮处理，不新增阶段，也不得借简化任务分配降低实际产品要求。
+
+本次更新仅固化长期协作规则，不改变当前第一轮任务、分支所有权、项目验收状态或授权范围，不授权代码修改、合并、发布、服务调用或费用。
