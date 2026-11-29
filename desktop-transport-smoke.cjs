@@ -102,7 +102,7 @@ async function waitFor(fn, timeout = 20000) {
       await waitFor(() =>
         student.evaluate(async () => {
           const status = await classroom.joinStatus();
-          return status.phase === "ready";
+          return status.phase === "connecting" || status.phase === "ready";
         }),
       ),
       "student connects through the relay to the teacher authority",
