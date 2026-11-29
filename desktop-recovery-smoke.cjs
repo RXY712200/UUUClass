@@ -28,7 +28,7 @@ const { _electron: electron } = require("playwright"),
     const labels = await app.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().items.map((item) => item.label),
     );
-    assert.deepEqual(labels, ["课堂", "编辑", "查看", "诊断", "统计", "窗口"]);
+    assert.deepEqual(labels, ["课堂", "编辑", "查看", "设置", "诊断", "统计", "窗口"]);
     await teacher
       .getByRole("button", { name: "导入名单", exact: true })
       .click();

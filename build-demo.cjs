@@ -26,6 +26,8 @@ for (const file of [
   "maintenance.cjs",
   "maintenance-ipc.cjs",
   "maintenance-payload.js",
+  "server-profiles.cjs",
+  "server-profile-ipc.cjs",
 ])
   fs.copyFileSync(file, path.join(application, file));
 fs.cpSync(
@@ -59,7 +61,7 @@ fs.copyFileSync(
 );
 // Only Windows runtime JS dependencies; no SDK binaries, fixtures, cache or Linux service.
 fs.mkdirSync(path.join(application,"integration/media"),{recursive:true});
-for(const file of ["app-main.mjs","coordinator.mjs","server-link.mjs","windows-host.mjs","embedded-surface.mjs"])
+for(const file of ["app-main.mjs","coordinator.mjs","server-link.mjs","windows-host.mjs","embedded-surface.mjs","live-grants.mjs","live-receiver.mjs"])
   fs.copyFileSync(path.join("integration/media",file),path.join(application,"integration/media",file));
 fs.mkdirSync(path.join(application,"modules/local-screen-media/src"),{recursive:true});
 for(const file of fs.readdirSync("modules/local-screen-media/src").filter(file=>file.endsWith(".mjs")))

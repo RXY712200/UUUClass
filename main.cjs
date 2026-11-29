@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMoni
 const { createDiagnostics } = require("./diagnostics.cjs");
 const { createMaintenance } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
+const { loadStore, storePath } = require("./server-profiles.cjs");
+const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -20,6 +22,8 @@ let service, gateway, transportHost, authority, studentProxy, teacherCertificate
 let relayController = null;
 let diagnostics = null;
 let maintenance = null;
+let serverProfileStoreFile = "";
+let serverProfileStartup = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
@@ -238,6 +242,12 @@ function open(role) {
         { label: "缩小", role: "zoomOut" },
         { label: "恢复原始大小", role: "resetZoom" },
         { label: "全屏", role: "togglefullscreen" },
+      ],
+    },
+    {
+      label: "设置",
+      submenu: [
+        { label: "服务器配置…", click: () => panel("server-profile") },
       ],
     },
     {
@@ -623,8 +633,16 @@ app.whenReady().then(async () => {
   await startOwnedRelay();
   // Recovered unfinished history is not live classroom/broadcast authorization.
   if(service.s.classes.at(-1) && !service.s.classes.at(-1).ended)service.act("end");
-  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:argValue("media-config")});
+  serverProfileStoreFile = storePath(app.getPath("userData"));
+  const profileStore = loadStore(serverProfileStoreFile);
+  serverProfileStartup = profileStore.profiles.find((profile) => profile.id === profileStore.selectedId) || null;
+  // The selected profile is loaded for the teacher session and status/UI.
+  // No live media configuration is invented for an unavailable backend.
+  const mediaConfigPath = argValue("media-config");
+  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath});
   registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
+  registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "" });
+  diagnostics.log("info", "server-profile", "startup", { selected: serverProfileStartup?.id || "", mode: serverProfileStartup?.mode || "none" });
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");

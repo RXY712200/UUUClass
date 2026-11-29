@@ -1,0 +1,78 @@
+"use strict";
+// Provider-neutral server profile contract. No credentials or runtime launch.
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+
+const SCHEMA = "uuuclass.server-profile/1";
+const MODES = new Set(["volcengine-vps", "self-hosted-experimental"]);
+const EXPERIMENTAL = "实验性功能：未经真实服务器测试，不保证实际可用性。";
+const FORBIDDEN = /secret|token|password|private.?key|credential|api.?key/i;
+
+function storePath(userData) { return path.join(userData, "server-profiles.json"); }
+function publicProfile(profile) {
+  return {
+    id: profile.id, name: profile.name, mode: profile.mode,
+    endpoint: profile.endpoint || "", port: profile.port || 0,
+    route: profile.route || "", appIdPool: Array.isArray(profile.appIdPool) ? [...profile.appIdPool] : [],
+    trust: profile.trust || "",
+  };
+}
+function validateProfile(input) {
+  if (!input || typeof input !== "object") throw Error("Invalid server profile");
+  for (const key of Object.keys(input)) if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
+  if (!MODES.has(input.mode)) throw Error("Unsupported server mode");
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 80) throw Error("Server profile name required");
+  const endpoint = typeof input.endpoint === "string" ? input.endpoint.trim() : "";
+  if (endpoint) {
+    let url;
+    try { url = new URL(endpoint); } catch { throw Error("Invalid server endpoint"); }
+    if (url.protocol !== "https:" || url.username || url.password) throw Error("Server endpoint must be HTTPS without credentials");
+  }
+  const port = input.port === undefined || input.port === "" ? 0 : Number(input.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error("Invalid server port");
+  const route = typeof input.route === "string" ? input.route.trim().slice(0, 128) : "";
+  const appIdPool = Array.isArray(input.appIdPool)
+    ? [...new Set(input.appIdPool.filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)))]
+    : [];
+  const trust = typeof input.trust === "string" ? input.trust.trim().slice(0, 200) : "";
+  return {
+    id: typeof input.id === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(input.id) ? input.id : crypto.randomUUID(),
+    name, mode: input.mode, endpoint, port, route, appIdPool, trust,
+  };
+}
+function emptyStore() { return { schema: SCHEMA, selectedId: "", profiles: [] }; }
+function loadStore(file) {
+  try {
+    const value = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (value?.schema !== SCHEMA || !Array.isArray(value.profiles)) return emptyStore();
+    const profiles = [];
+    for (const item of value.profiles) { try { profiles.push(validateProfile(item)); } catch {} }
+    const selectedId = profiles.some((p) => p.id === value.selectedId) ? value.selectedId : "";
+    return { schema: SCHEMA, selectedId, profiles };
+  } catch { return emptyStore(); }
+}
+function saveStore(file, store) {
+  const profiles = store.profiles.map(validateProfile);
+  const selectedId = profiles.some((p) => p.id === store.selectedId) ? store.selectedId : "";
+  const value = { schema: SCHEMA, selectedId, profiles };
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = file + ".tmp";
+  fs.writeFileSync(temporary, JSON.stringify(value, null, 2));
+  fs.renameSync(temporary, file);
+  return value;
+}
+function readiness(profile) {
+  if (!profile) return { ready: false, mode: "", reason: "未选择服务器配置" };
+  if (profile.mode === "self-hosted-experimental")
+    return { ready: false, mode: profile.mode, experimental: true, reason: EXPERIMENTAL };
+  return {
+    ready: false, mode: profile.mode,
+    reason: "正式 Volcengine + 自有 VPS 模式尚未接入实际媒体后端；本候选仅保存配置并保持本地教学。",
+  };
+}
+function publicExport(store) {
+  return JSON.stringify({ schema: SCHEMA, selectedId: store.selectedId, profiles: store.profiles.map(publicProfile) }, null, 2);
+}
+module.exports = { SCHEMA, MODES, EXPERIMENTAL, storePath, validateProfile, loadStore, saveStore, readiness, publicExport, publicProfile };

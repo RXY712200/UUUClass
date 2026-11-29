@@ -1,0 +1,28 @@
+{
+  "branch": "integration/s6-live-readiness",
+  "providerResearchRepeated": false,
+  "startingRevision": "e23052aa4fb9bae009afddc574039f72cfce3c57",
+  "realRTCJoined": false,
+  "skipped": 0,
+  "testPasses": 1,
+  "cancelled": 0,
+  "pr": 23,
+  "dependenciesAdded": false,
+  "durationMs": 159.1501,
+  "postTestCorrections": 0,
+  "testCommand": "node --test integration/media/readiness-tests/grants.test.mjs",
+  "vpsAccess": false,
+  "sourceSha256LF": {
+    "integration/media/live-grants.mjs": "6397c7b7821afb3fcde1d324bb8076ca0a1d2e3e075c35d8a6cd170a116fba42",
+    "integration/media/readiness-tests/grants.test.mjs": "3b7bc0d8fb2e7e43fb6498a54a6ff49c3630fbfe8ad987ad2699565325daff9e"
+  },
+  "priorEvidenceUnchanged": true,
+  "liveDisabled": true,
+  "failed": 0,
+  "node": "v24.22.3",
+  "passed": 21,
+  "manualCI": false,
+  "assignment": "PROJECT_ROADMAP.md Section 128.1",
+  "roadmapRevision": "a6301209edcb4048af6f9c6e86439d488bb8431d",
+  "sharedAndNativeSourcesChanged": false
+}

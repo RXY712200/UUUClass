@@ -1,0 +1,67 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { Classroom } = require("./domain.cjs");
+const { Gateway } = require("./gateway.cjs");
+const { storePath, validateProfile, loadStore, saveStore, publicExport, readiness, EXPERIMENTAL } = require("./server-profiles.cjs");
+const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
+
+test("server profiles persist safely, reject secrets and mark backends unavailable", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-profiles-"));
+  try {
+    const file = storePath(dir);
+    assert.throws(() => validateProfile({ name: "x", mode: "volcengine-vps", token: "secret" }), /secrets/);
+    const profile = validateProfile({ name: "Operator A", mode: "volcengine-vps", endpoint: "https://media.example.test", port: 7000, route: "route-a", appIdPool: ["app-1"] });
+    assert.equal(profile.endpoint, "https://media.example.test");
+    assert.equal(readiness(profile).ready, false);
+    const experimental = validateProfile({ name: "Self host", mode: "self-hosted-experimental", endpoint: "https://self.example.test" });
+    assert.equal(readiness(experimental).experimental, true);
+    assert.equal(readiness(experimental).reason, EXPERIMENTAL);
+    saveStore(file, { schema: "uuuclass.server-profile/1", selectedId: profile.id, profiles: [profile, experimental] });
+    const loaded = loadStore(file);
+    assert.equal(loaded.selectedId, profile.id);
+    assert.equal(loaded.profiles.length, 2);
+    const exported = publicExport(loaded);
+    assert.doesNotMatch(exported, /token|secret|password/i);
+    assert.match(exported, /Operator A/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("profile IPC is teacher-only and refuses switching during an active classroom", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-profiles-ipc-"));
+  try {
+    const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    classroom.act("create", { title: "active" });
+    classroom.act("importRoster", { records: [{ id: "001", name: "a" }] });
+    const gateway = new Gateway(classroom);
+    const handlers = new Map(), roles = new Map([[1, "teacher"], [2, "student"]]);
+    registerServerProfileIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom, storeFile: storePath(dir), startupSelectedId: "" });
+    const frame = {};
+    const event = (id) => ({ senderFrame: frame, sender: { id, mainFrame: frame } });
+    const saved = handlers.get("server-profiles-save")(event(1), { name: "A", mode: "volcengine-vps", endpoint: "https://a.example.test" });
+    assert.equal(saved.profiles.length, 1);
+    assert.equal(saved.readiness.ready, false);
+    assert.throws(() => handlers.get("server-profiles-select")(event(1), saved.profiles[0].id), /结束当前课堂/);
+    assert.throws(() => handlers.get("server-profiles-status")(event(2)), /Teacher only/);
+    assert.equal(handlers.get("server-profiles-check")(event(1)).ready, false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("profile export/import is explicit, secret-free and bounded", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-profiles-bundle-"));
+  try {
+    const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    const handlers = new Map(), roles = new Map([[1, "teacher"]]);
+    registerServerProfileIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom, storeFile: storePath(dir), startupSelectedId: "" });
+    const frame = {}, event = { senderFrame: frame, sender: { id: 1, mainFrame: frame } };
+    handlers.get("server-profiles-save")(event, { name: "A", mode: "volcengine-vps", endpoint: "https://a.example.test" });
+    const exported = handlers.get("server-profiles-export")(event);
+    assert.doesNotMatch(exported, /secret|token|password/i);
+    assert.throws(() => handlers.get("server-profiles-import")(event, exported, false), /确认/);
+    const imported = handlers.get("server-profiles-import")(event, exported, true);
+    assert.equal(imported.profiles.length, 1);
+    assert.equal(imported.selectedId, "");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

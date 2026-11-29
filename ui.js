@@ -471,8 +471,95 @@ function teachingDialog(title) {
   return dialog;
 }
 let importDialog, membersDialog;
+let serverProfileDialog = null;
+async function openServerProfileDialog() {
+  if (!serverProfileDialog) {
+    serverProfileDialog = document.createElement("dialog"); serverProfileDialog.id = "serverProfileDialog";
+    const title = document.createElement("h2"); title.textContent = "服务器配置";
+    const status = document.createElement("pre"); status.id = "serverProfileStatus";
+    const name = document.createElement("input"); name.placeholder = "配置名称"; name.id = "profileName";
+    const mode = document.createElement("select"); mode.id = "profileMode";
+    for (const [value, label] of [["volcengine-vps", "Volcengine RTC + 自有 VPS/中继"], ["self-hosted-experimental", "实验性自托管分发"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label; mode.append(option);
+    }
+    const endpoint = document.createElement("input"); endpoint.placeholder = "https://服务器域名"; endpoint.id = "profileEndpoint";
+    const port = document.createElement("input"); port.type = "number"; port.placeholder = "端口"; port.id = "profilePort";
+    const route = document.createElement("input"); route.placeholder = "中继公开路由"; route.id = "profileRoute";
+    const appIds = document.createElement("input"); appIds.placeholder = "AppId 列表（逗号分隔，仅标识）"; appIds.id = "profileAppIds";
+    const note = document.createElement("p"); note.textContent = "实验性功能：未经真实服务器测试，不保证实际可用性。";
+    const list = document.createElement("pre"); list.id = "serverProfileList";
+    const choice = document.createElement("select"); choice.id = "serverProfileChoice";
+    const save = document.createElement("button"); save.textContent = "保存配置";
+    const select = document.createElement("button"); select.textContent = "选择配置";
+    const remove = document.createElement("button"); remove.textContent = "删除配置";
+    const check = document.createElement("button"); check.textContent = "连接检查";
+    const exportButton = document.createElement("button"); exportButton.textContent = "导出公开配置";
+    const importBox = document.createElement("textarea"); importBox.placeholder = "粘贴公开配置 JSON"; importBox.id = "serverProfileImport";
+    const trust = document.createElement("input"); trust.type = "checkbox"; trust.id = "serverProfileTrust";
+    const importButton = document.createElement("button"); importButton.textContent = "确认导入";
+    const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => serverProfileDialog.close();
+    let current = null;
+    async function refresh() {
+      current = await classroom.serverProfilesStatus();
+      list.textContent = current.profiles.map((p) => `${p.id === current.selectedId ? "● " : "  "}${p.name} · ${p.mode} · ${p.endpoint || "未填写"} · ${p.readiness?.ready ? "就绪" : "未就绪"}`).join("\n") || "暂无配置";
+      status.textContent = JSON.stringify(current.readiness, null, 2) + (current.restartRequired ? "\n修改需重启应用或结束当前课堂后生效。" : "");
+    }
+    save.onclick = async () => {
+      try {
+        await classroom.saveServerProfile({
+          id: current?.profiles.find((p) => p.name === name.value)?.id,
+          name: name.value, mode: mode.value, endpoint: endpoint.value,
+          port: port.value ? Number(port.value) : 0, route: route.value,
+          appIdPool: appIds.value.split(",").map((s) => s.trim()).filter(Boolean),
+        });
+        await refresh();
+      } catch (error) { status.textContent = error.message; }
+    };
+    select.onclick = async () => {
+      try {
+        const target = current.profiles.find((p) => p.id === choice.value) || current.profiles[0];
+        if (!target) throw Error("请先保存配置");
+        await classroom.selectServerProfile(target.id);
+        await refresh();
+      } catch (error) { status.textContent = error.message; }
+    };
+    remove.onclick = async () => {
+      try { if (choice.value) await classroom.deleteServerProfile(choice.value); await refresh(); }
+      catch (error) { status.textContent = error.message; }
+    };
+    check.onclick = async () => { try { status.textContent = JSON.stringify(await classroom.checkServerProfile(), null, 2); } catch (error) { status.textContent = error.message; } };
+    exportButton.onclick = async () => { importBox.value = await classroom.exportServerProfiles(); };
+    importButton.onclick = async () => {
+      try { await classroom.importServerProfiles(importBox.value, trust.checked); await refresh(); }
+      catch (error) { status.textContent = error.message; }
+    };
+    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, save, select, remove, check, exportButton, importBox, trust, "我确认导入内容可信", importButton, close);
+    document.body.append(serverProfileDialog);
+  }
+  serverProfileDialog.showModal();
+  await refreshServerProfileDialog(serverProfileDialog);
+}
+async function refreshServerProfileDialog(dialog) {
+  const data = await classroom.serverProfilesStatus();
+  const list = dialog.querySelector("#serverProfileList");
+  if (list) list.textContent = data.profiles.map((p) => `${p.id === data.selectedId ? "● " : "  "}${p.name} · ${p.mode} · ${p.endpoint || "未填写"}`).join("\n") || "暂无配置";
+  const choice = dialog.querySelector("#serverProfileChoice");
+  if (choice) {
+    choice.replaceChildren();
+    for (const profile of data.profiles) {
+      const option = document.createElement("option");
+      option.value = profile.id;
+      option.textContent = profile.name + " · " + profile.mode;
+      option.selected = profile.id === data.selectedId;
+      choice.append(option);
+    }
+  }
+  const status = dialog.querySelector("#serverProfileStatus");
+  if (status) status.textContent = JSON.stringify(data.readiness, null, 2) + (data.restartRequired ? "\n修改需重启应用或结束当前课堂后生效。" : "");
+}
 function showTeachingPanel(name) {
   if (!teacher) return;
+  if (name === "server-profile") return openServerProfileDialog();
   const dialog = name === "import" ? importDialog : membersDialog;
   if (name === "members") renderMembers();
   if (dialog && !dialog.open) dialog.showModal();
