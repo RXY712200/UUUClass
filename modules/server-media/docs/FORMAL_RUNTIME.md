@@ -61,6 +61,8 @@ and `localStopped === true`; otherwise the grant/reservation remains uncertain.
 Renewal accepts an issued or already-claimed receiver grant, retires it only
 with a local-stop proof, then issues a new grant/token with a fresh issuance
 identity (break-before-make); no silent extension and no rejoin of a banned UID.
+The Scheduler grant bind uses the actual worker AppId (not the worker id); the
+formal 15-slot fixture exercises the real Scheduler/SQLite with advancing clock.
 The Scheduler allocates a fresh bounded viewer reservation/charge for the
 renewal (`renewal:true`), using the request's bounded `fromMs` as the charge
 start so JS-origin timestamps are accepted; the old charge/grant must already

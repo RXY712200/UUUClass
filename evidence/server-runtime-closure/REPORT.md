@@ -121,3 +121,10 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - stop during preparing cancels pending start; finish/loss clears assignments; claim/issue/renew check the exact assignment worker/generation; no viewer grant without a publisher stream.
 - Active lease uses the native-returned lease expiry when present (default bounded 6 s), and grants are capped by the active lease.
 - JS focused 18/18 (formal 14 + cross-language 4), Python 42 (40 pass/2 skip). A formal 15-slot advancing-clock fixture is still not provided; the accepted cross-language SQLite renewal fixture remains non-formal/fixed-clock, so that specific integrated fixture requirement remains open.
+
+## §174 heartbeat/grant separation and formal fixture
+
+- Causal initial-grant defect: Scheduler.grant_request passed the worker id as the ledger AppId (`grant_bind(q,charge,w['id'],...)`), so every formal grant refused. It now passes `w['app']['app_id']`; both initial and renewal binds are corrected.
+- The 6 s native liveness lease is separate from the fixed approved broadcast deadline: Linux start returns `leaseExpiresAt` (liveness) and `broadcastDeadlineMs` (config seconds); the Scheduler emits assignment `deadlineEpochMs`; grants are bounded by the broadcast deadline and reserved allowance, not the heartbeat. Heartbeat renew extends only liveness; no rolling of the approved session end.
+- Restored formal 15-slot real Scheduler/SQLite fixture with advancing clock: initial grant, claim, retirement, renewal with new charge/UID, charges≥2, old retired/new reserved. Failing diagnostics retained during development; test now passes and is not deleted.
+- JS focused 18/18; formal test adds a fifth readiness test -> 19/19. Python 42 (40 pass/2 skip).

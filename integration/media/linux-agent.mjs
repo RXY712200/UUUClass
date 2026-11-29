@@ -57,7 +57,7 @@ export class LinuxMediaAgent extends EventEmitter {
     if(e.event==='workerStartFailed')this.workers.delete(e.worker);
     if(e.event==='workerRetired')this.workers.delete(e.worker);
     if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')){
-      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',leaseExpiresAt:Date.now()+6000,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
+      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',leaseExpiresAt:Date.now()+6000,broadcastDeadlineMs:Date.now()+Math.max(10,Number(this.config.seconds)||60)*1000,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
       this.ready=null;
     }
     if(e.event==='authorityReceipt'){

@@ -70,6 +70,7 @@ class FormalPoolRuntime {
     this.workers = new Set();
     this.assignments = new Map();
     this.pendingStart = null;
+    this.broadcastDeadlineMs = null;
     this.credentialDir = null;
     this.materialized = null;
     this.runtimeVersion = "uuuclass.media-host/2";
@@ -84,6 +85,7 @@ class FormalPoolRuntime {
             workerGeneration: data.workerGeneration,
             generation: data.generation,
             leaseEndsAt: data.leaseEndsAt,
+            deadlineEpochMs: data.deadlineEpochMs,
           });
         }
         if (data?.event === "mediaReleased" && typeof data.viewer === "string") this.assignments.delete(data.viewer);
@@ -263,8 +265,11 @@ class FormalPoolRuntime {
         generation: scope.generation,
         expiresAtMs: Number.isSafeInteger(result.leaseExpiresAt)
           ? result.leaseExpiresAt
-          : this.now() + Math.min(body.leaseMs || this.leaseMs, 6000),
+          : this.now() + 6000,
       };
+      this.broadcastDeadlineMs = Number.isSafeInteger(result.broadcastDeadlineMs)
+        ? result.broadcastDeadlineMs
+        : this.now() + Math.min(body.leaseMs || this.leaseMs, 3600000);
       this.scopeState = "active";
     } catch (error) {
       if (this.pendingStart === pending) {
@@ -355,6 +360,10 @@ class FormalPoolRuntime {
     if (!binding || typeof binding !== "object") throw new Error("Grant binding required");
     const active = this.#assertCurrent(binding);
     if (!["viewer", "publisher"].includes(body.role)) throw new Error("Grant role required");
+    const assignmentForDeadline = this.assignments.get(binding.participantId);
+    const broadcastDeadlineMs = assignmentForDeadline?.deadlineEpochMs || this.broadcastDeadlineMs;
+    if (!Number.isSafeInteger(broadcastDeadlineMs) || broadcastDeadlineMs <= this.now() + 3000)
+      throw new Error("Approved broadcast deadline unavailable/expired");
     let appId = body.appId;
     let workerId = body.workerId;
     if (body.role === "viewer") {
@@ -394,7 +403,7 @@ class FormalPoolRuntime {
       classroomActive: true,
       broadcastActive: true,
       teacherApproved: true,
-      authorityUntilMs: Math.min(body.authorityUntilMs, active.expiresAtMs),
+      authorityUntilMs: Math.min(body.authorityUntilMs, broadcastDeadlineMs),
       renewal: body.renewal === true,
       isCurrent,
     });

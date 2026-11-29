@@ -169,14 +169,14 @@ class Scheduler:
             if self.ledger.grant_state(charge)!='retired':return False
             newop=uuid.uuid4().hex
             if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):return False
-            bound=self.ledger.grant_bind(q,newop,w['id'],role,w['id'],b)
+            bound=self.ledger.grant_bind(q,newop,w['app']['app_id'],role,w['id'],b)
             if not bound:
                 self.ledger.commit(w['app']['app_id'],newop,uncertain=True)
                 self.provider_blocked.add(w['app']['app_id'])
                 return False
             v['reservation']=newop
             return bound
-        return self.ledger.grant_bind(q,charge,w['id'],role,w['id'],b) or False
+        return self.ledger.grant_bind(q,charge,w['app']['app_id'],role,w['id'],b) or False
     def _release(self,v,reason):
         self.ledger.commit(v['app'],v['reservation'],uncertain=v.get('leave_uncertain',False))
         del self.viewers[v['viewer']]
@@ -193,7 +193,7 @@ class Scheduler:
             self.event('allowanceRefused',app=a['app_id'],kind='viewer'); return False
         data=dict(v,worker=w['id'],app=a['app_id'],reservation=op,state='assigned',protected=False)
         self.viewers[v['viewer']]=data; self.demands.pop(v['viewer'],None)
-        self.event('mediaAssignment',viewer=v['viewer'],worker=w['id'],appId=a['app_id'],generation=v['generation'],workerGeneration=w['generation'],leaseEndsAt=self.deadline)
+        self.event('mediaAssignment',viewer=v['viewer'],worker=w['id'],appId=a['app_id'],generation=v['generation'],workerGeneration=w['generation'],leaseEndsAt=self.deadline,remainingMs=max(0,int((self.deadline-self.clock())*1000)),deadlineEpochMs=int((self.wall()+max(0,self.deadline-self.clock()))*1000))
         return True
     def _finish(self):
         if not self.pending or not self.pending[0].done(): return
