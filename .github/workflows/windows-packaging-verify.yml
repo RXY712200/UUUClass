@@ -48,7 +48,7 @@ jobs:
         run: node packaging/windows/tooling/node_modules/electron/install.js
 
       - name: Updater unit tests
-        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs
+        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs packaging/windows/update-lifecycle.test.cjs packaging/windows/entry.test.cjs
 
       - name: Staging closure (canonical build-demo stageApplication)
         shell: powershell
@@ -57,6 +57,7 @@ jobs:
           $env:UUUCLASS_ROLE = "${{ matrix.role }}"
           $env:UUUCLASS_VERSION = "${{ inputs.version }}"
           ./packaging/windows/build-installer.ps1 -Role ${{ matrix.role }} -Version "${{ inputs.version }}" -StageOnly
+          if ($LASTEXITCODE -ne 0) { throw "staging failed" }
           node packaging/windows/staging-check.cjs
           if ($LASTEXITCODE -ne 0) { throw "staging closure check failed" }
 
@@ -65,6 +66,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           ./packaging/windows/build-installer.ps1 -Role ${{ matrix.role }} -Version "${{ inputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "current installer build failed" }
 
       - name: Install current version into an isolated directory
         shell: powershell
@@ -92,7 +94,7 @@ jobs:
           }
           @{ marker = "uuuclass-verify"; role = $role } | ConvertTo-Json |
             Set-Content -Path "$userData\verify-marker.json" -Encoding utf8
-          $proc = Start-Process -FilePath $exe -ArgumentList '"--user-data-dir=' + $userData + '"' -PassThru
+          $proc = Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="' + $userData + '"') -PassThru
           $deadline = (Get-Date).AddSeconds(60)
           $window = ""
           while ((Get-Date) -lt $deadline) {
@@ -104,6 +106,10 @@ jobs:
           }
           if (-not $window) { throw "$role application did not create a window" }
           Write-Output "window-title=$window"
+          $diag = "$userData\logs\diagnostics.log"
+          if (-not (Test-Path $diag)) { throw "no app diagnostics log after launch" }
+          if (-not (Select-String -Path $diag -Pattern ('"role":"' + $role + '"') -Quiet)) { throw "diagnostics role mismatch" }
+          if (-not (Select-String -Path $diag -Pattern ('"version":"' + "${{ inputs.version }}" + '"') -Quiet)) { throw "diagnostics version mismatch" }
           Stop-Process -Id $proc.Id -Force
           Start-Sleep -Seconds 2
 
@@ -114,6 +120,7 @@ jobs:
           $role = "${{ matrix.role }}"
           $port = if ($role -eq "teacher") { 8443 } else { 8444 }
           ./packaging/windows/build-installer.ps1 -Role $role -Version "${{ inputs.target_version }}"
+          if ($LASTEXITCODE -ne 0) { throw "target installer build failed" }
           $feed = "C:\uuu-verify\$role\feed"
           New-Item -ItemType Directory -Force -Path $feed | Out-Null
           $artifact = (Get-ChildItem dist/windows/*${{ inputs.target_version }}*$role*.exe | Select-Object -First 1).FullName
@@ -175,9 +182,14 @@ jobs:
               node packaging/windows/check-teaching-record.cjs --file "$userData\classroom.json" --expected "C:\uuu-verify\$role\expected.json"
               if ($LASTEXITCODE -ne 0) { throw "teaching record check failed" }
             }
+            $roleMarker = Get-Content "$userData\packaged-role.json" -Raw | ConvertFrom-Json
+            if ($roleMarker.role -ne $role) { throw "packaged role marker mismatch: $($roleMarker.role)" }
+            if ($roleMarker.userData -ne $userData) { throw "packaged user-data marker mismatch" }
             $marker = Get-Content "$userData\verify-marker.json" -Raw | ConvertFrom-Json
             if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
-            Write-Output "data-preserved=true"
+            $diag = "$userData\logs\diagnostics.log"
+            if (-not (Select-String -Path $diag -Pattern ('"version":"' + "${{ inputs.target_version }}" + '"') -Quiet)) { throw "relaunched diagnostics version mismatch" }
+            Write-Output "data-preserved=true role=$($roleMarker.role)"
             if (Test-Path $updateLog) { Copy-Item $updateLog "C:\uuu-verify\$role\update.log" -Force }
             if (Test-Path $installLog) { Copy-Item $installLog "C:\uuu-verify\$role\install.log" -Force }
           } catch {
@@ -190,6 +202,10 @@ jobs:
             if (Test-Path $feedLog) { Write-Output "--- feed log ---"; Get-Content $feedLog }
             $after = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/latest.json")
             Write-Output "feed-http-after=$after"
+            $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
+            $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+            if (Test-Path $updateLog) { Copy-Item $updateLog "C:\uuu-verify\$role\update.log" -Force }
+            if (Test-Path $installLog) { Copy-Item $installLog "C:\uuu-verify\$role\install.log" -Force }
             throw
           } finally {
             if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
@@ -225,6 +241,61 @@ jobs:
           path: |
             C:\uuu-verify\${{ matrix.role }}\feed\server.log
             C:\uuu-verify\${{ matrix.role }}\install.log
+            C:\uuu-verify\${{ matrix.role }}\update.log
             C:\uuu-verify\${{ matrix.role }}\user data\verify-marker.json
+            C:\uuu-verify\${{ matrix.role }}\user data\packaged-role.json
             C:\uuu-verify\${{ matrix.role }}\expected.json
           if-no-files-found: ignore
+
+  role-isolation:
+    # Same-machine coexistence: both packaged roles installed and running
+    # together with distinct identities, user-data directories and windows.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      UUUCLASS_TEST_NO_DIALOG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: npm ci --no-audit --no-fund --prefix packaging/windows/tooling
+      - run: node packaging/windows/tooling/node_modules/electron/install.js
+      - name: Build both role installers
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./packaging/windows/build-installer.ps1 -Role teacher -Version "${{ inputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "teacher build failed" }
+          ./packaging/windows/build-installer.ps1 -Role student -Version "${{ inputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "student build failed" }
+      - name: Install and launch both roles together
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($role in @("teacher", "student")) {
+            $installer = (Get-ChildItem dist/windows/*${{ inputs.version }}*$role*.exe | Select-Object -First 1).FullName
+            New-Item -ItemType Directory -Force -Path "C:\uuu-verify\$role\app dir", "C:\uuu-verify\$role\user data" | Out-Null
+            $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\uuu-verify\$role\app dir" -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "$role installer exited $($install.ExitCode)" }
+          }
+          $teacher = Start-Process -FilePath "C:\uuu-verify\teacher\app dir\UUUCLASS-Teacher.exe" -ArgumentList ('--user-data-dir="C:\uuu-verify\teacher\user data"') -PassThru
+          $student = Start-Process -FilePath "C:\uuu-verify\student\app dir\UUUCLASS-Student.exe" -ArgumentList ('--user-data-dir="C:\uuu-verify\student\user data"') -PassThru
+          Start-Sleep -Seconds 12
+          $teacher.Refresh(); $student.Refresh()
+          if ($teacher.HasExited) { throw "teacher exited" }
+          if ($student.HasExited) { throw "student exited" }
+          if ($teacher.Id -eq $student.Id) { throw "roles share a process id" }
+          foreach ($pair in @(@("teacher", $teacher.Id), @("student", $student.Id))) {
+            $role = $pair[0]; $pidValue = $pair[1]
+            $marker = Get-Content "C:\uuu-verify\$role\user data\packaged-role.json" -Raw | ConvertFrom-Json
+            if ($marker.role -ne $role) { throw "$role role marker mismatch" }
+            $diag = "C:\uuu-verify\$role\user data\logs\diagnostics.log"
+            if (-not (Select-String -Path $diag -Pattern ('"role":"' + $role + '"') -Quiet)) { throw "$role diagnostics mismatch" }
+            if (-not (Get-Process -Id $pidValue).MainWindowTitle) { throw "$role has no window" }
+          }
+          Write-Output "role-isolation=ok"
+          Stop-Process -Id $teacher.Id -Force
+          Stop-Process -Id $student.Id -Force

@@ -1,46 +1,59 @@
 "use strict";
-// Packaged entrypoint: single instance, one bounded startup update attempt,
-// then the intact application. Manual check is available from the app menu.
-const { app, dialog, BrowserWindow, Menu, MenuItem } = require("electron");
+// Packaged entrypoint: fixed packaged role, explicit role-scoped user data,
+// one bounded startup update attempt, then the intact application.
+const fs = require("node:fs");
+const path = require("node:path");
+const { app, dialog, BrowserWindow, globalShortcut } = require("electron");
 const { createUpdateActions } = require("./update-actions.cjs");
+const { createUpdateLifecycle } = require("./update-lifecycle.cjs");
 const pkg = require("./package.json");
 
-const role = pkg.role || process.env.UUUCLASS_ROLE || "teacher";
-// Main resolves the explicit role from --role= or this environment variable;
-// the packaged student must start in the accepted remote-student role, never
-// the local teacher/demo authority.
-process.env.UUUCLASS_ROLE = role;
-const actions = createUpdateActions({ app, dialog, role, dir: __dirname });
+const ROLE = pkg.role === "student" ? "student" : "teacher";
+
+// The package owns the role. Remove any conflicting --role argument and pin the
+// environment value so neither argv nor a caller environment can switch it.
+process.argv = process.argv.filter((value) => !/^--role(?:=|$)/.test(value));
+process.argv.push("--role=" + ROLE);
+process.env.UUUCLASS_ROLE = ROLE;
+// Lets shared main skip its duplicate single-instance bootstrap (see D1-HOOKS.md).
+process.env.UUUCLASS_PACKAGED_ENTRY = "1";
+
+// Explicit, stable, role-scoped user data before the single-instance lock and
+// the update gate. An explicitly authorized test directory may override it.
+function resolveUserData() {
+  const override = process.env.UUUCLASS_TEST_USER_DATA || "";
+  if (override) return override;
+  const argument = process.argv.find((value) => value.startsWith("--user-data-dir="));
+  if (argument) return argument.slice("--user-data-dir=".length);
+  const base = app.getPath("appData");
+  return path.join(base, ROLE === "teacher" ? "uuuclass-teacher" : "uuuclass-student");
+}
+const USER_DATA = resolveUserData();
+app.setPath("userData", USER_DATA);
+try {
+  fs.mkdirSync(USER_DATA, { recursive: true });
+} catch {}
+
+const actions = createUpdateActions({ app, dialog, role: ROLE, dir: __dirname });
+// Manual check state is shared by the packaged accelerator and, once D1
+// integrates the hook, the product menu item. Single-flight, truthful notice.
+const updates = createUpdateLifecycle({ app, dialog, role: ROLE, dir: __dirname });
+
+function writeRoleMarker() {
+  try {
+    fs.writeFileSync(
+      path.join(USER_DATA, "packaged-role.json"),
+      JSON.stringify({ role: ROLE, version: app.getVersion(), userData: USER_DATA }),
+    );
+  } catch {}
+}
 
 function enterApp() {
-  process.argv.push(role);
   require("./main.original.cjs");
-  // Manual update entry: the product menu is owned by main.cjs, so the packaged
-  // layer appends a small Help item afterwards. D1 can replace this with a
-  // first-class menu hook; no shared product source is edited here.
-  setTimeout(() => {
-    try {
-      const menu = Menu.getApplicationMenu();
-      if (!menu || menu.items.some((item) => item.label === "帮助")) return;
-      menu.append(
-        new MenuItem({
-          label: "帮助",
-          submenu: [
-            {
-              label: "检查更新…",
-              click: () => {
-                actions.check({ manual: true }).catch(() => {});
-              },
-            },
-          ],
-        }),
-      );
-    } catch {}
-  }, 1500);
 }
 
 if (!app.requestSingleInstanceLock()) {
-  // A second launch must not run a second update attempt; just exit.
+  // One bootstrap owner: a second launch never runs another update attempt.
   app.quit();
 } else {
   app.on("second-instance", () => {
@@ -54,6 +67,12 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
+      writeRoleMarker();
+      try {
+        globalShortcut.register("CommandOrControl+Alt+U", () => {
+          updates.checkManual().catch(() => {});
+        });
+      } catch {}
       let result;
       try {
         result = await actions.check({ manual: false });
@@ -74,6 +93,7 @@ if (!app.requestSingleInstanceLock()) {
       enterApp();
     })
     .catch(async () => {
+      writeRoleMarker();
       if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
         try {
           await dialog.showMessageBox({
@@ -86,4 +106,9 @@ if (!app.requestSingleInstanceLock()) {
       }
       enterApp();
     });
+  app.on("will-quit", () => {
+    try {
+      globalShortcut.unregisterAll();
+    } catch {}
+  });
 }

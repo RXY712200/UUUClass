@@ -62,9 +62,9 @@ runtime.
 
 ## Update path
 
-Startup runs one bounded, fail-open check; a manual "帮助 → 检查更新…" item is
-appended by the packaged entry after the product menu loads (D1 may provide a
-first-class menu hook instead). The full package is verified against the pinned
+Startup runs one bounded, fail-open check. A manual check is available through
+the packaged accelerator Ctrl+Alt+U; D1 adds the menu item with the small
+documented hook in D1-HOOKS.md (the entry no longer mutates menus on a timer). The full package is verified against the pinned
 Ed25519 manifest (role, arch, version, size, SHA-512), streamed to a temp file,
 and handed to a per-attempt PowerShell helper: it waits for the committed go
 signal and the original process exit, runs the NSIS installer without a shell,
@@ -75,6 +75,16 @@ attempt ids; after handoff they are logged and never start an unverified build.
 No rollback engine. Committed/cancelled attempt directories are retained for
 diagnostics; only never-started leftovers older than a day are pruned.
 
+## Role/data isolation
+
+The packaged entry fixes the role from the package, strips conflicting --role
+arguments, pins UUUCLASS_ROLE, and sets a role-scoped user data directory before
+the single-instance lock and update gate; an explicit --user-data-dir or
+UUUCLASS_TEST_USER_DATA override is preserved for tests. The entry writes
+packaged-role.json (role/version/data dir) and the app writes its role/version
+diagnostics under the same directory, so verification can prove the actual role
+on disk.
+
 ## Verification workflow
 
 `.github/workflows/windows-packaging-verify.yml` is `workflow_dispatch` only and
@@ -82,9 +92,11 @@ has not been run for this candidate. It builds both roles, installs the current
 version silently, launches the role window, seeds isolated data (teacher:
 classroom/roster/attendance/submission; student: marker), serves a disposable
 loopback signed feed with one failing mirror, applies the full-package update,
-and requires a distinct relaunched role window, the target version, the seeded
-record/marker, spaced install/user-data paths, the initial installer exit code,
-and bounded update/install logs. It must be run only after the final composed
+and requires a distinct relaunched role window, the target version, the role
+marker and diagnostics, the seeded record/marker, spaced install/user-data paths,
+the initial installer exit code, and bounded update/install logs. A second
+manual-only job installs and launches both roles together to show same-machine
+identity/data isolation. It must be run only after the final composed
 donor is frozen and with separate owner authorization.
 
 ## Limits

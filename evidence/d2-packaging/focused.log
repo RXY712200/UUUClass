@@ -1,28 +1,34 @@
-✔ the installed-app gate reaches and verifies a loopback feed (90.3953ms)
-✔ a failed metadata request is classified honestly in the gate result (1.8712ms)
-✔ no helper file is accidentally discovered as a test (0.2107ms)
-✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6272ms)
-✔ equal and newer-local versions enter without downgrade (2.2898ms)
-✔ newer signed artifact verifies, streams to disk and requests restart (6.5545ms)
-✔ offline and malformed metadata show notice and enter (0.9234ms)
-✔ tampered manifest, wrong role, wrong origin and hash fail open (1.6848ms)
-✔ first mirror failure falls back to second full package (0.9672ms)
-✔ mirror probes are bounded (0.6034ms)
-✔ transfer deadline aborts a stalled mirror and fails open (55.9412ms)
-✔ manual check reports the current version explicitly (0.7711ms)
-✔ failed apply preserves intact app and enters (1.7438ms)
-✔ the handoff config keeps native paths, filtered arguments and attempt markers (0.8637ms)
-✔ the helper script implements the bounded, shell-free, attempt-labeled protocol (0.188ms)
-✔ an attempt commits its own private directory only (107.0832ms)
-✔ simultaneous attempts keep separate markers and cannot consume each other (118.7887ms)
-✔ a cancelled attempt cannot be recommitted and a retry is independent (202.4273ms)
-✔ pruning removes only abandoned old attempts and keeps committed ones (4.074ms)
-✔ readiness waiting handles early exits and does not resolve after failure (42.1894ms)
-ℹ tests 20
+✔ the packaged role cannot be overridden by conflicting argv or env (59.0565ms)
+✔ the default user data directory is role-scoped before bootstrap (51.7301ms)
+✔ an explicit --user-data-dir test override is preserved (47.1484ms)
+✔ the installed-app gate reaches and verifies a loopback feed (91.1485ms)
+✔ a failed metadata request is classified honestly in the gate result (2.1448ms)
+✔ no helper file is accidentally discovered as a test (0.2276ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6419ms)
+✔ equal and newer-local versions enter without downgrade (2.2766ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (6.674ms)
+✔ offline and malformed metadata show notice and enter (1.0326ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5421ms)
+✔ first mirror failure falls back to second full package (1.1254ms)
+✔ mirror probes are bounded (0.6319ms)
+✔ transfer deadline aborts a stalled mirror and fails open (60.956ms)
+✔ manual check reports the current version explicitly (0.6588ms)
+✔ failed apply preserves intact app and enters (1.5676ms)
+✔ the handoff config keeps native paths, filtered arguments and attempt markers (0.8877ms)
+✔ the helper script implements the bounded, shell-free, attempt-labeled protocol (0.2044ms)
+✔ an attempt commits its own private directory only (114.2917ms)
+✔ simultaneous attempts keep separate markers and cannot consume each other (108.5188ms)
+✔ a cancelled attempt cannot be recommitted and a retry is independent (191.6944ms)
+✔ pruning removes only abandoned old attempts and keeps committed ones (4.1788ms)
+✔ readiness waiting handles early exits and does not resolve after failure (44.0616ms)
+✔ manual checks are single-flight and honest about busy/current/failure (1.7234ms)
+✔ a failing check reports an error notice instead of throwing (0.2843ms)
+✔ the menu item delegates to the same single-flight check (19.8863ms)
+ℹ tests 26
 ℹ suites 0
-ℹ pass 20
+ℹ pass 26
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 537.4533
+ℹ duration_ms 529.1777

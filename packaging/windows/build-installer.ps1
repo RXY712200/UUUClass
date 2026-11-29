@@ -15,6 +15,7 @@ $env:UUUCLASS_PRODUCT = if ($Role -eq "teacher") { "UUUCLASS Teacher" } else { "
 $env:UUUCLASS_APP_ID = "com.uuuclass.$Role"
 $product = if ($Role -eq "teacher") { "UUUCLASS-Teacher" } else { "UUUCLASS-Student" }
 node (Join-Path $here "stage-app.cjs")
+if ($LASTEXITCODE -ne 0) { throw "application staging failed with exit code $LASTEXITCODE" }
 if ($StageOnly) { exit 0 }
 Push-Location $root
 try {

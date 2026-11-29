@@ -48,5 +48,14 @@ role manifest, version marker, embedded update config).
 5. Update signing key, production host/DNS, mirrors and Authenticode decision are
    external owner inputs; the update gate refuses unsigned manifests.
 
+## Final composition note
+
+Once the final D1 donor is frozen, packaging stages it through the shared
+contract automatically (including grant/maintenance modules added there). The
+selected teacher classroom profile is stored under the role-scoped user data
+(schema owned by D1); the updater relaunches with the same --user-data-dir, so
+the profile persists across an in-place update. Native SDK/frp remain externally
+provisioned until rights are cleared; no runtime redistribution claim is made.
+
 Final runtime dependency manifest must supersede this inventory once the final
 composed donor and the authorised installer trial exist.

@@ -97,6 +97,43 @@ not the installers.
   logs bounded diagnostics; there is no rollback engine, so an operator should
   reinstall the last known-good package if a post-handoff failure is observed.
 
+## Formal operator provisioning (owner-owned)
+
+This is the planned production shape, not a provisioned environment. No host,
+account, key or credential is included.
+
+- **Provider and host**: owner-owned Volcengine account plus an owner-provisioned
+  VPS (Ubuntu 24.04 x86-64) running the server-side components. Classroom media
+  and relay services are operator infrastructure, never bundled credentials.
+- **Independent classroom AppId pool and server key/allowance**: the owner
+  provisions a Volcengine AppId pool independent from any other product, a
+  server-side key held on the VPS, and the allowance/egress budget. The desktop
+  client receives only the short-lived role-scoped grant the server issues; no
+  AppId secret or provider token is embedded in the installer.
+- **Classroom profile import and teacher-side selection**: the public classroom
+  profile (relay endpoint, trust bundle, classroom identity) is imported by the
+  teacher and selected per classroom. This is a separate artifact from the
+  signed software update feed below; a profile update never changes installed
+  binaries, and a software update never overwrites a selected classroom profile.
+  D1 owns the profile schema and UI; packaging only preserves the role-scoped
+  user data across upgrades. The selected teacher profile must persist across an
+  in-place update: the updater relaunches with the same --user-data-dir and never
+  overwrites profile files.
+- **Experimental self-hosted relay mode**: if offered, it must be labelled
+  "实验性功能：未经真实服务器测试，不保证实际可用性。" and never replaces the
+  formal mode trust or update feed.
+- **Native resources remain external**: Volcengine RTC SDK binaries, FFmpeg and
+  frp are provisioned outside the installer until redistribution rights are
+  cleared; the shipped build contains no native media SDK and no live-media
+  readiness claim.
+
+## Update feed vs classroom profile
+
+| Artifact | Purpose | Trust |
+|---|---|---|
+| Signed latest.json + installer per role | public software update | Ed25519 pinned key, HTTPS host allowlist, size/SHA-512 |
+| Classroom profile (D1) | relay endpoint, teacher trust bundle, classroom identity | teacher-provided, verified at join; imported/selected, never auto-replaced by an update |
+
 ## Remaining owner inputs
 
 - Approved AppIds/account allocation, update host and mirror DNS, Ed25519 key

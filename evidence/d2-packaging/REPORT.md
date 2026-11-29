@@ -17,14 +17,20 @@ product source was taken from the provisional PR9 branch).
 | Deployable operator configuration, feed/manifest/mirror/key contract | done (template) | `DEPLOYMENT.md` |
 | Runtime/notice manifest reusing D5/PR17 inventory | done | `RUNTIME-MANIFEST.md` |
 | Teacher AND student installer/update verification workflow, manual only | prepared, not run | `.github/workflows/windows-packaging-verify.yml` (YAML validated, dispatch only) |
+| Role/version diagnostics + role marker verification, failure/success log collection | prepared | workflow steps |
 | Staging closure check | done | `staging-check.cjs` |
-| Focused updater tests | 20/20 pass, 537 ms | `focused.log` |
+| Packaged entry startup fixture (Electron double): role pinning, argv/env override refusal, role-scoped user data before lock, marker | done | `entry.test.cjs` |
+| Manual update lifecycle: single-flight, busy refusal, truthful notice/error, menu item | done | `update-lifecycle.test.cjs`, `D1-HOOKS.md` |
+| Same-machine role isolation job prepared | done (not run) | workflow job `role-isolation` |
+| Focused tests | 26/26 pass, 529 ms | `focused.log` |
 
 ## Actual vs simulated
 
 - Staging and closure checks actually ran for both roles in this checkout.
-- Updater tests are simulated process/file doubles plus a real loopback signed
-  feed; the PowerShell helper and NSIS installer were **not** executed.
+- Updater and entry tests are simulated process/file doubles plus a real loopback
+  signed feed; the PowerShell helper, Electron and NSIS installer were **not**
+  executed. Entry tests run the real packaged entry against a labeled Electron
+  double; no GUI result is claimed.
 - The verification workflow was not run; no installer was built for this
   candidate.
 

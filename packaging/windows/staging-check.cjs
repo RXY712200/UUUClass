@@ -18,6 +18,7 @@ for (const file of [
   "update-gate.cjs",
   "update-actions.cjs",
   "update-handoff.cjs",
+  "update-lifecycle.cjs",
   "preload.cjs",
   "index.html",
   "desktop.css",

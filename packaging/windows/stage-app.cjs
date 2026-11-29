@@ -21,7 +21,7 @@ stageApplication(out);
 
 // main.cjs becomes the original main; entry.cjs is the packaged entrypoint.
 fs.renameSync(path.join(out, "main.cjs"), path.join(out, "main.original.cjs"));
-for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "update-handoff.cjs"]) {
+for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "update-handoff.cjs", "update-lifecycle.cjs"]) {
   fs.copyFileSync(path.join(__dirname, file), path.join(out, file));
 }
 fs.cpSync(path.join(root, "notices"), path.join(out, "notices"), { recursive: true });
