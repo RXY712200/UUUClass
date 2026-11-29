@@ -47,6 +47,7 @@ class Gateway {
     return {
       notice,
       check: check ? { id: check.id, until: check.until, trigger: check.trigger } : null,
+      teacherVersion: current?.teacherVersion || "",
       windowPolicy: current && identity ? (() => {
         const policy = current.windowPolicy || { global: false, onTop: false, overrides: {} };
         const mode = policy.overrides?.[identity.id] || "follow";
@@ -209,7 +210,11 @@ class Gateway {
         const material = this.domain.act("getMaterial", { ...args, id: identity.id, token: identity.token });
         return { ok: true, material };
       }
-      if (identity && op === "state") this.domain.act("heartbeat", identity);
+      if (identity && op === "state") {
+        if (typeof args.appVersion === "string" && args.appVersion.trim())
+          this.domain.act("setVersion", { studentId: identity.id, version: args.appVersion });
+        this.domain.act("heartbeat", identity);
+      }
       else {
         if ((op === "draft" || op === "submit") && args.cssMode === undefined) {
           const exercise = this.domain

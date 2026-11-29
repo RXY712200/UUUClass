@@ -397,7 +397,7 @@ function renderMembers() {
   policyRow.append("全班全屏 ", fullscreen, " 全班置顶 ", onTop);
   content.append(policyRow);
   const table = document.createElement("table"), head = document.createElement("tr");
-  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "窗口策略", "操作"]) {
+  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "窗口策略", "学生端版本", "操作"]) {
     const th = document.createElement("th"); th.textContent = label; head.append(th);
   }
   table.append(head);
@@ -425,6 +425,9 @@ function renderMembers() {
     }
     select.onchange = () => act("windowPolicy", { studentId: sid, mode: select.value }).then(() => renderMembers());
     policyCell.append(select); row.append(policyCell);
+    const versionCell = document.createElement("td");
+    versionCell.textContent = c.studentVersions?.[sid] || "未知";
+    row.append(versionCell);
     const actions = document.createElement("td");
     if (c.sessions[sid]) {
       const classroomId = c.id, sessionToken = c.sessions[sid];
@@ -889,7 +892,8 @@ async function save(op, queued) {
 }
 const acknowledgedChecks = new Set();
 const materialCache = new Map();
-let lastJoinPhase = "", currentJoinInfo = null, lastAppliedWindowPolicy = { active: false, onTop: false }, remoteStudentMode = null;
+let lastJoinPhase = "", currentJoinInfo = null, lastAppliedWindowPolicy = { active: false, onTop: false }, remoteStudentMode = null, appVersion = "";
+if (classroom.appVersion) classroom.appVersion().then((value) => { appVersion = String(value || ""); }).catch(() => {});
 async function syncMaterials(materials = []) {
   for (const material of materials) {
     if (materialCache.get(material.id)?.status === "available") continue;
@@ -1077,6 +1081,8 @@ async function update() {
       else if (e.submissions[id]) status.push("已提交");
     }
   } else status.push("请先创建课堂");
+  if (teacher && appVersion) status.push("本机版本 " + appVersion);
+  if (!teacher) status.push("教师版本 " + (result.teacherVersion || "未知"), "本机版本 " + (appVersion || "未知"));
   if (teacher && transportInfo?.enabled)
     status.push(
       "学生端连接 " +

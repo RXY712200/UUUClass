@@ -480,6 +480,11 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
             });
           } catch {}
         }
+        if (typeof args?.appVersion === "string" && args.appVersion.trim()) {
+          try {
+            classroom.act("setVersion", { studentId: record.identityId, version: args.appVersion.slice(0, 40) });
+          } catch {}
+        }
         return {
           ok: true,
           readOnly: true,

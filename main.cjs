@@ -262,6 +262,10 @@ app.whenReady().then(async () => {
       if (image.isEmpty()) throw Error("Unsupported or corrupted image");
       return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
     });
+  ipcMain.handle("app-version", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+    return app.getVersion();
+  });
   ipcMain.handle("is-remote-student", (event) => {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
       throw Error("Student only");
@@ -283,6 +287,7 @@ app.whenReady().then(async () => {
     );
     studentProxy = createStudentTransportProxy({
       dataDir: app.getPath("userData"),
+      appVersion: app.getVersion(),
     });
     if (joinFile) {
       try {
@@ -386,7 +391,10 @@ app.whenReady().then(async () => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     const started = Date.now();
-    const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
+    const commandArgs = op === "create"
+      ? { ...a, teacherVersion: app.getVersion() }
+      : roles.get(event.sender.id) === "student" ? { ...a, appVersion: app.getVersion() } : a;
+    const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, commandArgs);
     if (String(op) !== "state")
       diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
         operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
