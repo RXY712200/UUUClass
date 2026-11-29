@@ -83,6 +83,13 @@ public:
     void onWarning(int) override {}
     std::atomic<int> error_{0};
 };
+class RoomEvents final : public bytertc::IRTCRoomEventHandler {
+public:
+    void onRoomStateChangedWithReason(const char*, const char*, bytertc::RoomState state, bytertc::RoomStateChangeReason) override {
+        room_state_.store(static_cast<int>(state));
+    }
+    std::atomic<int> room_state_{-1};
+};
 class EncoderEvents final : public bytertc::IExternalVideoEncoderEventHandler {
 public:
     void onStart(const char*, const bytertc::StreamInfo&) override { started_.store(true); }
@@ -97,12 +104,13 @@ public:
 
 int main(int argc, char** argv) {
     bool live = false;
+    bool allow_live = false;
     std::string worker_id, config_path;
     int delay_ms = 0;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--offline") == 0) live = false;
         else if (std::strcmp(argv[i], "--live") == 0) live = true;
-        else if (std::strcmp(argv[i], "--allow-live") == 0) { /* combined with env below */ }
+        else if (std::strcmp(argv[i], "--allow-live") == 0) allow_live = true;
         else if (std::strcmp(argv[i], "--id") == 0 && i + 1 < argc) worker_id = argv[++i];
         else if (std::strcmp(argv[i], "--config") == 0 && i + 1 < argc) config_path = argv[++i];
         else if (std::strcmp(argv[i], "--delay-ms") == 0 && i + 1 < argc) delay_ms = std::atoi(argv[++i]);
@@ -114,9 +122,11 @@ int main(int argc, char** argv) {
     bytertc::IRTCRoom* room = nullptr;
     EngineEvents engine_events;
     EncoderEvents encoder_events;
+    RoomEvents room_events;
+    auto live_started = std::chrono::steady_clock::now();
     if (live) {
         const char* env = std::getenv("UUUCLASS_S4_LIVE");
-        if (!env || std::string(env) != "1") { std::cerr << "live requires UUUCLASS_S4_LIVE=1\n"; return 3; }
+        if (!allow_live || !env || std::string(env) != "1") { std::cerr << "live requires --allow-live and UUUCLASS_S4_LIVE=1\n"; return 3; }
         if (config_path.empty() || !load_config(config_path, config)) { std::cerr << "live config invalid\n"; return 3; }
         if (config.max_seconds <= 0 || config.max_seconds > 60 || config.budget_minutes <= 0 || config.budget_minutes > 8) {
             std::cerr << "live budget gate failed\n"; return 3;
@@ -131,7 +141,7 @@ int main(int argc, char** argv) {
         }
         room = engine->createRTCRoom(config.room_id.c_str());
         if (!room) { engine->destroyRTCEngine(); return 6; }
-        room->setRTCRoomEventHandler(nullptr);
+        room->setRTCRoomEventHandler(&room_events);
         bytertc::UserInfo user{config.user_id.c_str(), nullptr};
         bytertc::RTCRoomConfig rc;
         rc.is_auto_publish_audio = false; rc.is_auto_publish_video = true;
@@ -143,15 +153,23 @@ int main(int argc, char** argv) {
             room->leaveRoom(); engine->destroyRTCEngine(); return 8;
         }
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (!encoder_events.started_.load() && std::chrono::steady_clock::now() < deadline) {
+        while ((room_events.room_state_.load() != 0 || !encoder_events.started_.load()) &&
+               std::chrono::steady_clock::now() < deadline && engine_events.error_.load() == 0) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
-        if (!encoder_events.started_.load()) { room->leaveRoom(); engine->destroyRTCEngine(); return 9; }
+        if (room_events.room_state_.load() != 0 || !encoder_events.started_.load() || engine_events.error_.load() != 0) {
+            std::cerr << "worker live readiness failed room_state=" << room_events.room_state_.load()
+                      << " encoder=" << encoder_events.started_.load()
+                      << " engine_error=" << engine_events.error_.load() << "\n";
+            room->leaveRoom(); engine->destroyRTCEngine(); return 9;
+        }
     }
     std::cout << "READY " << worker_id << "\n" << std::flush;
 
     uint64_t last_sequence = 0;
     bool synchronized = false;
+    bool stop_received = false;
+    bool live_timeout = false;
     std::array<uint8_t, uuuclass::s3::kHeaderSize> header{};
     int pushed = 0;
     while (read_exact(header.data(), header.size())) {
@@ -163,8 +181,11 @@ int main(int argc, char** argv) {
         uuuclass::s3::Frame frame;
         const auto parsed = uuuclass::s3::decode(bytes.data(), bytes.size(), frame);
         if (!parsed.ok) { std::cerr << "worker decode: " << parsed.error << "\n"; break; }
-        if (frame.type == uuuclass::s3::FrameType::Stop) break;
+        if (frame.type == uuuclass::s3::FrameType::Stop) { stop_received = true; break; }
         if (frame.type != uuuclass::s3::FrameType::Video) break;
+        if (live && std::chrono::steady_clock::now() - live_started > std::chrono::seconds(config.max_seconds)) {
+            std::cerr << "worker live budget exceeded\n"; live_timeout = true; break;
+        }
         if (frame.sequence <= last_sequence) { std::cerr << "worker sequence\n"; break; }
         const auto digest = sha256(frame.payload.data(), frame.payload.size());
         if (digest != frame.sha256) { std::cerr << "worker hash mismatch\n"; break; }
@@ -194,9 +215,11 @@ int main(int argc, char** argv) {
         if (delay_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
         pushed++;
         std::cout << "ACK " << frame.sequence << " " << hex(digest) << "\n" << std::flush;
+        if (live && encoder_events.keyframe_.exchange(false)) std::cout << "KEYFRAME\n" << std::flush;
     }
     if (room) { room->publishStreamVideo(false); room->leaveRoom(); }
     if (engine) { engine->setExternalVideoEncoderEventHandler(nullptr); engine->destroyRTCEngine(); }
     std::cerr << "worker " << worker_id << " pushed=" << pushed << "\n";
-    return pushed > 0 ? 0 : 10;
+    if (live_timeout || engine_events.error_.load() != 0 || !stop_received || pushed == 0) return 10;
+    return 0;
 }

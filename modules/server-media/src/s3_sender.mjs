@@ -29,7 +29,7 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const out = { seconds: 60, fps: 15, dryRun: false, corruptHashAt: 0 };
+  const out = { seconds: 60, fps: 15, dryRun: false, corruptHashAt: 0, badHello: false, truncateAt: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") out.dryRun = true;
@@ -43,6 +43,8 @@ function parseArgs(argv) {
     else if (arg === "--seconds") out.seconds = Number(argv[++i]);
     else if (arg === "--fps") out.fps = Number(argv[++i]);
     else if (arg === "--corrupt-hash-at") out.corruptHashAt = Number(argv[++i]);
+    else if (arg === "--bad-hello") out.badHello = true;
+    else if (arg === "--truncate-at") out.truncateAt = Number(argv[++i]);
     else { usage(); process.exit(2); }
   }
   if (!out.fixture) { usage(); process.exit(2); }
@@ -208,11 +210,13 @@ socket.on("error", (err) => {
 socket.on("secureConnect", async () => {
   try {
     if (!socket.authorized) throw new Error("relay certificate not authorized");
-    const hello = Buffer.alloc(16);
-    hello.writeUInt32LE(1920, 0);
-    hello.writeUInt32LE(1080, 4);
-    hello.writeUInt32LE(15, 8);
-    hello.writeUInt32LE(1, 12); // H.264
+    const hello = Buffer.alloc(args.badHello ? 8 : 16);
+    if (!args.badHello) {
+      hello.writeUInt32LE(1920, 0);
+      hello.writeUInt32LE(1080, 4);
+      hello.writeUInt32LE(15, 8);
+      hello.writeUInt32LE(1, 12);
+    }
     const helloHash = createHash("sha256").update(hello).digest();
     await writeFrame(socket, { type: TYPE.HELLO, flags: 0, sequence: 0, timestamp_us: 0, payload: hello, hash: helloHash });
     const waitStart = Date.now();
@@ -232,6 +236,7 @@ socket.on("secureConnect", async () => {
       await writeFrame(socket, { ...makeVideoFrame(unit, sequence, args.corruptHashAt), timestamp_us: Math.round(sent * 1_000_000 / args.fps) });
       sequence += 1;
       sent += 1;
+      if (args.truncateAt > 0 && sent >= args.truncateAt) { socket.destroy(); return; }
       idrCursor = (idrCursor + 1) % units.length;
       await new Promise((r) => setTimeout(r, 1000 / args.fps));
     }

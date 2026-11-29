@@ -64,5 +64,7 @@ commit or transfer these secrets until the owner approves the scoped run.
 4. No live start until these are explicitly confirmed.
 5. Both entrypoints require explicit `--allow-live` and
    `UUUCLASS_S4_LIVE=1`; missing values fail before any SDK room join. The
-   supervisor also requires `--seconds` in 1–60, a 200 MiB floor and two
-   readable worker configs.
+   supervisor also requires `UUUCLASS_S4_ALLOWED_APP_IDS` containing both
+   distinct config `APP_ID` values, `--seconds` in 1–60, a fixed minimum 200 MiB
+   floor and two readable worker configs with positive bounded `MAX_SECONDS` and
+   `BUDGET_PARTICIPANT_MINUTES`.

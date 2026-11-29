@@ -1,69 +1,53 @@
-# S.4 native one-ingress/two-worker safety-gate evidence — 2026-11-29
+# S.4 native pre-live safety gate — 2026-11-29
 
-Status: **PASS for no-room native execution and safety gates.** No RTC engine was
-initialized by offline workers, no room was joined, no public listener opened.
+Status: **PASS for native no-room validation**. No RTC engine/room was used.
+No APP_02 secret, public listener, purchase or live run.
 
-## Architecture
+## Executable path
 
-Windows sender -> SSH tunnel -> TLS 1.3/mTLS loopback ingress -> native
-`s4_native_supervisor` -> two isolated native `s4_worker` processes. Each worker
-has a bounded queue and dedicated writer/ACK thread. The worker binary uses
-ordinary `createRTCEngine`/`destroyRTCEngine` in gated live mode; offline mode
-skips all SDK/room work.
+Windows sender -> SSH tunnel -> TLS 1.3/mTLS loopback ingress ->
+`s4_native_supervisor` -> two native `s4_worker` processes. Offline workers skip
+engine/room initialization. Live mode requires `--allow-live` plus
+`UUUCLASS_S4_LIVE=1` at both entrypoints, two distinct allowed AppIds, readable
+configs and bounded `MAX_SECONDS`/`BUDGET_PARTICIPANT_MINUTES`; live workers start
+only after mTLS and HELLO validation. Worker READY is emitted only after live
+room state 0 and encoder start.
 
-- `s4_worker.cpp`: `EA9188B40F8CCB1A808AF21D1A57A1673453C5A20940BB439B8D8A7C3AE532FA`
-- `s4_native_supervisor.cpp`: `2DFDDB40B7A2F54AE7A4CF53DF3E377D45C6FA03EC0C6A151C8A9DA4D424DFE0`
-- `s3_wire.cpp`: `A379562C9DA6A044DEAC4E65ADB63B2235AA482AF8F7F10C1B6FCA8B6FF2F85F`
-- `s3_queue.cpp`: `5BD54AC4DFDC41359521FCCB14C05F6CBBCEB6DCA6B4F8E67790283FAE245052`
+- worker: `151E3EB4B306E8C8702D0EF074A2B87EBB6B190C97650212B57C373ECF1AEB68`
+- supervisor: `D6F00FD9F037C3BFADE67663C2D74B8414B5CEA0D4919A312D86CB22107A299C`
+- wire: `A379562C9DA6A044DEAC4E65ADB63B2235AA482AF8F7F10C1B6FCA8B6FF2F85F`
+- queue: `5BD54AC4DFDC41359521FCCB14C05F6CBBCEB6DCA6B4F8E67790283FAE245052`
 - fixture: `B1DBBD2658FEEEFE0C91CCB8DC34FDA72F4756A1E7C0920C0E84E4E2EBA03201`
 
-## Valid native path
+## Finite native pass
 
-60-AU/4-IDR fixture, 5-second sender window:
+| Case | Actual result |
+|---|---|
+| Normal 60-AU/4-IDR fixture | 71 accepted; 71/71 per worker; `stop=1`; exits 0/0; supervisor exit **0** |
+| Slow worker 150 ms | 85 accepted; healthy 85, slow 41; 3 drops; 3 fresh-IDR recoveries; 3 keyframe requests; exit **16** |
+| Bad hash after valid AU | 1 accepted; `protocol_failed=1`; exit **16** |
+| Malformed HELLO (8 bytes) | `HELLO size rejected`; exit **13**; no READY |
+| Truncated stream (3 frames, no STOP) | accepted 3; `stop=0`; exit **16** |
+| Memory floor below 200 MiB / high floor | exit **3**; no workers |
+| Live env=1 but no `--allow-live` | exit **3** |
+| Live same AppId/different config mismatch | `distinct AppIds required`; exit **3** |
+| Cleanup | no native supervisor/worker/listener left |
 
-- sender sent 67 frames
-- supervisor `accepted=67 worker1=67 worker2=67`
-- `dropped1=0 dropped2=0 alive1=1 alive2=1 protocol_failed=0`
-- supervisor exit **0**
-- memory admissions logged before/after each worker; available ~536 MiB,
-  above the 200 MiB floor.
-
-## Bounded slow-worker isolation
-
-`--worker1-delay-ms 150`, 6-second sender window:
-
-- supervisor `accepted=83 worker1=46 worker2=83`
-- `dropped1=36 dropped2=0`, both workers alive
-- 36 keyframe requests sent to the sender
-- healthy worker received all 83 accepted frames
-- supervisor exit **16** because exact both-output delivery was not achieved
-
-This is independent bounded delivery/backpressure; the slow worker did not stop
-the healthy peer.
-
-## Bad hash after valid AU
-
-Sender `--corrupt-hash-at 2`:
-
-- `accepted=1 worker1=1 worker2=1 protocol_failed=1`
-- `dispatch hash mismatch`; supervisor exit **16**
-- no false success.
-
-## Admission / live gates
-
-- High `--floor-kb 999999999`: memory floor violated before worker-1; exit **3**;
-  no worker remained.
-- Unauthorized live supervisor (configs supplied without `--allow-live` and
-  `UUUCLASS_S4_LIVE=1`): exit **3**, no SDK room path.
-- Unauthorized live worker: exit **3**, no room join.
-- Deadline run (`--seconds 2`) cleaned up and exited; exact delivery was not
-  claimed.
+Normal run memory admission before/after each worker was above the fixed 200 MiB
+floor; independent watchdog sampled during startup/runtime. Queue limits are
+8 frames and 8 MiB per worker. After overflow, stale inter AUs are discarded
+until a fresh IDR; the slow-worker run observed 3 fresh-IDR recoveries while the
+healthy peer continued.
 
 ## Remaining limitations
 
-- Offline workers still load the SDK shared library (version banner), but do not
-  call engine/room APIs. Live worker engine/room path is compiled, not executed.
-- The slow-worker path sends keyframe requests and preserves healthy output, but
-  full IDR resynchronization of the slow destination is not asserted.
-- No APP_02 secret, public listener, live RTC or provider reconciliation.
-- No 13/14/15 live capacity claim.
+- Offline workers load the SDK shared library but do not initialize an engine or
+  join a room.
+- The live worker room/encoder path is compiled but not executed.
+- Full live provider quota reconciliation and production S.5/S.6 policy remain
+  later gates.
+- This is not 13/14/15 live capacity proof.
+
+External prerequisites for one live run remain: provider permission for two
+applications, valid tokens/verified allowance, and separate owner authorization
+for 8 participant-minutes total / 60 seconds per role including cleanup.
