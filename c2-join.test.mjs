@@ -213,13 +213,13 @@ test("a student joins and works through the local relay with end-to-end teacher 
   const drafted = await client.command({
     operation: "draft",
     operationId: "draft-1",
-    args: { exercise, html: "<h1>中继草稿</h1>", css: "" },
+    args: { exercise, html: "<h1>中继草稿</h1>", css: "", version: 1 },
   });
   assert.equal(drafted.ok, true, JSON.stringify(drafted));
   const submitted = await client.command({
     operation: "submit",
     operationId: "submit-1",
-    args: { exercise, html: "<h1>中继提交</h1>", css: "" },
+    args: { exercise, html: "<h1>中继提交</h1>", css: "", version: 2 },
   });
   assert.equal(submitted.ok, true);
   assert.equal(
@@ -279,7 +279,7 @@ test("relay interruption reconnects the student and resumes the session", async 
   const drafted = await client.command({
     operation: "draft",
     operationId: "draft-after-blip",
-    args: { exercise, html: "<h1>恢复后草稿</h1>", css: "" },
+    args: { exercise, html: "<h1>恢复后草稿</h1>", css: "", version: 1 },
   });
   assert.equal(drafted.ok, true, JSON.stringify(drafted));
 });
@@ -399,7 +399,7 @@ test("bounded receipts: retry horizon, immutable submit and fail-closed pressure
       session,
       operationId,
       operation: "submit",
-      args: { exercise, html, css: "" },
+      args: { exercise, html, css: "", version: 1 },
     });
   const first = await submit("receipt-1", "<h1>第一次</h1>");
   assert.equal(first.ok, true);
@@ -454,14 +454,14 @@ test("bounded receipts: retry horizon, immutable submit and fail-closed pressure
     session: tightSession,
     operationId: "pressure-1",
     operation: "draft",
-    args: { exercise: tightExercise, html: "<h1>一</h1>", css: "" },
+    args: { exercise: tightExercise, html: "<h1>一</h1>", css: "", version: 1 },
   });
   assert.equal(firstPressure.ok, true);
   const pressured = await tight.authority.command({
     session: tightSession,
     operationId: "pressure-2",
     operation: "draft",
-    args: { exercise: tightExercise, html: "<h1>二</h1>", css: "" },
+    args: { exercise: tightExercise, html: "<h1>二</h1>", css: "", version: 2 },
   });
   assert.equal(pressured.ok, false);
   assert.equal(pressured.error.code, "COMMIT_UNCONFIRMED");

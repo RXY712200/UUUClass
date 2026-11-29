@@ -563,7 +563,69 @@ if (teacher) {
   const joinStatusText = document.createElement("p");
   joinStatusText.id = "joinStatus";
   joinStatusText.setAttribute("role", "status");
-  ctl.append(importJoin, joinInfoFile, joinStatusText);
+  const pendingArchive = document.createElement("button");
+  pendingArchive.id = "pendingArchive";
+  pendingArchive.textContent = "未确认内容";
+  pendingArchive.hidden = true;
+  pendingArchive.onclick = async () => {
+    let items = [];
+    try {
+      items = await classroom.pendingArchive();
+    } catch {
+      $("error").textContent = "无法读取未确认内容";
+      return;
+    }
+    const dialog = teachingDialog("未确认内容（系统不会自动重发）");
+    const note = document.createElement("p");
+    note.textContent =
+      "以下操作未能确认结果，已原样保留。请复制需要的内容后删除；超过重试时限或属于其他身份的内容不会自动重发。";
+    dialog.append(note);
+    if (!items.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "没有未确认内容。";
+      dialog.append(empty);
+    }
+    for (const item of items) {
+      const heading = document.createElement("h3");
+      heading.textContent =
+        "原因：" +
+        item.reason +
+        " · " +
+        new Date(item.at).toLocaleString() +
+        " · " +
+        (item.entry?.envelope?.operation || "操作");
+      const args = item.entry?.envelope?.args || {};
+      const meta = document.createElement("p");
+      meta.textContent =
+        "练习：" +
+        (args.exercise || "未知") +
+        " · 版本：" +
+        (args.version ?? "未知") +
+        (item.error ? " · " + item.error : "");
+      dialog.append(heading, meta);
+      for (const [label, value] of [
+        ["HTML", args.html],
+        ["CSS", args.css],
+      ]) {
+        if (typeof value !== "string" || !value) continue;
+        const title = document.createElement("p");
+        title.textContent = label;
+        const source = document.createElement("textarea");
+        source.readOnly = true;
+        source.value = value;
+        dialog.append(title, source);
+      }
+      const remove = document.createElement("button");
+      remove.textContent = "删除此条";
+      remove.onclick = async () => {
+        if (await classroom.dismissPending(item.id)) heading.remove(), meta.remove(), remove.remove();
+      };
+      dialog.append(remove);
+    }
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.showModal();
+  };
+  ctl.append(importJoin, joinInfoFile, joinStatusText, pendingArchive);
   button($("actions"), "保存草稿", () => save("draft"));
   button($("actions"), "提交作答", () => save("submit"));
   const pending = document.createElement("button");
@@ -765,6 +827,13 @@ async function update() {
       try {
         const info = await classroom.joinStatus();
         if ($("joinStatus")) $("joinStatus").textContent = info.message;
+        if ($("pendingArchive"))
+          $("pendingArchive").hidden = !(
+            info.archived ||
+            info.unresolved?.expired ||
+            info.unresolved?.rejected ||
+            info.unresolved?.quarantined
+          );
       } catch {}
     }
   }

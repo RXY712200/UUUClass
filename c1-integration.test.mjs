@@ -160,14 +160,14 @@ test("real teacher authority serves a student over loopback with privacy", async
   const draft = await first.client.command({
     operation: "draft",
     operationId: "op-draft-1",
-    args: { exercise, html: "<h1>甲的草稿</h1>", css: "" },
+    args: { exercise, html: "<h1>甲的草稿</h1>", css: "", version: 1 },
   });
   assert.equal(draft.ok, true, JSON.stringify(draft));
   assert.equal(draft.result.classes[0].exercises[0].drafts["001"].html, "<h1>甲的草稿</h1>");
   const submitted = await first.client.command({
     operation: "submit",
     operationId: "op-submit-1",
-    args: { exercise, html: "<h1>甲的作品</h1>", css: "" },
+    args: { exercise, html: "<h1>甲的作品</h1>", css: "", version: 2 },
   });
   assert.equal(submitted.ok, true);
   assert.equal(
@@ -257,7 +257,7 @@ test("unknown participants resume through the opaque credential over the transpo
   await first.client.command({
     operation: "draft",
     operationId: "op-unknown-draft",
-    args: { exercise, html: "<h1>未匹配草稿</h1>", css: "" },
+    args: { exercise, html: "<h1>未匹配草稿</h1>", css: "", version: 1 },
   });
   first.client.close();
   await sleep(100);
@@ -297,7 +297,7 @@ test("teacher release revokes the transport session and preserves history", asyn
   await student.client.command({
     operation: "submit",
     operationId: "op-revoke-submit",
-    args: { exercise, html: "<h1>已交卷</h1>", css: "" },
+    args: { exercise, html: "<h1>已交卷</h1>", css: "", version: 1 },
   });
   context.classroom.act("disconnect", { id: "001" });
   assert.ok(await waitUntil(() => !student.client.getState().ready, 3000));
@@ -338,7 +338,7 @@ test("lost mutation ACK after commit is retried without a second mutation", asyn
     requestId: "raw-cmd-1",
     operationId: "raw-op-draft",
     operation: "draft",
-    args: { exercise, html: "<h1>一次提交</h1>", css: "" },
+    args: { exercise, html: "<h1>一次提交</h1>", css: "", version: 1 },
   };
   // Commit the mutation, but ignore the acknowledgement.
   socket.timeout(5000).emit("classroom:command", commandEnvelope, () => {});
@@ -418,7 +418,7 @@ test("mutation receipts are durable across authority restart and reject conflict
     session,
     operationId: "restart-op",
     operation: "draft",
-    args: { exercise, html: "<h1>重启前</h1>", css: "" },
+    args: { exercise, html: "<h1>重启前</h1>", css: "", version: 1 },
   });
   assert.equal(first.ok, true, JSON.stringify(first));
   const version = context.classroom.s.classes.at(-1).exercises.at(-1).drafts["001"].version;
@@ -434,7 +434,7 @@ test("mutation receipts are durable across authority restart and reject conflict
     session,
     operationId: "restart-op",
     operation: "draft",
-    args: { exercise, html: "<h1>旧会话</h1>", css: "" },
+    args: { exercise, html: "<h1>旧会话</h1>", css: "", version: 1 },
   });
   assert.equal(stale.ok, false, "pre-restart session must be fenced");
   const readmitted = await restarted.admitJoin({
@@ -454,7 +454,7 @@ test("mutation receipts are durable across authority restart and reject conflict
     session: newSession,
     operationId: "restart-op",
     operation: "draft",
-    args: { exercise, html: "<h1>重启前</h1>", css: "" },
+    args: { exercise, html: "<h1>重启前</h1>", css: "", version: 1 },
   });
   assert.equal(replay.ok, true, JSON.stringify(replay));
   assert.equal(replay.duplicate, true);
@@ -467,7 +467,7 @@ test("mutation receipts are durable across authority restart and reject conflict
     session: newSession,
     operationId: "restart-op",
     operation: "draft",
-    args: { exercise, html: "<h1>不同</h1>", css: "" },
+    args: { exercise, html: "<h1>不同</h1>", css: "", version: 1 },
   });
   assert.equal(conflict.ok, false);
   assert.equal(conflict.error.code, "OPERATION_CONFLICT");

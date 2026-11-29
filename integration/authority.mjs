@@ -150,6 +150,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       ok: true,
       sessionId: record.sessionId,
       participantId: record.participantId,
+      identityRef: classroom.identityRef(record.identityId),
       generation: record.generation,
       revision: revision(),
       resumeCredential: record.resumeCredential,
@@ -487,9 +488,9 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       }
       if (!["draft", "submit", "confirm", "present"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
-      // Deduplication precedes the revision gate: a retry of an already
-      // committed operation must return its durable outcome even if the
-      // classroom revision moved on since the original attempt.
+      // Deduplication precedes the revision and version gates: a retry of an
+      // already committed operation must return its durable outcome or a
+      // payload conflict even if the classroom moved on.
       const prior = classroom.receiptFor(receiptKey);
       if (prior) {
         if (prior.digest !== payloadDigest)
@@ -509,6 +510,19 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
+      // A network draft/submit must carry a positive explicit version: the
+      // domain version guard is what fences old retries once draft receipts are
+      // compacted, so an unversioned network write is rejected instead of
+      // allowing a late overwrite. The local/legacy domain path is unchanged.
+      if (
+        (operation === "draft" || operation === "submit") &&
+        (!Number.isSafeInteger(bound.version) || bound.version < 1)
+      )
+        return {
+          ok: false,
+          error: { code: "MALFORMED_REQUEST", message: "version required" },
+          revision: revision(),
+        };
       if (
         expectedRevision !== undefined &&
         (!Number.isSafeInteger(expectedRevision) || expectedRevision !== revision())
@@ -537,11 +551,15 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
+      const immutable = classroom.lastOutcome === "immutable-submission";
       return {
         ok: true,
         readOnly: false,
         durableCommit: true,
         duplicate: false,
+        // A repeated submit of an immutable snapshot is confirmed, but it is
+        // not a new durable mutation and has no fresh receipt.
+        immutable,
         result: viewFor(record),
         revision: revision(),
       };

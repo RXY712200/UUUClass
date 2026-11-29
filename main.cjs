@@ -159,6 +159,14 @@ app.whenReady().then(async () => {
         throw Error("课堂加入信息无效");
       return studentProxy.configure(value);
     });
+    ipcMain.handle("pending-archive", (event) => {
+      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      return studentProxy.listPendingArchive();
+    });
+    ipcMain.handle("dismiss-pending", (event, id) => {
+      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      return studentProxy.dismissPending(id);
+    });
     ipcMain.handle("import-roster", teacherOnly);
     ipcMain.handle("thumbnail", teacherOnly);
     ipcMain.handle("review", teacherOnly);

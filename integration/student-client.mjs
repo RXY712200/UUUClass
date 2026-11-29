@@ -53,6 +53,9 @@ function scopeFor(bundle) {
     .digest("hex")
     .slice(0, 20);
 }
+export function pendingScopeKey(bundle) {
+  return scopeFor(parseJoinBundle(bundle));
+}
 
 export class ScopedCredentialStore {
   constructor(file) {
@@ -114,10 +117,13 @@ export class ScopedCredentialStore {
 }
 
 export class ScopedPendingStore {
-  constructor(file, max = 16) {
+  constructor(file, max = 16, maxArchive = 50) {
     this.file = file;
     this.max = max;
+    this.maxArchive = maxArchive;
     this.corruptFile = "";
+    this.archiveCorruptFile = "";
+    this.archiveFull = false;
     const loaded = readJson(file);
     if (!loaded.ok) this.corruptFile = loaded.preserved;
     const stored = Array.isArray(loaded.value) ? loaded.value : [];
@@ -127,9 +133,18 @@ export class ScopedPendingStore {
       try {
         writeJson(`${file}.overflow-${Date.now()}`, stored);
       } catch {}
+    this.archiveFile = `${file}.archive.json`;
+    const archived = readJson(this.archiveFile);
+    if (!archived.ok) this.archiveCorruptFile = archived.preserved;
+    this.archiveEntries = Array.isArray(archived.value)
+      ? archived.value.slice(-this.maxArchive)
+      : [];
   }
   persist() {
     writeJson(this.file, [...this.entriesMap.entries()]);
+  }
+  persistArchive() {
+    writeJson(this.archiveFile, this.archiveEntries);
   }
   get size() {
     return this.entriesMap.size;
@@ -155,6 +170,32 @@ export class ScopedPendingStore {
   clear() {
     this.entriesMap.clear();
     this.persist();
+  }
+  // Durable archive of unconfirmed/expired/rejected/quarantined work. It keeps
+  // the full immutable envelope; when full, the transport keeps the entry
+  // pending and stops accepting new pending work instead of deleting history.
+  archive(entry, reason, error) {
+    if (this.archiveEntries.length >= this.maxArchive) return false;
+    this.archiveEntries.push({
+      id: randomUUID(),
+      reason: typeof reason === "string" ? reason : "unconfirmed",
+      at: Date.now(),
+      error: error?.message || "",
+      entry: entry && typeof entry === "object" ? entry : null,
+    });
+    this.persistArchive();
+    return true;
+  }
+  listArchive() {
+    return this.archiveEntries.map((item) => ({ ...item }));
+  }
+  dismiss(id) {
+    const before = this.archiveEntries.length;
+    this.archiveEntries = this.archiveEntries.filter((item) => item.id !== id);
+    if (this.archiveEntries.length === before) return false;
+    this.persistArchive();
+    if (this.archiveEntries.length < this.maxArchive) this.archiveFull = false;
+    return true;
   }
 }
 
@@ -209,7 +250,11 @@ export function createStudentTransportProxy({
       path.join(dataDir, `transport-pending-${scope}.json`),
       Math.min(limits.maxPendingCommands ?? 16, 16),
     );
-    corruptFiles = [credentials.corruptFile, pending.corruptFile].filter(Boolean);
+    corruptFiles = [
+      credentials.corruptFile,
+      pending.corruptFile,
+      pending.archiveCorruptFile,
+    ].filter(Boolean);
     credentials.ensureAdmissionId();
     bundle = parsed;
     lastView = null;
@@ -243,33 +288,41 @@ export function createStudentTransportProxy({
   }
   async function recover() {
     if (recovery || !client || revoked) return recovery || false;
+    // Capture the exact proxy scope: a re-configure while recovery is in flight
+    // must never let the old recovery overwrite the new scope's view.
+    const scopeClient = client,
+      scopeBundle = bundle;
+    const inScope = () => client === scopeClient && bundle === scopeBundle;
     recovery = (async () => {
       if (!(await waitConnected())) return false;
-      if (!lastView) return false;
+      if (!inScope() || !lastView) return false;
       try {
         if (credentials.getResumeCredential()) {
           // A resume establishes a new logical admission for the same unknown
           // identity; the credential, not the admission retry secret, proves it.
           credentials.rotateAdmissionId();
-          const resumed = await client.resumeAndSync({
-            classroomId: bundle.classroomId,
+          const resumed = await scopeClient.resumeAndSync({
+            classroomId: scopeBundle.classroomId,
           });
+          if (!inScope()) return false;
           if (resumed.ok && resumed.result?.snapshot) {
             lastView = resumed.result.snapshot;
             notice = "";
             return true;
           }
         }
-        const rejoined = await client.join({
-          classroomId: bundle.classroomId,
+        const rejoined = await scopeClient.join({
+          classroomId: scopeBundle.classroomId,
           operationId: randomUUID(),
           admissionId: credentials.getAdmissionId(),
           studentId: lastClaims.id,
           name: lastClaims.name,
         });
+        if (!inScope()) return false;
         if (rejoined.ok) {
           lastView = rejoined.result.snapshot || lastView;
-          await client.resync();
+          await scopeClient.resync();
+          if (!inScope()) return false;
           notice = "";
           return true;
         }
@@ -331,15 +384,18 @@ export function createStudentTransportProxy({
         .digest("hex"),
     );
     try {
+      const scopeBundle = bundle;
       const response = await client.join({
-        classroomId: bundle.classroomId,
+        classroomId: scopeBundle.classroomId,
         operationId: randomUUID(),
         admissionId: credentials.getAdmissionId(),
         studentId: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
-        joinCapability: bundle.joinCapability || "",
-        route: bundle.route || "",
+        joinCapability: scopeBundle.joinCapability || "",
+        route: scopeBundle.route || "",
       });
+      if (bundle !== scopeBundle)
+        throw Error("课堂加入信息已切换，本次加入结果已忽略");
       if (!response.ok) throw Error(response.error?.message || "加入课堂失败");
       if (response.result.resumeCredential)
         credentials.setResumeCredential(response.result.resumeCredential);
@@ -360,17 +416,24 @@ export function createStudentTransportProxy({
   async function send(operation, args) {
     requireConfigured();
     if (!lastView) throw Error("Invalid session");
+    // Capture the proxy scope before any await; a re-configure must not let an
+    // old command result land in the new scope's view.
+    const scopeClient = client,
+      scopeBundle = bundle;
+    const inScope = () => client === scopeClient && bundle === scopeBundle;
     if (!(await ensureReady()))
       throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
+    if (!inScope()) throw Error("课堂加入信息已切换，本次操作已取消");
     // One operation id per logical user intent. A retry of the same intent
     // reuses the envelope persisted in the pending store; a distinct intent
     // always gets a distinct id, even with identical payload.
     const logical = structuredClone(args && typeof args === "object" ? args : {});
-    const response = await client.command({
+    const response = await scopeClient.command({
       operation,
       args: logical,
       operationId: randomUUID(),
     });
+    if (!inScope()) throw Error("课堂加入信息已切换，本次操作结果不确定");
     if (!response.ok) {
       const message = response.error?.message || "操作失败";
       if (/^Invalid session|^Session mismatch|another connection/.test(message)) {
@@ -411,9 +474,16 @@ export function createStudentTransportProxy({
       if (corruptFiles.length)
         message += "（上一窗口未确认记录已保存为 " + corruptFiles.join("、") + "）";
       const expired = state?.unresolved?.expired || 0,
-        rejected = state?.unresolved?.rejected || 0;
-      if (expired || rejected)
-        message += `（${expired} 条未确认操作已超过重试时限，${rejected} 条被判定为过期或冲突，请核对并重新保存）`;
+        rejected = state?.unresolved?.rejected || 0,
+        quarantined = state?.unresolved?.quarantined || 0,
+        archived = client?.getUnresolved?.().archived || 0,
+        archiveFull = client?.getUnresolved?.().archiveFull === true;
+      if (expired || rejected || quarantined)
+        message += `（${expired} 条未确认操作已超过重试时限，${rejected} 条被判定为过期或冲突，${quarantined} 条属于其他身份已隔离，请核对并重新保存）`;
+      if (archived)
+        message += `（${archived} 条未确认内容已归档，可在“未确认内容”中查看、复制或删除）`;
+      if (archiveFull)
+        message += "（未确认内容归档已满，新的待确认操作已暂停，请先删除归档内容）";
     }
     return {
       enabled: !!bundle,
@@ -423,7 +493,9 @@ export function createStudentTransportProxy({
       classroomId: bundle?.classroomId || "",
       fingerprintSha256: bundle?.fingerprintSha256 || "",
       hasJoinCapability: !!bundle?.joinCapability,
-      unresolved: client?.getState()?.unresolved || { expired: 0, rejected: 0 },
+      unresolved: client?.getState()?.unresolved || { expired: 0, rejected: 0, quarantined: 0 },
+      archived,
+      archiveFull,
     };
   }
 
@@ -470,6 +542,12 @@ export function createStudentTransportProxy({
     },
     info() {
       return status();
+    },
+    listPendingArchive() {
+      return pending ? pending.listArchive() : [];
+    },
+    dismissPending(id) {
+      return pending ? pending.dismiss(String(id || "")) : false;
     },
     getView() {
       return lastView;

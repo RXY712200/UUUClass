@@ -90,6 +90,25 @@ classroom transport module. It reuses the A domain/gateway and the C.1 donor
 - New evidence: `c2-closure.test.mjs` (6 tests, including the 120×25 autosave
   workload and capability enforcement).
 
+### C.2 data-safety closure delta (roadmap section 60.1)
+
+- Durable teacher-side `identityRef` (HMAC with a persisted classroom salt) binds
+  pending/unresolved work to the authenticated student across sessions,
+  restarts and route refreshes; another identity on the same device is quarantined
+  and never replayed; legacy unbound entries are quarantined.
+- Expired, rejected and quarantined operations are archived with their full
+  immutable envelope in a bounded durable archive (fail-closed when full) and can
+  be viewed, copied or explicitly dismissed in the student app; nothing is
+  auto-replayed past the retry horizon or silently deleted.
+- Network drafts/submits require a positive version so draft-receipt compaction is
+  always fenced by the domain version guard; the local/legacy path is unchanged.
+  Repeated submits of an immutable snapshot report `immutable: true` without
+  fabricating a receipt; deduplication precedes the version/revision gates.
+- Command/reconcile and proxy recovery are fenced by exact
+  connection/socket/session/identity scope across awaits.
+- New evidence: `c2-datasafety.test.mjs` (5 tests) plus the retained 3000-commit
+  workload proof.
+
 ## Corrections
 
 | Finding | Delivered behavior | Evidence |

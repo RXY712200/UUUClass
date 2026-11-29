@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { randomBytes, createHash } = require("node:crypto");
+const { randomBytes, createHash, createHmac } = require("node:crypto");
 const { validateCSSPolicy, validateCSSFilename } = require("./css-policy.cjs");
 const MAX_STUDENTS = 120;
 const { BUILTIN_HTML } = require("./preview.js");
@@ -32,6 +32,9 @@ class Classroom {
     this.s.revision ||= 0;
     this.s.receipts ||= {};
     this.s.joinCapabilities ||= {};
+    // Stable, teacher-side opaque identity reference used to scope durable
+    // pending work across sessions/restarts without exposing the record key.
+    this.s.identitySalt ||= randomBytes(32).toString("hex");
     for (const c of this.s.classes) {
       c.retiredSessions ||= {};
       for (const token of Object.values(c.sessions || {}))
@@ -185,6 +188,12 @@ class Classroom {
   }
   receiptFor(key) {
     return this.s.receipts?.[key] || null;
+  }
+  identityRef(id) {
+    return createHmac("sha256", this.s.identitySalt)
+      .update(String(id))
+      .digest("hex")
+      .slice(0, 32);
   }
   // Receipt retention is operation-aware:
   // - A draft retry is safe only while it is still newer than the current
@@ -397,6 +406,9 @@ class Classroom {
   act(op, a = {}, options = {}) {
     this.tick();
     this.replayed = false;
+    // Outcome classification for the transport layer: a repeated submit of an
+    // immutable snapshot is confirmed but not a new durable mutation.
+    this.lastOutcome = null;
     if (op === "state") return structuredClone(this.s);
     const key = options.receiptKey;
     if (key) {
@@ -724,7 +736,10 @@ class Classroom {
         if (op === "stop") this.close(e);
         else {
           if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
-          if (e.submissions[a.id]) return structuredClone(e.submissions[a.id]);
+          if (e.submissions[a.id]) {
+            this.lastOutcome = "immutable-submission";
+            return structuredClone(e.submissions[a.id]);
+          }
           if (e.closed)
             throw Error("Exercise closed; no saved content available");
           if (

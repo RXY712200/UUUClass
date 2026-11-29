@@ -138,7 +138,7 @@ test("draft retries are fenced by version after receipt pruning and submit stays
     socketId: "s1",
     operationId: "submit-1",
     operation: "submit",
-    args: { exercise, html: "<h1>提交</h1>", css: "" },
+    args: { exercise, html: "<h1>提交</h1>", css: "", version: 8 },
   });
   assert.equal(submitted.ok, true);
   const replaySubmit = await context.authority.command({
@@ -146,7 +146,7 @@ test("draft retries are fenced by version after receipt pruning and submit stays
     socketId: "s1",
     operationId: "submit-1",
     operation: "submit",
-    args: { exercise, html: "<h1>提交</h1>", css: "" },
+    args: { exercise, html: "<h1>提交</h1>", css: "", version: 8 },
   });
   assert.equal(replaySubmit.ok, true);
   assert.equal(replaySubmit.duplicate, true);
@@ -155,7 +155,7 @@ test("draft retries are fenced by version after receipt pruning and submit stays
     socketId: "s1",
     operationId: "submit-1",
     operation: "submit",
-    args: { exercise, html: "<h1>不同</h1>", css: "" },
+    args: { exercise, html: "<h1>不同</h1>", css: "", version: 8 },
   });
   assert.equal(conflict.error.code, ErrorCode.OPERATION_CONFLICT);
   const another = await context.authority.command({
@@ -163,7 +163,7 @@ test("draft retries are fenced by version after receipt pruning and submit stays
     socketId: "s1",
     operationId: "submit-2",
     operation: "submit",
-    args: { exercise, html: "<h1>另一份</h1>", css: "" },
+    args: { exercise, html: "<h1>另一份</h1>", css: "", version: 9 },
   });
   assert.equal(another.ok, true);
   assert.equal(
@@ -438,6 +438,7 @@ test("pending operations past the retry horizon are expired, surfaced and never 
     status: "uncertain",
     at: Date.now() - 5000,
     classroomId: classroom.s.classes.at(-1).id,
+    identityRef: client.getState().identityRef,
   });
   // Seed a definite rejection: unknown exercise.
   store.set(`pending-bad:1`, {
@@ -451,6 +452,7 @@ test("pending operations past the retry horizon are expired, surfaced and never 
     status: "uncertain",
     at: Date.now(),
     classroomId: classroom.s.classes.at(-1).id,
+    identityRef: client.getState().identityRef,
   });
   const resumed = await client.resumeAndSync({
     classroomId: classroom.s.classes.at(-1).id,

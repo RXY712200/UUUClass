@@ -191,6 +191,39 @@ processes):
 - TLS overrides are refused (`rejectUnauthorized:false` at any nesting level,
   custom `checkServerIdentity`).
 
+## Data-safety closure (roadmap section 60.1)
+
+- **Stable identity ownership.** The authority returns a durable teacher-side
+  `identityRef` (HMAC of the classroom record key with a salt persisted in the
+  classroom state) with every admission. Pending entries are tagged with it and
+  reconciliation only replays entries whose ref matches the current authenticated
+  identity. Entries left by another identity on a shared device are quarantined
+  into the durable archive, never replayed under the new session. Fixture
+  authorities without an `identityRef` fall back to the participant id (weaker,
+  documented compatibility).
+- **Durable unresolved archive.** Expired (past the 30-minute retry horizon),
+  definitely rejected and identity-quarantined operations are written with their
+  full immutable envelope to a bounded archive file (`transport-pending-*.json.archive.json`,
+  50 entries) before leaving the pending store; they are never auto-replayed.
+  When the archive is full, archive writes fail and the entry stays pending while
+  new pending work is refused (fail closed) instead of deleting history. The
+  student app exposes "未确认内容" to view, copy and explicitly dismiss each entry;
+  the status line reports the counts.
+- **Versioned network drafts.** The network authority requires a positive safe
+  integer `version` for every draft/submit (the local/legacy domain path keeps
+  accepting unversioned drafts). Receipt deduplication runs before the version
+  gate, so a committed retry still returns its historical receipt (duplicate with
+  `historicalRevision`) or a payload conflict. Draft-receipt compaction is
+  therefore always fenced by the domain version guard.
+- **Immutable submit outcome.** A repeated submit of an already submitted
+  snapshot is reported as `immutable: true` and does not fabricate a new receipt;
+  it is explicitly distinguished from a historical receipt duplicate.
+- **Exact scope fencing.** Command and reconciliation results are fenced after
+  every await by connection epoch, socket identity, session id and identity ref
+  (epoch alone is insufficient for a same-connection session change). The student
+  proxy captures its client/bundle scope across awaits, so a re-configure or
+  old recovery can never overwrite the new scope's view.
+
 ## Production provisioning contract (D2/D4 work, not executed here)
 
 - The teacher process needs a private key and certificate whose SAN names the
@@ -209,8 +242,15 @@ processes):
 
 ## Validation status
 
-- Local: `npm test` 95/95 (42 A unit + 26 transport module + 12 C.1 + 9 C.2 join
-  + 6 closure), `npm audit` 0 vulnerabilities; logs in `evidence/c2-join/`.
+- Local: `npm test` 100/100 (42 A unit + 26 transport module + 12 C.1 + 9 C.2 join
+  + 6 closure + 5 data-safety), `npm audit` 0 vulnerabilities; logs in
+  `evidence/c2-closure/`.
+- Data-safety tests (`c2-datasafety.test.mjs`): versioned-network-draft
+  requirement with the legacy local path preserved; identity-quarantine of
+  another student's pending work through the real transport; durable archive with
+  full payload across restart, bounded fail-closed archive and explicit dismiss;
+  immutable-submit status without a fabricated receipt; pending-scope identity
+  across a route refresh and separation across teacher/classroom.
 - Closure tests (`c2-closure.test.mjs`): draft A→B→old-A replay after receipt
   pruning; distinct same-payload intents; immutable submit/historical receipt;
   120 identities × 25 autosaves (3000 commits) with bounded receipts, observed
