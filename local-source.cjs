@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const {
   createLocalDocument,
+  localSavePayload,
   editorLocked,
   networkActionsEnabled,
 } = require("./local-document.cjs");
@@ -80,6 +81,7 @@ module.exports = {
   readSourceFile,
   writeSourceFile,
   createLocalDocument,
+  localSavePayload,
   editorLocked,
   networkActionsEnabled,
 };

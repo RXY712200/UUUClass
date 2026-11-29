@@ -330,7 +330,7 @@ function open(role) {
     w.on("close", async (event) => {
       if (w.__forceClose) return;
       const current = currentClassroom();
-      if (!current || current.ended || !statsPrompted.shouldPrompt(current.id)) return;
+      if (!current || !statsPrompted.shouldPrompt(current.id)) return;
       event.preventDefault();
       const decision = await promptStatisticsSave(w);
       if (decision === "cancel" || decision === "error") return;

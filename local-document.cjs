@@ -55,6 +55,17 @@
     };
   }
 
+  // Convert the document state into the main-process save contract
+  // (writeSourceFile expects cssMode/cssFilename, not mode/name).
+  function localSavePayload(document) {
+    return {
+      html: String(document?.html ?? ""),
+      css: String(document?.css ?? ""),
+      cssMode: document?.mode === "external" ? "external" : "internal",
+      cssFilename: String(document?.name ?? ""),
+    };
+  }
+
   // After class end (or an authority revoke) the local buffer stays editable.
   // A student's own submission stays immutable, but the automatic final
   // collection must not turn the local copy read-only: it is the server's
@@ -91,5 +102,10 @@
     );
   }
 
-  return { createLocalDocument, editorLocked, networkActionsEnabled };
+  return {
+    createLocalDocument,
+    localSavePayload,
+    editorLocked,
+    networkActionsEnabled,
+  };
 });

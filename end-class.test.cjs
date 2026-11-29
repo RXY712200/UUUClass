@@ -103,6 +103,12 @@ test("the renderer and main process wire the tested helpers and scheduler", () =
   const main = fs.readFileSync(path.join(__dirname, "main.cjs"), "utf8");
   assert.match(main, /statisticsScheduler\.tick\(currentClassroom\(\)\)/);
   assert.match(main, /decision === "cancel"/);
+  assert.match(main, /shouldPrompt\(current\.id\)\) return;/);
+  assert.equal(
+    /if \(!current \|\| current\.ended \|\| !statsPrompted\.shouldPrompt/.test(main),
+    false,
+    "an ended class whose optional save was cancelled still prompts on close",
+  );
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   assert.match(html, /local-document\.cjs/);
 });

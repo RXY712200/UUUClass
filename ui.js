@@ -363,15 +363,16 @@ if (!teacher && classroom.onSaveAndClose) {
 async function saveLocal({ saveAs = false } = {}) {
   const document = localSnapshot();
   try {
+    const payload = window.LocalDocument.localSavePayload(document);
     const result =
       saveAs || !document.path
         ? await classroom.saveLocalSourceAs({
-            ...document,
+            ...payload,
             suggestedName: "exercise-" + (e?.id || "source"),
           })
         : await classroom.saveLocalSource({
+            ...payload,
             filePath: document.path,
-            ...document,
           });
     if (!result) return false;
     document.path = result.path;

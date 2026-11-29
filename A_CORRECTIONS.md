@@ -284,7 +284,12 @@ that native-pixel rendering or the previous full CI gate passed.
   HTML, and an unreferenced sibling file is not loaded on open. Teacher prompt
   bookkeeping is a small tested helper: Cancel, a cancelled save dialog or a
   failed save leave the prompt available for a later normal close, while a
-  saved/skipped decision is remembered per classroom.
+  saved/skipped decision is remembered per classroom. The close guard no longer
+  skips an ended class whose optional end save was cancelled or failed.
+- §112.1 correction: the renderer converts its document state through the
+  tested `localSavePayload` (cssMode/cssFilename) before calling
+  saveLocalSource/SaveAs, so external saves actually write the linked sibling
+  CSS; internal mode stays one HTML file.
 
 ## Validation and reproducibility
 
