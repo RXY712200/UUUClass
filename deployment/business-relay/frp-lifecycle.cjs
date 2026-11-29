@@ -21,7 +21,7 @@ function waitPort(port, timeoutMs = 10000) {
 }
 
 class FrpLifecycle {
-  constructor({ frpc, config, remotePort, localPort, logLimit = 8192 }) {
+  constructor({ frpc, config, remotePort, localPort, logLimit = 8192, onExit = null }) {
     for (const p of [frpc, config]) {
       if (!p || !fs.existsSync(p)) throw new Error("frpc binary/config missing");
     }
@@ -30,7 +30,9 @@ class FrpLifecycle {
     this.remotePort = remotePort;
     this.localPort = localPort;
     this.logLimit = logLimit;
+    this.onExit = onExit;
     this.proc = null;
+    this.stopping = false;
     this.logs = "";
     this.ready = false;
   }
@@ -44,7 +46,10 @@ class FrpLifecycle {
     };
     this.proc.stdout.on("data", add);
     this.proc.stderr.on("data", add);
-    this.proc.once("exit", () => { this.ready = false; });
+    this.proc.once("exit", () => {
+      this.ready = false;
+      if (!this.stopping && this.onExit) this.onExit();
+    });
     const routeReady = await waitPort(this.remotePort, 12000);
     const localReady = await waitPort(this.localPort, 2000);
     if (!routeReady || !localReady) {
@@ -57,6 +62,7 @@ class FrpLifecycle {
   async stop() {
     if (!this.proc || this.proc.exitCode !== null) { this.proc = null; this.ready = false; return; }
     const p = this.proc;
+    this.stopping = true;
     this.ready = false;
     p.kill("SIGTERM");
     await new Promise((resolve) => {
@@ -67,6 +73,7 @@ class FrpLifecycle {
       }, 3000);
     });
     this.proc = null;
+    this.stopping = false;
   }
   status() {
     return { ready: this.ready, remotePort: this.remotePort, localPort: this.localPort,

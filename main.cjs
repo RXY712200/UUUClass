@@ -142,6 +142,10 @@ async function startOwnedRelay() {
       config: relayConfigPath,
       remotePort,
       localPort: transportHost.port,
+      onExit: () => {
+        relayState.ready = false;
+        relayState.error = "relay process exited";
+      },
     });
     await relayController.start();
     await verifyRouteTls(url.hostname, remotePort);
