@@ -1,0 +1,14 @@
+sdk/
+build/
+.local/
+
+evidence/build/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.lib
+
+__pycache__/
+*.pyc

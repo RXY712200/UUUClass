@@ -36,6 +36,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
   const changeListeners = new Set();
   const removalListeners = new Set();
   let transport = null;
+  let media = null;
   let closed = false;
 
   const unsubscribeDomain = classroom.subscribe((event) => {
@@ -93,11 +94,12 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
     // teacher window is idle; the view itself is a projection, not a clone of
     // the whole classroom for every student poll.
     classroom.tick();
-    return gateway.studentView(classroom.s, {
+    const view = gateway.studentView(classroom.s, {
       id: record.identityId,
       classroom: record.classroomId,
       token: record.domainToken,
     });
+    return media ? {...view,media:media.view(record)} : view;
   }
   function pruneAdmissions() {
     const now = Date.now();
@@ -493,6 +495,11 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
+      if (["mediaDemand","mediaRelease","mediaStatus"].includes(operation)) {
+        if(!media)return {ok:false,error:{code:"MEDIA_UNAVAILABLE",message:"Media not provisioned"},revision:revision()};
+        try{return {ok:true,readOnly:true,result:{...viewFor(record),media:await media.command(record,operation,args)},revision:revision()};}
+        catch(error){return {ok:false,error:{code:"MEDIA_REFUSED",message:error.message},revision:revision()};}
+      }
       if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
@@ -565,6 +572,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
+      if(media && ["checkAck","checkRespond"].includes(operation))await media.checkEvent(record,operation,args);
       const immutable = classroom.lastOutcome === "immutable-submission";
       return {
         ok: true,
@@ -661,6 +669,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       changeListeners.clear();
       removalListeners.clear();
     },
+    setMedia(value){media=value;},
     // Test/diagnostic helpers.
     get sessionCount() {
       return sessions.size;

@@ -1,0 +1,67 @@
+# S.5 runnable controller and local execution blocker 鈥?2026-11-29
+
+Status: **runnable controller source + policy tests; native end-to-end not executed
+locally.** No VPS access or RTC join was attempted.
+
+## Runnable controller
+
+`src/s5_controller.py` is the actual entrypoint. It:
+
+- loads a protected AppId schema and selects a provisioned app;
+- creates an owner-only (0700/0600) control/ACK directory and files;
+- starts the native supervisor with zero workers and a private control channel;
+- waits for `LISTENER_READY` without probing the accepted connection;
+- starts the sender for real mTLS/HELLO and encoded fixture ingress;
+- samples real `/proc/meminfo` with monotonic timestamps until the 5 s healthy
+  window and 40 MiB startup reserve are satisfied;
+- reserves durable ledger time, sends generation-tagged `ADD`, verifies READY ACK;
+- drains, verifies STOPPED, reuses the same slot while ingress continues, drains,
+  sends STOP and verifies sender/supervisor exits.
+
+Exact Linux command (Ubuntu 24.04, local; not run here):
+
+```bash
+cd modules/server-media
+python3 src/s5_controller.py \
+  --config config/s5-apps.example.json \
+  --ledger /tmp/s5-ledger.sqlite \
+  --supervisor evidence/build/s4_native_supervisor \
+  --worker-binary evidence/build/s4_worker \
+  --sender src/s3_sender.mjs \
+  --fixture .local/fixture/s2-code-text.h264 \
+  --cert .local/s3-certs-ip/teacher.crt --key .local/s3-certs-ip/teacher.key \
+  --ca .local/s3-certs-ip/ca.crt --servername <verified-identity> \
+  --port 19500 --seconds 20 --media-seconds 8 \
+  --trace /tmp/s5-memory.jsonl
+```
+
+(Use the correct teacher certificate path; the key/cert pair must be valid.)
+
+## Actual local checks
+
+- `--check` with synthetic config:
+  `controller: CHECK PASS (schema/eligible); no process started` exit 0.
+- Full controller invocation on Windows:
+  `controller: BLOCKED: native supervisor requires Linux /proc and fork/pipe;
+  run the documented command on Ubuntu 24.04. No VPS access attempted.` exit 3.
+- Python policy tests: 5 passed (memory, config, ledger, presence, control).
+- Native ACK/slot reuse was previously observed on the VPS:
+  `ACK 1 ADD worker-1 READY`, `ACK 2 DRAIN worker-1 STOPPED`,
+  `ACK 3 ADD worker-1 READY`; that is historical evidence, not this run.
+
+## Source hashes
+
+```text
+71A753C319C1D16BDC7EB62743B9A0CB3D0FAA78F42B2ADE0ECCD0A2474CBA5D  src/s4_native_supervisor.cpp
+0CADEF7F94859654AB32FED33D9C5DF5C869B88B83E493D5DC3F72815C5D2091  src/s5_runtime.py
+74ADF1F9AECA7E3971C245B1197EFA3617C2BDEDF118BE101A7BB1D0B6730E1D  src/s5_controller.py
+52B13D50B8C88EF479E85DB1FF4B5CE0F744C3A1F9FB3F01C2265081F4154936  tests/test_s5_runtime.py
+```
+
+## Remaining blockers
+
+- No local Linux/compiler/SDK environment; cannot execute the native controller
+  path on this Windows host. VPS execution is prohibited by this assignment.
+- ConfigStore protection/atomic import, viewer assignment/presence integration,
+  S.6 authority adapter, and provider reconciliation remain incomplete.
+- No live RTC, credentials, public listener or deployment.

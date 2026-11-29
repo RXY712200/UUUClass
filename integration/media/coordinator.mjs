@@ -1,0 +1,130 @@
+import {EventEmitter} from 'node:events';
+import {randomUUID} from 'node:crypto';
+
+// Teacher authority owns classroom identity. This object owns ephemeral media only.
+export class ClassroomMedia extends EventEmitter {
+  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000}){
+    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs});
+    this.generation=0;this.viewers=new Map();this.snapshot={state:'stopped',mode:'no-room',reason:'尚未开始广播'};
+    server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
+    server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
+  }
+  current(){const c=this.classroom.s.classes.at(-1);if(!c||c.ended)throw Error('No active classroom');return c;}
+  authorizeOpen(){clearTimeout(this.lossTimer);this.ending=null;this.openClass=this.current().id;this.teacherBeat=this.now();}
+  heartbeat(){this.teacherBeat=this.now();}
+  publish(state,extra={}){this.snapshot={...this.snapshot,state,...extra};this.emit('state',this.snapshot);return this.snapshot;}
+  scope(){return {classroom:this.classId,broadcast:this.broadcast,broadcastGeneration:this.generation};}
+  async start(sourceToken){
+    if(this.startTask||this.stopTask||this.broadcast)throw Error('Broadcast already active');
+    const c=this.current();if(this.openClass!==c.id)throw Error('Explicit teacher classroom open required');
+    if(!this.server||!this.source)throw Error('Server media is not provisioned; RTC remains disabled');
+    this.classId=c.id;this.broadcast=randomUUID();++this.generation;this.teacherBeat=this.now();this.idleReset=this.now();this.idleBase=this.idleSeconds();
+    const generation=this.generation;
+    this.publish('starting',{...this.scope(),reason:'无RTC组合验证：等待服务器',firstFrame:false});
+    this.startTask=(async()=>{
+      try{
+        const ready=await this.server.start({...this.scope(),leaseMs:this.leaseMs,mode:'no-room'});
+        if(generation!==this.generation)throw Error('Broadcast start retired');
+        await this.source.start(sourceToken,ready.ingress);
+        if(generation!==this.generation){await this.source.stop();throw Error('Broadcast start retired');}
+        this.publish('ingress-ready',{reason:'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
+        return this.snapshot;
+      }catch(e){if(generation===this.generation)await this.stop('start-failed');throw e;}
+      finally{this.startTask=null;}
+    })();return this.startTask;
+  }
+  async stop(reason='teacher-stop'){
+    if(this.stopTask)return this.stopTask;
+    if(!this.broadcast&&!this.startTask)return this.snapshot;
+    clearTimeout(this.lossTimer);this.lossTimer=null;clearTimeout(this.promptTimer);this.promptTimer=null;this.promptQueue?.clear();
+    const scope=this.scope();++this.generation;this.broadcast=null;this.warningAt=null;
+    for(const v of this.viewers.values()){v.stopped=true;v.assignment=null;}
+    this.publish('stopping',{reason,firstFrame:false});
+    this.stopTask=(async()=>{
+      let failed=false;
+      try{await this.source?.stopCapture?.();}catch{failed=true;}
+      try{await this.server?.stop({...scope,reason});}catch{failed=true;}
+      try{await this.source?.stop();}catch{failed=true;}
+      try{await this.server?.finishStop?.({...scope,reason});}catch{failed=true;}
+      this.publish(failed?'cleanup-uncertain':'stopped',{reason,firstFrame:false,cleanupConfirmed:!failed});
+      this.stopTask=null;return this.snapshot;
+    })();return this.stopTask;
+  }
+  fail(error){this.emit('diagnostic',{event:'media-fault',error:error.message});return this.stop('media-failure');}
+  async teacherLost(reason='teacher-lease-expired'){
+    if(this.ending)return this.ending;
+    this.openClass=null;
+    this.ending=(async()=>{try{this.endClassroom(reason);}finally{await this.stop(reason);}this.publish(this.snapshot.state,{classroomEnded:true});})();
+    return this.ending;
+  }
+  async tick(){
+    if(this.openClass && this.now()-this.teacherBeat>this.leaseMs)return this.teacherLost();
+    if(!this.broadcast)return;
+    const idle=this.idleSeconds();
+    if(!Number.isFinite(idle)||idle<0)return this.stop('idle-telemetry-unavailable');
+    const elapsed=this.now()-this.idleReset;
+    // A decrease is actual system input. Explicit continue resets the same idle epoch.
+    if(idle<this.previousIdle){this.idleReset=this.now();this.idleBase=idle;this.warningAt=null;this.publish('ingress-ready',{idleWarning:false});}
+    this.previousIdle=idle;
+    const effective=Math.min(idle*1000,elapsed);
+    if(effective>=40000)return this.stop('teacher-system-idle');
+    if(effective>=30000&&!this.warningAt){this.warningAt=this.now();this.publish('idle-warning',{idleWarning:true,seconds:10});}
+    this.flushPrompts();
+    const generation=this.generation;
+    try{await this.server.renew?.({...this.scope(),leaseMs:this.leaseMs});}
+    catch(error){if(generation===this.generation)await this.stop('media-host-renew-failed');}
+  }
+  continueBroadcast(){if(!this.broadcast)throw Error('Explicit broadcast start required');this.idleReset=this.now();this.warningAt=null;return this.publish('ingress-ready',{idleWarning:false});}
+  bound(record){return {viewer:record.participantId,classroom:record.classroomId,session:record.sessionId,generation:record.generation};}
+  async command(record,op,args={}){
+    this.current();if(record.classroomId!==this.classId)throw Error('Media classroom mismatch');
+    if(op==='mediaStatus')return this.view(record);
+    if(args.broadcast!==this.broadcast||args.broadcastGeneration!==this.generation)throw Error('Retired broadcast intent');
+    if(op==='mediaRelease'){
+      const v=this.viewers.get(record.participantId);if(!v||v.session!==record.sessionId)return {ok:true};
+      // This acknowledgment is sent by student main only after owned receiver stop.
+      const result=await this.server.request({...this.scope(),op:'release',...v.binding,worker:v.worker});
+      v.stopped=true;v.assignment=null;return result;
+    }
+    if(!this.broadcast||this.openClass!==record.classroomId)throw Error('Teacher broadcast authorization required');
+    if(op!=='mediaDemand')throw Error('Unknown media command');
+    let v=this.viewers.get(record.participantId);
+    if(v?.session===record.sessionId&&!v.stopped)return this.view(record);
+    const generation=Math.max(record.generation,(v?.mediaGeneration||0)+1);
+    const binding={...this.bound(record),generation};
+    v={session:record.sessionId,identity:record.identityId,mediaGeneration:generation,binding,stopped:false,assignment:null};
+    this.viewers.set(record.participantId,v);
+    await this.server.request({...this.scope(),op:'demand',...binding});return this.view(record);
+  }
+  view(record){const v=this.viewers.get(record.participantId);return {...this.snapshot,assignment:v?.session===record.sessionId&&!v.stopped?v.assignment:null,mustStop:!this.broadcast||!v||v.stopped,mode:'no-room'};}
+  async serverEvent(e){
+    if(!this.broadcast||e.broadcast!==this.broadcast||e.classroom!==this.classId||e.broadcastGeneration!==this.generation)return false;
+    const data=e.data||{};const v=this.viewers.get(data.viewer);
+    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration,noRoom:true};}
+    if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
+    if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){
+      // Stop is already initiated. Existing check API owns delivery, response and history.
+      v.challenge=data;this.promptQueue??=new Map();this.promptQueue.set(v.identity,v);
+      if(!this.promptTimer)this.promptTimer=setTimeout(()=>{this.promptTimer=null;this.flushPrompts();},50);
+    }
+    if(data.event==='teacherLeaseExpired')await this.stop('media-host-lease-expired');
+    if(data.event==='serverEnded')await this.stop('server-media-ended');
+    if(data.event==='broadcastAllowanceStopped')await this.stop('insufficient-allowance');
+    if(data.event==='mediaDemandRefused'&&v){v.stopped=true;v.reason='insufficient-allowance';}
+    this.emit('changed');return true;
+  }
+  flushPrompts(){
+    if(!this.broadcast||!this.promptQueue?.size)return;
+    const c=this.current();if(c.checks?.some(x=>!x.finalized&&x.until>Date.now()))return;
+    const viewers=[...this.promptQueue.values()];this.promptQueue.clear();
+    this.classroom.act('check',{trigger:'automatic',participants:viewers.map(v=>v.identity)});
+    const id=this.current().checks.at(-1).id;for(const v of viewers)v.checkId=id;
+  }
+  async checkEvent(record,op,args){
+    const v=this.viewers.get(record.participantId);
+    if(!v?.challenge||v.checkId!==args.check||v.session!==record.sessionId)return;
+    const b=v.challenge;
+    const response=await this.server.request({...this.scope(),...b,op:op==='checkAck'?'promptDelivered':'promptResponse',answer:args.decision==='confirm'?'yes':'no'});
+    if(op==='checkRespond'&&args.decision==='confirm'&&response?.ok!==false)v.confirmed=true;
+  }
+}

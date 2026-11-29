@@ -222,6 +222,9 @@ export function createStudentTransportProxy({
   let credentials = null;
   let pending = null;
   let lastView = null;
+  let retiredClasses = [];
+  let authorityEpoch = 0;
+  let lastAuthorityContact = 0;
   let notice = "";
   let recovery = null;
   let revoked = false;
@@ -242,12 +245,19 @@ export function createStudentTransportProxy({
     }
     return false;
   }
-  function revokedView(message = REVOKED_NOTICE) {
+  function retireView(message=REVOKED_NOTICE){
+    if(lastView?.classes)retiredClasses=structuredClone(lastView.classes).map(c=>({...c,ended:true}));
+    authorityEpoch++;revoked=true;lastView=null;notice=message;
+  }
+  function revokedView(message = notice || REVOKED_NOTICE) {
     return {
       notice: message,
       challenge: null,
       identity: null,
-      classes: lastView?.classes || [],
+      classes: retiredClasses.length ? retiredClasses : lastView?.classes || [],
+      authorityRevoked:true,
+      windowPolicy:{active:false,onTop:false,mode:"follow"},
+      media:{state:"stopped",mustStop:true,assignment:null,reason:"teacher-authority-expired"},
       library: [],
     };
   }
@@ -269,6 +279,7 @@ export function createStudentTransportProxy({
     ].filter(Boolean);
     credentials.ensureAdmissionId();
     bundle = parsed;
+    authorityEpoch++;retiredClasses=[];
     lastView = null;
     notice = "";
     revoked = false;
@@ -290,9 +301,7 @@ export function createStudentTransportProxy({
     });
     client.on("sync", (event) => {
       if (event?.state === "revoked" || event?.state === "expired") {
-        revoked = true;
-        lastView = null;
-        notice = REVOKED_NOTICE;
+        retireView();
       }
     });
     client.connect();
@@ -303,8 +312,8 @@ export function createStudentTransportProxy({
     // Capture the exact proxy scope: a re-configure while recovery is in flight
     // must never let the old recovery overwrite the new scope's view.
     const scopeClient = client,
-      scopeBundle = bundle;
-    const inScope = () => client === scopeClient && bundle === scopeBundle;
+      scopeBundle = bundle,scopeEpoch=authorityEpoch;
+    const inScope = () => client === scopeClient && bundle === scopeBundle && authorityEpoch===scopeEpoch && !revoked;
     recovery = (async () => {
       if (!(await waitConnected())) return false;
       if (!inScope() || !lastView) return false;
@@ -318,7 +327,7 @@ export function createStudentTransportProxy({
           });
           if (!inScope()) return false;
           if (resumed.ok && resumed.result?.snapshot) {
-            lastView = resumed.result.snapshot;
+            lastView = resumed.result.snapshot; lastAuthorityContact=performance.now();
             notice = "";
             return true;
           }
@@ -332,7 +341,7 @@ export function createStudentTransportProxy({
         });
         if (!inScope()) return false;
         if (rejoined.ok) {
-          lastView = rejoined.result.snapshot || lastView;
+          lastView = rejoined.result.snapshot || lastView; lastAuthorityContact=performance.now();
           await scopeClient.resync();
           if (!inScope()) return false;
           notice = "";
@@ -373,7 +382,7 @@ export function createStudentTransportProxy({
         classroomId: bundle.classroomId,
       });
       if (!resumed.ok) throw Error(resumed.error?.message || "恢复失败");
-      lastView = resumed.result?.snapshot || lastView;
+      lastView = resumed.result?.snapshot || lastView; lastAuthorityContact=performance.now();
       lastClaims = {
         id: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
@@ -411,7 +420,7 @@ export function createStudentTransportProxy({
       if (!response.ok) throw Error(response.error?.message || "加入课堂失败");
       if (response.result.resumeCredential)
         credentials.setResumeCredential(response.result.resumeCredential);
-      lastView = response.result.snapshot || lastView;
+      lastView = response.result.snapshot || lastView; lastAuthorityContact=performance.now();
       lastClaims = {
         id: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
@@ -431,8 +440,8 @@ export function createStudentTransportProxy({
     // Capture the proxy scope before any await; a re-configure must not let an
     // old command result land in the new scope's view.
     const scopeClient = client,
-      scopeBundle = bundle;
-    const inScope = () => client === scopeClient && bundle === scopeBundle;
+      scopeBundle = bundle,scopeEpoch=authorityEpoch;
+    const inScope = () => client === scopeClient && bundle === scopeBundle && authorityEpoch===scopeEpoch && !revoked;
     if (!(await ensureReady()))
       throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
     if (!inScope()) throw Error("课堂加入信息已切换，本次操作已取消");
@@ -449,14 +458,14 @@ export function createStudentTransportProxy({
     if (!response.ok) {
       const message = response.error?.message || "操作失败";
       if (/^Invalid session|^Session mismatch|another connection/.test(message)) {
-        lastView = null;
-        notice = REVOKED_NOTICE;
+        retireView();
       }
       throw Error(message);
     }
     // Material bytes are a scoped retrieval result, not a replacement for the
     // classroom view. Return the full response so the caller can persist bytes.
     if (operation === "getMaterial") return response;
+    if(response.ok)lastAuthorityContact=performance.now();
     if (response.result) lastView = response.result;
     return lastView;
   }
@@ -555,6 +564,8 @@ export function createStudentTransportProxy({
       if (op === "heartbeat") return { ok: true };
       return send(op, args);
     },
+    authorityAge(){return lastAuthorityContact ? performance.now()-lastAuthorityContact : 0;},
+    expireTeacherAuthority(){retireView("课堂已结束：教师连接超时，未发送内容仍在本机");client?.close();lastError=notice;return revokedView();},
     info() {
       return status();
     },

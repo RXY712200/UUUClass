@@ -1,0 +1,8 @@
+# S.3 loopback mutual-TLS sender test
+sender: access_units=60 idr=4 sps=4 pps=4
+sender: relay ready
+sender: relay requested keyframe
+sender: sent_frames=72
+sender_exit=0
+mock relay: listening 19445
+mock relay: hello=true videos=72 keyframe_requested=true

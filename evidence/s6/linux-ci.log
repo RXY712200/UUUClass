@@ -1,0 +1,224 @@
+composition	Set up job	﻿2026-11-29T07:51:53.6424960Z Current runner version: '2.338.2'
+composition	Set up job	2026-11-29T07:51:53.6447048Z ##[group]Runner Image Provisioner
+composition	Set up job	2026-11-29T07:51:53.6447796Z Hosted Compute Agent
+composition	Set up job	2026-11-29T07:51:53.6448401Z Version: 20261111.635
+composition	Set up job	2026-11-29T07:51:53.6448938Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+composition	Set up job	2026-11-29T07:51:53.6449591Z Build Date: 2026-11-11T01:49:01Z
+composition	Set up job	2026-11-29T07:51:53.6450182Z Worker ID: {ef3d50da-5da0-45e9-a2e0-58356a967192}
+composition	Set up job	2026-11-29T07:51:53.6450761Z Region: westus2
+composition	Set up job	2026-11-29T07:51:53.6451260Z Cloud: Azure
+composition	Set up job	2026-11-29T07:51:53.6451718Z ##[endgroup]
+composition	Set up job	2026-11-29T07:51:53.6452894Z ##[group]Operating System
+composition	Set up job	2026-11-29T07:51:53.6453605Z Ubuntu
+composition	Set up job	2026-11-29T07:51:53.6454049Z 24.04.5
+composition	Set up job	2026-11-29T07:51:53.6454521Z LTS
+composition	Set up job	2026-11-29T07:51:53.6454976Z ##[endgroup]
+composition	Set up job	2026-11-29T07:51:53.6455458Z ##[group]Runner Image
+composition	Set up job	2026-11-29T07:51:53.6456010Z Image: ubuntu-24.04
+composition	Set up job	2026-11-29T07:51:53.6456491Z Version: 20261122.23.1
+composition	Set up job	2026-11-29T07:51:53.6457370Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261122.23/images/ubuntu/Ubuntu2404-Readme.md
+composition	Set up job	2026-11-29T07:51:53.6458830Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261122.23
+composition	Set up job	2026-11-29T07:51:53.6459681Z ##[endgroup]
+composition	Set up job	2026-11-29T07:51:53.6460615Z ##[group]GITHUB_TOKEN Permissions
+composition	Set up job	2026-11-29T07:51:53.6462471Z Contents: read
+composition	Set up job	2026-11-29T07:51:53.6463025Z Metadata: read
+composition	Set up job	2026-11-29T07:51:53.6463727Z ##[endgroup]
+composition	Set up job	2026-11-29T07:51:53.6465438Z Secret source: Actions
+composition	Set up job	2026-11-29T07:51:53.6466597Z Cache mode: write
+composition	Set up job	2026-11-29T07:51:53.6467303Z Prepare workflow directory
+composition	Set up job	2026-11-29T07:51:53.6736571Z Prepare all required actions
+composition	Set up job	2026-11-29T07:51:53.6800799Z Getting action download info
+composition	Set up job	2026-11-29T07:51:53.9737298Z Download action repository 'actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683' (SHA:11bd71901bbe5b1630ceea73d27597364c9af683)
+composition	Set up job	2026-11-29T07:51:54.2424090Z Complete job name: composition
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	﻿2026-11-29T07:51:54.3262382Z ##[group]Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3263212Z with:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3263798Z   persist-credentials: false
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3264224Z   repository: RXY712200/UUUClass
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3267446Z   token: ***
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3267804Z   ssh-strict: true
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3268239Z   ssh-user: git
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3268589Z   clean: true
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3268961Z   sparse-checkout-cone-mode: true
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3269389Z   fetch-depth: 1
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3269733Z   fetch-tags: false
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3270093Z   show-progress: true
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3270456Z   lfs: false
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3270803Z   submodules: false
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3271161Z   set-safe-directory: true
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.3271752Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5206906Z Syncing repository: RXY712200/UUUClass
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5208677Z ##[group]Getting Git version info
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5209250Z Working directory is '/home/runner/work/UUUClass/UUUClass'
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5210452Z [command]/usr/bin/git version
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5256658Z git version 2.56.1
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5275053Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5288220Z Temporarily overriding HOME='/home/runner/work/_temp/a851a1ca-fc35-4158-a624-fd0bb298df38' before making global git config changes
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5289956Z Adding repository directory to the temporary git global config as a safe directory
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5293196Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/UUUClass/UUUClass
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5334852Z Deleting the contents of '/home/runner/work/UUUClass/UUUClass'
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5338440Z ##[group]Initializing the repository
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5342496Z [command]/usr/bin/git init /home/runner/work/UUUClass/UUUClass
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5417759Z hint: Using 'master' as the name for the initial branch. This default branch name
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5419093Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5419959Z hint: to use in all of your new repositories, which will suppress this warning,
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5420857Z hint: call:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5421361Z hint:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5421992Z hint: 	git config --global init.defaultBranch <name>
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5422765Z hint:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5423623Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5424752Z hint: 'development'. The just-created branch can be renamed via this command:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5425682Z hint:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5426213Z hint: 	git branch -m <name>
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5426781Z hint:
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5427521Z hint: Disable this message with "git config set advice.defaultBranchName false"
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5428764Z Initialized empty Git repository in /home/runner/work/UUUClass/UUUClass/.git/
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5441827Z [command]/usr/bin/git remote add origin https://github.com/RXY712200/UUUClass
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5512495Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5514072Z ##[group]Disabling automatic garbage collection
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5516163Z [command]/usr/bin/git config --local gc.auto 0
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5566244Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5567127Z ##[group]Setting up auth
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5568016Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5594243Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5909677Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.5949811Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.6177595Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.6228439Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.6241270Z ##[group]Fetching the repository
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:54.6242634Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +632bac8979c2d85d1d89ed8a176bbd589794a5d7:refs/remotes/origin/integration/s6-server-media
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1109127Z From https://github.com/RXY712200/UUUClass
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1110113Z  * [new ref]         632bac8979c2d85d1d89ed8a176bbd589794a5d7 -> origin/integration/s6-server-media
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1112508Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1113134Z ##[group]Determining the checkout info
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1115153Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1120262Z [command]/usr/bin/git sparse-checkout disable
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1176594Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1212170Z ##[group]Checking out the ref
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1216909Z [command]/usr/bin/git checkout --progress --force -B integration/s6-server-media refs/remotes/origin/integration/s6-server-media
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1783676Z Switched to a new branch 'integration/s6-server-media'
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1786574Z branch 'integration/s6-server-media' set up to track 'origin/integration/s6-server-media'.
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1793768Z ##[endgroup]
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1847321Z [command]/usr/bin/git log -1 --format=%H
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1876610Z 632bac8979c2d85d1d89ed8a176bbd589794a5d7
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1884768Z ##[group]Removing auth
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1888325Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.1921954Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.2123845Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.2153125Z http.https://github.com/.extraheader
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.2159857Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.2196817Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+composition	Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:51:55.2395513Z ##[endgroup]
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	﻿2026-11-29T07:51:55.2580506Z ##[group]Run npm ci --ignore-scripts --no-audit --no-fund
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:55.2581205Z ^[[36;1mnpm ci --ignore-scripts --no-audit --no-fund^[[0m
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:55.2621512Z shell: /usr/bin/bash -e {0}
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:55.2622382Z ##[endgroup]
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:56.7201770Z npm warn deprecated rimraf@2.7.1: Rimraf versions prior to v4 are no longer supported
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:56.8084193Z npm warn deprecated lodash.isequal@4.5.0: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:56.8754966Z npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:56.8894743Z npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:57.1059094Z npm warn deprecated fstream@1.0.12: This package is no longer supported.
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:58.2431868Z
+composition	Run npm ci --ignore-scripts --no-audit --no-fund	2026-11-29T07:51:58.2432759Z added 233 packages in 3s
+composition	Run bash integration/media/tests/run-linux.sh	﻿2026-11-29T07:51:58.2899398Z ##[group]Run bash integration/media/tests/run-linux.sh
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.2899824Z ^[[36;1mbash integration/media/tests/run-linux.sh^[[0m
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.2943907Z shell: /usr/bin/bash -e {0}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.2944213Z ##[endgroup]
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.3026977Z /usr/bin/g++
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.3027420Z /usr/bin/pkg-config
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.3027792Z /usr/bin/openssl
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.3028113Z /usr/local/bin/node
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:51:58.3028520Z /usr/bin/python3
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:02.8309672Z SDK-free worker hard rejects live
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:02.8326676Z 7f4fb561561cd66780e83c168b25531657183b59bac517ea0bf022cd40852acc  .local/s5/build/worker
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:02.8327655Z 439b67ca36f6b5623b31e6c3f877fcb6f5e72186ba92cf2efc737bb6a41e9cdc  .local/s5/build/supervisor
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.5261803Z TAP version 13
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6243185Z # Subtest: explicit open/start, authenticated student demand and stale broadcast refusal
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6247542Z ok 1 - explicit open/start, authenticated student demand and stale broadcast refusal
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6248354Z   ---
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6248626Z   duration_ms: 11.525726
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6248813Z   type: 'test'
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6248976Z   ...
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6253181Z # Subtest: 30+10 system idle stops only broadcast, no automatic resume
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6255057Z ok 2 - 30+10 system idle stops only broadcast, no automatic resume
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6256685Z   ---
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6256976Z   duration_ms: 2.087699
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6257310Z   type: 'test'
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6257599Z   ...
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6258679Z # Subtest: teacher lease ends classroom immediately, quota stops only media
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6260071Z ok 3 - teacher lease ends classroom immediately, quota stops only media
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6261037Z   ---
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6261273Z   duration_ms: 24.6626
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6261541Z   type: 'test'
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6261784Z   ...
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6927346Z # Subtest: automatic check is after media fence; manual check does not stop media
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6928696Z ok 4 - automatic check is after media fence; manual check does not stop media
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6929712Z   ---
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6930224Z   duration_ms: 76.725499
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6930732Z   type: 'test'
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.6931113Z   ...
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7026722Z 1..4
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7044474Z # tests 4
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7054247Z # suites 0
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7057160Z # pass 4
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7057402Z # fail 0
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7057633Z # cancelled 0
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7057892Z # skipped 0
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7058123Z # todo 0
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:03.7058323Z # duration_ms 202.58317
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.0030900Z test_break_then_prompt_yes_is_fresh_after_confirmed_stop_and_recovery (__main__.Policy.test_break_then_prompt_yes_is_fresh_after_confirmed_stop_and_recovery) ... ok
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.0737180Z test_no_safe_app_hard_stops_broadcast_without_new_worker (__main__.Policy.test_no_safe_app_hard_stops_broadcast_without_new_worker) ... ok
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.1325272Z test_provider_unknown_or_hard_exhaustion_fences_without_prompt (__main__.Policy.test_provider_unknown_or_hard_exhaustion_fences_without_prompt) ... ok
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.2630167Z test_unknown_stays_stopped_quota_never_waits_for_prompt (__main__.Policy.test_unknown_stays_stopped_quota_never_waits_for_prompt) ... ok
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.2631066Z
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.2631251Z ----------------------------------------------------------------------
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.2631716Z Ran 4 tests in 0.498s
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.2631879Z
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.2631960Z OK
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.6489728Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":28.03347954,"sequence":1,"total":16760311808,"available":15423315968,"state":"healthy","expand":false,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.6495625Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"native","line":"LISTENER_READY 40281","at":28.033598377}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.7024084Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"native","line":"s5 ingress authenticated, zero-worker READY is transport-only","at":28.083747226}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.7032638Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"mediaDemand","at":28.088597918,"sequence":2,"viewer":"a89b71ff-a0ac-4ef5-9556-47d5ef08d78c"}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:04.7035413Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"authorityReceipt","request":"9caa17f0-55f0-4c40-8a68-5cd728433af4","ok":true,"at":28.088674582}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:05.6560637Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":29.041075362,"sequence":3,"total":16760311808,"available":15438688256,"state":"healthy","expand":false,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:06.6585792Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":30.043735314,"sequence":4,"total":16760311808,"available":15458013184,"state":"healthy","expand":false,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:07.6609406Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":31.04612858,"sequence":5,"total":16760311808,"available":15483047936,"state":"healthy","expand":false,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:08.6638618Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":32.04906288,"sequence":6,"total":16760311808,"available":15499304960,"state":"healthy","expand":false,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:09.6669646Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":33.051969579,"sequence":7,"total":16760311808,"available":15517704192,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:09.6825874Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerOperation","at":33.067535446,"sequence":8,"op":"ADD","worker":"synthetic-app","generation":1,"reason":"demand"}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:09.7327444Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"native","line":"worker synthetic-app line=READY synthetic-app","at":33.117771984}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:10.6864440Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":34.070936681,"sequence":9,"total":16760311808,"available":15534854144,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:10.6867600Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerReceipt","at":34.07103004,"sequence":10,"ok":true,"status":"READY","run":"07f5aecfcf6547d7b160754fafad3c56","request":1,"op":"ADD","worker":"synthetic-app","generation":1,"pid":2221,"frames":0,"exit":-1}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:11.6890045Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":35.074176207,"sequence":11,"total":16760311808,"available":15560753152,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:12.6919640Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":36.07708116,"sequence":12,"total":16760311808,"available":15581106176,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:13.6949843Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":37.079978055,"sequence":13,"total":16760311808,"available":15609569280,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:14.6977790Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":38.082858245,"sequence":14,"total":16760311808,"available":15629770752,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:15.7004906Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":39.085628481,"sequence":15,"total":16760311808,"available":15647653888,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:15.7008756Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerOperation","at":39.085951912,"sequence":16,"op":"STATUS","worker":"synthetic-app","generation":1,"reason":""}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:16.7034324Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":40.088562701,"sequence":17,"total":16760311808,"available":15667531776,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:16.7044465Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerReceipt","at":40.08863548,"sequence":18,"ok":true,"status":"OK","run":"07f5aecfcf6547d7b160754fafad3c56","request":2,"op":"STATUS","worker":"synthetic-app","generation":1,"pid":2221,"frames":88,"exit":-1}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:16.7051892Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"mediaAssignment","at":40.090514162,"sequence":19,"viewer":"a89b71ff-a0ac-4ef5-9556-47d5ef08d78c","worker":"synthetic-app","generation":1,"workerGeneration":1,"leaseEndsAt":72.982721536}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:16.7225640Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"authorityReceipt","request":"736fe5cf-c347-4e83-a45c-ebcf158b3ebe","ok":true,"at":40.107918765}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:17.7254735Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":41.110601233,"sequence":20,"total":16760311808,"available":15685197824,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:17.7324444Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerOperation","at":41.110709254,"sequence":21,"op":"DRAIN","worker":"synthetic-app","generation":1,"reason":"lease-or-host-stop"}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:17.7757919Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"native","line":"worker synthetic-app pushed=118","at":41.16093823}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:17.8259458Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"native","line":"s5 retired worker=synthetic-app pid=2221 frames=118 exit=0","at":41.211168739}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.7282910Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"memory","at":42.113437586,"sequence":22,"total":16760311808,"available":15709028352,"state":"healthy","expand":true,"reclaim":false,"emergency":false}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.7285532Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerReceipt","at":42.113508512,"sequence":23,"ok":true,"status":"STOPPED","run":"07f5aecfcf6547d7b160754fafad3c56","request":3,"op":"DRAIN","worker":"synthetic-app","generation":1,"pid":2221,"frames":118,"exit":0}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.7292850Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"mediaReleased","at":42.114648054,"sequence":24,"viewer":"a89b71ff-a0ac-4ef5-9556-47d5ef08d78c","reason":"interrupted-lease-or-host-stop","easyRejoin":true}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.7295150Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"workerRetired","at":42.114685119,"sequence":25,"worker":"synthetic-app","reason":"lease-or-host-stop","graceful":true}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.8299333Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"native","line":"S5_FINAL accepted=209 wire_stop=1 protocol_failed=0 control_failed=0","at":42.214931659}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.8301298Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"controllerFinal","ok":true,"nativeExit":0,"workers":0,"at":42.215055944}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.8494859Z {"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":"36f7eba5-d1cd-4412-89cc-cace39e1d5c7","broadcastGeneration":1,"data":{"event":"serverEnded","code":0}}
+composition	Run bash integration/media/tests/run-linux.sh	2026-11-29T07:52:18.8502767Z S6_SUMMARY {"ok":true,"actualClassroomAuthority":true,"actualExistingSocketIOHostChannel":true,"actualBSourceAdapter":true,"syntheticEncoderInput":true,"actualS5PrivateCapability":true,"actualNativeLinuxWorker":true,"realSDKJoined":false,"studentRemotePlayback":false,"encodedSent":209,"serverEnded":{"event":"controllerFinal","ok":true,"nativeExit":0,"workers":0,"at":42.215055944},"scope":{"classroom":"6800e34c-5eea-4b83-8ccc-1a55ae36bc3e","broadcast":null,"broadcastGeneration":2}}
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	﻿2026-11-29T07:52:23.8434523Z Post job cleanup.
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9138572Z [command]/usr/bin/git version
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9177568Z git version 2.56.1
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9217913Z Temporarily overriding HOME='/home/runner/work/_temp/01d9e3fa-24f5-4ac3-ab92-d5f68c4f5805' before making global git config changes
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9219085Z Adding repository directory to the temporary git global config as a safe directory
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9220790Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/UUUClass/UUUClass
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9262198Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9296111Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9590755Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+composition	Post Run actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683	2026-11-29T07:52:23.9628985Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+composition	Complete job	﻿2026-11-29T07:52:23.9984378Z Cleaning up orphan processes
+composition	Complete job	2026-11-29T07:52:24.0407277Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

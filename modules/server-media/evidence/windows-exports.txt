@@ -1,0 +1,9 @@
+[ 101] +base[ 102]  0065 ?createRTCEngine@IRTCEngine@bytertc@@SAPEAV12@AEBUEngineConfig@2@PEAVIRTCEngineEventHandler@2@@Z
+[ 102] +base[ 103]  0066 ?createRTCEngineEx@IRTCEngineEx@bytertc@@SAPEAV12@AEBUEngineConfig@2@PEAVIRTCEngineEventHandler@2@@Z
+[ 103] +base[ 104]  0067 ?createRTCEngineExMulti@IRTCEngineEx@bytertc@@SAPEAV12@AEBUEngineConfig@2@PEAVIRTCEngineEventHandler@2@@Z
+[ 104] +base[ 105]  0068 ?createRTCEngineMulti@IRTCEngine@bytertc@@SAPEAV12@AEBUEngineConfig@2@PEAVIRTCEngineEventHandler@2@@Z
+[ 106] +base[ 107]  006a ?destroyRTCEngine@IRTCEngine@bytertc@@SAXXZ
+[ 107] +base[ 108]  006b ?destroyRTCEngineEx@IRTCEngineEx@bytertc@@SAXXZ
+[ 108] +base[ 109]  006c ?destroyRTCEngineExMulti@IRTCEngineEx@bytertc@@SAXPEAV12@@Z
+[ 109] +base[ 110]  006d ?destroyRTCEngineMulti@IRTCEngine@bytertc@@SAXPEAV12@@Z
+[ 190] +base[ 191]  00be buildEncodedVideoFrame

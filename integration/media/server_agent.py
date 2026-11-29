@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Linux-only S6 host shim. Private stdio -> inherited S5 authority capability.
+No provider credentials, new socket listener, scheduler or classroom database.
+"""
+import argparse,json,os,select,socket,subprocess,sys,time
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/'modules/server-media/src'))
+from s5_runtime import protected
+
+def main():
+    ap=argparse.ArgumentParser();ap.add_argument('--config',required=True);a=ap.parse_args()
+    cfg=json.loads(protected(a.config).read_text())
+    if cfg.get('mode')!='no-room':raise ValueError('Live mode not provisioned/authorized')
+    os.umask(0o077)
+    parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
+    command=[sys.executable,str(ROOT/'modules/server-media/src/s5_controller.py'),'--authority-fd',str(child.fileno()),'--s6-break-before-make']
+    for key in ('config','ledger','supervisor','worker-binary','cert','key','ca','trace','seconds'):
+        command+=['--'+key,str(cfg[key])]
+    p=subprocess.Popen(command,pass_fds=(child.fileno(),),stdin=subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=sys.stderr)
+    child.close();buffer=b'';output=b''
+    try:
+        while p.poll() is None:
+            for stream in select.select([sys.stdin.buffer,p.stdout],[],[],.2)[0]:
+                data=os.read(stream.fileno(),4096)
+                if not data:
+                    if stream is sys.stdin.buffer:
+                        parent.send(json.dumps({'request':'host-eof','op':'stop'}).encode());return 10
+                    continue
+                if stream is p.stdout:
+                    output+=data
+                    if len(output)>65536:raise ValueError('controller output bound')
+                    while b'\n' in output:
+                        line,output=output.split(b'\n',1);os.write(sys.stdout.fileno(),line+b'\n')
+                else:
+                    buffer+=data
+                    if len(buffer)>16384:raise ValueError('host frame bound')
+                    while b'\n' in buffer:
+                        line,buffer=buffer.split(b'\n',1)
+                        if len(line)>4096:raise ValueError('authority frame bound')
+                        q=json.loads(line)
+                        if type(q) is not dict:raise ValueError('authority object required')
+                        parent.send(line)
+        tail=p.stdout.read(65536)
+        if tail:os.write(sys.stdout.fileno(),tail)
+        return p.returncode
+    finally:
+        parent.close()
+        if p.poll() is None:
+            p.terminate()
+            try:p.wait(timeout=5)
+            except subprocess.TimeoutExpired:p.kill();p.wait(timeout=5)
+
+if __name__=='__main__':raise SystemExit(main())

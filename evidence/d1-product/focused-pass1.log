@@ -1,0 +1,45 @@
+✔ teacher and student app versions exchange without admission rejection (37.531ms)
+✔ remote student proxies report differing versions to teacher (291.3481ms)
+✔ classroom window policy follows global and explicit overrides (50.3999ms)
+✔ final policy selection releases cached enabled state after authority loss (0.2861ms)
+✔ both feature scripts and staged modules are present (1.0281ms)
+✔ the preload exposes both accepted APIs (0.2849ms)
+✔ each feature IPC handler is registered exactly once (1.0979ms)
+✔ the combined teacher menu keeps both the statistics entry and its exact labels (1.9345ms)
+✔ the combined renderer still wires images, versions, policy and local files (0.5338ms)
+✔ after class end the old exercise rejects submission and keeps the in-class work (31.6253ms)
+✔ end and rejoin control decisions use the production helpers (0.1422ms)
+✔ the renderer and main process wire the tested helpers and scheduler (0.6884ms)
+✔ explicit open/start, authenticated student demand and stale broadcast refusal (18.0013ms)
+✔ 30+10 system idle stops only broadcast, no automatic resume (4.889ms)
+✔ teacher lease ends classroom immediately, quota stops only media (15.2762ms)
+✔ automatic check is after media fence; manual check does not stop media (92.0131ms)
+✔ media-host-only loss and renew failure never revoke healthy business authority (91.6592ms)
+✔ actual TLS student proxy preserves revoked question view but releases every live right (142.0896ms)
+STAGED_ROLE {"ok":true,"role":"teacher","actualStagedMain":true,"actualPreload":true,"dynamicImportClosure":true,"electronAPI":"fixture-not-GUI","handlers":["retrieve-material","read-local-image","app-version","is-remote-student","apply-window-policy","media-frame-ack","media-control","command","send-image","import-roster","thumbnail","review","transport","join-bundle","export-join","student","local-open","local-save","local-save-as","local-discard"],"rendererScriptsParsed":true,"intervals":2}
+STAGED_ROLE {"ok":true,"role":"student","actualStagedMain":true,"actualPreload":true,"dynamicImportClosure":true,"electronAPI":"fixture-not-GUI","handlers":["retrieve-material","read-local-image","app-version","is-remote-student","apply-window-policy","media-control","command","join-status","import-join","pending-archive","dismiss-pending","import-roster","thumbnail","review","student","join-bundle","export-join","local-open","local-save","local-save-as","local-discard"],"rendererScriptsParsed":true,"intervals":1}
+✔ actual staged product main/preload imports and role handlers coexist (5506.212ms)
+✔ explicit save writes real HTML and sibling CSS files that can be opened again (4.9788ms)
+✔ a never-saved edited document is dirty; an untouched empty one is not (0.1916ms)
+✔ a genuine new document resets the baseline and drops the previous save target (0.1077ms)
+✔ CSS mode and stylesheet name participate in the dirty decision (0.0763ms)
+✔ the editor stays editable after class end while a manual submission locks it (0.0836ms)
+✔ network draft/submit controls follow the active exercise, identity and end state (0.0875ms)
+✔ the production save payload writes and reopens external HTML/CSS from real files (4.5019ms)
+✔ the chosen path gets an html extension and spaces/Chinese paths are supported (3.1029ms)
+✔ the statistics record contains the unified student fields including unknown identities (46.4856ms)
+✔ ten-minute snapshots keep at most three files and rotate only after a fourth success (36.8785ms)
+✔ a manual statistics file is readable offline and renders a read-only table (32.076ms)
+✔ late joiners count only their participant exercise rounds (31.4588ms)
+✔ the active-class scheduler writes one snapshot per ten minutes and nothing after end (34.553ms)
+✔ a failed snapshot retries on the next tick without losing the schedule (30.0327ms)
+✔ a cancel or cancelled save keeps the later close prompt available (0.1718ms)
+✔ unsupported or broken statistics files are rejected (2.0929ms)
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5593.4462

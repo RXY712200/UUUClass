@@ -1,0 +1,11 @@
+file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/src/media.mjs:209
+  if (result.presented < 1 || result.paintErrors) throw Error(`No successful native presentation: ${JSON.stringify(result)}`);
+                                                        ^
+
+Error: No successful native presentation: {"config":{"fps":15,"bitrate":1500000,"source":"synthetic","seconds":5,"slowMs":200,"backend":"h264_nvenc"},"backend":"h264_nvenc","hardware":true,"elapsedSeconds":5.099551900000006,"frames":66,"bytes":1217628,"idrs":6,"maxIDRBytes":32630,"restarts":5,"decoded":0,"presented":0,"decoderRestarts":5,"paintErrors":0,"uniquePixelSamples":0,"framesAccepted":6,"firstEncodedMs":146.58269999999902,"measuredBitrate":1910172.538885228,"encodedFPS":12.9423136177906,"maxFrameGapUs":235197,"lossInjected":false,"queue":{"peakFrames":2,"peakBytes":47824,"dropped":60,"remaining":0},"lastSequence":66,"cleanup":true}
+    at runLocal (file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/src/media.mjs:209:57)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async scenario (file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/tests/native-validation.mjs:14:16)
+    at async file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/tests/native-validation.mjs:31:3
+
+Node.js v24.22.3

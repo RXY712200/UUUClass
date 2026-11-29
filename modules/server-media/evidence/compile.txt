@@ -1,0 +1,23 @@
+﻿# Probe compilation evidence (2026-11-29 Asia/Singapore)
+
+Host: Windows, MSYS2 MinGW g++ 16.2.0
+SDK: Linux Server 3.60.107.700
+Command:
+  g++ -std=c++17 -fsyntax-only -I "D:\Ddoc\deepseek-harness\default-workspace\sdk-cache\volcengine-rtc\VolcEngineRTC_Linux_3.60.107.700_x86_64_Server\VolcEngineRTC_Linux_3.60.107.700_x86_64_Release\include" modules/server-media/probes/encoded_frame_probe.cpp
+Exit: 0
+Output: (none)
+
+SDK: Windows x64 3.60.107.2100
+Command:
+  g++ -std=c++17 -fsyntax-only -I "D:\Ddoc\deepseek-harness\default-workspace\sdk-cache\volcengine-rtc\VolcEngineRTC_Windows_3.60.107.2100_x64\VolcEngineRTC_Windows_3.60.107.2100\VolcEngineRTC\include" modules/server-media/probes/encoded_frame_probe.cpp
+Exit: 0
+Output: (none)
+
+SDK: Linux Server 3.60.107.700
+Command:
+  g++ -std=c++17 -c -I "D:\Ddoc\deepseek-harness\default-workspace\sdk-cache\volcengine-rtc\VolcEngineRTC_Linux_3.60.107.700_x86_64_Server\VolcEngineRTC_Linux_3.60.107.700_x86_64_Release\include" modules/server-media/probes/encoded_frame_probe.cpp -o evidence/build/encoded_frame_probe.o
+Exit: 0
+Output: (none)
+
+Not executed: link against Linux .so, run probe, load Windows DLL, MSVC build, room join, media publish/receive.
+A syntax/object compile is not runtime, ABI or media success.
