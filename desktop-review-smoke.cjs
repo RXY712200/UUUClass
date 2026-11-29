@@ -15,8 +15,7 @@ async function previewFrame(page, marker) {
     if (frame) {
       const text = await frame
         .evaluate(
-          () =>
-            document.readyState + "|" + (document.body?.textContent || ""),
+          () => document.readyState + "|" + (document.body?.textContent || ""),
         )
         .catch(() => "");
       if (text.includes("complete") && text.includes(marker)) return frame;
@@ -29,8 +28,9 @@ async function previewFrame(page, marker) {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-review-"));
   let app;
   try {
+    // First session: build a classroom whose submissions become history.
     app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
-    const teacher = await app.firstWindow();
+    let teacher = await app.firstWindow();
     await teacher.waitForFunction(
       () => typeof classroom !== "undefined" && typeof state !== "undefined",
     );
@@ -85,10 +85,27 @@ async function previewFrame(page, marker) {
         await classroom.act("stop", { exercise: e.id });
         await classroom.act("end");
         await classroom.act("create", { title: "当前课堂" });
-        await update();
         return { classroom: c.id, exercise: e.id };
       },
       { external: EXTERNAL, noReference: NO_REFERENCE, legacy: LEGACY },
+    );
+    await app.close();
+
+    // Rewrite one stored answer in the pre-named-CSS format: real legacy data
+    // has no cssMode/cssFilename fields at all.
+    const file = path.join(data, "classroom.json");
+    const saved = JSON.parse(fs.readFileSync(file, "utf8"));
+    const stored = saved.classes[0].exercises[0].submissions["003"];
+    delete stored.cssMode;
+    delete stored.cssFilename;
+    stored.css = "h1{color:purple}";
+    fs.writeFileSync(file, JSON.stringify(saved));
+
+    // Second session reviews the historical submissions from the reloaded store.
+    app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+    teacher = await app.firstWindow();
+    await teacher.waitForFunction(
+      () => typeof classroom !== "undefined" && typeof state !== "undefined",
     );
     await teacher
       .getByRole("button", { name: "浏览课堂历史", exact: true })
@@ -134,9 +151,7 @@ async function previewFrame(page, marker) {
     await frame.waitForFunction(
       () => {
         const heading = document.querySelector("h1");
-        return (
-          heading && getComputedStyle(heading).color === "rgb(0, 0, 128)"
-        );
+        return heading && getComputedStyle(heading).color === "rgb(0, 0, 128)";
       },
       null,
       { timeout: 5000 },
@@ -168,17 +183,17 @@ async function previewFrame(page, marker) {
       legacy: legacyPreviewCSS,
       external: document.getElementById("externalCSS").checked,
       css: s.getValue(),
+      filename: document.getElementById("cssFilename").value,
     }));
     assert.equal(legacy.legacy, true);
     assert.equal(legacy.external, true);
     assert.equal(legacy.css, "h1{color:purple}");
+    assert.equal(legacy.filename, "");
     const legacyFrame = await previewFrame(teacher, "丙的作品");
     await legacyFrame.waitForFunction(
       () => {
         const heading = document.querySelector("h1");
-        return (
-          heading && getComputedStyle(heading).color === "rgb(128, 0, 128)"
-        );
+        return heading && getComputedStyle(heading).color === "rgb(128, 0, 128)";
       },
       null,
       { timeout: 5000 },
@@ -222,7 +237,6 @@ async function previewFrame(page, marker) {
       const c = state.classes.at(-1),
         e = c.exercises.at(-1);
       return {
-        classroom: c.id,
         source: e.source,
         css: e.css,
         cssFilename: e.cssFilename,
@@ -256,7 +270,10 @@ async function previewFrame(page, marker) {
     const text = JSON.stringify(view);
     assert.ok(!text.includes('"source"'), "student view must not expose source");
     assert.ok(!text.includes("示例甲"), "student view must not expose source names");
-    assert.ok(!text.includes(history.classroom), "student view must not expose source classroom");
+    assert.ok(
+      !text.includes(history.classroom),
+      "student view must not expose the source classroom",
+    );
     const exercise = view.classes.at(-1).exercises.at(-1);
     assert.equal(exercise.cssFilename, "lesson.css");
     assert.equal(exercise.cssPolicy, "external");
