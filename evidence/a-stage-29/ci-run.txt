@@ -1,0 +1,30 @@
+﻿Windows validation CI - exact head efea30e5d8784401156a8db6e2f33aae27bf61ae (draft PR #1)
+Run: https://github.com/RXY712200/UUUClass/actions/runs/46213412341
+Job: validate, conclusion success (1m56s)
+Note: pushing a branch also starts a push-event run; concurrency cancels it in favour of the
+pull_request run for the same head. Run 46213408541 (push) is cancelled, not a failure.
+
+Step results:
+  npm ci                                  success
+  npm test                                success
+  node --check ui.js                      success
+  node --check main.cjs                   success
+  npm audit --audit-level=high            success
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+    "PASS: actual Electron teacher/student, attendance, publish, immutable submission,
+     denied student teacher action, gallery, correction and classroom end"
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Editing functional checks (native-pixel visual capture deferred) success
+    "VISUAL-CAPTURE DEFERRED: native preview pixels are verified only by the separate visual run"
+    {"ok":true,"visualCapture":"deferred", ... "nonemptyCSSCannotBeHidden":true,"blankTemplate":true}
+  Deferred native-pixel visual capture (owner visual review; non-gating)
+    step outcome: failure (continue-on-error, job not blocked)
+    "jsHandle.evaluate: Error: UnknownVizError" at desktop-editing-smoke.cjs native capturePage
+    This is the same exact-head failure as run 46199131891 and is deferred to owner visual review.
+  Record deferred visual outcome                 success (job summary records outcome: failure)
+  Build portable Windows demonstration           success
+  Portable demonstration smoke                   success
+    "PASS: portable Windows demo launches bundled Chinese teacher UI"
+
+Functional result: PASS for every automated functional gate on this head.
+Visual result: native-pixel preview capture still fails with UnknownVizError (deferred, not claimed as passed).

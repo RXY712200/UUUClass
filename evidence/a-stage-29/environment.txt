@@ -1,0 +1,15 @@
+﻿Local environment for the section 29.1/29.2 continuation window (2026-11-29, Asia/Singapore)
+Repository: RXY712200/UUUClass, branch phase-a/local-teaching, start head 8622dcdcd74145a4a063ad1fa0a9aea11a290358
+Node: 24.21.0 (bundled DSH runtime); npm 11.16.0; Electron 45.5.0 (node_modules/electron/dist)
+
+Electron GUI limitation in this window:
+- Playwright Electron.launch fails with "Process failed to launch!" for all three desktop scripts.
+- A minimal Electron app launched directly from the same binary never reaches app.whenReady; a write from the Electron main process to %TEMP% failed with EPERM.
+- Windows Application log records APPCRASH for electron.exe 45.5.0.0, exception 0xc0000005 at startup, for the same binary.
+- The same failure occurs with a minimal app that does not use this repository, so it is an environment/process restriction in this window, not an application defect.
+- Consequence: local execution of desktop-smoke.cjs, desktop-recovery-smoke.cjs, desktop-editing-smoke.cjs and portable-smoke.cjs was not possible here. Those functional flows were executed by the Windows CI run recorded in ci-run.txt.
+
+Local commands that did run:
+  node --test                       -> 35 tests, 35 pass, 0 fail (unit.log)
+  npm audit --audit-level=high      -> found 0 vulnerabilities (audit.log)
+  node --check <entry files>        -> no syntax errors

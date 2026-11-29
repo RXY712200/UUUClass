@@ -132,7 +132,7 @@ that native-pixel rendering or the previous full CI gate passed.
 Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under
 `evidence/final-local/` remains historical and is not renamed from 106 to 120.
 
-- `npm test`: 34 tests passed; the current unit suite covers domain, roster, gateway privacy, sessions,
+- `npm test`: 35 tests passed; the current unit suite covers domain, roster, gateway privacy and roster matching, sessions,
   policy enforcement, credentials, persistence and bounded thumbnail work.
 - `node desktop-smoke.cjs`: real offline Electron teacher/student flow, headerless
   XLSX import, immutable work, preview isolation, correction publication, 120
@@ -140,17 +140,28 @@ Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under
 - `node desktop-recovery-smoke.cjs`: Chinese native menus/title, import/member
   dialogs, unknown resume, same-window reload, delayed draft/queued submission
   across exercise change, read-only access to retained unsent code, correction reset and corrupt-file recovery warning.
-- `node desktop-editing-smoke.cjs`: complete/blank/custom starting content,
-  default single editor, collapsed preview switch, native painted preview and
-  further live updates, round CSS choices, naming/reference behavior, nonempty
+- `node desktop-editing-smoke.cjs --functional-only`: complete/blank/custom starting
+  content, default single editor, collapsed preview switch, live sandboxed preview
+  updates (computed style), round CSS choices, naming/reference behavior, nonempty
   CSS protection, teacher-enforced styles and unchanged submitted source.
+- `node desktop-editing-smoke.cjs`: the same functional run plus the deferred native
+  painted-pixel capture of the student preview.
 - `node build-demo.cjs` and `node portable-smoke.cjs`: Windows portable build,
   bundled Chinese UI launch and XLSX import without a separately installed Node.
 - `npm audit --audit-level=high`: dependency audit; result is in `audit.log`.
 
-The updated Windows workflow runs these checks and publishes the portable app
-and evidence. CI status must be read from the exact pushed commit's run; local
-results or the old reviewed run are not a claim that a new CI run passed.
+Exact-head CI for `efea30e5d8784401156a8db6e2f33aae27bf61ae`: Windows validation run
+[46213412341](https://github.com/RXY712200/UUUClass/actions/runs/46213412341),
+job `validate` success in 1m56s. `npm ci`, `npm test`, syntax checks, `npm audit`,
+the 120-session desktop flow, the recovery/session-fencing flow, the functional
+editing gate, packaging and the portable smoke all passed. The deferred visual
+step still fails with `UnknownVizError` at the native `capturePage` call; its
+outcome is recorded as `failure` in the job summary and is not counted as a pass.
+Local evidence for this window (unit/audit logs, environment, CI record) is under
+`evidence/a-stage-29/`.
+
+CI status must be read from the exact pushed commit's run; local results or the
+old reviewed run are not a claim that a new CI run passed.
 
 ## Limits and acceptance boundary
 
@@ -172,3 +183,14 @@ CSS file per answer, not an unrestricted filesystem.
 The A correction candidate still requires independent review and owner
 acceptance. Draft PR #1 is left unmerged. Deferred P2P candidates and their
 success/failure evidence are unchanged.
+
+Section 29.2 acceptance boundary for this continuation: automated functional
+gates pass on the recorded head, and native-pixel/visual verification is deferred
+to the owner. The Electron GUI could not be started in this implementation
+window at all (a minimal Electron app crashes with 0xc0000005 before
+`app.whenReady`, independently of this repository), so the three desktop flows
+were executed by Windows CI rather than locally; see `evidence/a-stage-29/`. The
+teacher history browser lists past submissions for review and correction copying
+only for the current exercise; copying an arbitrary historical submission into a
+new correction exercise is not implemented. Student HTML has no separate
+error-report surface; the sandboxed preview is the render result.
