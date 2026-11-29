@@ -77,3 +77,20 @@ Remaining concrete defects/limits:
 - Formal media/RTC remains disabled and absent from the trial; the private trial
   is a local business/classroom demonstration unless the owner separately
   provisions live media.
+
+
+## §154.1 full-capacity status
+
+- Teacher profile accepts up to the full 15-AppId pool and rejects overflow;
+  provider pool/keys remain operator/server-side. No reduced 1–2-slot shortcut
+  is encoded.
+- Student dirty update handshake and packaged updater menu/lock integration from
+  §152.1 are retained.
+- Full formal live RTC remains blocked by the provider-facing code: existing
+  Python server agent still hard-requires `mode=no-room`; there is no verified
+  provider token issuer/removal adapter, credential map, normal-duration policy
+  or receiver grant delivery. Flipping this guard without those would be fake.
+- Exact missing production code: provider coordinator/agent live mode with
+  official issuer/renewal/retirement, full-pool credential resolution and
+  per-app ledger admission, student receiver grant delivery; official provider
+  permissions/rights/keys and approved allowance policy are external.

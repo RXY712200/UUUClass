@@ -53,6 +53,7 @@ function validateProfile(input) {
   const appIdPool = Array.isArray(input.appIdPool)
     ? [...new Set(input.appIdPool.filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)))]
     : [];
+  if (appIdPool.length > 15) throw Error("Server profile supports at most 15 AppId identifiers");
   const trust = typeof input.trust === "string" ? input.trust.trim().slice(0, 200) : "";
   const localRef = (value) => {
     if (value === undefined || value === "") return "";

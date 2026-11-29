@@ -102,3 +102,9 @@ test("protected operator references are local-only and never public", () => {
   const exported = publicExport({ schema: "uuuclass.server-profile/1", selectedId: profile.id, profiles: [profile] });
   assert.doesNotMatch(exported, /frpc\.toml|cert\.pem/);
 });
+
+test("profile accepts full 15-slot pool and rejects a reduced overflow", () => {
+  const pool = Array.from({ length: 15 }, (_, i) => "app-" + String(i + 1).padStart(2, "0"));
+  assert.equal(validateProfile({ name: "Pool", mode: "volcengine-vps", appIdPool: pool }).appIdPool.length, 15);
+  assert.throws(() => validateProfile({ name: "Pool", mode: "volcengine-vps", appIdPool: [...pool, "app-16"] }), /15/);
+});
