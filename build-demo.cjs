@@ -19,6 +19,7 @@ for (const file of [
   "roster-import.cjs",
   "gateway.cjs",
   "thumbnails.cjs",
+  "review.cjs",
   "index.html",
   "desktop.css",
   "ui.js",

@@ -109,6 +109,19 @@ app.whenReady().then(() => {
       throw Error("Teacher only");
     return thumbnails.get(a.classroom, a.exercise, a.student);
   });
+  ipcMain.handle("review", (event, a) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    return require("./review.cjs").diagnose(
+      service,
+      a?.classroom,
+      a?.exercise,
+      a?.student,
+    );
+  });
   ipcMain.handle("student", (event) => {
     if (
       event.senderFrame !== event.sender.mainFrame ||

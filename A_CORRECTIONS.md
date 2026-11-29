@@ -107,6 +107,24 @@ screenshot assessment and page-appearance review are handed to the owner.
 
 The previously listed F13–F20 behavior is unchanged by this window.
 
+## Section 32.2 — historical review, correction copy and review diagnostics
+
+The remaining PROJECT_HANDOFF §3.4 gap was that historical review loaded only
+HTML/CSS and had no correction copy, so arbitrary immutable submissions could
+not be reviewed or reused with their named-CSS metadata.
+
+| Finding | Delivered behavior | Evidence |
+| --- | --- | --- |
+| Historical review lost named-CSS metadata | Current and historical review share `reviewSubmission`: HTML, CSS, CSS filename, external/internal radio, legacy rendering flag, teacher CSS policy and the reviewed exercise title are all restored from the immutable snapshot. A stale correction source is cleared. | `desktop-review-smoke.cjs`; `review.test.cjs` |
+| Historical submissions had no correction copy | The history browser offers 复制为纠错练习 for every historical submission next to 批阅. Copying sets `correctionSource` to the exact classroom/exercise/student reference, preserves HTML/CSS/filename and defaults the CSS policy to the submission's own mode (source policy for legacy snapshots). Existing publication, deadline and immutability rules are unchanged; the authority still validates that the source is a real immutable submission. | `desktop-review-smoke.cjs`; `review.test.cjs` |
+| No review diagnostics for validation/render/load issues | A teacher-only `review` IPC handler calls `review.cjs`, which uses the existing parse5 parser and the preview's named-stylesheet rules to report: HTML parse recovery (warning, explicitly not a rendering failure), missing/unmatched named CSS references, remote stylesheet blocking, unused internal-mode CSS, legacy CSS injection (info) and unreadable snapshots (error). The review panel distinguishes 问题 (error), 提示 (warning) and 说明 (info). A preview `error` event is the only render/load failure signal. | `review.test.cjs`; `desktop-review-smoke.cjs` |
+| Anonymity and provenance | Students never receive `source`, source classroom IDs or source names; teacher state retains the exact provenance. Source snapshots are immutable and are not modified by publication. | `review.test.cjs` |
+
+Diagnostics deliberately do not execute student scripts, do not read the
+sandboxed preview document (cross-origin), do not grade pages and do not invent
+runtime errors. The panel states these limits. HTML parse warnings are never
+reported as page failures.
+
 ## Deferred visual verification and CI gating
 
 Section 29.2 defers the native-capture failure at
@@ -132,14 +150,18 @@ that native-pixel rendering or the previous full CI gate passed.
 Current evidence is under `evidence/a-stage-120/`. Reviewed older evidence under
 `evidence/final-local/` remains historical and is not renamed from 106 to 120.
 
-- `npm test`: 35 tests passed; the current unit suite covers domain, roster, gateway privacy and roster matching, sessions,
-  policy enforcement, credentials, persistence and bounded thumbnail work.
+- `npm test`: 42 tests passed; the current unit suite covers domain, roster, gateway privacy and roster matching, sessions,
+  policy enforcement, credentials, persistence, bounded thumbnail work, review diagnostics and historical correction provenance.
 - `node desktop-smoke.cjs`: real offline Electron teacher/student flow, headerless
   XLSX import, immutable work, preview isolation, correction publication, 120
   authoritative submissions and 120 actual 320x180 rendered thumbnails, restart.
 - `node desktop-recovery-smoke.cjs`: Chinese native menus/title, import/member
   dialogs, unknown resume, same-window reload, delayed draft/queued submission
   across exercise change, read-only access to retained unsent code, correction reset and corrupt-file recovery warning.
+- `node desktop-review-smoke.cjs`: historical review of current and past
+  submissions with named CSS/filename/legacy metadata, review diagnostics for a
+  missing named reference, legacy CSS rendering, historical correction copy with
+  exact provenance, publication of the copied snapshot, and student anonymity.
 - `node desktop-editing-smoke.cjs --functional-only`: complete/blank/custom starting
   content, default single editor, collapsed preview switch, live sandboxed preview
   updates (computed style), round CSS choices, naming/reference behavior, nonempty

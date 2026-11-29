@@ -89,6 +89,11 @@ const h = CodeMirror.fromTextArea($("html"), {
   }),
   s = CodeMirror.fromTextArea($("css"), { mode: "css", lineNumbers: true });
 function render(frame, html, css) {
+  previewFailure = "";
+  frame.onerror = () => {
+    previewFailure = "预览载入失败：浏览器报告预览文档载入错误。";
+    if (teacher && reviewRef) refreshReviewDiagnostics();
+  };
   frame.srcdoc = buildPreviewDocument(
     html,
     css,
@@ -100,8 +105,58 @@ function render(frame, html, css) {
     $("cssFilename").value.trim(),
   );
 }
+let reviewRef = null,
+  previewFailure = "";
+function setReviewDiagnostics(text) {
+  const panel = $("reviewDiagnostics");
+  if (panel) panel.textContent = text;
+}
+function clearReview() {
+  reviewRef = null;
+  previewFailure = "";
+  setReviewDiagnostics("");
+}
+async function refreshReviewDiagnostics() {
+  if (!teacher || !$("reviewDiagnostics")) return;
+  if (!reviewRef) return setReviewDiagnostics("");
+  let result;
+  try {
+    result = await classroom.review(reviewRef);
+  } catch (error) {
+    return setReviewDiagnostics(
+      "诊断不可用：" +
+        (Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "无法读取该提交"),
+    );
+  }
+  const items = [...result.diagnostics];
+  if (previewFailure)
+    items.push({
+      level: "error",
+      code: "preview-load",
+      message: previewFailure,
+    });
+  const problems = items.filter((item) => item.level === "error"),
+    warnings = items.filter((item) => item.level === "warning"),
+    notes = items.filter((item) => item.level === "info"),
+    parts = [];
+  if (problems.length)
+    parts.push("问题：" + problems.map((item) => item.message).join("；"));
+  if (warnings.length)
+    parts.push("提示：" + warnings.map((item) => item.message).join("；"));
+  if (notes.length)
+    parts.push("说明：" + notes.map((item) => item.message).join("；"));
+  if (!problems.length && !warnings.length && !notes.length)
+    parts.push("未发现可诊断的问题。");
+  parts.push(
+    "学生脚本在预览沙箱中被禁用，跨域预览文档内容不可读取，脚本运行期错误不在诊断范围。",
+  );
+  setReviewDiagnostics(parts.join(" "));
+}
 function loadStartMode(mode) {
   correctionSource = undefined;
+  clearReview();
   if (mode === "blank") {
     h.setValue("");
     s.setValue("");
@@ -331,6 +386,10 @@ if (teacher) {
   button(nav, "导入名单", () => showTeachingPanel("import"));
   button(nav, "学生名单", () => showTeachingPanel("members"));
   classroom.onPanel(showTeachingPanel);
+  const reviewPanel = document.createElement("p");
+  reviewPanel.id = "reviewDiagnostics";
+  reviewPanel.setAttribute("role", "status");
+  $("exerciseTitle").after(reviewPanel);
   setInterval(() => {
     if (membersDialog.open) renderMembers();
   }, 1000);
@@ -364,6 +423,7 @@ if (teacher) {
   button(ctl, "发起签到", () => act("attendance"));
   button(ctl, "新建普通练习", () => {
     correctionSource = undefined;
+    clearReview();
     $("title").value = "";
     h.setValue("");
     s.setValue("");
@@ -632,6 +692,7 @@ async function update() {
   c = state.classes.at(-1);
   if (teacher && previousClass !== c?.id) {
     correctionSource = undefined;
+    clearReview();
     if ($("excelResult")) $("excelResult").textContent = "";
   }
   if (!teacher) {
@@ -870,6 +931,49 @@ function studentLabel(classroom, key, historical = false) {
     (record?.name || "姓名未知")
   );
 }
+function applySubmissionSnapshot(d, policy) {
+  h.setValue(d.html);
+  s.setValue(d.css || "");
+  $("cssFilename").value = d.cssFilename || "";
+  legacyPreviewCSS = !d.cssMode && !!d.css;
+  $("cssPolicy").value = policy || "choice";
+  $("externalCSS").checked =
+    d.cssMode === "external" || (!d.cssMode && !!d.css);
+  $("internalCSS").checked = !$("externalCSS").checked;
+  $("initialContent").value = "custom";
+  applyCSSLayout();
+  // Render again with the final mode/filename: CodeMirror change events fired
+  // above rendered with the previous selection.
+  preview();
+}
+function reviewSubmission(classroom, exercise, sid, d, title) {
+  correctionSource = undefined;
+  reviewRef = { classroom: classroom.id, exercise: exercise.id, student: sid };
+  applySubmissionSnapshot(d, exercise.cssPolicy || "choice");
+  $("exerciseTitle").textContent =
+    title || "批阅 " + studentLabel(classroom, sid);
+  refreshReviewDiagnostics();
+}
+function copySubmission(classroom, exercise, sid, d) {
+  reviewRef = { classroom: classroom.id, exercise: exercise.id, student: sid };
+  applySubmissionSnapshot(
+    d,
+    d.cssMode === "external"
+      ? "external"
+      : d.cssMode === "internal"
+        ? "internal"
+        : exercise.cssPolicy || "choice",
+  );
+  correctionSource = {
+    classroom: classroom.id,
+    exercise: exercise.id,
+    student: sid,
+  };
+  $("title").value = "纠错练习";
+  $("error").textContent =
+    "已创建独立代码副本。请修改要求，在当前练习结束后发布。";
+  refreshReviewDiagnostics();
+}
 function gallery() {
   const g = $("gallery");
   g.replaceChildren();
@@ -899,30 +1003,10 @@ function gallery() {
         });
 
       button(card, "查看源码与网页", () => {
-        correctionSource = undefined;
-        h.setValue(d.html);
-        s.setValue(d.css);
-        $("cssFilename").value = d.cssFilename || "";
-        legacyPreviewCSS = !d.cssMode && !!d.css;
-        $("cssPolicy").value = e.cssPolicy || "choice";
-        $("externalCSS").checked =
-          d.cssMode === "external" || (!d.cssMode && !!d.css);
-        applyCSSLayout();
-        $("exerciseTitle").textContent = "批阅 " + studentLabel(c, sid);
+        reviewSubmission(c, e, sid, d);
       });
       button(card, "复制为纠错练习", () => {
-        h.setValue(d.html);
-        s.setValue(d.css);
-        $("cssFilename").value = d.cssFilename || "";
-        legacyPreviewCSS = !d.cssMode && !!d.css;
-        $("cssPolicy").value = e.cssPolicy || "choice";
-        $("externalCSS").checked =
-          d.cssMode === "external" || (!d.cssMode && !!d.css);
-        applyCSSLayout();
-        correctionSource = { classroom: c.id, exercise: e.id, student: sid };
-        $("title").value = "纠错练习";
-        $("error").textContent =
-          "已创建独立代码副本。请修改要求，在当前练习结束后发布。";
+        copySubmission(c, e, sid, d);
       });
     }
     g.append(card);
@@ -947,6 +1031,7 @@ if (teacher) {
   button(tools, "载入选中练习", () => {
     const d = state.library.find((x) => x.id === library.value);
     if (d) {
+      clearReview();
       correctionSource = d.source ? structuredClone(d.source) : undefined;
       $("title").value = d.title;
       $("minutes").value = d.minutes;
@@ -1015,14 +1100,20 @@ if (teacher) {
           Object.keys(exercise.submissions).length +
           " 份提交";
         card.append(line);
-        for (const [sid, d] of Object.entries(exercise.submissions))
+        for (const [sid, d] of Object.entries(exercise.submissions)) {
           button(card, "批阅 " + studentLabel(historic, sid, true), () => {
-            correctionSource = undefined;
-            h.setValue(d.html);
-            s.setValue(d.css);
-            $("exerciseTitle").textContent =
-              historic.title + " / " + exercise.title + " / " + sid;
+            reviewSubmission(
+              historic,
+              exercise,
+              sid,
+              d,
+              historic.title + " / " + exercise.title + " / " + sid,
+            );
           });
+          button(card, "复制为纠错练习", () => {
+            copySubmission(historic, exercise, sid, d);
+          });
+        }
       }
       records.append(card);
     }

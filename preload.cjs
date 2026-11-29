@@ -3,6 +3,7 @@ contextBridge.exposeInMainWorld("classroom", {
   act: (op, a) => ipcRenderer.invoke("command", op, a),
   importRoster: (bytes) => ipcRenderer.invoke("import-roster", bytes),
   thumbnail: (a) => ipcRenderer.invoke("thumbnail", a),
+  review: (a) => ipcRenderer.invoke("review", a),
   student: () => ipcRenderer.invoke("student"),
   onPanel: (callback) => {
     ipcRenderer.on("show-panel", (_, name) => {
