@@ -178,6 +178,11 @@ class UsageLedger:
           CREATE TABLE IF NOT EXISTS s5_provider(app TEXT,period TEXT,watermark REAL,
           seconds REAL,observed REAL,PRIMARY KEY(app,period));
           CREATE TABLE IF NOT EXISTS s5_covered(op TEXT PRIMARY KEY,app TEXT,period TEXT);''')
+        self.db.executescript('''CREATE TABLE IF NOT EXISTS s5_grants(
+          id TEXT PRIMARY KEY, charge TEXT UNIQUE, binding TEXT, role TEXT, worker TEXT,
+          from_ms INTEGER, coverage_ms INTEGER, seconds INTEGER, state TEXT);
+          CREATE TABLE IF NOT EXISTS s5_blocks(app TEXT PRIMARY KEY,reason TEXT);
+          CREATE TABLE IF NOT EXISTS s5_broadcasts(id TEXT PRIMARY KEY,binding TEXT,state TEXT);''')
     @contextlib.contextmanager
     def tx(self):
         with self.lock:
@@ -216,13 +221,14 @@ class UsageLedger:
         with self.tx():
             r = self.db.execute('SELECT app,state FROM s5_ops WHERE op=?',(op_id,)).fetchone()
             if not r or r[0]!=app_id or r[1]=='rejected': return False
-            if r[1]=='reserved': self.db.execute('UPDATE s5_ops SET state=? WHERE op=?',('uncertain' if uncertain else 'committed',op_id))
+            if r[1]=='reserved' or uncertain: self.db.execute('UPDATE s5_ops SET state=? WHERE op=?',('uncertain' if uncertain else 'committed',op_id))
+            if uncertain:self.db.execute("UPDATE s5_grants SET state='uncertain' WHERE charge=? AND state!='retired'",(op_id,))
             return True # Charge full reserved interval even for failed/early joins.
     def reconcile(self, app_id, watermark, seconds=None, period='owner-allocation',observed=None,covered=()):
         # A watermark alone is not a provider usage observation.
         if seconds is None or not finite(watermark) or watermark<0 or not finite(seconds) or seconds<0: return False
         observed = time.time() if observed is None else observed
-        if not finite(observed): return False
+        if not finite(observed) or observed<watermark or observed>time.time()+2: return False
         if type(covered) not in (tuple,list) or len(covered)>10000 or any(type(x) is not str for x in covered): return False
         with self.tx():
             coverage=set(covered) | {x[0] for x in self.db.execute('SELECT op FROM s5_covered WHERE app=? AND period=?',(app_id,period))}
@@ -234,7 +240,9 @@ class UsageLedger:
             if covered_total>seconds: return False
             r = self.db.execute('SELECT watermark,seconds,observed FROM s5_provider WHERE app=? AND period=?',(app_id,period)).fetchone()
             if r and (watermark<r[0] or seconds<r[1] or observed<r[2]): return False
-            if r and watermark==r[0]: return seconds==r[1] and observed==r[2]
+            if r and watermark==r[0]:
+                existing={x[0] for x in self.db.execute('SELECT op FROM s5_covered WHERE app=? AND period=?',(app_id,period))}
+                return seconds==r[1] and observed==r[2] and coverage==existing
             for op in coverage: self.db.execute('INSERT OR IGNORE INTO s5_covered VALUES(?,?,?)',(op,app_id,period))
             self.db.execute('INSERT OR REPLACE INTO s5_provider VALUES(?,?,?,?,?)',(app_id,period,watermark,seconds,observed)); return True
     def overdrawn(self,app,budget_minutes,period='owner-allocation'):
@@ -243,7 +251,59 @@ class UsageLedger:
     def pending(self):
         with self.tx(): return self.db.execute("SELECT op,app,deadline FROM s5_ops WHERE state='reserved'").fetchall()
     def recover(self):
-        with self.tx(): self.db.execute("UPDATE s5_ops SET state='uncertain' WHERE state='reserved'")
+        with self.tx():
+            self.db.execute("INSERT OR IGNORE INTO s5_blocks SELECT DISTINCT app,'restart-unconfirmed' FROM s5_ops WHERE state='reserved'")
+            self.db.execute("INSERT OR IGNORE INTO s5_blocks SELECT DISTINCT o.app,'grant-restart-unconfirmed' FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE g.state!='retired'")
+            self.db.execute("UPDATE s5_ops SET state='uncertain' WHERE state='reserved'")
+            self.db.execute("UPDATE s5_grants SET state='uncertain' WHERE state!='retired'")
+    def block(self,app,reason):
+        with self.tx(): self.db.execute('INSERT OR REPLACE INTO s5_blocks VALUES(?,?)',(app,reason))
+    def blocked(self):
+        with self.tx(): return {r[0] for r in self.db.execute('SELECT app FROM s5_blocks')}
+    def unblock_verified(self,app):
+        with self.tx():
+            if self.db.execute("SELECT 1 FROM s5_ops WHERE app=? AND state IN ('reserved','uncertain') AND op NOT IN (SELECT op FROM s5_covered) LIMIT 1",(app,)).fetchone():return False
+            if self.db.execute("SELECT 1 FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired' LIMIT 1",(app,)).fetchone():return False
+            self.db.execute('DELETE FROM s5_blocks WHERE app=?',(app,));return True
+    def open_scope(self,scope):
+        with self.tx():
+            if self.db.execute('SELECT COUNT(*) FROM s5_broadcasts').fetchone()[0]>=100000:raise ValueError('broadcast retention bound')
+            # Restart is not renewed teacher authorization. Never reopen a run ID.
+            self.db.execute('INSERT INTO s5_broadcasts VALUES(?,?,?)',(scope['broadcast'],json.dumps(scope,sort_keys=True),'active'))
+    def stop_scope(self,scope):
+        if scope:
+            with self.tx(): self.db.execute("UPDATE s5_broadcasts SET state='retired' WHERE id=?",(scope['broadcast'],))
+    def grant_bind(self,q,charge,app,role,worker,binding):
+        """Attach a grant to the scheduler's existing charge; never reserve twice."""
+        required=('fromMs','coverageUntilMs','participantSeconds')
+        if any(type(q.get(k)) is not int or not 0<=q[k]<=9007199254740991 for k in required):return None
+        gid=q.get('operationId')
+        if type(gid) is not str or not 1<=len(gid)<=128 or q['participantSeconds']<=0:return None
+        canonical=json.dumps(binding,sort_keys=True,separators=(',',':'))
+        values=(gid,charge,canonical,role,worker,q['fromMs'],q['coverageUntilMs'],q['participantSeconds'])
+        with self.tx():
+            row=self.db.execute('SELECT app,amount,state,start,deadline FROM s5_ops WHERE op=?',(charge,)).fetchone()
+            if not row or row[0]!=app or row[2]!='reserved' or row[1]<q['participantSeconds'] or q['fromMs']<int(row[3]*1000) or q['coverageUntilMs']>int(row[4]*1000) or q['coverageUntilMs']<=q['fromMs']:return None
+            old=self.db.execute('SELECT id,charge,binding,role,worker,from_ms,coverage_ms,seconds,state FROM s5_grants WHERE id=? OR charge=?',(gid,charge)).fetchone()
+            if old:
+                if old[:8]!=values or old[8]!='reserved':return None
+            else:self.db.execute("INSERT INTO s5_grants VALUES(?,?,?,?,?,?,?,?,'reserved')",values)
+        return dict(operationId=gid,binding=binding,role=role,workerId=worker,fromMs=q['fromMs'],coverageUntilMs=q['coverageUntilMs'],participantSeconds=q['participantSeconds'],id=gid,appId=app,approved=True,uncertain=False)
+    def grant_state(self,charge):
+        with self.tx():
+            row=self.db.execute('SELECT state FROM s5_grants WHERE charge=?',(charge,)).fetchone()
+            return row[0] if row else None
+    def grant_finish(self,gid,operation,confirmed=False):
+        if type(gid) is not str or not 1<=len(gid)<=128 or operation!=gid:return False
+        with self.tx():
+            row=self.db.execute('SELECT charge,state FROM s5_grants WHERE id=?',(gid,)).fetchone()
+            if not row or operation!=gid:return False
+            charge,state=row
+            if state=='retired':return confirmed
+            self.db.execute('UPDATE s5_grants SET state=? WHERE id=?',('retired' if confirmed else 'uncertain',gid))
+            # Local stop/retirement never refunds the original full interval.
+            self.db.execute("UPDATE s5_ops SET state=CASE WHEN ? THEN CASE WHEN state='uncertain' THEN 'uncertain' ELSE 'committed' END ELSE 'uncertain' END WHERE op=?",(confirmed,charge))
+            return True
 
 @dataclass
 class Challenge:

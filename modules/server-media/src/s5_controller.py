@@ -14,6 +14,17 @@ def read_proc_memory():
             values[parts[0]]=int(parts[1])*1024
     return MemorySample(values['MemTotal:'],values['MemAvailable:'],time.monotonic())
 
+def authority_request(scheduler,q,request_ids):
+    """Same private capability dispatch in production and offline seam fixtures."""
+    if type(q) is not dict:raise ValueError('object request required')
+    rid=q.get('request')
+    if type(rid) is not str or not 1<=len(rid)<=128:raise ValueError('request ID required')
+    canonical=json.dumps(q,sort_keys=True,allow_nan=False)
+    old=request_ids.get(rid)
+    if old:return old[1] if old[0]==canonical else False
+    if len(request_ids)>=4096:return False
+    result=scheduler.request(q);request_ids[rid]=(canonical,result);return result
+
 def main():
     ap=argparse.ArgumentParser()
     for name in ('config','ledger','supervisor','worker-binary','cert','key','ca','trace'):
@@ -24,8 +35,14 @@ def main():
     ap.add_argument('--allow-live',action='store_true')
     ap.add_argument('--credential-map')
     ap.add_argument('--s6-break-before-make',action='store_true')
+    ap.add_argument('--classroom');ap.add_argument('--broadcast');ap.add_argument('--broadcast-generation',type=int)
     args=ap.parse_args()
     cfg=ConfigStore(args.config).load()
+    scope=None
+    if any(x is not None for x in (args.classroom,args.broadcast,args.broadcast_generation)):
+        if not all(type(x) is str and 0<len(x)<=128 for x in (args.classroom,args.broadcast)) or type(args.broadcast_generation) is not int or args.broadcast_generation<1:raise ValueError('explicit broadcast scope required')
+        scope=dict(classroom=args.classroom,broadcast=args.broadcast,broadcastGeneration=args.broadcast_generation)
+    if not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
     if platform.system()!='Linux' or not Path('/proc/meminfo').exists():
         print('BLOCKED: native S5 needs Linux /proc, SO_PEERCRED, posix_spawn and OpenSSL',file=sys.stderr);return 3
     authority=socket.socket(fileno=args.authority_fd)
@@ -34,6 +51,7 @@ def main():
     if uid!=os.getuid() or authority.type!=socket.SOCK_SEQPACKET: raise ValueError('private host capability required')
     resolver=None
     if args.allow_live:
+        if not scope:raise ValueError('current broadcast scope required for live')
         if os.environ.get('UUUCLASS_S4_LIVE')!='1' or not args.credential_map: raise ValueError('live gate refused')
         resolver=CredentialResolver(json.loads(protected(args.credential_map).read_text()))
     elif args.credential_map: raise ValueError('credential map only accepted with explicit live gate')
@@ -53,10 +71,10 @@ def main():
     command=[args.supervisor,'--s5-control-fd',str(child.fileno()),'--run',run,'--worker-binary',args.worker_binary,
              '--cert',args.cert,'--key',args.key,'--ca',args.ca,'--seconds',str(args.seconds),'--port','0']
     if args.allow_live: command+=['--allow-live']
+    control=WorkerControl(parent,run)
+    scheduler=Scheduler(cfg,ledger,control,emit,args.seconds,args.period,live=args.allow_live,resolver=resolver,break_before_make=True,scope=scope)
     native=subprocess.Popen(command,pass_fds=(child.fileno(),),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
     child.close()
-    control=WorkerControl(parent,run)
-    scheduler=Scheduler(cfg,ledger,control,emit,args.seconds,args.period,live=args.allow_live,resolver=resolver,break_before_make=args.s6_break_before_make)
     output=queue.Queue(maxsize=512)
     def reader():
         for line in native.stdout:
@@ -65,27 +83,20 @@ def main():
     reader_thread=threading.Thread(target=reader,daemon=True);reader_thread.start()
     next_sample=time.monotonic();limit=time.monotonic()+args.seconds+45
     request_ids={} # Bounded immutable host intent receipts for this run only.
+    stop_started=None
     try:
         while time.monotonic()<limit:
             while not output.empty(): emit(dict(event='native',line=output.get_nowait(),at=time.monotonic()))
             if native.poll() is not None: break
             if select.select([authority],[],[],.05)[0]:
                 raw=authority.recv(4097,socket.MSG_TRUNC)
-                if not raw: scheduler.stopping=True
+                if not raw: scheduler.stop_all('host-eof')
                 else:
                     try:
                         if len(raw)>4096: raise ValueError('oversize authority request')
                         q=json.loads(raw)
-                        if type(q) is not dict: raise ValueError('object request required')
-                        rid=q.get('request')
-                        if type(rid) is not str or not 1<=len(rid)<=128: raise ValueError('request ID required')
-                        canonical=json.dumps(q,sort_keys=True)
-                        old=request_ids.get(rid)
-                        if old: ok=old[1] if old[0]==canonical else False
-                        elif len(request_ids)>=4096: ok=False
-                        else:
-                            ok=scheduler.request(q);request_ids[rid]=(canonical,ok)
-                        emit(dict(event='authorityReceipt',request=rid,ok=ok,at=time.monotonic()))
+                        ok=authority_request(scheduler,q,request_ids);rid=q['request']
+                        emit(dict(event='authorityReceipt',request=rid,ok=bool(ok),result=ok if isinstance(ok,dict) else None,at=time.monotonic()))
                     except (ValueError,TypeError,KeyError): emit(dict(event='authorityRefused',at=time.monotonic()))
             now=time.monotonic()
             if now>=next_sample:
@@ -93,6 +104,14 @@ def main():
                 except (ValueError,OSError,KeyError):
                     sample=MemorySample(scheduler.policy.total_bytes if scheduler.policy else 1,0,now-100)
                 scheduler.tick(sample,now=time.monotonic());next_sample=now+1
+            if scheduler.stopping:
+                if stop_started is None:stop_started=now
+                # Serial stuck drains must not consume 15 cleanup windows. Native
+                # and worker parent-death guards are inherited, not new ownership.
+                if now-stop_started>=10 and scheduler.workers:
+                    scheduler.failed=True
+                    emit(dict(event='cleanupUnconfirmed',reason='global-stop-deadline',at=now))
+                    raise TimeoutError('bounded global worker teardown')
         # Native ingress ends only on authenticated wire STOP; no competing control STOP.
         if native.poll() is None: raise TimeoutError('native lifecycle deadline')
         reader_thread.join(timeout=2)
