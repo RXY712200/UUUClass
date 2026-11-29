@@ -209,3 +209,35 @@ test("wire-serialized frames preserve scope and contain no client functions", as
   const stop = await agent.handle(JSON.parse(JSON.stringify({ request: "wire-stop", op: "stop", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1 } })));
   assert.equal(stop.ok, true);
 });
+
+
+test("wire status returns the real readiness object and a failed start can be retried", async (t) => {
+  const f = fixture(t);
+  let fail = true;
+  const native = f.runtime.agent.handle.bind(f.runtime.agent);
+  f.runtime.agent.handle = async (frame) => {
+    if (frame.op === "start" && fail) {
+      fail = false;
+      throw new Error("synthetic native start failure");
+    }
+    return native(frame);
+  };
+  await assert.rejects(
+    f.runtime.handle({ request: "s1", op: "start", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 100000 } }),
+    /synthetic native/,
+  );
+  assert.equal(f.runtime.scopeState, "idle");
+  assert.equal(f.runtime.pendingStart, null);
+  const retry = await f.runtime.handle({ request: "s2", op: "start", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 100000 } });
+  assert.equal(retry.ok, true);
+  const wire = new FormalMediaAgent({ runtime: f.runtime, agent: f.runtime.agent });
+  const status = await wire.handle({ request: "st", op: "status", body: {} });
+  assert.equal(status.ok, true);
+  const payload = status.result;
+  assert.equal(payload.readiness.ready, true);
+  assert.equal(payload.readiness.approved, 15);
+  assert.equal(payload.readiness.provisioned, 15);
+  assert.equal(payload.readiness.grantCapMs, 3600000);
+  assert.equal(payload.scopeState, "active");
+  assert.equal(Object.prototype.hasOwnProperty.call(payload.readiness, "missing"), true);
+});

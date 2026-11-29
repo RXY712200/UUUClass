@@ -226,31 +226,54 @@ class FormalPoolRuntime {
     const scope = this.#assertScope(body);
     if (this.pendingStart || this.scopeState === "preparing" || this.scopeState === "active")
       throw new Error("Start already pending or active");
+    const pending = (this.pendingStart = { request, scope, cancelled: false });
     this.scopeState = "preparing";
-    this.pendingStart = { request, scope };
+    const samePending = () => this.pendingStart === pending && !pending.cancelled;
+    const timer = setTimeout(() => {
+      pending.cancelled = true;
+      if (this.pendingStart === pending) {
+        this.pendingStart = null;
+        this.scopeState = "idle";
+      }
+    }, 7000);
+    if (timer.unref) timer.unref();
     // Credentials are generated before the native controller starts, so the
     // controller's credential map is loaded with the fresh per-broadcast tokens
     // and the 6 s readiness lease is never consumed by 15 sequential issuances.
-    await this.refreshPublisherCredentials();
-    if (this.scopeState !== "preparing" || !this.pendingStart)
-      throw new Error("Start was cancelled/lost during preparation");
-    const result = await this.agent.handle({
+    let result;
+    try {
+      await this.refreshPublisherCredentials();
+      if (!samePending()) throw new Error("Start was cancelled/lost during preparation");
+      result = await this.agent.handle({
       request,
       op: "start",
-      body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
-    });
-    if (!result || result.ok !== true) {
-      this.scopeState = "idle";
-      this.pendingStart = null;
-      throw new Error(result?.reason || "formal start refused");
+        body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
+      });
+      if (!samePending()) {
+        try {
+          await this.agent.handle({ request: request + "-late-stop", op: "stop", body: { ...body } });
+        } catch {}
+        throw new Error("Start was cancelled/lost during native ACK");
+      }
+      if (!result || result.ok !== true) throw new Error(result?.reason || "formal start refused");
+      this.active = {
+        classroom: scope.classroom,
+        broadcast: scope.broadcast,
+        generation: scope.generation,
+        expiresAtMs: Number.isSafeInteger(result.leaseExpiresAt)
+          ? result.leaseExpiresAt
+          : this.now() + Math.min(body.leaseMs || this.leaseMs, 6000),
+      };
+      this.scopeState = "active";
+    } catch (error) {
+      if (this.pendingStart === pending) {
+        this.pendingStart = null;
+        this.scopeState = "idle";
+      }
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
-    this.active = {
-      classroom: scope.classroom,
-      broadcast: scope.broadcast,
-      generation: scope.generation,
-      expiresAtMs: this.now() + (body.leaseMs || this.leaseMs),
-    };
-    this.scopeState = "active";
     this.pendingStart = null;
     this.workers.clear();
     this.assignments.clear();
@@ -264,6 +287,12 @@ class FormalPoolRuntime {
           broadcastId: body?.broadcast,
           broadcastGeneration: body?.broadcastGeneration,
         };
+        if (op === "stop" && this.scopeState === "preparing" && this.pendingStart) {
+          this.pendingStart.cancelled = true;
+          this.pendingStart = null;
+          this.scopeState = "idle";
+          return { ok: true, cancelled: true };
+        }
         if (op === "stop" || op === "finishStop") {
           if (!this.active) throw new Error("No active authenticated broadcast");
           if (
@@ -287,6 +316,7 @@ class FormalPoolRuntime {
       this.active = null;
       this.scopeState = "finalized";
       this.workers.clear();
+      this.assignments.clear();
     }
     return result;
   }
@@ -306,6 +336,7 @@ class FormalPoolRuntime {
       configured: this.pool.apps.length,
       provisioned: provisioned.length,
       approved: approved.length,
+      grantCapMs: this.capMs,
       scopeState: this.scopeState,
       missing,
     };
@@ -343,7 +374,8 @@ class FormalPoolRuntime {
       binding.broadcastId === active.broadcast &&
       binding.broadcastGeneration === active.generation &&
       this.workers.has(workerId) &&
-      this.assignments.get(binding.participantId)?.workerGeneration === binding.workerGeneration;
+      this.assignments.get(binding.participantId)?.workerGeneration === binding.workerGeneration &&
+      this.assignments.get(binding.participantId)?.workerId === workerId;
     if (!isCurrent()) throw new Error("Grant scope is no longer current");
     return this.grants.issue({
       binding,
@@ -364,9 +396,11 @@ class FormalPoolRuntime {
       if (
         !assignment ||
         assignment.workerGeneration !== binding.workerGeneration ||
-        assignment.generation !== binding.subscriptionGeneration
+        assignment.generation !== binding.subscriptionGeneration ||
+        assignment.workerId !== delivery.workerId ||
+        !this.workers.has(delivery.workerId)
       )
-        throw new Error("Assignment is stale or released");
+        throw new Error("Assignment or worker is stale or released");
     }
     return this.grants.claim(delivery, binding, role);
   }
@@ -406,12 +440,6 @@ class FormalPoolRuntime {
         readiness: this.readiness(),
         workers: [...this.workers],
         assignments: [...this.assignments.entries()].map(([viewer, assignment]) => ({ viewer, ...assignment })),
-        readiness: {
-          configured: this.pool.apps.length,
-          provisioned: this.pool.apps.filter((app) => app.status === "provisioned").length,
-          approved: this.approvals.approvedAppIds ? true : true,
-          grantCapMs: this.capMs,
-        },
       };
     if (op === "demand") {
       this.#assertCurrent({ classroomId: body.classroom, broadcastId: body.broadcast, broadcastGeneration: body.broadcastGeneration });

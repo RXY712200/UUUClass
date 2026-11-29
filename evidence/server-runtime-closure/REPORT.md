@@ -113,3 +113,11 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - Start now enters a pending/preparing state before credential issuance, rejects duplicate starts, aborts on loss/refusal, and only marks active after successful native start; credentials are still parallel and pre-controller. Grant lifetime is bounded by the active host lease and scheduler assignment, not an independent rolling horizon.
 - No viewer-stream fallback: a missing publisher stream identity refuses viewer issuance.
 - Full focused JS 17/17 and Python 42 (40 pass/2 skip), including the actual JS→Python Scheduler/SQLite claimed renewal fixture. Native SDK publisher stream consumption remains external proof.
+
+## §170 corrections
+
+- Removed the duplicate legacy readiness key from wire status; the single response carries ready/configured/provisioned/approved count, grantCapMs, missing and scopeState. Serialized status test asserts the actual returned object.
+- start() uses a per-request pending identity, 7 s preparation bound, identity checks after each await, aborts on loss/refusal, stops a late native ACK, and clears preparing/pending on any throw; a failed start is retried successfully in test.
+- stop during preparing cancels pending start; finish/loss clears assignments; claim/issue/renew check the exact assignment worker/generation; no viewer grant without a publisher stream.
+- Active lease uses the native-returned lease expiry when present (default bounded 6 s), and grants are capped by the active lease.
+- JS focused 18/18 (formal 14 + cross-language 4), Python 42 (40 pass/2 skip). A formal 15-slot advancing-clock fixture is still not provided; the accepted cross-language SQLite renewal fixture remains non-formal/fixed-clock, so that specific integrated fixture requirement remains open.

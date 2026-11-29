@@ -23,6 +23,8 @@ still reads `result.ingress`:
   `{ v, ok: false, reason }`.
 
 `demand` is forwarded as the existing `command` with `body.op="demand"`;
+`status` returns one readiness object (ready/configured/provisioned/approved count,
+grantCapMs, missing, scopeState); there is no duplicate/legacy approval key.
 `status` reports the server-owned active scope/scopeState, observed workers,
 current scheduler assignments (viewer/app/worker/generation/lease) and sanitized
 pool readiness (`ready`, configured/provisioned/approved counts, missing
