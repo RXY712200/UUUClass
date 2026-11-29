@@ -2,29 +2,39 @@
 
 - Branch: `integration/d1-authorized-maintenance`
 - Base: frozen PR18 `29964ef7391ec0d644c795f4b171051aabb3ce31`
-- Disabled by default. The host owner provisions a local `maintenance.json` with
-  a scrypt verifier; there is no embedded/universal password or secret bypass.
-- Activation requires the owner-provisioned verifier, correct password, and a
-  current classroom; it is bound to that classroom. Classroom end, application
-  exit and explicit deactivate clear the session. Ordinary student credentials
-  and local password success alone do not authorize remote writes.
-- The teacher-only maintenance dialog shows provisioning/active state and local
-  audit entries; the owner can deactivate and remove/disable the provisioning
-  file to revoke.
-- Bounded allowlist corrections on synthetic/owner-authorized records:
-  window-policy exemption, recorded connection-status correction, attendance
-  correction and classroom-check outcome correction. Each requires a reason and
-  records before/after, time, action and student in existing classroom JSON.
-  Actual transport liveness, admission and submission identity are not changed.
-- No arbitrary shell/database access, remote command channel, routine teacher
-  notification or hidden universal administration.
-- Tests: `node --test classroom-maintenance.test.cjs` — 2 passed / 0 failed:
-  provisioning/password/current-classroom/revocation gate; four correction
-  operations, before/after audit, persistence and non-teacher denial on
-  disposable synthetic records. Focused C2 suite — 34 passed / 0 failed.
+- Disabled by default. Host owner provisions a local `maintenance.json` with a
+  scrypt verifier; no embedded/universal password or secret bypass.
+- Activation requires provisioning, correct password and current classroom; the
+  session is classroom-bound. Deactivation uses the same authenticated password;
+  classroom end/application exit clear it without authentication. Revocation is
+  checked on every correction: removing or disabling provisioning invalidates an
+  already active session.
+- Dedicated owner-authorized boundary: generic teacher IPC/Gateway rejects all
+  `admin*` operations. Corrections are applied through
+  `maintenance.applyCorrection`, which requires the active grant; students cannot
+  invoke them.
+- Bounded allowlist corrections on existing classroom identities/records only:
+  window exemption, recorded connection status, attendance and classroom-check
+  outcome. Each requires a reason and records before/after/time/action/student.
+  Live classroom checks reject outcome correction; transport liveness, admission
+  and submission identity are untouched.
+- Statistics export keeps `actualStatus` distinct from clearly labeled
+  `corrected-connected` / `corrected-disconnected` recorded status; the teacher
+  roster shows the maintenance-record label. Attendance/check corrections feed
+  the existing statistics.
+- UI supports both directions for attendance (`false`/`0` can undo) and
+  check outcomes, and the same password-authenticated activate/deactivate toggle.
+  Audit is shown locally; no routine teacher notification.
+- `maintenance.cjs` is staged in the portable build.
+- Tests: `node --test classroom-maintenance.test.cjs` — 3 passed / 0 failed:
+  provisioning/password/current-classroom/revocation gate; staging; four
+  corrections on disposable synthetic records, before/after audit, generic
+  Gateway bypass denial, non-teacher denial, actual-vs-corrected statistics and
+  persistence. Focused C2 suite — 34 passed / 0 failed.
 - Raw logs: `evidence/maintenance-test.log`, `evidence/c2-unit.txt`.
-- Limitation/blocker: this implementation is a local host-owner facility. A
-  remote maintenance channel and exact owner credential/command provisioning
-  contract are not implemented because they are not owner-fixed; no actual
-  classroom records were changed. Electron GUI execution remains locally blocked.
+- Limitations/blockers: local host-owner facility only. Remote/student
+  administrator entry and exact owner grant/credential/command contract remain
+  unimplemented pending explicit host-owner authorization and provisioning
+  decisions. No actual classroom records were changed. Electron GUI remains
+  locally blocked; dialog is source-wired, not GUI-claimed.
 - No VPS, RTC, installer, live service, CI, merge, tag or release.

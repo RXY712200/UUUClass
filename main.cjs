@@ -627,7 +627,7 @@ app.whenReady().then(async () => {
       throw Error("Teacher only");
     const current = service.s.classes.at(-1);
     if (!current || current.ended) throw Error("请先创建课堂");
-    if (!enable) return maintenance.deactivate();
+    if (!enable) return maintenance.deactivate(password);
     const status = maintenance.activate(password, current.id);
     diagnostics.log("info", "maintenance", "activate", { ok: true });
     return status;
@@ -638,14 +638,7 @@ app.whenReady().then(async () => {
     const current = service.s.classes.at(-1);
     if (!current || current.ended) throw Error("请先创建课堂");
     maintenance.requireActive(current.id);
-    const operation = {
-      connection: "adminConnection",
-      attendance: "adminAttendance",
-      check: "adminCheck",
-      window: "adminWindow",
-    }[action];
-    if (!operation) throw Error("Unsupported maintenance action");
-    const result = await gateway.command("teacher", event.sender.id, operation, payload);
+    const result = maintenance.applyCorrection({ classroom: service, classroomId: current.id, action, payload });
     diagnostics.log("info", "maintenance", "correction", { operation, ok: result?.ok !== false });
     return result;
   });
@@ -653,6 +646,8 @@ app.whenReady().then(async () => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     const started = Date.now();
+    if (String(op).startsWith("admin"))
+      throw Error("Maintenance operations require the owner-authorized boundary");
     const commandArgs = op === "create"
       ? { ...a, teacherVersion: app.getVersion() }
       : roles.get(event.sender.id) === "student" ? { ...a, appVersion: app.getVersion() } : a;
@@ -664,7 +659,7 @@ app.whenReady().then(async () => {
         classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
       });
     if (op === "end") {
-      maintenance?.deactivate();
+      maintenance?.clear();
       await stopOwnedRelay();
     }
     if (op === "end" && result?.ok !== false)
@@ -709,7 +704,7 @@ app.whenReady().then(async () => {
     thumbnails.close();
     authority?.close();
     transportHost?.close();
-    maintenance?.deactivate();
+    maintenance?.clear();
     stopOwnedRelay();
   });
   ipcMain.handle("import-roster", async (event, bytes) => {

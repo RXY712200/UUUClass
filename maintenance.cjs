@@ -53,11 +53,31 @@ function createMaintenance({ userData }) {
     attempts = [];
     return status();
   }
-  function deactivate() { active = false; classroomId = ""; return status(); }
+  function deactivate(password) {
+    if (!active) return status();
+    const config = loadProvisioning(userData);
+    if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+    active = false;
+    classroomId = "";
+    return status();
+  }
+  function clear() { active = false; classroomId = ""; return status(); }
   function requireActive(currentClassroomId) {
+    const config = loadProvisioning(userData);
+    if (!config) {
+      active = false;
+      classroomId = "";
+      throw Error("Maintenance provisioning was removed or disabled");
+    }
     if (!active || !classroomId || classroomId !== currentClassroomId)
       throw Error("Maintenance mode is not active for this classroom");
   }
-  return { status, activate, deactivate, requireActive };
+  function applyCorrection({ classroom, classroomId, action, payload }) {
+    requireActive(classroomId);
+    const operation = { connection: "adminConnection", attendance: "adminAttendance", check: "adminCheck", window: "adminWindow" }[action];
+    if (!operation) throw Error("Unsupported maintenance action");
+    return classroom.act(operation, payload);
+  }
+  return { status, activate, deactivate, clear, requireActive, applyCorrection };
 }
 module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };

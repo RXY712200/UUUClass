@@ -7,6 +7,7 @@ const crypto = require("node:crypto");
 const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
 const { createMaintenance, configPath } = require("./maintenance.cjs");
+const { buildStatistics } = require("./statistics.cjs");
 
 function provision(dir, password, enabled = true) {
   const salt = crypto.randomBytes(16);
@@ -28,13 +29,21 @@ test("maintenance requires owner provisioning, correct password and current clas
     assert.equal(maintenance.status().active, true);
     assert.throws(() => maintenance.requireActive("class-2"), /not active/);
     maintenance.requireActive("class-1");
-    maintenance.deactivate();
+    fs.unlinkSync(configPath(dir));
+    assert.throws(() => maintenance.requireActive("class-1"), /provisioning was removed/);
+    provision(dir, "owner-test-password");
+    maintenance.activate("owner-test-password", "class-1");
+    maintenance.deactivate("owner-test-password");
     assert.throws(() => maintenance.requireActive("class-1"), /not active/);
     provision(dir, "owner-test-password", false);
     assert.equal(createMaintenance({ userData: dir }).status().provisioned, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("maintenance module is staged in the portable build", () => {
+  assert.match(fs.readFileSync(path.join(__dirname, "build-demo.cjs"), "utf8"), /"maintenance\.cjs"/);
 });
 
 test("authorized corrections persist before/after audit on synthetic records", () => {
@@ -44,15 +53,20 @@ test("authorized corrections persist before/after audit on synthetic records", (
     domain.act("create", { title: "maintenance" });
     domain.act("importRoster", { records: [{ id: "001", name: "alpha" }] });
     const gateway = new Gateway(domain);
+    const maintenance = createMaintenance({ userData: dir });
+    provision(dir, "owner-test-password");
+    maintenance.activate("owner-test-password", domain.current().id);
     gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
     gateway.command("teacher", 0, "attendance", {});
     const attendance = domain.current().attendance.at(-1);
     gateway.command("teacher", 0, "check", { trigger: "manual" });
     const check = domain.current().checks.at(-1);
-    gateway.command("teacher", 0, "adminWindow", { studentId: "001", mode: "exempt", reason: "teacher approved" });
-    gateway.command("teacher", 0, "adminConnection", { studentId: "001", status: "disconnected", reason: "record correction" });
-    gateway.command("teacher", 0, "adminAttendance", { studentId: "001", check: attendance.id, value: true, reason: "verified" });
-    gateway.command("teacher", 0, "adminCheck", { studentId: "001", check: check.id, outcome: "confirmed", reason: "verified" });
+    check.until = Date.now() - 1;
+    domain.tick();
+    maintenance.applyCorrection({ classroom: domain, classroomId: domain.current().id, action: "window", payload: { studentId: "001", mode: "exempt", reason: "teacher approved" } });
+    maintenance.applyCorrection({ classroom: domain, classroomId: domain.current().id, action: "connection", payload: { studentId: "001", status: "disconnected", reason: "record correction" } });
+    maintenance.applyCorrection({ classroom: domain, classroomId: domain.current().id, action: "attendance", payload: { studentId: "001", check: attendance.id, value: true, reason: "verified" } });
+    maintenance.applyCorrection({ classroom: domain, classroomId: domain.current().id, action: "check", payload: { studentId: "001", check: check.id, outcome: "confirmed", reason: "verified" } });
     const current = domain.current();
     assert.equal(current.windowPolicy.overrides["001"], "exempt");
     assert.equal(current.adminConnection["001"].status, "disconnected");
@@ -61,9 +75,13 @@ test("authorized corrections persist before/after audit on synthetic records", (
     assert.equal(current.maintenanceAudit.length, 4);
     assert.deepEqual(
       current.maintenanceAudit.map((item) => [item.action, item.before, item.after]),
-      [["adminWindow", "follow", "exempt"], ["adminConnection", null, { status: "disconnected", at: current.adminConnection["001"].at }], ["adminAttendance", false, true], ["adminCheck", null, "confirmed"]],
+      [["adminWindow", "follow", "exempt"], ["adminConnection", null, { status: "disconnected", at: current.adminConnection["001"].at }], ["adminAttendance", false, true], ["adminCheck", "unknown", "confirmed"]],
     );
-    assert.throws(() => gateway.command("student", 1, "adminWindow", { studentId: "001", mode: "exempt", reason: "x" }), /Teacher operation/);
+    assert.throws(() => gateway.command("teacher", 0, "adminWindow", { studentId: "001", mode: "exempt", reason: "x" }), /owner-authorized/);
+    const stats = buildStatistics(domain.current());
+    assert.equal(stats.students.find((s) => s.identityId === "001").recordedStatus, "corrected-disconnected");
+    assert.equal(stats.students.find((s) => s.identityId === "001").actualStatus, "online");
+    maintenance.deactivate("owner-test-password");
     const reloaded = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
     assert.equal(reloaded.current().maintenanceAudit.length, 4);
   } finally {

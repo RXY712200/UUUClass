@@ -761,6 +761,12 @@ class Classroom {
         const reason = typeof a.reason === "string" ? a.reason.trim().slice(0, 300) : "";
         if (!reason) throw Error("Maintenance reason required");
         if (!a.studentId) throw Error("Maintenance student required");
+        const knownStudent = c.roster.includes(a.studentId) ||
+          c.students?.[a.studentId] ||
+          c.identityArchive?.[a.studentId] ||
+          c.unmatched?.[a.studentId] ||
+          c.sessions?.[a.studentId];
+        if (!knownStudent) throw Error("Maintenance target is not a current classroom identity");
         c.maintenanceAudit ||= [];
         c.adminConnection ||= {};
         c.adminWindow ||= {};
@@ -775,6 +781,8 @@ class Classroom {
         } else if (op === "adminAttendance") {
           const check = c.attendance.find((item) => item.id === a.check);
           if (!check) throw Error("Unknown attendance check");
+          if (!check.participants?.includes(a.studentId))
+            throw Error("Maintenance target is not part of this attendance round");
           before = !!check.confirmations[a.studentId];
           if (a.value === true) check.confirmations[a.studentId] = this.clock();
           else delete check.confirmations[a.studentId];
@@ -782,6 +790,10 @@ class Classroom {
         } else if (op === "adminCheck") {
           const check = c.checks?.find((item) => item.id === a.check);
           if (!check) throw Error("Unknown classroom check");
+          if (!check.participants?.includes(a.studentId))
+            throw Error("Maintenance target is not part of this classroom check");
+          if (!check.finalized && check.until > this.clock())
+            throw Error("Only historical classroom-check outcomes can be corrected");
           before = check.outcomes?.[a.studentId] || null;
           if (!["confirmed", "declined", "missed", "unknown"].includes(a.outcome))
             throw Error("Invalid check outcome correction");

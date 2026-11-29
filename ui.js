@@ -582,13 +582,13 @@ async function openMaintenanceDialog() {
       audit.textContent = (info.audit || []).map((item) => `${new Date(item.at).toLocaleTimeString()} ${item.action} ${item.studentId} ${item.before}→${item.after}`).join("\n");
     }
     activate.onclick = async () => { try { await classroom.maintenanceToggle(password.value, true); password.value = ""; await refresh(); } catch (e) { status.textContent = e.message; } };
-    deactivate.onclick = async () => { try { await classroom.maintenanceToggle("", false); await refresh(); } catch (e) { status.textContent = e.message; } };
+    deactivate.onclick = async () => { try { await classroom.maintenanceToggle(password.value, false); password.value = ""; await refresh(); } catch (e) { status.textContent = e.message; } };
     apply.onclick = async () => {
       try {
         const p = { studentId: student.value.trim(), reason: reason.value.trim() };
         if (action.value === "window") p.mode = valueInput.value.trim();
         if (action.value === "connection") p.status = valueInput.value.trim();
-        if (action.value === "attendance") { p.check = valueInput.value.trim(); p.value = true; }
+        if (action.value === "attendance") { p.check = valueInput.value.trim(); p.value = valueInput.value.trim().toLowerCase() !== "false" && valueInput.value.trim().toLowerCase() !== "0"; }
         if (action.value === "check") { const [check, outcome] = valueInput.value.trim().split(":"); p.check = check; p.outcome = outcome; }
         await classroom.maintenanceCorrect(action.value, p);
         await refresh();

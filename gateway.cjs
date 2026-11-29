@@ -133,6 +133,8 @@ class Gateway {
   command(role, client, op, args = {}) {
     if (role !== "teacher" && role !== "student") throw Error("Unknown role");
     if (role === "teacher") {
+      if (String(op).startsWith("admin"))
+        throw Error("Maintenance operations require the owner-authorized boundary");
       const result = this.domain.act(op, args);
       if (op === "create") this.bindings.clear();
       return this.teacherState(result);
