@@ -75,12 +75,19 @@ Windows job:
    The window must stay alive; a synthetic user-data marker is written.
 3. Build `0.1.1`, sign a disposable Ed25519 test manifest, and serve the feed
    and artifact over local HTTPS with a throwaway self-signed certificate.
-4. Launch the installed 0.1.0 with the test feed/key/hosts. The startup gate
-   streams and verifies 0.1.1, spawns the NSIS installer `/S --updated
-   /D=<current install dir>` and quits. The installer upgrades in place and
-   relaunches; the job polls the installed executable version to 0.1.1, checks
-   the relaunched process and verifies the user-data marker and classroom
-   identity are preserved.
+4. Start the loopback feed server **in the same step as the launch** (a server
+   started in an earlier step can be torn down with that step), then launch the
+   installed 0.1.0 with the test feed/key/hosts. The startup gate streams and
+   verifies 0.1.1, spawns the NSIS installer `/S --updated /D=<current install
+   dir>` and quits. The installer upgrades in place and relaunches; the job
+   polls the installed executable version to 0.1.1, checks the relaunched
+   process and verifies the user-data marker and classroom identity are
+   preserved. On failure the step prints the update log, the feed server log and
+   a post-failure HTTP probe before stopping the server.
+5. Gate failures are classified in `%TEMP%\\uuuclass-update.log` (for example
+   `ECONNREFUSED`, `invalid-json`, `untrusted manifest`, `all artifact mirrors
+   failed`), with URLs removed. The feed helper is named `update-feed-server.cjs`
+   so the root `node --test` discovery does not execute it as a test.
 
 The workflow is test-only: disposable key, feed, certificate and install
 directory; no production host, key or release, no Authenticode claim.

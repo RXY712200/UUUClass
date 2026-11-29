@@ -69,6 +69,20 @@ function safeNotice(reason, manual) {
   return { action: "enter", notice: manual ? NOTICE_MANUAL : NOTICE, reason };
 }
 
+// Small sanitized classification for the startup log: error code plus a short
+// message with URLs removed. Never include the body or any credentials.
+function describeError(error) {
+  const code = String(
+    (error && (error.code || (error.cause && error.cause.code))) || "",
+  ).slice(0, 40);
+  const message = String((error && error.message) || error || "")
+    .replace(/https?:\/\/[^\s"']+/g, "<url>")
+    .slice(0, 160);
+  const detail = { code: code || "unknown", message };
+  if (error && Number.isInteger(error.status)) detail.status = error.status;
+  return detail;
+}
+
 async function fetchText(fetchImpl, url, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -78,7 +92,11 @@ async function fetchText(fetchImpl, url, timeoutMs) {
       redirect: "follow",
       headers: { "cache-control": "no-cache" },
     });
-    if (!res || !res.ok) throw new Error("metadata http failure");
+    if (!res || !res.ok) {
+      const error = new Error("metadata http failure");
+      error.status = res ? res.status : 0;
+      throw error;
+    }
     const text = await res.text();
     if (typeof text !== "string" || text.length > MAX_METADATA_BYTES)
       throw new Error("metadata size");
@@ -166,11 +184,20 @@ async function runStartupGate(options) {
   if (!httpsAllowed(metadataUrl, allowedHosts || [], allowInsecureHttp))
     return safeNotice("metadata origin not allowed", manual);
 
+  let text;
+  try {
+    text = await fetchText(fetchImpl, metadataUrl, metadataTimeoutMs);
+  } catch (error) {
+    return { ...safeNotice("metadata unavailable", manual), detail: describeError(error) };
+  }
   let metadata;
   try {
-    metadata = JSON.parse(await fetchText(fetchImpl, metadataUrl, metadataTimeoutMs));
+    metadata = JSON.parse(text);
   } catch {
-    return safeNotice("metadata unavailable", manual);
+    return {
+      ...safeNotice("metadata unavailable", manual),
+      detail: { code: "invalid-json", message: "latest.json is not valid JSON" },
+    };
   }
   try {
     const remote = parseSemver(metadata.version);
@@ -197,6 +224,7 @@ async function runStartupGate(options) {
 
     // Sequential full-package mirror fallback with one bounded probe per mirror.
     let filePath = null;
+    let lastDetail = null;
     for (const mirror of candidates) {
       const target = path.join(
         tempDir,
@@ -209,19 +237,24 @@ async function runStartupGate(options) {
           timeoutMs: transferTimeoutMs,
         });
         break;
-      } catch {
+      } catch (error) {
         filePath = null;
+        lastDetail = describeError(error);
       }
     }
-    if (!filePath) return safeNotice("all artifact mirrors failed", manual);
+    if (!filePath)
+      return {
+        ...safeNotice("all artifact mirrors failed", manual),
+        detail: lastDetail || { code: "no-mirror", message: "no mirror was reachable" },
+      };
     let applied;
     try {
       applied = await applyUpdate({ filePath, manifest });
-    } catch {
+    } catch (error) {
       try {
         fs.rmSync(filePath, { force: true });
       } catch {}
-      return safeNotice("install failed", manual);
+      return { ...safeNotice("install failed", manual), detail: describeError(error) };
     }
     if (!applied || applied.restart === false) {
       try {
@@ -230,8 +263,8 @@ async function runStartupGate(options) {
       return { action: "enter", updated: true };
     }
     return { action: "restart", updated: true, version: metadata.version };
-  } catch {
-    return safeNotice("update verification/install failure", manual);
+  } catch (error) {
+    return { ...safeNotice("update verification/install failure", manual), detail: describeError(error) };
   }
 }
 
@@ -239,6 +272,7 @@ module.exports = {
   NOTICE,
   NOTICE_MANUAL,
   NOTICE_CURRENT,
+  describeError,
   parseSemver,
   compareSemver,
   verifyManifest,

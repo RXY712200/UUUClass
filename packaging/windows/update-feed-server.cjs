@@ -17,7 +17,7 @@ const certPath = arg("cert");
 const keyPath = arg("key");
 const dir = path.resolve(arg("dir", "."));
 if (!dir) {
-  console.error("usage: test-update-server.cjs --dir <dir> [--cert <pem> --key <pem>] [--port 0]");
+  console.error("usage: update-feed-server.cjs --dir <dir> [--cert <pem> --key <pem>] [--port 0]");
   process.exit(2);
 }
 

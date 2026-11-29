@@ -90,7 +90,15 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
       log({ action: "enter", reason: "exception", error: String((error && error.stack) || error) });
       result = { action: "enter", notice: NOTICE_ERROR };
     }
-    log({ action: result.action, reason: result.reason || "", current: result.current === true, updated: result.updated === true, version: result.version || "", notice: result.notice || "" });
+    log({
+      action: result.action,
+      reason: result.reason || "",
+      detail: result.detail ? result.detail.code + (result.detail.status ? "/http-" + result.detail.status : "") : "",
+      current: result.current === true,
+      updated: result.updated === true,
+      version: result.version || "",
+      notice: result.notice || "",
+    });
     if (result.action === "restart") {
       app.quit();
       return result;

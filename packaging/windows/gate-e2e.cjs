@@ -38,7 +38,7 @@ const made = spawnSync(process.execPath, [
 ], { encoding: "utf8" });
 if (made.status !== 0) throw new Error(made.stderr || "manifest failed");
 
-const serverArgs = ["packaging/windows/test-update-server.cjs", "--dir", dir, "--port", String(port)];
+const serverArgs = ["packaging/windows/update-feed-server.cjs", "--dir", dir, "--port", String(port)];
 if (!useHttp) serverArgs.push("--cert", certPath, "--key", keyPath);
 const server = spawn(process.execPath, serverArgs, { stdio: ["ignore", "pipe", "inherit"] });
 

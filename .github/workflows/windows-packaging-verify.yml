@@ -86,53 +86,70 @@ jobs:
           Copy-Item $artifact C:\uuu-verify\feed\artifact.bin
           $url = "http://127.0.0.1:8443/artifact.bin"
           node packaging/windows/make-test-manifest.cjs --artifact $artifact --version 0.1.1 --role teacher --url $url --out C:\uuu-verify\feed\latest.json --public-key-out C:\uuu-verify\feed\public.pem --private-key C:\uuu-verify\feed\key.pem
-          $server = Start-Process -FilePath node -ArgumentList @("packaging/windows/test-update-server.cjs", "--dir", "C:\uuu-verify\feed", "--port", "8443") -PassThru -RedirectStandardOutput C:\uuu-verify\feed\server.log
-          Start-Sleep -Seconds 3
-          $code = (curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8443/health)
-          if ($code -ne "200") { throw "update feed server did not start (http $code)" }
-          $server.Id | Set-Content C:\uuu-verify\server.pid
-          Write-Output "feed-ready"
+          Write-Output "feed-prepared"
 
       - name: Full-package update, relaunch and data preservation
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           $exe = "C:\uuu-verify\app\UUUCLASS-Teacher.exe"
-          $env:UUUCLASS_UPDATE_FEED = "http://127.0.0.1:8443/latest.json"
-          $env:UUUCLASS_UPDATE_HOSTS = "127.0.0.1"
-          $env:UUUCLASS_UPDATE_PUBLIC_KEY = Get-Content C:\uuu-verify\feed\public.pem -Raw
-          $env:UUUCLASS_TEST_UPDATE_HTTP = "1"
-          # A forced stop can leave Chromium's single-instance files behind; the
-          # next launch would then quit before the update gate runs.
-          Remove-Item C:\uuu-verify\userdata\Singleton* -Force -ErrorAction SilentlyContinue
-          $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
-          $deadline = (Get-Date).AddSeconds(180)
-          $updated = $false
-          while ((Get-Date) -lt $deadline) {
+          # The feed server must live in the same step as the launch: a process
+          # started in an earlier step can be torn down with that step, which
+          # produced an immediate \"metadata unavailable\" in the previous run.
+          $server = Start-Process -FilePath node -ArgumentList @("packaging/windows/update-feed-server.cjs", "--dir", "C:\uuu-verify\feed", "--port", "8443") -PassThru -RedirectStandardOutput C:\uuu-verify\feed\server.log
+          $server.Id | Set-Content C:\uuu-verify\server.pid
+          try {
             Start-Sleep -Seconds 3
-            $versionFile = "C:\uuu-verify\app\resources\version.txt"
-            $version = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "missing" }
-            if ($version -eq "0.1.1") { $updated = $true; break }
+            $code = (curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8443/latest.json)
+            Write-Output "feed-http=$code"
+            if ($code -ne "200") { throw "feed not reachable before launch (http $code)" }
+            $env:UUUCLASS_UPDATE_FEED = "http://127.0.0.1:8443/latest.json"
+            $env:UUUCLASS_UPDATE_HOSTS = "127.0.0.1"
+            $env:UUUCLASS_UPDATE_PUBLIC_KEY = Get-Content C:\uuu-verify\feed\public.pem -Raw
+            $env:UUUCLASS_TEST_UPDATE_HTTP = "1"
+            # A forced stop can leave Chromium's single-instance files behind; the
+            # next launch would then quit before the update gate runs.
+            Remove-Item C:\uuu-verify\userdata\Singleton* -Force -ErrorAction SilentlyContinue
+            $proc = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=C:\uuu-verify\userdata" -PassThru
+            $deadline = (Get-Date).AddSeconds(180)
+            $updated = $false
+            while ((Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 3
+              $versionFile = "C:\uuu-verify\app\resources\version.txt"
+              $version = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "missing" }
+              if ($version -eq "0.1.1") { $updated = $true; break }
+            }
+            $finalVersion = if (Test-Path "C:\uuu-verify\app\resources\version.txt") { (Get-Content "C:\uuu-verify\app\resources\version.txt" -Raw).Trim() } else { "missing" }
+            Write-Output "updated=$updated version=$finalVersion"
+            if (-not $updated) { throw "automatic full-package update did not install 0.1.1" }
+            Start-Sleep -Seconds 10
+            $relaunched = Get-Process -Name "UUUCLASS-Teacher" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
+            Write-Output "relaunched=$([bool]$relaunched) pid=$($relaunched.Id)"
+            if ($relaunched) { $relaunched | Stop-Process -Force }
+            $marker = Get-Content C:\uuu-verify\userdata\verify-marker.json -Raw | ConvertFrom-Json
+            if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
+            $preserved = Test-Path C:\uuu-verify\userdata\classroom.json
+            if (Test-Path C:\uuu-verify\classroom-before.txt) {
+              $before = (Get-Content C:\uuu-verify\classroom-before.txt -Raw).Trim()
+              $json = Get-Content C:\uuu-verify\userdata\classroom.json -Raw | ConvertFrom-Json
+              $after = if ($json.classroomId) { $json.classroomId } elseif ($json.classes -and $json.classes.Count -gt 0) { $json.classes[0].id } else { "empty" }
+              $preserved = $preserved -and ($before -eq $after)
+              Write-Output "classroom-id-after=$after"
+            }
+            if (-not $preserved) { throw "classroom data was not preserved across the update" }
+            Write-Output "data-preserved=true"
+          } catch {
+            Write-Output "update-failure: $($_.Exception.Message)"
+            $log = Join-Path $env:TEMP "uuuclass-update.log"
+            if (Test-Path $log) { Write-Output "--- update log ---"; Get-Content $log }
+            $feedLog = "C:\uuu-verify\feed\server.log"
+            if (Test-Path $feedLog) { Write-Output "--- feed log ---"; Get-Content $feedLog }
+            $after = (curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:8443/latest.json)
+            Write-Output "feed-http-after=$after"
+            throw
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
           }
-          $finalVersion = if (Test-Path "C:\uuu-verify\app\resources\version.txt") { (Get-Content "C:\uuu-verify\app\resources\version.txt" -Raw).Trim() } else { "missing" }
-          Write-Output "updated=$updated version=$finalVersion"
-          if (-not $updated) { throw "automatic full-package update did not install 0.1.1" }
-          Start-Sleep -Seconds 10
-          $relaunched = Get-Process -Name "UUUCLASS-Teacher" -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
-          Write-Output "relaunched=$([bool]$relaunched) pid=$($relaunched.Id)"
-          if ($relaunched) { $relaunched | Stop-Process -Force }
-          $marker = Get-Content C:\uuu-verify\userdata\verify-marker.json -Raw | ConvertFrom-Json
-          if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
-          $preserved = Test-Path C:\uuu-verify\userdata\classroom.json
-          if (Test-Path C:\uuu-verify\classroom-before.txt) {
-            $before = (Get-Content C:\uuu-verify\classroom-before.txt -Raw).Trim()
-            $json = Get-Content C:\uuu-verify\userdata\classroom.json -Raw | ConvertFrom-Json
-            $after = if ($json.classroomId) { $json.classroomId } elseif ($json.classes -and $json.classes.Count -gt 0) { $json.classes[0].id } else { "empty" }
-            $preserved = $preserved -and ($before -eq $after)
-            Write-Output "classroom-id-after=$after"
-          }
-          if (-not $preserved) { throw "classroom data was not preserved across the update" }
-          Write-Output "data-preserved=true"
 
       - name: Print update diagnostics
         if: always()

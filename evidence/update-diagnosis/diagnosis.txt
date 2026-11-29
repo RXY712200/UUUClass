@@ -1,0 +1,21 @@
+﻿Diagnosis of the failed startup update (PR9, run 46235929076):
+- The installed 0.1.0 app did run the gate with the HTTP test config: the
+  diagnostic log shows gate-start (version 0.1.0, role teacher, feed host
+  127.0.0.1) followed by "metadata unavailable" about 6 s after the feed was
+  reported ready; the installed version stayed 0.1.0.
+- The production gate path (update-actions + update-gate) was reproduced locally
+  with a stub Electron app against a real loopback feed: metadata fetch, signed
+  manifest verification, streaming and SHA-512 verification all succeed, so the
+  code/config path is not the cause.
+- With the feed stopped, the same path returns "metadata unavailable" with the
+  classifier reporting ECONNREFUSED, matching the observed symptom. The feed
+  server had been started in the previous CI step; a server started in an
+  earlier step can be torn down with that step. The workflow now starts the
+  feed server in the same step as the launch, probes it before and after the
+  attempt, and prints both logs on failure.
+- The feed helper was renamed from test-update-server.cjs to
+  update-feed-server.cjs: the old name matched node --test discovery, so the
+  root test command would have executed a helper that is not a test.
+- Remaining unknown: whether the CI server was actually terminated at the step
+  boundary cannot be proven from the old logs (server.log only contains READY).
+  The next bounded job's classifier will confirm or refute ECONNREFUSED.

@@ -1,0 +1,21 @@
+✔ the installed-app gate reaches and verifies a loopback feed (88.7204ms)
+✔ a failed metadata request is classified honestly in the gate result (1.7872ms)
+✔ no helper file is accidentally discovered as a test (0.2095ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6165ms)
+✔ equal and newer-local versions enter without downgrade (2.3692ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (7.2887ms)
+✔ offline and malformed metadata show notice and enter (0.9429ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5795ms)
+✔ first mirror failure falls back to second full package (1.2022ms)
+✔ mirror probes are bounded (0.7899ms)
+✔ transfer deadline aborts a stalled mirror and fails open (56.8229ms)
+✔ manual check reports the current version explicitly (0.8553ms)
+✔ failed apply preserves intact app and enters (1.2903ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 150.8139
