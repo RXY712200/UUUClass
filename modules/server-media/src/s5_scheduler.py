@@ -154,14 +154,25 @@ class Scheduler:
             if not v or v['state']!='assigned' or v['worker']!=w['id'] or v['classroom']!=b['classroomId'] or v['session']!=b['sessionId'] or v['generation']!=b['subscriptionGeneration']:return False
             charge=v['reservation']
         elif role=='publisher':charge=w['reservation']
-        if role=='viewer' and q.get('renewal') is True:
-            newop=uuid.uuid4().hex
-            if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,self.wall()):return False
-            v['reservation']=newop;charge=newop
         now=int(self.wall()*1000)
         coverage_max = int(__import__('os').environ.get('UUUCLASS_FORMAL_GRANT_COVERAGE_MS','3600000')) if self.formal else 100000
         if type(q.get('fromMs')) is not int or not now-2000<=q['fromMs']<=now or type(q.get('coverageUntilMs')) is not int or not now+40000<q['coverageUntilMs']<=now+coverage_max:return False
         if type(q.get('participantSeconds')) is not int or q['participantSeconds']<(q['coverageUntilMs']-q['fromMs']+999)//1000:return False
+        existing_charge=self.ledger.grant_charge(q.get('operationId'))
+        if existing_charge:
+            charge=existing_charge
+            if role=='viewer':v['reservation']=charge
+        elif role=='viewer' and q.get('renewal') is True:
+            if self.ledger.grant_state(charge)!='retired':return False
+            newop=uuid.uuid4().hex
+            if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):return False
+            bound=self.ledger.grant_bind(q,newop,w['id'],role,w['id'],b)
+            if not bound:
+                self.ledger.commit(w['app']['app_id'],newop,uncertain=True)
+                self.provider_blocked.add(w['app']['app_id'])
+                return False
+            v['reservation']=newop
+            return bound
         return self.ledger.grant_bind(q,charge,w['id'],role,w['id'],b) or False
     def _release(self,v,reason):
         self.ledger.commit(v['app'],v['reservation'],uncertain=v.get('leave_uncertain',False))
@@ -179,7 +190,7 @@ class Scheduler:
             self.event('allowanceRefused',app=a['app_id'],kind='viewer'); return False
         data=dict(v,worker=w['id'],app=a['app_id'],reservation=op,state='assigned',protected=False)
         self.viewers[v['viewer']]=data; self.demands.pop(v['viewer'],None)
-        self.event('mediaAssignment',viewer=v['viewer'],worker=w['id'],generation=v['generation'],workerGeneration=w['generation'],leaseEndsAt=self.deadline)
+        self.event('mediaAssignment',viewer=v['viewer'],worker=w['id'],appId=a['app_id'],generation=v['generation'],workerGeneration=w['generation'],leaseEndsAt=self.deadline)
         return True
     def _finish(self):
         if not self.pending or not self.pending[0].done(): return

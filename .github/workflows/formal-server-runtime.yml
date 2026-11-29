@@ -24,6 +24,6 @@ jobs:
       - name: Build SDK-free native supervisor/worker and run the existing no-room chain
         run: bash integration/media/tests/run-linux.sh
       - name: Serialized formal runtime and provider contract
-        run: node --test integration/media/tests/formal-config.test.mjs integration/media/tests/provider.test.mjs integration/media/tests/formal-runtime.test.mjs
+        run: node --test integration/media/tests/formal-config.test.mjs integration/media/tests/provider.test.mjs integration/media/tests/formal-runtime.test.mjs integration/media/readiness-tests/s5-allowance.test.mjs
       - name: Real Python scheduler/config formal policy
         run: python3 -m unittest modules.server-media.tests.test_formal_policy modules.server-media.tests.test_formal_ledger modules.server-media.tests.test_s5_runtime modules.server-media.tests.test_s5_closure

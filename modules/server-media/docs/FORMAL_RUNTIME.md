@@ -23,7 +23,11 @@ still reads `result.ingress`:
   `{ v, ok: false, reason }`.
 
 `demand` is forwarded as the existing `command` with `body.op="demand"`;
-`status` reports the server-owned active scope and observed workers. Top-level
+`status` reports the server-owned active scope, observed workers, current
+scheduler assignments (viewer/app/worker/generation/lease) and sanitized pool
+readiness (configured/provisioned counts, grant cap, approvals), never secrets.
+Viewer grants derive appId/worker from the exact current assignment; caller
+mismatches/stale generations are refused. Top-level
 `retire` maps to the existing command `release`. `stop` keeps the active scope
 until `finishStop` succeeds, so stop-then-finish is valid; loss events
 (`serverEnded`, `teacherLost`, `mediaHostFailed`) clear scope/workers. Workers
@@ -51,8 +55,13 @@ Renewal accepts an issued or already-claimed receiver grant, retires it only
 with a local-stop proof, then issues a new grant/token with a fresh issuance
 identity (break-before-make); no silent extension and no rejoin of a banned UID.
 The Scheduler allocates a fresh bounded viewer reservation/charge for the
-renewal (`renewal:true`), so the SQLite ledger commits the old interval and binds
-the new grant without a free interval or a second grant on one charge. Receiver
+renewal (`renewal:true`), using the request's bounded `fromMs` as the charge
+start so JS-origin timestamps are accepted; the old charge/grant must already
+be retired. The new charge is bound only on success; a bind failure marks the
+new charge uncertain and blocks the slot, never stranding or refunding
+liability. Actual JS→Python Scheduler/SQLite fixture verifies a claimed grant
+renewal allocates a new charge and a new grant (charges=3, old retired/new
+reserved). Receiver
 grants target the publisher stream identity issued for the slot, not an
 independent viewer stream. Publisher credentials are issued in parallel before
 the controller starts. `usage` returns provider

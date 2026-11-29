@@ -293,6 +293,10 @@ class UsageLedger:
                 if old[:8]!=values or old[8]!='reserved':return None
             else:self.db.execute("INSERT INTO s5_grants VALUES(?,?,?,?,?,?,?,?,'reserved')",values)
         return dict(operationId=gid,binding=binding,role=role,workerId=worker,fromMs=q['fromMs'],coverageUntilMs=q['coverageUntilMs'],participantSeconds=q['participantSeconds'],id=gid,appId=app,approved=True,uncertain=False)
+    def grant_charge(self,gid):
+        with self.tx():
+            row=self.db.execute('SELECT charge FROM s5_grants WHERE id=?',(gid,)).fetchone()
+            return row[0] if row else None
     def grant_state(self,charge):
         with self.tx():
             row=self.db.execute('SELECT state FROM s5_grants WHERE charge=?',(charge,)).fetchone()

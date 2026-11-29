@@ -114,6 +114,9 @@ async function started(t) {
     body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 100000 },
   });
   f.runtime.agent.emit("event", { event: "workerReady", worker: "worker-1" });
+  for (const participant of ["participant", "participant-b"]) {
+    f.runtime.agent.emit("event", { event: "mediaAssignment", viewer: participant, appId: "app-01", worker: "worker-1", workerGeneration: 1, generation: 1, leaseEndsAt: 200000 });
+  }
   return f;
 }
 

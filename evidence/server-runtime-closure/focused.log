@@ -1,21 +1,27 @@
-✔ all 15 provisioned slots validate; missing slots are reported (2.0411ms)
-✔ disabled slots are legal but provisioned slots require refs and budget (0.1506ms)
-✔ the full pool converts to the existing S5 15-app config (0.2319ms)
-✔ the owner's protected operator file is read-only and reports missing labels (0.5119ms)
-✔ formal runtime requires all 15 slots plus explicit approvals (0.7422ms)
-✔ grants derive scope/worker from the server; clients cannot pass booleans or functions (1.8486ms)
-✔ unique identities, claim, renewal and confirmed retirement (0.7026ms)
-✔ serialized host frames expose stop/command and preserve the existing agent envelope (0.4575ms)
-✔ wire-serialized frames preserve scope and contain no client functions (0.2991ms)
-✔ official token tool is invoked through stdin and returns a bound grant (55.9083ms)
-✔ retirement uses the documented BanRoomUser action; usage keeps the delayed API (4.5779ms)
-✔ v4 signing is deterministic and exposes only the signed header set (0.3421ms)
-✔ retirement is unconfirmed without local stop/status evidence (2.2327ms)
-ℹ tests 13
+S5_DURABLE_SEAM {"fixtureOnly":true,"actualPythonSQLite":true,"actualAgentPrivateCommand":true,"nativeControl":"synthetic","before":{"charges":2,"remaining":14.95,"grants":[]},"during":{"charges":2,"remaining":14.95,"grants":[["15433eb7-4719-4b61-b78c-0a3eb1401611","reserved"]]},"after":{"charges":2,"remaining":14.95,"grants":[["15433eb7-4719-4b61-b78c-0a3eb1401611","retired"]]},"rtcJoined":false}
+✔ real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund (185.3204ms)
+✔ allowance ACK uncertainty and missing retirement proof fail closed (0.395ms)
+✔ agent startup failure clears leases/pending work and cannot renew dead controller (1.2553ms)
+S5_RENEWAL {"fixtureOnly":true,"actualPythonScheduler":true,"actualSQLite":true,"first":"97fad743-1dbd-408f-885f-665090ad7ea8","second":"044bae39-3ef6-487b-b16d-eb11f05e3478","charges":3,"rtcJoined":false}
+✔ actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new charge (179.4814ms)
+✔ all 15 provisioned slots validate; missing slots are reported (1.8687ms)
+✔ disabled slots are legal but provisioned slots require refs and budget (0.1429ms)
+✔ the full pool converts to the existing S5 15-app config (0.2308ms)
+✔ the owner's protected operator file is read-only and reports missing labels (0.4932ms)
+✔ formal runtime requires all 15 slots plus explicit approvals (1.2246ms)
+✔ grants derive scope/worker from the server; clients cannot pass booleans or functions (2.4345ms)
+✔ unique identities, claim, renewal and confirmed retirement (0.687ms)
+✔ serialized host frames expose stop/command and preserve the existing agent envelope (0.5295ms)
+✔ wire-serialized frames preserve scope and contain no client functions (0.3741ms)
+✔ official token tool is invoked through stdin and returns a bound grant (53.5015ms)
+✔ retirement uses the documented BanRoomUser action; usage keeps the delayed API (4.9813ms)
+✔ v4 signing is deterministic and exposes only the signed header set (0.3064ms)
+✔ retirement is unconfirmed without local stop/status evidence (2.2758ms)
+ℹ tests 17
 ℹ suites 0
-ℹ pass 13
+ℹ pass 17
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 123.3851
+ℹ duration_ms 426.1347

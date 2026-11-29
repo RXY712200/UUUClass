@@ -97,3 +97,11 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - Start remains bounded: 15 token operations run concurrently before the native controller's readiness lease; failure aborts the scope; scope state fences claim/renew/stop/loss.
 - Owner provisioning handoff added: modules/server-media/docs/OWNER_PROVISIONING.md with exact 15-slot fields, console-vs-generated values, protected refs, VPS/SDK prerequisites, allowance/rights and bounded pretrial sequence.
 - CI workflow includes the real SQLite renewal test alongside the existing native no-room build/chain and serialized formal/Python policy tests.
+
+## §167 S.5 closure
+
+- Renewal now uses the JS request fromMs as the new charge start (fixing the cross-process timestamp rejection); old charge must be retired; new charge is bound only on success, failure marks it uncertain and blocks the slot; grant_charge makes retries idempotent without a second reservation.
+- Actual JS grant -> LinuxMediaAgent private command -> real Python Scheduler/SQLite claimed-renewal fixture passed (new charge, old retired/new reserved, distinct UID), replacing the prior mock-only renewal assertion.
+- mediaAssignment now includes scheduler-owned appId; FormalPoolRuntime derives viewer appId/worker/generation from that assignment and status returns sanitized readiness/assignments for D1.
+- Publisher stream identity is used for viewer grants (asserted); native worker still does not consume PUBLISHER_STREAM_ID, so the pinned SDK publisher stream contract remains an explicit SDK/live proof, not claimed.
+- Focused JS 17/17 (formal 13 + real cross-language 4), Python 42 (40 pass/2 skips). Ordinary push CI rerun after commit.

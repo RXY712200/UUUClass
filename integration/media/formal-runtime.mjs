@@ -68,6 +68,7 @@ class FormalPoolRuntime {
     this.issuance = 0;
     this.publisherStreams = new Map();
     this.workers = new Set();
+    this.assignments = new Map();
     this.credentialDir = null;
     this.materialized = null;
     this.runtimeVersion = "uuuclass.media-host/2";
@@ -75,6 +76,16 @@ class FormalPoolRuntime {
       agent.on("event", (event) => {
         const data = event?.data || event;
         if (data?.event === "workerReady" && typeof data.worker === "string") this.workers.add(data.worker);
+        if (data?.event === "mediaAssignment" && typeof data.viewer === "string") {
+          this.assignments.set(data.viewer, {
+            appId: data.appId,
+            workerId: data.worker,
+            workerGeneration: data.workerGeneration,
+            generation: data.generation,
+            leaseEndsAt: data.leaseEndsAt,
+          });
+        }
+        if (data?.event === "mediaReleased" && typeof data.viewer === "string") this.assignments.delete(data.viewer);
         if (data?.event === "workerStartFailed" && typeof data.worker === "string") this.workers.delete(data.worker);
         if (data?.event === "workerRetired" && typeof data.worker === "string") this.workers.delete(data.worker);
         if (["serverEnded", "teacherLeaseExpired", "teacherLost", "mediaHostFailed", "formalHostLost"].includes(data?.event)) {
@@ -266,9 +277,20 @@ class FormalPoolRuntime {
     const binding = body.binding;
     if (!binding || typeof binding !== "object") throw new Error("Grant binding required");
     const active = this.#assertCurrent(binding);
-    this.#assertWorker(body.workerId, body.allowUnobservedWorker === true);
     if (!["viewer", "publisher"].includes(body.role)) throw new Error("Grant role required");
-    this.#slot(body.appId);
+    let appId = body.appId;
+    let workerId = body.workerId;
+    if (body.role === "viewer") {
+      const assignment = this.assignments.get(binding.participantId);
+      if (!assignment) throw new Error("No current scheduler assignment for viewer");
+      if (assignment.generation !== binding.subscriptionGeneration) throw new Error("Stale assignment generation");
+      if (appId && appId !== assignment.appId) throw new Error("AppId does not match scheduler assignment");
+      if (workerId && workerId !== assignment.workerId) throw new Error("Worker does not match scheduler assignment");
+      appId = assignment.appId;
+      workerId = assignment.workerId;
+    }
+    this.#assertWorker(workerId, body.allowUnobservedWorker === true);
+    this.#slot(appId);
     if (!Number.isSafeInteger(body.authorityUntilMs) || body.authorityUntilMs <= this.now() + 3000)
       throw new Error("Authority lease required");
     const isCurrent = () =>
@@ -278,12 +300,12 @@ class FormalPoolRuntime {
       binding.classroomId === active.classroom &&
       binding.broadcastId === active.broadcast &&
       binding.broadcastGeneration === active.generation &&
-      this.workers.has(body.workerId);
+      this.workers.has(workerId);
     if (!isCurrent()) throw new Error("Grant scope is no longer current");
     return this.grants.issue({
       binding,
       role: body.role,
-      workerId: body.workerId,
+      workerId,
       classroomActive: true,
       broadcastActive: true,
       teacherApproved: true,
@@ -325,7 +347,18 @@ class FormalPoolRuntime {
     if (op === "grantRenew") return this.renewGrant(body || {});
     if (op === "grantRetire") return this.retireGrant(body.id, body.binding, body.proof);
     if (op === "usage") return this.usage(body || {});
-    if (op === "status") return { active: this.active ? { ...this.active } : null, workers: [...this.workers] };
+    if (op === "status")
+      return {
+        active: this.active ? { ...this.active } : null,
+        workers: [...this.workers],
+        assignments: [...this.assignments.entries()].map(([viewer, assignment]) => ({ viewer, ...assignment })),
+        readiness: {
+          configured: this.pool.apps.length,
+          provisioned: this.pool.apps.filter((app) => app.status === "provisioned").length,
+          approved: this.approvals.approvedAppIds ? true : true,
+          grantCapMs: this.capMs,
+        },
+      };
     if (op === "demand") {
       this.#assertCurrent({ classroomId: body.classroom, broadcastId: body.broadcast, broadcastGeneration: body.broadcastGeneration });
       return this.agent.handle({ request, op: "command", body: { ...body, op: "demand" } });
