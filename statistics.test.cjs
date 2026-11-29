@@ -14,6 +14,7 @@ const {
   saveManualSnapshot,
   readStatisticsFile,
   renderStatisticsHtml,
+  createStatisticsScheduler,
   SCHEMA,
 } = require("./statistics.cjs");
 
@@ -116,6 +117,79 @@ test("a manual statistics file is readable offline and renders a read-only table
   assert.match(html, /只读历史记录/);
   assert.match(html, /<table>/);
   assert.equal(/<script/i.test(html), false, "the viewer never executes record content");
+});
+
+test("late joiners count only their participant exercise rounds", (t) => {
+  const { classroom } = sampleClassroom(tempDir(t));
+  const current = classroom.current();
+  // A late record that is not in the exercise's participant round (the same
+  // filter the unified member view applies) must not inflate the counts.
+  const exercise = current.exercises.at(-1);
+  exercise.participants = exercise.participants.filter((id) => id !== "002");
+  current.identityArchive["002"] = { studentId: "002", name: "迟到" };
+  const stats = buildStatistics(current, { now: 2_000_000 });
+  const late = stats.students.find((student) => student.studentId === "002");
+  assert.ok(late, "the late student still appears in the statistics");
+  assert.equal(late.exerciseSummary.total, 0, "non-participant rounds are not counted");
+  assert.equal(late.exercises.length, 0);
+  const participant = stats.students.find((student) => student.studentId === "001");
+  assert.ok(participant.exerciseSummary.total >= 1);
+  assert.ok(exercise.participants.includes("001"));
+});
+
+test("the active-class scheduler writes one snapshot per ten minutes and nothing after end", (t) => {
+  const { classroom } = sampleClassroom(tempDir(t));
+  const dir = path.join(tempDir(t), "scheduled");
+  let now = 1_000_000;
+  const saved = [];
+  const scheduler = createStatisticsScheduler({
+    intervalMs: 10 * 60_000,
+    now: () => now,
+    save: (current) => {
+      saved.push(saveTempSnapshot(dir, current, { now }));
+      return { file: saved.at(-1).file };
+    },
+  });
+  assert.equal(scheduler.tick(classroom.current()), null);
+  now += 9 * 60_000;
+  assert.equal(scheduler.tick(classroom.current()), null, "nothing before ten minutes");
+  now += 60_000;
+  assert.ok(scheduler.tick(classroom.current()), "the ten-minute snapshot is written");
+  assert.equal(saved.length, 1);
+  now += 60_000;
+  assert.equal(scheduler.tick(classroom.current()), null, "no snapshot between intervals");
+  now += 10 * 60_000;
+  assert.ok(scheduler.tick(classroom.current()));
+  assert.equal(saved.length, 2);
+  classroom.act("end");
+  const afterEnd = scheduler.tick(classroom.s.classes.at(-1));
+  assert.equal(afterEnd, null, "an ended class writes nothing");
+  assert.equal(saved.length, 2);
+  assert.deepEqual(scheduler.state(), { classId: null, nextAt: 0 });
+});
+
+test("a failed snapshot retries on the next tick without losing the schedule", (t) => {
+  const { classroom } = sampleClassroom(tempDir(t));
+  let now = 1_000_000;
+  let calls = 0;
+  const scheduler = createStatisticsScheduler({
+    intervalMs: 10 * 60_000,
+    now: () => now,
+    save: () => {
+      calls += 1;
+      if (calls === 1) throw Error("disk full");
+      return { ok: true };
+    },
+  });
+  scheduler.tick(classroom.current());
+  now += 10 * 60_000;
+  const failed = scheduler.tick(classroom.current());
+  assert.match(failed.error.message, /disk full/);
+  now += 1000;
+  assert.equal(scheduler.tick(classroom.current()), null, "no retry on every tick");
+  now += 60_000;
+  assert.equal(scheduler.tick(classroom.current()).ok, true, "a later tick retries");
+  assert.equal(calls, 2);
 });
 
 test("unsupported or broken statistics files are rejected", (t) => {

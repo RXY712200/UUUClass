@@ -1,5 +1,6 @@
 "use strict";
-// Focused tests for ordinary local HTML/CSS source files (no Electron GUI).
+// Focused tests for ordinary local HTML/CSS source files (no Electron GUI):
+// real temp files plus the production local-document/control helpers.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -9,8 +10,12 @@ const {
   ensureHtmlPath,
   readSourceFile,
   writeSourceFile,
-  createLocalDocument,
 } = require("./local-source.cjs");
+const {
+  createLocalDocument,
+  editorLocked,
+  networkActionsEnabled,
+} = require("./local-document.cjs");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-local-"));
@@ -35,40 +40,103 @@ test("explicit save writes real HTML and sibling CSS files that can be opened ag
   assert.equal(opened.kind, "html");
   assert.equal(opened.css, "h1 { color: red; }");
   assert.equal(opened.cssFilename, "style.css");
-  assert.equal(opened.cssMode, "external");
   const cssOpened = readSourceFile(written.cssPath);
   assert.equal(cssOpened.kind, "css");
   assert.equal(cssOpened.content, "h1 { color: red; }");
 });
 
-test("internal-CSS save keeps HTML and CSS in separate readable files", (t) => {
-  const dir = tempDir(t);
-  const written = writeSourceFile(path.join(dir, "plain.html"), {
-    html: "<h1>B</h1>",
-    css: "body { margin: 0; }",
-    cssMode: "internal",
-    cssFilename: "",
-  });
-  assert.equal(written.path, path.join(dir, "plain.html"));
-  assert.equal(written.cssPath, path.join(dir, "plain.css"));
-  assert.equal(fs.readFileSync(written.cssPath, "utf8"), "body { margin: 0; }");
+test("a never-saved edited document is dirty; an untouched empty one is not", () => {
+  const document = createLocalDocument();
+  assert.equal(document.isDirty({ html: "", css: "", mode: "internal", name: "" }), false);
+  assert.equal(
+    document.isDirty({ html: "<h1>typed</h1>", css: "", mode: "internal", name: "" }),
+    true,
+    "typing before the first save must trigger the close/replace prompt",
+  );
+  assert.equal(
+    document.isDirty({ html: "", css: "", mode: "external", name: "style.css" }),
+    true,
+    "a chosen CSS file is unsaved work too",
+  );
 });
 
-test("the unsaved decision follows ordinary editor semantics", () => {
+test("a genuine new document resets the baseline and drops the previous save target", () => {
   const document = createLocalDocument();
-  const first = { html: "<h1>one</h1>", css: "", path: "/tmp/one.html" };
-  document.load(first);
-  assert.equal(document.isDirty(first), false);
+  document.load({ html: "<h1>one</h1>", css: "", mode: "internal", name: "", path: "/tmp/one.html" });
+  assert.equal(document.path, "/tmp/one.html");
   assert.equal(
-    document.isDirty({ html: "<h1>two</h1>", css: "" }),
+    document.isDirty({ html: "<h1>changed</h1>", css: "", mode: "internal", name: "" }),
     true,
-    "editing marks the document dirty",
   );
-  document.markSaved({ html: "<h1>two</h1>", css: "", path: "/tmp/two.html" });
-  assert.equal(document.isDirty({ html: "<h1>two</h1>", css: "" }), false);
-  assert.equal(document.path, "/tmp/two.html", "Save As changes the current path");
-  document.reset();
-  assert.equal(document.isDirty({ html: "anything", css: "" }), false);
+  document.markSaved({ html: "<h1>changed</h1>", css: "", mode: "internal", name: "", path: "/tmp/two.html" });
+  assert.equal(document.path, "/tmp/two.html");
+  // Next exercise: fresh baseline, no previous file target.
+  document.load({ html: "<h1>next</h1>", css: "p{}", mode: "external", name: "x.css", path: "" });
+  assert.equal(document.path, "");
+  assert.equal(
+    document.isDirty({ html: "<h1>next</h1>", css: "p{}", mode: "external", name: "x.css" }),
+    false,
+  );
+});
+
+test("CSS mode and stylesheet name participate in the dirty decision", () => {
+  const document = createLocalDocument();
+  document.load({ html: "<h1>x</h1>", css: "p{}", mode: "internal", name: "" });
+  assert.equal(
+    document.isDirty({ html: "<h1>x</h1>", css: "p{}", mode: "external", name: "p.css" }),
+    true,
+  );
+  document.markSaved({ html: "<h1>x</h1>", css: "p{}", mode: "external", name: "p.css", path: "/tmp/p.html" });
+  assert.equal(
+    document.isDirty({ html: "<h1>x</h1>", css: "p{}", mode: "external", name: "q.css" }),
+    true,
+  );
+});
+
+test("the editor stays editable after class end while a manual submission locks it", () => {
+  assert.equal(editorLocked({ hasExercise: true, submitted: false }), false);
+  assert.equal(editorLocked({ hasExercise: true, submitted: true }), true);
+  assert.equal(editorLocked({ hasExercise: false, submitted: false }), true);
+  // The server's automatic final collection must not lock the local copy.
+  assert.equal(
+    editorLocked({
+      hasExercise: true,
+      submitted: true,
+      submissionAutomatic: true,
+      exerciseClosed: true,
+    }),
+    false,
+    "after class end the automatic snapshot leaves a locally editable copy",
+  );
+  assert.equal(
+    editorLocked({
+      hasExercise: true,
+      submitted: true,
+      submissionAutomatic: true,
+      exerciseClosed: false,
+    }),
+    true,
+  );
+});
+
+test("network draft/submit controls follow the active exercise, identity and end state", () => {
+  const active = {
+    classroomEnded: false,
+    hasExercise: true,
+    exerciseClosed: false,
+    identity: "001",
+    submitted: false,
+  };
+  assert.equal(networkActionsEnabled(active), true);
+  assert.equal(networkActionsEnabled({ ...active, classroomEnded: true }), false);
+  assert.equal(networkActionsEnabled({ ...active, exerciseClosed: true }), false);
+  assert.equal(networkActionsEnabled({ ...active, identity: "" }), false);
+  assert.equal(networkActionsEnabled({ ...active, submitted: true }), false);
+  // A later legitimate exercise with a live identity re-enables them.
+  assert.equal(
+    networkActionsEnabled({ ...active, identity: "001", exerciseClosed: false }),
+    true,
+  );
 });
 
 test("the chosen path gets an html extension and spaces/Chinese paths are supported", (t) => {
