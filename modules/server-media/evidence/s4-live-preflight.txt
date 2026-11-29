@@ -1,89 +1,83 @@
-# S.4 bounded two-AppId live preparation 鈥?2026-11-29
+# S.4 two-AppId orchestration preflight 鈥?2026-11-29
 
-Status: **prepared; no RTC room joined.** Preflight and external guard are
-validated offline. Live remains blocked on external authorization/credentials.
+Status: **prepared; no RTC room joined.** Owner-completed configs validated
+locally without printing or modifying their values.
 
-## Exact local configuration paths
+## Exact paths and fields
 
 ```text
 D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-app01.env
 D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-app02.env
 ```
 
-Required fields in each file:
+Fields: `APP_ID`, `ROOM_ID`, `PUBLISHER_USER_ID`, `PUBLISHER_TOKEN`,
+`SUBSCRIBER_USER_ID`, `SUBSCRIBER_TOKEN`, `MAX_SECONDS`,
+`BUDGET_PARTICIPANT_MINUTES`.
 
-```text
-APP_ID
-ROOM_ID
-PUBLISHER_USER_ID
-PUBLISHER_TOKEN
-SUBSCRIBER_USER_ID
-SUBSCRIBER_TOKEN
-MAX_SECONDS=60
-BUDGET_PARTICIPANT_MINUTES=4
-```
+## Actual owner-config preflight
 
-Files are ignored and contain placeholders only. `APP_ID` values must differ,
-both must be listed in `UUUCLASS_S4_ALLOWED_APP_IDS`, publisher/subscriber users
-must differ, and aggregate budget must be 鈮? participant-minutes.
-
-## Sanitized preflight output
-
-Command used with two dummy distinct configs:
+Command used with local Windows SDK bin:
 
 ```text
 powershell -ExecutionPolicy Bypass -File scripts\s4-two-app-preflight.ps1 \
-  -Config1 .\modules\server-media\.local\s4-preflight-a.env \
-  -Config2 .\modules\server-media\.local\s4-preflight-b.env
+  -SdkBin <Windows RTC bin\x64>
 ```
+
+Sanitized result:
 
 ```text
+sdk_config_check=...s4-app01.env pass
+sdk_config_check=...s4-app02.env pass
 PREFLIGHT PASS
-config1=...\s4-preflight-a.env app_present=yes
-config2=...\s4-preflight-b.env app_present=yes
+config1=...s4-app01.env app_present=yes
+config2=...s4-app02.env app_present=yes
 roles=4 joins=4 participant_minutes=4 budget_cap=8/8
-receiver_output_dir=...\.local\s4-live-output
-
-Receiver 1 (start first):
-  $env:PATH='<Windows SDK>\VolcEngineRTC\bin\x64;' + $env:PATH
-  $env:UUUCLASS_S2_LIVE='1'
-  "...\s2_rtc_probe.exe" --receiver --allow-live --config "...\s4-preflight-a.env" --output "...\app01.h264"
-
-Receiver 2 (start first):
-  $env:UUUCLASS_S2_LIVE='1'
-  "...\s2_rtc_probe.exe" --receiver --allow-live --config "...\s4-preflight-b.env" --output "...\app02.h264"
-
-VPS publisher supervisor (after both receivers are ready, under external guard):
-  ...
 ```
 
-No token or AppId value is printed.
+No token, AppId or other value was printed. Both files passed
+`s2_rtc_probe.exe --check` without engine creation/room join. No file was
+modified.
 
-## External guard offline test
+## Ordering proof (offline native executable)
 
-`s4-external-guard.sh --soft 2 --hard 3 --floor-kb 204800 -- sleep 30`
-returned **3** after soft deadline, killed only its setsid group, and left no
-`sleep 30` process. The guard refuses a floor below 200 MiB and missing
-MemAvailable. Normal path uses soft 50 s, hard 55 s, under the 60 s cap.
+- Supervisor started with `--ready-file /tmp/s4-ready-order`; it writes
+  `LISTENER_READY` after bind/listen and before accept.
+- Sender launched only after the ready file appeared; it performs mTLS/HELLO,
+  waits for exact READY, sends `--media-seconds 3`, then STOP.
+- Result: sender 44 frames; supervisor `accepted=44 worker1=44 worker2=44`,
+  STOP=1, worker exits 0/0, supervisor exit **0**.
+
+This removes the circular wait: listener ready is observable without consuming
+the accepted connection; supervisor starts live workers only after HELLO.
+
+## Guard/receiver checks
+
+- External guard `--soft 2 --hard 3 --floor-kb 204800 -- sleep 30`: exit **3**,
+  owned group killed, no survivor.
+- Receiver guard without `-AllowLive`/`UUUCLASS_S2_LIVE=1`: refused before
+  starting any receiver process.
+- Receiver guard uses a 60 s process-tree deadline and `taskkill /T /F` on
+  timeout; outputs must be fresh.
 
 ## Source hashes
 
 ```text
 151E3EB4B306E8C8702D0EF074A2B87EBB6B190C97650212B57C373ECF1AEB68  src/s4_worker.cpp
-6506128EEF9FA2C7D6CD8B339E71BB5247FD4288A32A9566BFB294F936D97DC4  src/s4_native_supervisor.cpp
+2EB98287EACD3B5588E4E12976CE3E84E6B6B9B0DA0879341AAC4AD6473C2405  src/s4_native_supervisor.cpp
+DA87467B51E694F8AFF24B6E42920A1D8CC06F6A95A8BF923B0FE8C93C417738  src/s3_sender.mjs
 7F5738461179689AB067F9D86AC768FCB6EF72969CB81D4B0E3847DC07260322  scripts/s4-external-guard.sh
-4A50F7A978248618953DC93BB283A0193E5F4D18BE1A47AA494EFFE6AA20C62E  scripts/s4-two-app-preflight.ps1
-8E4D42AEB7A5F4C3101255F378B24CED831DA943ACA90230F95374764AC99077  src/s3_sender.mjs
+47BC79EF217B15D9A6384E12E8F196E5BD7FBFFA14C956D955EF9085341A9250  scripts/s4-two-app-preflight.ps1
+0899E8C1932569CF0E9B86E5FCAB56D0763D75C5581B54D1892252885E1CB405  scripts/s4-receiver-guard.ps1
 ```
 
-## Remaining blockers
+## Remaining external prerequisites
 
 - Provider clarification that two applications may be used for one classroom
-  technical test; free-package aggregation is not authorized by package docs.
-- Actual APP_01/APP_02 identifiers and valid room-bound publisher/subscriber
-  tokens placed locally by the owner; no chat/repo transfer.
-- Verified allowance/usage and owner authorization for one run: 8
-  participant-minutes aggregate, 60 s per role including cleanup, no retry.
-- SSH tunnel scope remains; no public listener/firewall change.
-- Live worker room/encoder path and receiver SDK behavior are compiled/tested
-  offline, not joined.
+  technical test; package docs do not authorize free-package aggregation.
+- Verified current allowance/usage and token validity.
+- Owner authorization for one run: 8 participant-minutes aggregate, 60 s per
+  role including cleanup, 4 joins, no retry.
+- Export `UUUCLASS_S4_ALLOWED_APP_IDS` with both actual AppIds before supervisor
+  launch; preflight only warns if it is absent.
+- Existing SSH tunnel only; no public listener/firewall change.
+- Live worker room/encoder and receiver SDK paths remain unexecuted.

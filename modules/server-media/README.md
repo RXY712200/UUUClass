@@ -24,7 +24,7 @@ Finite research module for the server-first RTC route. It does not implement a p
 - `src/s4_fanout.mjs`, `src/s4_supervisor.mjs` — immutable fanout and isolated fake worker processes.
 - `src/s4_native_supervisor.cpp`, `src/s4_worker.cpp` — native one-ingress/two-worker executable path.
 - `scripts/build-s4-native.sh` — native supervisor/worker build and loader checks.
-- `scripts/s4-external-guard.sh`, `scripts/s4-two-app-preflight.ps1` — bounded live prep and config validation without joining.
+- `scripts/s4-external-guard.sh`, `scripts/s4-two-app-preflight.ps1`, `scripts/s4-receiver-guard.ps1` — bounded live prep, config validation and receiver process-tree deadlines without joining.
 - `tests/s3_wire_test.cpp`, `tests/mock-s3-relay.mjs` — offline S.3 tests.
 - `scripts/fetch-sdk.ps1` — reproducible archive fetch and SHA256 verification.
 - `scripts/check-sdk.ps1` — header/API/DLL layout check.

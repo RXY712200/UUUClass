@@ -29,7 +29,7 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const out = { seconds: 60, fps: 15, dryRun: false, corruptHashAt: 0, badHello: false, truncateAt: 0 };
+  const out = { seconds: 60, fps: 15, dryRun: false, corruptHashAt: 0, badHello: false, truncateAt: 0, readyTimeoutMs: 30000, mediaSeconds: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") out.dryRun = true;
@@ -45,6 +45,8 @@ function parseArgs(argv) {
     else if (arg === "--corrupt-hash-at") out.corruptHashAt = Number(argv[++i]);
     else if (arg === "--bad-hello") out.badHello = true;
     else if (arg === "--truncate-at") out.truncateAt = Number(argv[++i]);
+    else if (arg === "--ready-timeout-ms") out.readyTimeoutMs = Number(argv[++i]);
+    else if (arg === "--media-seconds") out.mediaSeconds = Number(argv[++i]);
     else { usage(); process.exit(2); }
   }
   if (!out.fixture) { usage(); process.exit(2); }
@@ -54,6 +56,14 @@ function parseArgs(argv) {
   }
   if (!Number.isFinite(out.seconds) || out.seconds < 5 || out.seconds > 60) {
     console.error("--seconds must be in [5,60]");
+    process.exit(2);
+  }
+  if (!Number.isFinite(out.readyTimeoutMs) || out.readyTimeoutMs < 1000 || out.readyTimeoutMs > 30000) {
+    console.error("--ready-timeout-ms must be in [1000,30000]");
+    process.exit(2);
+  }
+  if (!Number.isFinite(out.mediaSeconds) || out.mediaSeconds < 0 || out.mediaSeconds > 20) {
+    console.error("--media-seconds must be in [0,20]");
     process.exit(2);
   }
   if (!Number.isFinite(out.fps) || out.fps < 5 || out.fps > 30) {
@@ -220,12 +230,17 @@ socket.on("secureConnect", async () => {
     const helloHash = createHash("sha256").update(hello).digest();
     await writeFrame(socket, { type: TYPE.HELLO, flags: 0, sequence: 0, timestamp_us: 0, payload: hello, hash: helloHash });
     const waitStart = Date.now();
-    while (!ready && Date.now() - waitStart < 10000) await new Promise((r) => setTimeout(r, 20));
+    while (!ready && Date.now() - waitStart < args.readyTimeoutMs && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
     if (!ready) throw new Error("relay READY timeout");
 
     let sequence = 1;
     let sent = 0;
-    while (Date.now() < deadline) {
+    const mediaEnd = args.mediaSeconds > 0
+      ? Math.min(deadline, Date.now() + args.mediaSeconds * 1000)
+      : deadline;
+    while (Date.now() < mediaEnd) {
       if (needKeyframe) {
         needKeyframe = false;
         const found = units.findIndex((u) => u.idr);

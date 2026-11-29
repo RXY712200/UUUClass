@@ -68,6 +68,7 @@ struct Worker {
     bool recovery_pending = false;
     std::atomic<uint64_t> recovery_idrs{0};
     std::atomic<bool> needs_keyframe{false};
+    std::mutex write_mutex;
     int exit_status = -1;
     ~Worker() { stop_worker(*this); }
 };
@@ -136,9 +137,16 @@ void worker_writer(Worker* w) {
             w->queued_bytes -= job.bytes->size();
         }
         if (!w->alive.load()) break;
-        if (!write_all(w->in, job.bytes->data(), job.bytes->size())) { w->alive.store(false); break; }
+        {
+            std::lock_guard<std::mutex> lock(w->write_mutex);
+            if (!write_all(w->in, job.bytes->data(), job.bytes->size())) { w->alive.store(false); break; }
+        }
         std::string ack;
-        if (!read_line(*w, ack, 3000)) { w->alive.store(false); break; }
+        while (read_line(*w, ack, 3000)) {
+            if (ack.rfind("KEYFRAME", 0) == 0) { w->needs_keyframe.store(true); continue; }
+            break;
+        }
+        if (ack.empty()) { w->alive.store(false); break; }
         unsigned long long seq = 0; char hash[65]{};
         if (std::sscanf(ack.c_str(), "ACK %llu %64s", &seq, hash) != 2 ||
             seq != job.sequence || std::string(hash) != hex_hash(job.sha256)) {
@@ -216,7 +224,7 @@ bool spawn_worker(Worker& w, const std::string& path, const std::string& config,
             deadline - std::chrono::steady_clock::now()).count());
         if (!read_line(w, line, std::max(1, remain))) break;
         std::cerr << "worker " << w.id << " line=" << line << "\n";
-        if (line.rfind("READY", 0) == 0) { saw_ready = true; break; }
+        if (line == ("READY " + w.id)) { saw_ready = true; break; }
     }
     if (!saw_ready) {
         kill(w.pid, SIGKILL); waitpid(w.pid, nullptr, 0);
@@ -245,6 +253,7 @@ void stop_worker(Worker& w) {
         auto stop_frame = uuuclass::s3::encode([] {
             uuuclass::s3::Frame f; f.type = uuuclass::s3::FrameType::Stop; return f;
         }());
+        std::lock_guard<std::mutex> lock(w.write_mutex);
         write_all(w.in, stop_frame.data(), stop_frame.size());
     }
     w.alive.store(false);
@@ -375,7 +384,7 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
 } // namespace
 
 int main(int argc, char** argv) {
-    std::string cert, key, ca, worker1, worker2, worker1_config, worker2_config, client_cn = "teacher-test";
+    std::string cert, key, ca, worker1, worker2, worker1_config, worker2_config, client_cn = "teacher-test", ready_file;
     int port = 19449, delay1_ms = 0, delay2_ms = 0, max_seconds = 60;
     uint64_t floor_kb = 200 * 1024;
     bool allow_live = false;
@@ -394,6 +403,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--worker2-delay-ms") && i + 1 < argc) delay2_ms = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--floor-kb") && i + 1 < argc) floor_kb = std::strtoull(argv[++i], nullptr, 10);
         else if (!std::strcmp(argv[i], "--seconds") && i + 1 < argc) max_seconds = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--ready-file") && i + 1 < argc) ready_file = argv[++i];
     }
     if (cert.empty() || key.empty() || ca.empty() || worker1.empty() || worker2.empty()) {
         std::cerr << "usage: --cert --key --ca --worker1 --worker2 [--worker1-config --worker2-config] [--port] [--client-cn]\n";
@@ -473,6 +483,7 @@ int main(int argc, char** argv) {
         std::cerr << "bind failed\n";
         close(listener); SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 6;
     }
+    if (!ready_file.empty()) { std::ofstream rf(ready_file); rf << "LISTENER_READY\n"; }
     pollfd pfd{listener, POLLIN, 0};
     const int accept_remaining = static_cast<int>(std::max<int64_t>(1, std::chrono::duration_cast<std::chrono::milliseconds>(hard_deadline - std::chrono::steady_clock::now()).count()));
     if (poll(&pfd, 1, std::min(30000, accept_remaining)) <= 0) { close(listener); SSL_CTX_free(ctx); stop_worker(w1); stop_worker(w2); return 7; }

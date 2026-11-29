@@ -37,22 +37,28 @@ receiver and publisher commands without joining.
 
 1. Put real values only in the two ignored `.local/s4-app01.env` and
    `.local/s4-app02.env` files. Do not paste tokens into chat/logs.
-2. Run the local preflight:
-   `powershell -ExecutionPolicy Bypass -File scripts\s4-two-app-preflight.ps1`
-   It must print `PREFLIGHT PASS`, 4 joins and ≤8 participant-minutes. No room
-   is joined.
-3. Start both Windows receivers with the printed `s2_rtc_probe.exe --receiver
-   --allow-live --config ... --output ...` commands; use fresh output paths.
-4. On the VPS, start the publisher supervisor **under the external guard**, so
-   the deadline and memory monitor exist before any room process:
-   `./scripts/s4-external-guard.sh --soft 50 --hard 55 --floor-kb 204800 -- ./evidence/build/s4_native_supervisor --allow-live --seconds 55 ...`
-   The supervisor itself also enforces its 200 MiB floor, sequential admission,
-   room/encoder READY and exact publisher outputs.
-5. Start the Windows sender only after supervisor READY; use the existing SSH
-   tunnel and `--seconds 50`.
+2. Run the local preflight with the local Windows SDK bin:
+   `powershell -ExecutionPolicy Bypass -File scripts\s4-two-app-preflight.ps1 -SdkBin <VolcEngineRTC\bin\x64>`
+   It runs `s2_rtc_probe --check` on both configs and must print
+   `PREFLIGHT PASS`, 4 joins and ≤8 participant-minutes. No room is joined.
+3. Start both Windows receiver roles under the external receiver guard, in two
+   terminals; each has a 60 s process-tree deadline and a fresh output path:
+   `powershell -ExecutionPolicy Bypass -File scripts\s4-receiver-guard.ps1 -Config <app01.env> -Output .local\s4-live-output\app01.h264 -ReceiverExe <s2_rtc_probe.exe> -SdkBin <sdk-bin> -AllowLive`
+   and the same with `app02`.
+4. Remove any stale ready file, then start the publisher supervisor **under the
+   external guard** on the VPS:
+   `./scripts/s4-external-guard.sh --soft 50 --hard 55 --floor-kb 204800 -- ./evidence/build/s4_native_supervisor --allow-live --seconds 55 --ready-file /tmp/s4-live-ready ...`
+   The supervisor binds the loopback listener and writes `LISTENER_READY` before
+   accepting; live workers start only after mTLS/HELLO.
+5. Wait until `/tmp/s4-live-ready` exists; do not open a probe connection.
+   Then start the sender through the existing SSH tunnel with
+   `--ready-timeout-ms 30000 --seconds 55 --media-seconds 8`. It performs
+   mTLS/HELLO, waits for supervisor READY, sends an 8 s media segment, then
+   sends STOP.
 6. One attempt only. Stop on any join/auth/READY/ACK failure, record every
    attempted join, decode both receiver files, and do not retry automatically.
-   External guard soft/hard stop must leave no owned process.
+   Receiver process trees are killed on timeout; supervisor guard/cleanup must
+   leave no owned process.
 
 ## Admission/retirement during the run
 

@@ -30,7 +30,7 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s4-resource/` | Native 1/2/3/5/8/13-engine RSS/CPU/guard evidence |
 | `s4-offline.txt` | Controller/fanout/worker/presence tests and supervisor smoke test |
 | `s4-native-path.txt` | Actual native no-room one-ingress/two-worker run and bad-hash rejection |
-| `s4-live-preflight.txt` | Two-AppId config paths/fields, receiver commands, external guard test, no join |
+| `s4-live-preflight.txt` | Owner-config validation, READY ordering, receiver/guard tests, no join |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |

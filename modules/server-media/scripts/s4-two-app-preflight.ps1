@@ -3,7 +3,10 @@ param(
   [string]$Config2 = "$PSScriptRoot\..\.local\s4-app02.env",
   [string]$ReceiverExe = "$PSScriptRoot\..\evidence\build\s2_rtc_probe.exe",
   [string]$SenderScript = "$PSScriptRoot\..\src\s3_sender.mjs",
-  [string]$OutputDir = "$PSScriptRoot\..\.local\s4-live-output"
+  [string]$OutputDir = "$PSScriptRoot\..\.local\s4-live-output",
+  [string]$AllowedAppIds = $env:UUUCLASS_S4_ALLOWED_APP_IDS,
+  [string]$SdkBin = $env:VOLCENGINE_RTC_BIN,
+  [switch]$SkipSdkCheck
 )
 $ErrorActionPreference = "Stop"
 $required = @("APP_ID","ROOM_ID","PUBLISHER_USER_ID","PUBLISHER_TOKEN",
@@ -16,7 +19,11 @@ function Read-Config([string]$path) {
     $trim = $line.Trim()
     if ($trim.Length -eq 0 -or $trim.StartsWith("#")) { continue }
     $eq = $trim.IndexOf("=")
-    if ($eq -gt 0) { $map[$trim.Substring(0,$eq).Trim()] = $trim.Substring($eq+1).Trim() }
+    if ($eq -gt 0) {
+      $key = $trim.Substring(0,$eq).Trim()
+      if ($map.ContainsKey($key)) { throw "$path duplicate field: $key" }
+      $map[$key] = $trim.Substring($eq+1).Trim()
+    }
   }
   foreach ($key in $required) {
     if (-not $map.ContainsKey($key) -or [string]::IsNullOrWhiteSpace($map[$key])) {
@@ -38,11 +45,35 @@ if ($c1.Map["PUBLISHER_USER_ID"] -eq $c1.Map["SUBSCRIBER_USER_ID"] -or
   throw "publisher and subscriber users must differ per AppId"
 }
 if (-not (Test-Path -LiteralPath $ReceiverExe)) { throw "receiver binary missing: $ReceiverExe" }
+foreach ($pair in @(@("app01",$c1),@("app02",$c2))) {
+  $out = Join-Path $OutputDir ($pair[0] + ".h264")
+  if (Test-Path -LiteralPath $out) { throw "receiver output already exists: $out" }
+}
 if (-not (Test-Path -LiteralPath $SenderScript)) { throw "sender script missing: $SenderScript" }
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
+if (-not $SkipSdkCheck) {
+  if ([string]::IsNullOrWhiteSpace($SdkBin)) { throw "SdkBin is required for --check; pass -SdkBin or -SkipSdkCheck" }
+  $env:PATH = "$SdkBin;$env:PATH"
+  foreach ($c in @($c1,$c2)) {
+    & $ReceiverExe --check --config $c.Path *> $null
+    if ($LASTEXITCODE -ne 0) { throw "s2_rtc_probe --check failed for $($c.Path)" }
+    Write-Output "sdk_config_check=$($c.Path) pass"
+  }
+}
 
 $totalBudget = $c1.Budget + $c2.Budget
 if ($totalBudget -gt 8) { throw "aggregate budget above 8 participant-minutes" }
+foreach ($c in @($c1,$c2)) {
+  if ($c.Budget -lt 2) { throw "each AppId budget must cover publisher+receiver (>=2)" }
+}
+if (-not [string]::IsNullOrWhiteSpace($AllowedAppIds)) {
+  $allowed = $AllowedAppIds.Split(",") | ForEach-Object { $_.Trim() }
+  if ($allowed -notcontains $c1.Map["APP_ID"] -or $allowed -notcontains $c2.Map["APP_ID"]) {
+    throw "one or both AppIds are not in UUUCLASS_S4_ALLOWED_APP_IDS"
+  }
+} else {
+  Write-Warning "UUUCLASS_S4_ALLOWED_APP_IDS is not set; live must set it before supervisor launch"
+}
 $roles = 4
 $participantMinutes = [math]::Ceiling(($roles * [math]::Max($c1.Seconds,$c2.Seconds)) / 60.0)
 if ($participantMinutes -gt 8) { throw "four-role run exceeds 8 participant-minutes" }
@@ -54,7 +85,7 @@ Write-Output "roles=4 joins=4 participant_minutes=$participantMinutes budget_cap
 Write-Output "receiver_output_dir=$OutputDir"
 Write-Output ""
 Write-Output "Receiver 1 (start first):"
-Write-Output "  `$env:PATH='<Windows SDK>\VolcEngineRTC\bin\x64;' + `$env:PATH"
+Write-Output "  `$env:PATH='$SdkBin;' + `$env:PATH"
 Write-Output "  `$env:UUUCLASS_S2_LIVE='1'"
 Write-Output "  `"$ReceiverExe`" --receiver --allow-live --config `"$($c1.Path)`" --output `"$OutputDir\app01.h264`""
 Write-Output ""
