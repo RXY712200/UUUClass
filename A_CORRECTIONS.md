@@ -65,6 +65,31 @@ classroom transport module. It reuses the A domain/gateway and the C.1 donor
   conflicts, socket ownership, receipt retention/fail-closed, activity hints,
   scoped stores) and the relay-based two-process Electron smoke.
 
+### C.2 correctness closure delta (roadmap section 52.1)
+
+- Mutation identity is per logical intent (random per user action, persisted
+  before send), not a payload hash; distinct same-payload actions stay distinct
+  and retries reuse the stored envelope.
+- Operation-aware receipt retention: newest 16 draft receipts per identity with
+  the draft version guard fencing older retries; 30-minute horizon and a
+  64-receipt cap for immutable/idempotent submit/confirm/present; the 6000
+  global bound fails closed instead of evicting unexpired receipts; duplicates
+  report the historical commit revision.
+- Pending operations carry an attempt time and a 30-minute horizon; every
+  authenticated resume reconciles them with post-await epoch/session fencing,
+  expires past-horizon entries into a visible unresolved list and records
+  definite rejections instead of silently dropping work; stores are scoped by
+  teacher fingerprint + classroom so a route refresh preserves recovery.
+- Ownership: the transport's lost-socket cleanup passes the socket id and the
+  authority fences release by owner; authenticated resume may replace a
+  connected session, roster-claim joins cannot.
+- Teacher-issued scoped join capabilities (classroom + route + expiry, hashed at
+  rest, revoked on classroom end) are enforced for normal joins; resume is
+  exempt. The join-bundle fingerprint is documented as internal consistency only;
+  authenticity comes from the out-of-band channel and is stated in the UI.
+- New evidence: `c2-closure.test.mjs` (6 tests, including the 120×25 autosave
+  workload and capability enforcement).
+
 ## Corrections
 
 | Finding | Delivered behavior | Evidence |

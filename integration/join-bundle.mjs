@@ -27,6 +27,7 @@ export function createJoinBundle({
   certificatePem,
   expiresAt,
   route = "",
+  joinCapability = "",
 }) {
   const url = new URL(endpoint);
   if (url.protocol !== "https:") throw Error("课堂加入地址必须使用 HTTPS");
@@ -36,6 +37,8 @@ export function createJoinBundle({
   const certificate = new X509Certificate(certificatePem);
   if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
     throw Error("课堂加入信息有效期无效");
+  if (joinCapability && !/^[a-f0-9]{64}$/.test(joinCapability))
+    throw Error("课堂加入凭据无效");
   return {
     version: JOIN_BUNDLE_VERSION,
     endpoint: url.origin,
@@ -43,6 +46,7 @@ export function createJoinBundle({
     certificatePem: certificate.toString(),
     fingerprintSha256: certificate.fingerprint256,
     route: String(route || "").slice(0, 128),
+    joinCapability,
     expiresAt,
     createdAt: Date.now(),
   };
@@ -102,6 +106,11 @@ export function parseJoinBundle(value, { now = Date.now() } = {}) {
     certificatePem: certificate.toString(),
     fingerprintSha256: certificate.fingerprint256,
     route: typeof bundle.route === "string" ? bundle.route.slice(0, 128) : "",
+    joinCapability:
+      typeof bundle.joinCapability === "string" &&
+      /^[a-f0-9]{64}$/.test(bundle.joinCapability)
+        ? bundle.joinCapability
+        : "",
     expiresAt: bundle.expiresAt,
     createdAt: Number.isFinite(bundle.createdAt) ? bundle.createdAt : 0,
     publicKeyPem: publicKey.export({ type: "spki", format: "pem" }).toString(),

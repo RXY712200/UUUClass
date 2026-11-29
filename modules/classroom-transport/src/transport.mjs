@@ -37,6 +37,7 @@ export const defaultLimits = Object.freeze({
   pingIntervalMs: 25_000,
   ackTimeoutMs: 10_000,
   maxPendingCommands: 64,
+  pendingRetentionMs: 30 * 60 * 1000,
   commandWindowMs: 1_000,
   maxCommandsPerWindow: 200,
   maxAdmissionAttemptsPerWindow: 20,
@@ -93,6 +94,11 @@ function validateJoinEnvelope(payload, limits) {
   if (!isOpaqueId(payload.requestId, limits.maxRequestIdBytes)) return "requestId required and bounded";
   if (!isOpaqueId(payload.operationId, limits.maxOperationIdBytes)) return "operationId required and bounded";
   if (!isOpaqueId(payload.classroomId, limits.maxClassroomIdBytes)) return "classroomId required and bounded";
+  for (const field of ["joinCapability", "route"]) {
+    const value = payload[field];
+    if (value !== undefined && (typeof value !== "string" || Buffer.byteLength(value, "utf8") > 256))
+      return `${field} must be a bounded string`;
+  }
   return null;
 }
 
@@ -237,12 +243,21 @@ export function createClassroomTransportServer({ server, authority, limits = {},
             studentId: typeof payload.studentId === "string" ? payload.studentId : "",
             name: typeof payload.name === "string" ? payload.name : "",
             socketId: socket.id,
+            joinCapability:
+              typeof payload.joinCapability === "string" ? payload.joinCapability : "",
+            route: typeof payload.route === "string" ? payload.route : "",
             transportMeta: { address: socket.handshake.address },
           });
           if (!socket.connected) {
             if (admitted?.ok === true && admitted.sessionId && authority.releaseSession) {
               try {
-                authority.releaseSession(admitted.sessionId);
+                // Ownership-fenced cleanup: a late admission response must not
+                // release a seat that a replacement socket already owns.
+                authority.releaseSession(
+                  admitted.sessionId,
+                  "admission-aborted",
+                  socket.id,
+                );
               } catch {
                 // Best-effort slot release on a socket lost during admission.
               }
@@ -478,7 +493,22 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
   let socket = null;
   let connectionGeneration = 0;
   let connectionEpoch = 0;
-  let state = { connected: false, ready: false, session: null, snapshot: null, revision: null };
+  let state = { connected: false, ready: false, session: null, snapshot: null, revision: null, unresolved: { expired: 0, rejected: 0 } };
+  const unresolved = { expired: [], rejected: [] };
+  function recordUnresolved(kind, entry, error) {
+    const list = unresolved[kind];
+    list.push({
+      operation: entry?.envelope?.operation || "",
+      operationId: entry?.envelope?.operationId || "",
+      at: entry?.at || Date.now(),
+      error: error?.message || "",
+    });
+    if (list.length > 32) list.shift();
+    state.unresolved = {
+      expired: unresolved.expired.length,
+      rejected: unresolved.rejected.length,
+    };
+  }
 
   function on(name, handler) {
     handlers.add({ name, handler });
@@ -602,7 +632,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       response.error?.code !== ErrorCode.NOT_CONNECTED;
   }
 
-  async function join({ classroomId, operationId, studentId, name, requestId, admissionId, allowReady = true, allowSessionChange = false }) {
+  async function join({ classroomId, operationId, studentId, name, requestId, admissionId, allowReady = true, allowSessionChange = false, joinCapability = "", route = "" }) {
     const epoch = connectionEpoch;
     const previousSession = state.session;
     if (previousSession && previousSession.classroomId !== classroomId) {
@@ -621,6 +651,9 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     };
     if (studentId) envelope.studentId = studentId;
     if (name) envelope.name = name;
+    if (typeof joinCapability === "string" && joinCapability)
+      envelope.joinCapability = joinCapability;
+    if (typeof route === "string" && route) envelope.route = route;
     const response = await withAck("classroom:join", envelope);
     if (epoch !== connectionEpoch) {
       return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "stale connection generation" } };
@@ -665,28 +698,46 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       args,
     };
     if (expectedRevision !== undefined) envelope.expectedRevision = expectedRevision;
-    const pendingKey = `${state.session.classroomId}:${state.session.participantId}:${operationId}`;
+    // Pending entries are scoped by classroom + logical operation id only:
+    // operation ids are unique intents, so a legitimate rejoin after a restart
+    // (which changes the participant id) can still reconcile its own work.
+    const pendingKey = `${state.session.classroomId}:${operationId}`;
     const existing = store.get(pendingKey);
     if (existing) {
       if (!sameLogicalPayload(existing.envelope, envelope)) {
         return { ok: false, error: { code: ErrorCode.OPERATION_CONFLICT, message: "pending operationId reused with different payload" } };
       }
+      const epoch = connectionEpoch;
       const response = await withAck("classroom:command", existing.envelope);
+      if (epoch !== connectionEpoch)
+        return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "connection changed during command" } };
       if (response.ok) {
         updateRevision(response.revision);
         store.delete(pendingKey);
       }
       return response;
     }
-    store.set(pendingKey, { envelope, status: "pending" });
+    const entry = {
+      envelope,
+      status: "pending",
+      at: Date.now(),
+      classroomId: state.session.classroomId,
+    };
+    store.set(pendingKey, entry);
+    const epoch = connectionEpoch;
     const response = await withAck("classroom:command", envelope);
+    // Do not touch the pending store after the connection that carried the
+    // attempt has been replaced; the next reconciliation owns this entry.
+    if (epoch !== connectionEpoch)
+      return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "connection changed during command" } };
     if (response.ok) {
       updateRevision(response.revision);
       store.delete(pendingKey);
     } else if (isDefiniteRejection(response)) {
       store.delete(pendingKey);
+      recordUnresolved("rejected", entry, response.error);
     } else {
-      store.set(pendingKey, { envelope, status: "uncertain" });
+      store.set(pendingKey, { ...entry, status: "uncertain" });
     }
     return response;
   }
@@ -744,17 +795,30 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
   async function reconcilePending() {
     if (typeof store.entries !== "function") return;
     const epoch = connectionEpoch;
+    const now = Date.now();
     for (const [pendingKey, entry] of store.entries()) {
       if (!entry || !entry.envelope) continue;
-      const [classroomId, participantId] = pendingKey.split(":");
-      if (classroomId !== state.session?.classroomId || participantId !== state.session?.participantId) continue;
+      if (entry.classroomId && entry.classroomId !== state.session?.classroomId) continue;
       if (!socket || !state.connected || epoch !== connectionEpoch) return;
+      if (entry.at && now - entry.at > options.pendingRetentionMs) {
+        // Never replay an operation beyond the retry horizon: keep it visible
+        // to the user as expired uncertainty instead of silently re-applying.
+        store.delete(pendingKey);
+        recordUnresolved("expired", entry);
+        continue;
+      }
       const response = await withAck("classroom:command", entry.envelope);
+      // Fence the store mutation after the await: a replaced connection must not
+      // drop or rewrite the pending entry it did not deliver.
+      if (!socket || !state.connected || epoch !== connectionEpoch) return;
       if (response.ok) {
         updateRevision(response.revision);
         store.delete(pendingKey);
       } else if (isDefiniteRejection(response)) {
         store.delete(pendingKey);
+        recordUnresolved("rejected", entry, response.error);
+      } else {
+        store.set(pendingKey, { ...entry, status: "uncertain" });
       }
     }
   }
@@ -777,6 +841,10 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     close,
     clearPending: () => store.clear?.(),
     getPending: () => (typeof store.entries === "function" ? Object.fromEntries(store.entries()) : {}),
-    getState: () => ({ ...state }),
+    getUnresolved: () => ({
+      expired: [...unresolved.expired],
+      rejected: [...unresolved.rejected],
+    }),
+    getState: () => ({ ...state, unresolved: { ...state.unresolved } }),
   };
 }

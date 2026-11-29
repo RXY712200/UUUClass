@@ -430,7 +430,7 @@ test("bounded receipts: retry horizon, immutable submit and fail-closed pressure
   // success or a definite rejection. A separate authority with a one-entry
   // ledger exercises the hard limit.
   const tight = await setup(t, {
-    classroomOptions: { maxReceiptsPerIdentity: 10, maxReceipts: 1 },
+    classroomOptions: { maxReceiptsPerIdentity: 10, maxReceipts: 2 },
   });
   tight.classroom.act("publish", {
     title: "压力练习",

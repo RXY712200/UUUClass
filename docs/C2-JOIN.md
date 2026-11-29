@@ -49,7 +49,7 @@ documented deployment plan, not tested frp behavior.
 bindPort = 7000
 auth.method = "token"
 auth.token = "<relay-registration-secret>"
-# optionally: allowPorts = [{ start = 40000, end = 40999 }]
+# optionally: allowPorts = [{ start = 45000, end = 45999 }]
 
 # teacher host: frpc.toml
 serverAddr = "<relay-host>"
@@ -94,6 +94,7 @@ The teacher exports a JSON bundle (`导出课堂加入信息`):
   "certificatePem": "-----BEGIN CERTIFICATE-----...",
   "fingerprintSha256": "AA:BB:...",
   "route": "uuuclass-teacher-1",
+  "joinCapability": "<64 hex chars>",
   "expiresAt": 1790000000000,
   "createdAt": 1790000000000
 }
@@ -105,6 +106,20 @@ The teacher exports a JSON bundle (`导出课堂加入信息`):
   expiry and non-HTTPS endpoints fail closed with Chinese messages.
 - The certificate is used as the only trusted CA for the connection, so a
   substituted teacher or relay fails the TLS handshake. No trust-on-first-use.
+- **Trust honesty:** the fingerprint embedded next to the certificate only proves
+  internal consistency of the file; it cannot authenticate a wholly replaced
+  bundle. Real trust comes from the out-of-band distribution channel (the teacher
+  hands the file to the class through a channel students can attribute to the
+  teacher). The UI states this ("加入信息须来自教师本人可信渠道"). Do not treat
+  arbitrary bundle replacement as detected by the file itself.
+- **Teacher-issued scoped capability:** each export creates a fresh 32-byte
+  capability, stored only as a hash in the classroom state and bound to the
+  classroom and route, with an 8-hour expiry. The teacher-side admission
+  (`requireJoinCapability`, enabled by the application) rejects a missing,
+  expired, revoked, wrong-classroom or wrong-route capability. The latest four
+  capabilities per classroom stay valid; ending the classroom revokes all of
+  them. An authenticated resume presents the opaque resume credential instead and
+  does not need a capability.
 - The teacher identity is intended to be a self-signed teacher certificate (the
   natural fit for out-of-band fingerprint pinning). A publicly CA-issued
   certificate would need its chain published in the bundle; that is a later
@@ -133,36 +148,79 @@ processes):
 
 - Admission retry secrets are high-entropy, persisted before the first attempt,
   and bound to the original claims; a retry with different claims is
-  `ADMISSION_CONFLICT`.
+  `ADMISSION_CONFLICT`. Only an authenticated resume or the same confidential
+  admission retry may replace a session; a roster-claim join cannot.
 - Session ownership is bound to the transport socket; a replaced or late socket
-  cannot command, sync or release the live session.
-- Mutation receipts are checked before the revision gate, stored with the
-  mutation in the same atomic save, bounded per identity and globally with an
-  explicit retry horizon, and fail closed (`COMMIT_UNCONFIRMED`) when the
-  retention bound would evict retryable entries.
+  cannot command, sync or release the live session. The transport's
+  lost-socket-after-admission cleanup passes its socket id, so a late cleanup can
+  never release a replacement's seat.
+- **Mutation identity is per logical intent, not per payload.** The student
+  process assigns one random operation id per user action and persists the
+  immutable envelope before sending; the transport retries the stored envelope,
+  so distinct actions with identical payloads stay distinct and a retry stays
+  the same logical operation across reconnects and restarts.
+- **Operation-aware receipt retention** (same atomic save as the mutation):
+  - draft receipts are kept for the newest `draftReceiptWindow` (16) per
+    identity; older retries are fenced by A's draft version guard and can never
+    overwrite a newer draft;
+  - submit/confirm/present receipts are kept for the full 30-minute horizon,
+    bounded to 64 non-draft receipts per identity (their operations are
+    immutable or idempotent);
+  - the global bound (6000) never evicts an unexpired receipt to make room: it
+    fails closed and the client reports `COMMIT_UNCONFIRMED`;
+  - duplicates return the historical commit revision; conflicting payloads on
+    the same operation id return `OPERATION_CONFLICT`.
+- Pending operations carry an attempt timestamp and a 30-minute retry horizon.
+  Reconciliation on every authenticated resume path:
+  - fenced after each await by connection epoch and session;
+  - expires past-horizon entries into a visible `unresolved.expired` list
+    instead of replaying them;
+  - records definite rejections in `unresolved.rejected` instead of silently
+    dropping the work;
+  - is scoped by teacher fingerprint + classroom, so a route refresh keeps the
+    student's credential and unconfirmed work.
+  The student status line surfaces expired/rejected counts.
 - Every physical reconnect gets a new connection epoch; late acknowledgements
   from an old connection are rejected, and resync cannot report `ready` against
   a stale connection.
-- Client pending/credential stores are scoped by endpoint + teacher fingerprint +
-  classroom, never silently evict unconfirmed work, and preserve corrupt files
-  instead of resetting silently.
-- Deterministic operation IDs make a renderer retry of the same logical payload
-  reuse the same logical operation after reconnects and restarts.
+- Client pending/credential stores are scoped by teacher fingerprint + classroom,
+  never silently evict unconfirmed work, and preserve corrupt files instead of
+  resetting silently.
 - Remote save hints (`pendingSave`/`submitting`) ride the bounded read-only state
   poll so seat protection matches local A behavior; they are not attendance.
 - TLS overrides are refused (`rejectUnauthorized:false` at any nesting level,
   custom `checkServerIdentity`).
 
+## Production provisioning contract (D2/D4 work, not executed here)
+
+- The teacher process needs a private key and certificate whose SAN names the
+  relay endpoint host (DNS or IP), supplied as protected files
+  (`--tls-cert`/`--tls-key`); the app fails closed without them instead of
+  falling back to plaintext.
+- The advertised `--public-endpoint` must be the HTTPS relay endpoint, and
+  `--route` must match the relay route and the capability.
+- The relay needs the selected frp version (v0.72.0), an instance-scoped
+  registration token, and a port range consistent with the example
+  (`allowPorts 45000–45999`, `remotePort 45871`).
+- frpc must run next to the teacher with the pinned config; the app does not
+  spawn it in this branch.
+- Installer-managed certificate setup, route lifecycle and campus validation
+  remain D2/D4 integration gates.
+
 ## Validation status
 
-- Local: `npm test` 89/89 (42 A unit + 26 transport module + 12 C.1 + 9 C.2),
-  `npm audit` 0 vulnerabilities; logs in `evidence/c2-join/`.
-- Windows CI for head `46dd21418aa2c4f77319d56885aa39713bb824bf`: run
-  [46220188760](https://github.com/RXY712200/UUUClass/actions/runs/46220188760) —
-  all functional steps passed, including the relay-based two-process smoke
-  (`studentJoinedThroughRelay`, `wrongTeacherIdentityRefused`,
-  `teacherRevocationFencesStudent`) and packaging. The deferred native-pixel
-  step still fails `UnknownVizError` and is non-gating.
+- Local: `npm test` 95/95 (42 A unit + 26 transport module + 12 C.1 + 9 C.2 join
+  + 6 closure), `npm audit` 0 vulnerabilities; logs in `evidence/c2-join/`.
+- Closure tests (`c2-closure.test.mjs`): draft A→B→old-A replay after receipt
+  pruning; distinct same-payload intents; immutable submit/historical receipt;
+  120 identities × 25 autosaves (3000 commits) with bounded receipts, observed
+  timing/state size logged; authenticated resume replacing a connected session
+  while roster claims are refused; late admission cleanup not releasing a
+  replacement; capability expiry/revocation/route/classroom enforcement with
+  resume exemption; pending expiry/rejection surfaced and never replayed.
+- Windows CI for the implementation head is recorded in
+  `evidence/c2-join/ci-run.txt` after the run completes; the deferred
+  native-pixel step remains `UnknownVizError` and non-gating.
 - CI infrastructure note: after the C.2 push, runs failed with zero jobs even
   with the previously successful workflow blob. A probe isolated the
   expression-based `concurrency` group as the construct GitHub now rejects for
@@ -171,12 +229,17 @@ processes):
 
 ## Limitations
 
-- Not deployed. frp is selected and configured in this document only; the local
-  proof uses the fixture relay.
+- Not deployed. frp v0.72.0 is selected and configured in this document only;
+  its binary/config were **not executed**, and the local proof uses the fixture
+  relay. Do not describe the local proof as a real frp deployment or as frp
+  security/route-expiry validation.
 - The fixture relay is a test stand-in, not a hardened production relay: no
   rate limiting on streams, no TLS on the tunnel link (production frp has it),
   no multi-tenant management.
-- Route expiry/rotation is demonstrated by the fixture and bundle expiry; a
-  production ops procedure is still needed.
-- 120-client evidence remains logical loopback clients, not physical devices.
+- Route expiry/rotation is demonstrated by the fixture and by teacher-issued
+  capability expiry/revocation; a production ops procedure is still needed.
+- 120-client evidence remains logical loopback clients, not physical devices;
+  autosave workload timing is observed locally, not a performance guarantee.
+- Teacher TLS provisioning depends on supplied files and a public endpoint
+  (documented contract); the app does not run frpc.
 - Visual acceptance remains deferred to the owner.

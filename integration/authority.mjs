@@ -28,6 +28,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
   const reconnectGraceMs = options.reconnectGraceMs ?? 30_000;
   const maxAdmissions = options.maxAdmissions ?? 512;
   const admissionTtlMs = options.admissionTtlMs ?? 10 * 60_000;
+  const requireJoinCapability = options.requireJoinCapability === true;
   const sessions = new Map(); // transport sessionId -> record
   const admissions = new Map(); // `${classroomId}:${admissionId}` -> entry
   const generations = new Map(); // `${classroomId}:${identityId}` -> number
@@ -278,6 +279,8 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       studentId,
       name,
       socketId,
+      joinCapability = "",
+      route = "",
     }) {
       if (closed) return admissionError("Authority closed", "AUTHORITY_ERROR");
       let current;
@@ -301,11 +304,47 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         return admissionError("admissionId must be a 32+ character secret", "ADMISSION_FAILED");
       const stableAdmissionId = suppliedAdmissionId || `admission-${randomUUID()}`;
       const claimDigest = digest(JSON.stringify({ classroomId, ...claims }));
-      // A resume is proven by its credential, not by the admission retry
-      // secret; only a join retry may resolve a prior admission.
-      const prior = resumeCredential
-        ? null
-        : admissions.get(`${classroomId}:${stableAdmissionId}`);
+      // A normal join must present a teacher-issued, unpredictable, scoped join
+      // capability. An authenticated resume is proven by its credential.
+      if (!resumeCredential && requireJoinCapability) {
+        const capability = classroom.joinCapability(joinCapability, {
+          classroomId,
+          route,
+        });
+        if (!capability)
+          return admissionError(
+            "Join information is invalid, expired or revoked",
+            "ADMISSION_FAILED",
+          );
+      }
+      // Authenticated resume may replace a connected session: the credential
+      // proves ownership, unlike a roster-claim join.
+      if (resumeCredential) {
+        const record = current.resume?.[digest(resumeCredential)];
+        if (!record || record.revoked)
+          return admissionError("Invalid resume credential", "ADMISSION_FAILED");
+        const existing = sessionFor(classroomId, record.id);
+        if (existing) supersede(existing, "superseded");
+        let admitted;
+        try {
+          admitted = admitResume({ classroomId, resumeCredential });
+        } catch (error) {
+          return admissionError(error.message);
+        }
+        if (!admitted.ok) return admitted;
+        const resumed = newRecord({
+          classroomId,
+          identityId: admitted.identityId,
+          domainToken: admitted.token,
+          admissionId: stableAdmissionId,
+          resumeCredential: admitted.resumeCredential,
+          socketId,
+        });
+        return resultFor(resumed, { resumed: true });
+      }
+      // A join retry with the same confidential admission secret resolves the
+      // prior admission only when the claims match.
+      const prior = admissions.get(`${classroomId}:${stableAdmissionId}`);
       if (prior) {
         if (prior.claimDigest && prior.claimDigest !== claimDigest)
           return admissionError(
@@ -354,10 +393,12 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       }
       let admitted;
       try {
-        admitted =
-          typeof resumeCredential === "string" && resumeCredential
-            ? admitResume({ classroomId, resumeCredential })
-            : admitKnownOrUnknown({ classroomId, admissionId: stableAdmissionId, studentId, name });
+        admitted = admitKnownOrUnknown({
+          classroomId,
+          admissionId: stableAdmissionId,
+          studentId,
+          name,
+        });
       } catch (error) {
         return admissionError(error.message);
       }
@@ -530,9 +571,12 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       return { ok: true, revision: revision(), snapshot: viewFor(record) };
     },
 
-    releaseSession(sessionId, reason = "released") {
+    releaseSession(sessionId, reason = "released", socketId = "") {
       const record = sessions.get(sessionId);
       if (!record) return false;
+      // A late admission cleanup from an old socket must not release the seat
+      // that its replacement already owns.
+      if (socketId && record.socketId && socketId !== record.socketId) return false;
       sessions.delete(sessionId);
       clearTimer(sessionId);
       for (const [key, entry] of admissions)

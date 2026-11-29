@@ -40,10 +40,12 @@ function writeJson(file, value) {
   fs.renameSync(temporary, file);
 }
 function scopeFor(bundle) {
+  // Scoped by teacher identity + classroom, not by the route endpoint: a
+  // teacher-initiated route refresh (new relay port) must preserve the
+  // student's credential and unconfirmed work.
   return createHash("sha256")
     .update(
       JSON.stringify({
-        endpoint: bundle.endpoint,
         fingerprint: bundle.fingerprintSha256,
         classroom: bundle.classroomId,
       }),
@@ -196,17 +198,6 @@ export function createStudentTransportProxy({
       library: [],
     };
   }
-  function operationIdFor(operation, args) {
-    const logical = { ...(args && typeof args === "object" ? args : {}) };
-    delete logical.id;
-    delete logical.token;
-    delete logical.classroom;
-    delete logical.requestId;
-    delete logical.activity;
-    return createHash("sha256")
-      .update(JSON.stringify({ operation, args: logical }))
-      .digest("base64url");
-  }
   function configure(value) {
     const parsed = parseJoinBundle(value);
     if (client) client.close();
@@ -311,22 +302,34 @@ export function createStudentTransportProxy({
         throw Error("Invalid resume credential");
       credentials.setResumeCredential(credential);
       credentials.rotateAdmissionId();
-    } else {
-      credentials.suppressResume = true;
-      // A fresh join is a new logical admission; never reuse a stale retry
-      // secret from a different identity.
-      credentials.ensureAdmissionId(
-        createHash("sha256")
-          .update(
-            JSON.stringify({
-              classroom: bundle.classroomId,
-              id: typeof id === "string" ? id : "",
-              name: typeof name === "string" ? name.trim() : "",
-            }),
-          )
-          .digest("hex"),
-      );
+      // The authenticated resume path reconciles durable pending operations
+      // before reporting a usable session.
+      const resumed = await client.resumeAndSync({
+        classroomId: bundle.classroomId,
+      });
+      if (!resumed.ok) throw Error(resumed.error?.message || "恢复失败");
+      lastView = resumed.result?.snapshot || lastView;
+      lastClaims = {
+        id: typeof id === "string" ? id : "",
+        name: typeof name === "string" ? name : "",
+      };
+      notice = "";
+      return { ...(lastView || {}), resumeCredential: credential };
     }
+    credentials.suppressResume = true;
+    // A fresh join is a new logical admission; never reuse a stale retry
+    // secret from a different identity.
+    credentials.ensureAdmissionId(
+      createHash("sha256")
+        .update(
+          JSON.stringify({
+            classroom: bundle.classroomId,
+            id: typeof id === "string" ? id : "",
+            name: typeof name === "string" ? name.trim() : "",
+          }),
+        )
+        .digest("hex"),
+    );
     try {
       const response = await client.join({
         classroomId: bundle.classroomId,
@@ -334,6 +337,8 @@ export function createStudentTransportProxy({
         admissionId: credentials.getAdmissionId(),
         studentId: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
+        joinCapability: bundle.joinCapability || "",
+        route: bundle.route || "",
       });
       if (!response.ok) throw Error(response.error?.message || "加入课堂失败");
       if (response.result.resumeCredential)
@@ -357,11 +362,14 @@ export function createStudentTransportProxy({
     if (!lastView) throw Error("Invalid session");
     if (!(await ensureReady()))
       throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
-    const logical = args && typeof args === "object" ? args : {};
+    // One operation id per logical user intent. A retry of the same intent
+    // reuses the envelope persisted in the pending store; a distinct intent
+    // always gets a distinct id, even with identical payload.
+    const logical = structuredClone(args && typeof args === "object" ? args : {});
     const response = await client.command({
       operation,
       args: logical,
-      operationId: operationIdFor(operation, logical),
+      operationId: randomUUID(),
     });
     if (!response.ok) {
       const message = response.error?.message || "操作失败";
@@ -381,7 +389,7 @@ export function createStudentTransportProxy({
     if (bundle) {
       if (state?.ready) {
         phase = "ready";
-        message = "已连接教师端";
+        message = "已连接教师端（加入信息须来自教师本人可信渠道）";
       } else if (state?.connected) {
         phase = "connecting";
         message = "已连接，正在同步课堂状态";
@@ -402,6 +410,10 @@ export function createStudentTransportProxy({
       }
       if (corruptFiles.length)
         message += "（上一窗口未确认记录已保存为 " + corruptFiles.join("、") + "）";
+      const expired = state?.unresolved?.expired || 0,
+        rejected = state?.unresolved?.rejected || 0;
+      if (expired || rejected)
+        message += `（${expired} 条未确认操作已超过重试时限，${rejected} 条被判定为过期或冲突，请核对并重新保存）`;
     }
     return {
       enabled: !!bundle,
@@ -410,6 +422,8 @@ export function createStudentTransportProxy({
       endpoint: bundle?.endpoint || "",
       classroomId: bundle?.classroomId || "",
       fingerprintSha256: bundle?.fingerprintSha256 || "",
+      hasJoinCapability: !!bundle?.joinCapability,
+      unresolved: client?.getState()?.unresolved || { expired: 0, rejected: 0 },
     };
   }
 

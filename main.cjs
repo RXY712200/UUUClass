@@ -24,6 +24,7 @@ const transportHostName =
 const tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
 const tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
+const transportRoute = argValue("route", "UUUCLASS_ROUTE");
 function open(role) {
   const w = new BrowserWindow({
     title: role === "teacher" ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端",
@@ -105,11 +106,21 @@ function currentJoinBundle() {
   if (!joinBundleModule) throw Error("教师端尚未初始化");
   const current = service.s.classes.at(-1);
   if (!current || current.ended) throw Error("请先创建课堂");
+  const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+  // Each export issues a fresh unpredictable, scoped, expiring join
+  // capability that the teacher-side admission actually enforces.
+  const joinCapability = service.issueJoinCapability({
+    classroomId: current.id,
+    route: transportRoute,
+    expiresAt,
+  });
   return joinBundleModule.createJoinBundle({
     endpoint: publicEndpoint || transportHost.endpoint,
     classroomId: current.id,
     certificatePem: teacherCertificatePem,
-    expiresAt: Date.now() + 8 * 60 * 60 * 1000,
+    expiresAt,
+    route: transportRoute,
+    joinCapability,
   });
 }
 app.whenReady().then(async () => {
@@ -166,7 +177,11 @@ app.whenReady().then(async () => {
     "./integration/join-bundle.mjs"
   );
   joinBundleModule = { createJoinBundle, parseJoinBundle };
-  authority = createClassroomAuthority({ classroom: service, gateway });
+  authority = createClassroomAuthority({
+    classroom: service,
+    gateway,
+    options: { requireJoinCapability: true },
+  });
   let tls = null;
   if (tlsCertPath && tlsKeyPath) {
     try {
