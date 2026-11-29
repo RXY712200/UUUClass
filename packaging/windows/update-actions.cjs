@@ -8,6 +8,8 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { runStartupGate, NOTICE_CURRENT } = require("./update-gate.cjs");
 const { startInstallHandoff } = require("./update-handoff.cjs");
+const { ATOMGIT_API_BASE, ATOMGIT_HOSTS } = require("./atomgit-resolver.cjs");
+const { POINTER_URL } = require("./version-pointer.cjs");
 
 const NOTICE_UNCONFIGURED = "未配置更新服务，已进入当前版本。";
 const NOTICE_ERROR = "更新检查异常，已进入当前版本。";
@@ -47,11 +49,18 @@ function loopbackUrl(url) {
 function loadUpdateConfig(dir) {
   const raw = readConfig(dir);
   const embedded = {
-    versionPointerUrl: typeof raw.versionPointerUrl === "string" ? raw.versionPointerUrl : "",
-    manifestTemplates: templateList(raw.manifestUrls),
+    versionPointerUrl:
+      typeof raw.versionPointerUrl === "string" && raw.versionPointerUrl
+        ? raw.versionPointerUrl
+        : typeof raw.feedUrl === "string" && raw.feedUrl
+          ? ""
+          : POINTER_URL,
+    atomgitApiBase: typeof raw.atomgitApiBase === "string" ? raw.atomgitApiBase : "",
     feedUrl: typeof raw.feedUrl === "string" ? raw.feedUrl : "",
     publicKeyPem: typeof raw.publicKeyPem === "string" ? raw.publicKeyPem : "",
-    allowedHosts: splitHosts(raw.allowedHosts),
+    allowedHosts: splitHosts(raw.allowedHosts).length
+      ? splitHosts(raw.allowedHosts)
+      : ATOMGIT_HOSTS.concat("quiveld.com"),
   };
   const envPointer = process.env.UUUCLASS_UPDATE_VERSION_POINTER || "";
   const envFeed = process.env.UUUCLASS_UPDATE_FEED || "";
@@ -61,12 +70,12 @@ function loadUpdateConfig(dir) {
   const testMode =
     process.env.UUUCLASS_TEST_UPDATE_HTTP === "1" &&
     loopbackUrl(envPointer || envFeed) &&
-    !embedded.versionPointerUrl &&
+    !embedded.publicKeyPem &&
     !embedded.feedUrl;
   const config = testMode
     ? {
         versionPointerUrl: envPointer,
-        manifestTemplates: templateList(process.env.UUUCLASS_UPDATE_MANIFEST_URLS),
+        atomgitApiBase: process.env.UUUCLASS_TEST_ATOMGIT_BASE || "",
         feedUrl: envFeed,
         publicKeyPem: process.env.UUUCLASS_UPDATE_PUBLIC_KEY || "",
         allowedHosts: splitHosts(process.env.UUUCLASS_UPDATE_HOSTS),
@@ -86,9 +95,9 @@ function createUpdateActions({
   fsImpl = fs,
 }) {
   const { config, testMode } = loadUpdateConfig(dir);
-  const hasPointer = Boolean(config.versionPointerUrl && config.manifestTemplates.length);
+  const hasPointer = Boolean(config.versionPointerUrl);
   const targetUrl = hasPointer ? config.versionPointerUrl : config.feedUrl;
-  const configured = Boolean(config.publicKeyPem && targetUrl && (hasPointer || config.feedUrl));
+  const configured = Boolean(config.publicKeyPem && targetUrl);
 
   const install =
     applyUpdate ||
@@ -145,7 +154,7 @@ function createUpdateActions({
         arch: process.arch === "arm64" ? "arm64" : "x64",
         metadataUrl: hasPointer ? "" : config.feedUrl,
         versionPointerUrl: hasPointer ? config.versionPointerUrl : "",
-        manifestTemplates: config.manifestTemplates,
+        atomgitApiBase: config.atomgitApiBase || undefined,
         allowedHosts: config.allowedHosts,
         trustedPublicKeyPem: config.publicKeyPem,
         manual,
@@ -153,6 +162,10 @@ function createUpdateActions({
         tempDir: app.getPath("temp"),
         applyUpdate: install,
         beforeInstall,
+        onProgress: (progress) => {
+          if (progress.received === progress.total || progress.received % (10 * 1024 * 1024) < 65536)
+            log({ action: "download-progress", received: progress.received, total: progress.total });
+        },
       });
     } catch (error) {
       log({ action: "enter", reason: "exception", error: String((error && error.stack) || error) });

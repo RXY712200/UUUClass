@@ -5,7 +5,6 @@ const assert = require("node:assert/strict");
 const {
   parseVersionPointer,
   fetchVersionPointer,
-  manifestUrlsFor,
 } = require("./version-pointer.cjs");
 
 function response(status, body, type = "text/plain; charset=utf-8") {
@@ -14,6 +13,7 @@ function response(status, body, type = "text/plain; charset=utf-8") {
     type: status >= 300 && status < 400 ? "opaqueredirect" : "basic",
     headers: { get: (name) => (name === "content-type" ? type : null) },
     text: async () => body,
+    arrayBuffer: async () => Buffer.from(body, "utf8"),
   };
 }
 
@@ -26,6 +26,8 @@ test("the pointer grammar is exact and conservative", () => {
     "1.2",
     "01.2.3",
     "1.2.3\n\n",
+    "1.2.3\r\n\r\n",
+    "",
     "1.2.3 ",
     " v1.2.3",
     "\uFEFF1.2.3",
@@ -68,21 +70,3 @@ test("pointer fetch rejects redirects, wrong types, errors and oversize bodies",
   );
 });
 
-test("manifest templates are version/role/arch selected in order", () => {
-  assert.deepEqual(
-    manifestUrlsFor({
-      templates: [
-        "https://cnb.example/{version}/{role}/{arch}/manifest.json",
-        "https://atomgit.example/{version}/{role}/manifest.json",
-      ],
-      version: "0.1.1",
-      role: "teacher",
-      arch: "x64",
-    }),
-    [
-      "https://cnb.example/0.1.1/teacher/x64/manifest.json",
-      "https://atomgit.example/0.1.1/teacher/manifest.json",
-    ],
-  );
-  assert.deepEqual(manifestUrlsFor({ templates: [], version: "1.0.0", role: "student", arch: "x64" }), []);
-});

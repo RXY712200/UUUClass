@@ -23,50 +23,51 @@ Set these before building each role; they are embedded in `update-config.json`:
 
 ```text
 UUUCLASS_UPDATE_VERSION_POINTER = https://quiveld.com/assets/updates/uuuclass/version.txt
-UUUCLASS_UPDATE_MANIFEST_URLS = ["https://<cnb-namespace>/uuuclass/<version>/<role>/manifest.json","https://<atomgit-namespace>/uuuclass/<version>/<role>/manifest.json"]
+UUUCLASS_ATOMGIT_BASE = fixed https://api.atomgit.com/... (test override only in loopback mode)
 UUUCLASS_UPDATE_PUBLIC_KEY  = <Ed25519 release public key PEM>
-UUUCLASS_UPDATE_HOSTS       = quiveld.com,<cnb-asset-host>,<atomgit-asset-host>
+UUUCLASS_UPDATE_HOSTS       = quiveld.com,api.atomgit.com,file-cdn.gitcode.com
 UUUCLASS_VERSION            = <semver>            # build script -Version
 ```
 
 Runtime environment overrides are accepted only in a gated loopback test build
 (`UUUCLASS_TEST_UPDATE_HTTP=1` with a 127.0.0.1/localhost target and no embedded
 production feed): `UUUCLASS_UPDATE_VERSION_POINTER`,
-`UUUCLASS_UPDATE_MANIFEST_URLS`, `UUUCLASS_UPDATE_PUBLIC_KEY`,
+`UUUCLASS_UPDATE_PUBLIC_KEY`,
 `UUUCLASS_UPDATE_HOSTS`. A production build embeds its pointer/templates/key and
 the environment cannot override them. Test flags are never shipped.
 
-## QUIVELD pointer and signed CNB/AtomGit resolution
+## QUIVELD pointer and AtomGit-only resolution
 
 1. **QUIVELD TXT (agreed contract)**: one fixed, public, unauthenticated
-   `GET https://quiveld.com/assets/updates/uuuclass/version.txt` returning
-   `text/plain; charset=utf-8`, status 200, UTF-8 without BOM, ≤ 64 bytes, and
-   exactly `MAJOR.MINOR.PATCH` (no leading zero, optional trailing LF/CRLF).
-   `0.0.0` means "no version published": enter the app intact with a notice. A
-   pointer at or below the installed version enters without downloading a
-   manifest; newer-local (installed > pointer) is not downgraded. Malformed,
-   oversized, redirected, wrong-content-type or unavailable pointers fail open.
-   The pointer is only a version selector — never trust — and the request uses
-   `Cache-Control: no-store, no-cache, must-revalidate, max-age=0` and
-   `Pragma: no-cache`.
-2. **Per-role signed manifest selection**: the pointer selects
-   `<version>/<role>/manifest.json`; the configured ordered templates are tried
-   in order (CNB primary, AtomGit fallback). Each candidate must come from an
-   allowlisted host and is only accepted after Ed25519 verification, with
-   `manifest.version` equal to the pointer, the correct role/arch, size and
-   SHA-512. A CNB failure (unreachable, 4xx/5xx, bad signature) moves to AtomGit.
-3. **Installer mirrors**: `manifest.mirrors` (for example the CNB asset host and
-   the AtomGit asset host) are probed sequentially up to a bound; each URL must
-   be allowlisted and the bytes must match size/SHA-512. All failures enter the
-   intact app with a notice.
-4. **No invented production hosts**: the templates and host allowlist above are
-   placeholders supplied by the operator when the domestic platform handoff is
-   available; this repository contains no real CNB/AtomGit namespace or key. The
-   QUIVELD TXT host is the agreed public pointer; until it is actually deployed
-   the gate fails open and the verification workflow uses a loopback fixture.
-5. **Immutable trust**: the pinned Ed25519 key is embedded in the build;
-   production never reads it from the environment. Test keys exist only in the
-   disposable loopback job.
+   GET https://quiveld.com/assets/updates/uuuclass/version.txt returning
+   text/plain; charset=utf-8, status 200, UTF-8 without BOM, <= 64 bytes, exactly
+   MAJOR.MINOR.PATCH (no leading zero, one optional trailing LF/CRLF). 0.0.0 means
+   "no version published": enter intact with a notice. Pointer at/below the
+   installed version enters without a manifest; installed > pointer is not
+   downgraded. Malformed/oversized/redirected/wrong-MIME/unavailable pointers fail
+   open. The pointer is a version selector only; requests use no-store cache headers.
+2. **Stable AtomGit attachments (single source)**: tag v{version}; four immutable
+   attachments UUUCLASS-{version}-teacher-x64.exe, UUUCLASS-{version}-student-x64.exe,
+   UUUCLASS-{version}-teacher-x64.manifest.json and the student manifest. Both
+   manifest and installer start at
+   https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/v{version}/attach_files/{filename}/download.
+   No CNB, no latest-release query, no user-supplied path segments.
+3. **Bounded redirects**: manual redirect handling, at most 3 hops, HTTPS only,
+   exact hosts api.atomgit.com and file-cdn.gitcode.com, no credentials in URLs,
+   no HTTP downgrade; transient signed query is allowed and redacted from logs.
+   Re-resolve from the stable endpoint on bounded retry.
+4. **Manifest/installer checks**: Ed25519 envelope; manifest.version equals the
+   pointer; role/arch match; size/SHA-512; the signed installer URL must equal the
+   stable role/version attachment; only the canonical source is accepted (no
+   mirrors). Download progress is logged in bounded increments; size/hash
+   mismatches discard the file and retry at most once more from the stable URL.
+5. **Immutable trust**: the pinned Ed25519 key is embedded at build time; a
+   production build ignores environment overrides. Test keys exist only in the
+   disposable loopback job, which also uses a loopback release base.
+6. **Release sequence**: build both roles with the approved public key and fixed
+   endpoints, hash, sign manifests offline, create tag v{version} and upload the
+   four files to AtomGit, verify anonymous downloads/redirects/hashes/signatures,
+   then advance the QUIVELD pointer. No release/publication is authorized here.
 
 ## Feed and manifest layout
 
@@ -155,7 +156,7 @@ account, key or credential is included.
   in-place update: the updater relaunches with the same --user-data-dir and never
   overwrites profile files.
 - **Experimental self-hosted relay mode**: if offered, it must be labelled
-  "实验性功能：未经真实服务器测试，不保证实际可用性。" and never replaces the
+  "实验性功能：未经真实服务器测试，不保证实际可用性�? and never replaces the
   formal mode trust or update feed.
 - **Native resources remain external**: Volcengine RTC SDK binaries, FFmpeg and
   frp are provisioned outside the installer until redistribution rights are

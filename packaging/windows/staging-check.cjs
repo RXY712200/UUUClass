@@ -20,6 +20,7 @@ for (const file of [
   "update-handoff.cjs",
   "update-lifecycle.cjs",
   "version-pointer.cjs",
+  "atomgit-resolver.cjs",
   "preload.cjs",
   "index.html",
   "desktop.css",
@@ -70,6 +71,18 @@ if (version) {
     .readFileSync(path.join(app, "version.txt"), "utf8")
     .trim();
   if (staged !== version) problems.push("version.txt mismatch: " + staged);
+}
+// Generic artifact: no private classroom deployment data may be staged.
+for (const forbidden of [".uuuconfig", "server-profiles.json", "update-config.local.json"]) {
+  const stack = [app];
+  while (stack.length) {
+    const dir = stack.pop();
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.name === forbidden) problems.push("private deployment file staged: " + path.relative(app, full));
+    }
+  }
 }
 if (problems.length) {
   console.error("staging closure failed:\n" + problems.join("\n"));

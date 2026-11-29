@@ -3,10 +3,14 @@
 // Mandatory bounded attempt, fail-open into the intact installed app on any
 // failure. Full-package only: no delta/patch path.
 const crypto = require("node:crypto");
+const { fetchVersionPointer } = require("./version-pointer.cjs");
 const {
-  fetchVersionPointer,
-  manifestUrlsFor,
-} = require("./version-pointer.cjs");
+  ATOMGIT_API_BASE,
+  ATOMGIT_HOSTS,
+  attachmentUrl,
+  fetchJson,
+  downloadArtifact,
+} = require("./atomgit-resolver.cjs");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -170,7 +174,7 @@ async function runStartupGate(options) {
     arch,
     metadataUrl,
     versionPointerUrl,
-    manifestTemplates = [],
+    onProgress,
     allowedHosts,
     trustedPublicKeyPem,
     fetchImpl = globalThis.fetch,
@@ -190,7 +194,7 @@ async function runStartupGate(options) {
   if (typeof fetchImpl !== "function" || typeof trustedPublicKeyPem !== "string")
     return safeNotice("missing update transport/trust", manual);
 
-  async function installFromManifest(metadata, expectedVersion) {
+  async function installFromManifest(metadata, expectedVersion, expectedInstallerUrl) {
     try {
       const manifest = metadata && metadata.manifest;
       if (
@@ -203,16 +207,28 @@ async function runStartupGate(options) {
         return safeNotice("wrong role/arch/version manifest", manual);
       if (!verifyManifest(manifest, metadata.signature, trustedPublicKeyPem))
         return safeNotice("untrusted manifest", manual);
-      const candidates = (
-        Array.isArray(manifest.mirrors) && manifest.mirrors.length
-          ? manifest.mirrors
-          : [manifest.url]
-      ).slice(0, Math.max(1, maxMirrors));
-      if (
-        !candidates.length ||
-        candidates.some((url) => !httpsAllowed(url, allowedHosts || [], allowInsecureHttp))
-      )
-        return safeNotice("artifact origin not allowed", manual);
+      let candidates;
+      if (expectedInstallerUrl) {
+        // AtomGit-only: the signed installer URL must be exactly the stable
+        // role/version attachment; mirrors are absent or the same canonical URL.
+        if (manifest.url !== expectedInstallerUrl)
+          return safeNotice("installer url mismatch", manual);
+        const mirrors = Array.isArray(manifest.mirrors) ? manifest.mirrors : [];
+        if (mirrors.some((url) => url !== expectedInstallerUrl))
+          return safeNotice("artifact origin not allowed", manual);
+        candidates = [expectedInstallerUrl];
+      } else {
+        candidates = (
+          Array.isArray(manifest.mirrors) && manifest.mirrors.length
+            ? manifest.mirrors
+            : [manifest.url]
+        ).slice(0, Math.max(1, maxMirrors));
+        if (
+          !candidates.length ||
+          candidates.some((url) => !httpsAllowed(url, allowedHosts || [], allowInsecureHttp))
+        )
+          return safeNotice("artifact origin not allowed", manual);
+      }
       const cmp = compareSemver(currentVersion, metadata.version);
       if (cmp > 0) return { action: "enter", warning: "local-newer" };
       if (cmp === 0)
@@ -223,18 +239,38 @@ async function runStartupGate(options) {
         };
       let filePath = null;
       let lastDetail = null;
-      for (const mirror of candidates) {
+      if (expectedInstallerUrl) {
         const target = path.join(tempDir, `uuuclass-update-${crypto.randomUUID()}.exe`);
         try {
-          filePath = await downloadToFile(fetchImpl, mirror, target, {
-            size: manifest.size,
-            sha512: manifest.sha512,
+          const outcome = await downloadArtifact({
+            url: expectedInstallerUrl,
+            fetchImpl,
+            allowedHosts: allowedHosts || [],
+            allowInsecureHttp,
+            expected: { size: manifest.size, sha512: manifest.sha512 },
+            targetPath: target,
             timeoutMs: transferTimeoutMs,
+            retries: 2,
+            onProgress,
           });
-          break;
+          filePath = outcome.filePath;
         } catch (error) {
-          filePath = null;
           lastDetail = describeError(error);
+        }
+      } else {
+        for (const mirror of candidates) {
+          const target = path.join(tempDir, `uuuclass-update-${crypto.randomUUID()}.exe`);
+          try {
+            filePath = await downloadToFile(fetchImpl, mirror, target, {
+              size: manifest.size,
+              sha512: manifest.sha512,
+              timeoutMs: transferTimeoutMs,
+            });
+            break;
+          } catch (error) {
+            filePath = null;
+            lastDetail = describeError(error);
+          }
         }
       }
       if (!filePath)
@@ -308,31 +344,34 @@ async function runStartupGate(options) {
     if (cmp > 0) return { action: "enter", warning: "local-newer" };
     if (cmp === 0)
       return { action: "enter", current: true, ...(manual ? { notice: NOTICE_CURRENT } : {}) };
-    const urls = manifestUrlsFor({ templates: manifestTemplates, version: pointer, role, arch });
-    if (!urls.length) return safeNotice("no manifest origin configured", manual);
-    if (urls.some((url) => !httpsAllowed(url, allowedHosts || [], allowInsecureHttp)))
-      return safeNotice("manifest origin not allowed", manual);
-    let lastDetail = null;
-    for (const url of urls) {
-      let metadata;
-      try {
-        const text = await fetchText(fetchImpl, url, metadataTimeoutMs);
-        metadata = JSON.parse(text);
-      } catch (error) {
-        lastDetail = describeError(error);
-        continue;
-      }
-      const outcome = await installFromManifest(metadata, pointer);
-      if (outcome.reason === "wrong role/arch/version manifest" || outcome.reason === "untrusted manifest") {
-        lastDetail = { code: "manifest-invalid", message: outcome.reason };
-        continue;
-      }
-      return outcome;
+    const apiBase = options.atomgitApiBase || ATOMGIT_API_BASE;
+    let manifestUrl;
+    let installerUrl;
+    try {
+      manifestUrl = attachmentUrl({ version: pointer, role, kind: "manifest", apiBase });
+      installerUrl = attachmentUrl({ version: pointer, role, kind: "installer", apiBase });
+    } catch (error) {
+      return { ...safeNotice("invalid release contract", manual), detail: describeError(error) };
     }
-    return {
-      ...safeNotice("signed manifest unavailable", manual),
-      detail: lastDetail || { code: "manifest-unavailable", message: "no manifest origin responded" },
-    };
+    if (!httpsAllowed(manifestUrl, allowedHosts || [], allowInsecureHttp))
+      return safeNotice("manifest origin not allowed", manual);
+    if (!httpsAllowed(installerUrl, allowedHosts || [], allowInsecureHttp))
+      return safeNotice("artifact origin not allowed", manual);
+    let metadata;
+    try {
+      const { text } = await fetchJson({
+        url: manifestUrl,
+        fetchImpl,
+        allowedHosts: allowedHosts || [],
+        allowInsecureHttp,
+        maxBytes: 64 * 1024,
+        timeoutMs: metadataTimeoutMs,
+      });
+      metadata = JSON.parse(text);
+    } catch (error) {
+      return { ...safeNotice("signed manifest unavailable", manual), detail: describeError(error) };
+    }
+    return installFromManifest(metadata, pointer, installerUrl);
   }
 
   // Legacy direct-manifest mode.

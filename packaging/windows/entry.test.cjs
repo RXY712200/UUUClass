@@ -23,6 +23,7 @@ function buildApp(t, role) {
     "update-handoff.cjs",
     "update-lifecycle.cjs",
     "version-pointer.cjs",
+    "atomgit-resolver.cjs",
   ])
     fs.copyFileSync(path.join(packaging, file), path.join(appDir, file));
   fs.writeFileSync(

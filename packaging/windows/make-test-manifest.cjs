@@ -16,6 +16,7 @@ const role = arg("role", "teacher");
 const arch = arg("arch", "x64");
 const url = arg("url");
 const mirror = arg("mirror");
+const artifactName = arg("artifact-name", "artifact.bin");
 const outPath = arg("out", "latest.json");
 const publicKeyPath = arg("public-key-out", "test-update-public.pem");
 const privateKeyPath = arg("private-key", "");
@@ -57,5 +58,5 @@ const metadata = {
   signature,
 };
 fs.writeFileSync(outPath, JSON.stringify(metadata, null, 2));
-fs.writeFileSync(path.join(path.dirname(outPath), "artifact.bin"), artifact);
+fs.writeFileSync(path.join(path.dirname(outPath), artifactName), artifact);
 console.log(JSON.stringify({ outPath, size: manifest.size, version }));

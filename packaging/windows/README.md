@@ -63,8 +63,7 @@ runtime.
 ## Update path
 
 Startup runs one bounded, fail-open check through the QUIVELD plain-text pointer
-and version-selected signed manifest (configurable CNB-primary/AtomGit-fallback
-templates). Manual checks use the same packaged controller: D1 adds the menu item
+and version-selected signed manifest from the stable AtomGit attachment contract. Manual checks use the same packaged controller: D1 adds the menu item
 with the small documented hook in D1-HOOKS.md; the controller is single-flight
 across startup and manual entries and fails closed when classroom state is
 unknown or active. The full package is verified against the pinned

@@ -126,10 +126,12 @@ jobs:
           ./packaging/windows/build-installer.ps1 -Role $role -Version "${{ inputs.target_version }}"
           if ($LASTEXITCODE -ne 0) { throw "target installer build failed" }
           $feed = "C:\uuu-verify\$role\feed"
-          New-Item -ItemType Directory -Force -Path $feed, "$feed\$role" | Out-Null
+          New-Item -ItemType Directory -Force -Path $feed, "$feed\v${{ inputs.target_version }}\attach_files" | Out-Null
           $artifact = (Get-ChildItem dist/windows/*${{ inputs.target_version }}*$role*.exe | Select-Object -First 1).FullName
-          $url = "http://127.0.0.1:$port/$role/artifact.bin"
-          node packaging/windows/make-test-manifest.cjs --artifact $artifact --version "${{ inputs.target_version }}" --role $role --url $url --mirror "http://127.0.0.1:$port/$role/missing.bin" --out "$feed\$role\manifest.json" --public-key-out "$feed\public.pem" --private-key "$feed\key.pem"
+          $exeName = "UUUCLASS-${{ inputs.target_version }}-$role-x64.exe"
+          $url = "http://127.0.0.1:$port/v${{ inputs.target_version }}/attach_files/$exeName/download"
+          $manifestPath = "$feed\v${{ inputs.target_version }}\attach_files\UUUCLASS-${{ inputs.target_version }}-$role-x64.manifest.json\download"
+          node packaging/windows/make-test-manifest.cjs --artifact $artifact --version "${{ inputs.target_version }}" --role $role --url $url --artifact-name $exeName --out $manifestPath --public-key-out "$feed\public.pem" --private-key "$feed\key.pem"
           if ($LASTEXITCODE -ne 0) { throw "test manifest generation failed" }
           "${{ inputs.target_version }}" | Set-Content -Path "$feed\version.txt" -Encoding ascii -NoNewline
           Write-Output "feed-prepared role=$role pointer=$((Get-Content "$feed\version.txt" -Raw).Trim())"
@@ -151,7 +153,7 @@ jobs:
             Write-Output "pointer-http=$code"
             if ($code -ne "200") { throw "version pointer not reachable before launch (http $code)" }
             $env:UUUCLASS_UPDATE_VERSION_POINTER = "http://127.0.0.1:$port/version.txt"
-            $env:UUUCLASS_UPDATE_MANIFEST_URLS = '["http://127.0.0.1:' + $port + '/' + $role + '/missing.json","http://127.0.0.1:' + $port + '/' + $role + '/manifest.json"]'
+            $env:UUUCLASS_TEST_ATOMGIT_BASE = "http://127.0.0.1:$port"
             $env:UUUCLASS_UPDATE_HOSTS = "127.0.0.1"
             $env:UUUCLASS_UPDATE_PUBLIC_KEY = Get-Content "$feed\public.pem" -Raw
             $env:UUUCLASS_TEST_UPDATE_HTTP = "1"

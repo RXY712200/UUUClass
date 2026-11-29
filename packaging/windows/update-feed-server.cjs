@@ -34,7 +34,7 @@ const handler = (request, response) => {
       response.end("ok");
       return;
     }
-    const relative = requestPath.replace(/^\/+/, "");
+    const relative = requestPath.replace(/^\/+/, "").replace(/\/download$/, "");
     if (!relative || relative.includes("..") || relative.includes("\\") || path.isAbsolute(relative)) {
       response.writeHead(404);
       response.end("not found");

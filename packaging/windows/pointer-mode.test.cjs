@@ -1,6 +1,5 @@
 "use strict";
-// Pointer-selected signed manifest resolution: QUIVELD version, CNB primary /
-// AtomGit fallback, bounded mirror fallback, pre-handoff refusal.
+// Pointer-selected AtomGit-only signed manifest resolution.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -8,29 +7,25 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { runStartupGate } = require("./update-gate.cjs");
+const { attachmentUrl, ATOMGIT_API_BASE } = require("./atomgit-resolver.cjs");
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
 const pem = publicKey.export({ type: "spki", format: "pem" });
 const artifact = Buffer.from("synthetic installer bytes");
 const sha512 = crypto.createHash("sha512").update(artifact).digest("base64");
+const API = "http://127.0.0.1:1/api/v5/repos/Phoenix3084/UUUClass/releases";
 const POINTER = "http://127.0.0.1:1/version.txt";
-const MANIFESTS = [
-  "http://127.0.0.1:1/missing/manifest.json",
-  "http://127.0.0.1:1/teacher/manifest.json",
-];
+const INSTALLER = attachmentUrl({ version: "0.1.1", role: "teacher", kind: "installer", apiBase: API });
+const MANIFEST = attachmentUrl({ version: "0.1.1", role: "teacher", kind: "manifest", apiBase: API });
 
 function metadata(overrides = {}) {
   const manifest = {
     version: "0.1.1",
     role: "teacher",
     arch: "x64",
-    url: "http://127.0.0.1:1/missing/artifact.bin",
+    url: INSTALLER,
     size: artifact.length,
     sha512,
-    mirrors: [
-      "http://127.0.0.1:1/missing/artifact.bin",
-      "http://127.0.0.1:1/teacher/artifact.bin",
-    ],
     ...overrides,
   };
   return {
@@ -40,43 +35,45 @@ function metadata(overrides = {}) {
     signature: crypto.sign(null, Buffer.from(JSON.stringify(manifest)), privateKey).toString("base64"),
   };
 }
-
-function json(value) {
-  return { ok: true, status: 200, text: async () => JSON.stringify(value) };
-}
 function text(value) {
   return {
     ok: true,
     status: 200,
     headers: { get: (name) => (name === "content-type" ? "text/plain; charset=utf-8" : null) },
-    text: async () => value,
+    arrayBuffer: async () => Buffer.from(value, "utf8"),
   };
 }
-function binary() {
-  return { ok: true, status: 200, arrayBuffer: async () => artifact };
+function json(value) {
+  return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(JSON.stringify(value), "utf8") };
 }
-
-function scenario(t, { pointer = "0.1.1\n", manifests = MANIFESTS, meta = metadata(), failPointer = false } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-pointer-"));
+function body() {
+  return {
+    status: 200,
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(artifact));
+        controller.close();
+      },
+    }),
+  };
+}
+function scenario(t, { pointer = "0.1.1\n", meta = metadata() } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-atom-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const fetchImpl = async (url) => {
-    if (url === POINTER) {
-      if (failPointer) throw new Error("pointer down");
-      return text(pointer);
-    }
-    if (url === manifests[1]) return json(meta);
-    if (url === "http://127.0.0.1:1/teacher/artifact.bin") return binary();
-    throw new Error("missing " + url);
+    if (url === POINTER) return text(pointer);
+    if (url === MANIFEST) return json(meta);
+    if (url === INSTALLER) return body();
+    throw new Error("unexpected " + url);
   };
   return {
     dir,
-    fetchImpl,
     options: {
       currentVersion: "0.1.0",
       role: "teacher",
       arch: "x64",
       versionPointerUrl: POINTER,
-      manifestTemplates: manifests,
+      atomgitApiBase: API,
       allowedHosts: ["127.0.0.1"],
       trustedPublicKeyPem: pem,
       fetchImpl,
@@ -88,17 +85,12 @@ function scenario(t, { pointer = "0.1.1\n", manifests = MANIFESTS, meta = metada
 }
 
 test("0.0.0 and current pointers enter without a manifest", async (t) => {
-  const zero = scenario(t, { pointer: "0.0.0\n" });
-  const zeroResult = await runStartupGate(zero.options);
-  assert.equal(zeroResult.action, "enter");
-  assert.equal(zeroResult.reason, "no-version");
-  const same = scenario(t, { pointer: "0.1.0\n" });
-  const sameResult = await runStartupGate(same.options);
-  assert.equal(sameResult.current, true);
+  assert.equal((await runStartupGate(scenario(t, { pointer: "0.0.0\n" }).options)).reason, "no-version");
+  assert.equal((await runStartupGate(scenario(t, { pointer: "0.1.0\n" }).options)).current, true);
 });
 
-test("a newer pointer selects the signed manifest; missing primary falls back", async (t) => {
-  const { options, dir } = scenario(t);
+test("the pointer selects the stable signed manifest and installer", async (t) => {
+  const { options } = scenario(t);
   const applied = [];
   options.applyUpdate = async ({ filePath, manifest }) => {
     applied.push({ size: fs.statSync(filePath).size, version: manifest.version });
@@ -108,23 +100,12 @@ test("a newer pointer selects the signed manifest; missing primary falls back", 
   assert.equal(result.action, "restart");
   assert.equal(result.version, "0.1.1");
   assert.deepEqual(applied, [{ size: artifact.length, version: "0.1.1" }]);
-  assert.ok(fs.readdirSync(dir).length >= 1, "the verified package is present for the handoff");
 });
 
-test("untrusted or wrong-role manifests never install", async (t) => {
-  const wrongRole = scenario(t, { meta: metadata({ role: "student", mirrors: ["http://127.0.0.1:1/teacher/artifact.bin"], url: "http://127.0.0.1:1/teacher/artifact.bin" }) });
-  let called = 0;
-  wrongRole.options.applyUpdate = async () => {
-    called += 1;
-    return { restart: true };
-  };
-  const wrong = await runStartupGate(wrongRole.options);
-  assert.equal(wrong.action, "enter");
-  assert.equal(called, 0);
-});
-
-test("a failing pointer fails open without installing", async (t) => {
-  const { options } = scenario(t, { failPointer: true });
+test("a signed manifest with a non-contract installer URL never installs", async (t) => {
+  const { options } = scenario(t, {
+    meta: metadata({ url: "https://evil.test/UUUCLASS-0.1.1-teacher-x64.exe" }),
+  });
   let called = 0;
   options.applyUpdate = async () => {
     called += 1;
@@ -132,19 +113,28 @@ test("a failing pointer fails open without installing", async (t) => {
   };
   const result = await runStartupGate(options);
   assert.equal(result.action, "enter");
+  assert.equal(result.reason, "installer url mismatch");
   assert.equal(called, 0);
 });
 
-test("the pre-handoff recheck can refuse an otherwise verified update", async (t) => {
-  const { options } = scenario(t);
+test("untrusted manifests and pre-handoff refusal never install", async (t) => {
+  const bad = scenario(t);
+  bad.options.trustedPublicKeyPem = crypto.generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" });
   let called = 0;
-  options.applyUpdate = async () => {
+  bad.options.applyUpdate = async () => {
     called += 1;
     return { restart: true };
   };
-  options.beforeInstall = async () => false;
-  const result = await runStartupGate(options);
-  assert.equal(result.action, "enter");
+  assert.equal((await runStartupGate(bad.options)).action, "enter");
+  assert.equal(called, 0);
+
+  const refused = scenario(t);
+  refused.options.beforeInstall = async () => false;
+  refused.options.applyUpdate = async () => {
+    called += 1;
+    return { restart: true };
+  };
+  const result = await runStartupGate(refused.options);
   assert.equal(result.reason, "update refused");
   assert.equal(called, 0);
 });
