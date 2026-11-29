@@ -1,26 +1,28 @@
-✔ the installed-app gate reaches and verifies a loopback feed (87.5923ms)
-✔ a failed metadata request is classified honestly in the gate result (1.743ms)
-✔ no helper file is accidentally discovered as a test (0.2027ms)
-✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6262ms)
-✔ equal and newer-local versions enter without downgrade (2.3767ms)
-✔ newer signed artifact verifies, streams to disk and requests restart (6.9154ms)
-✔ offline and malformed metadata show notice and enter (0.9005ms)
-✔ tampered manifest, wrong role, wrong origin and hash fail open (1.4003ms)
-✔ first mirror failure falls back to second full package (1.0174ms)
-✔ mirror probes are bounded (1.0443ms)
-✔ transfer deadline aborts a stalled mirror and fails open (52.8643ms)
-✔ manual check reports the current version explicitly (0.5444ms)
-✔ failed apply preserves intact app and enters (1.5666ms)
-✔ the handoff config keeps native paths, filtered arguments and markers (0.8513ms)
-✔ the helper script implements the bounded, shell-free protocol (0.2ms)
-✔ the app waits for helper readiness before committing the handoff (108.0505ms)
-✔ a helper launch error or pre-handoff timeout cancels without installing (108.3906ms)
-✔ readiness waiting handles early exits and does not resolve after failure (50.7716ms)
-ℹ tests 18
+✔ the installed-app gate reaches and verifies a loopback feed (91.1298ms)
+✔ a failed metadata request is classified honestly in the gate result (1.8129ms)
+✔ no helper file is accidentally discovered as a test (0.2224ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6478ms)
+✔ equal and newer-local versions enter without downgrade (2.2464ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (6.8486ms)
+✔ offline and malformed metadata show notice and enter (1.2421ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5559ms)
+✔ first mirror failure falls back to second full package (1.0465ms)
+✔ mirror probes are bounded (0.6331ms)
+✔ transfer deadline aborts a stalled mirror and fails open (54.4962ms)
+✔ manual check reports the current version explicitly (0.688ms)
+✔ failed apply preserves intact app and enters (1.5501ms)
+✔ the handoff config keeps native paths, filtered arguments and attempt markers (0.8694ms)
+✔ the helper script implements the bounded, shell-free, attempt-labeled protocol (0.1835ms)
+✔ an attempt commits its own private directory only (107.3963ms)
+✔ simultaneous attempts keep separate markers and cannot consume each other (106.1305ms)
+✔ a cancelled attempt cannot be recommitted and a retry is independent (197.5197ms)
+✔ pruning only removes old attempt directories and keeps the current one (1.6195ms)
+✔ readiness waiting handles early exits and does not resolve after failure (41.5988ms)
+ℹ tests 20
 ℹ suites 0
-ℹ pass 18
+ℹ pass 20
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 324.2389
+ℹ duration_ms 517.4127

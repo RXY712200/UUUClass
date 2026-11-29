@@ -8,6 +8,7 @@
 // app with a clean environment (no ELECTRON_RUN_AS_NODE leak).
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
 
 const HANDOFF_SCRIPT = String.raw`
@@ -15,7 +16,7 @@ param([string]$ConfigPath)
 $ErrorActionPreference = "Stop"
 $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 function Write-HandoffLog([string]$text) {
-  Add-Content -Path $config.logFile -Value ((Get-Date).ToString("o") + " " + $text) -ErrorAction SilentlyContinue
+  Add-Content -Path $config.logFile -Value ((Get-Date()).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
 }
 function Quote-WindowsArgument([string]$value) {
   if ($value -eq "") { return '""' }
@@ -103,7 +104,8 @@ try {
 `;
 
 function buildHandoffConfig({
-  tempDir,
+  attemptDir,
+  attemptId,
   installerPath,
   installDir,
   expectedVersion,
@@ -111,10 +113,13 @@ function buildHandoffConfig({
   userDataDir,
   extraArgs,
   parentPid,
+  logFile,
 }) {
   if (!expectedVersion) throw new Error("manifest version missing");
-  const base = path.join(tempDir, "uuuclass-handoff");
+  if (!attemptDir) throw new Error("attempt directory missing");
+  const base = path.join(attemptDir, "handoff");
   return {
+    attemptId,
     installerPath,
     installDir,
     expectedVersion,
@@ -127,11 +132,38 @@ function buildHandoffConfig({
         !value.startsWith("--user-data-dir="),
     ),
     parentPid,
+    attemptDir,
     readyFile: base + ".ready",
     goFile: base + ".go",
     cancelFile: base + ".cancel",
-    logFile: path.join(tempDir, "uuuclass-install.log"),
+    logFile,
   };
+}
+
+// Bounded, best-effort cleanup of very old attempt directories only. It never
+// touches a live attempt (a day-old attempt cannot be running) and never the
+// installer process itself; diagnostics in the shared log are preserved.
+function pruneHandoffAttempts(tempDir, { fsImpl = fs, now = Date.now, maxAgeMs = 24 * 60 * 60 * 1000, keep = "" } = {}) {
+  const removed = [];
+  const current = typeof now === "function" ? now() : now;
+  let entries = [];
+  try {
+    entries = fsImpl.readdirSync(tempDir, { withFileTypes: true });
+  } catch {
+    return removed;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("uuuclass-handoff-")) continue;
+    const full = path.join(tempDir, entry.name);
+    if (keep && path.resolve(full) === path.resolve(keep)) continue;
+    try {
+      const stat = fsImpl.statSync(full);
+      if (current - stat.mtimeMs <= maxAgeMs) continue;
+      fsImpl.rmSync(full, { recursive: true, force: true });
+      removed.push(entry.name);
+    } catch {}
+  }
+  return removed;
 }
 
 function waitForReady(child, config, { timeoutMs = 10000, fsImpl = fs } = {}) {
@@ -189,8 +221,16 @@ async function startInstallHandoff({
   const userDataDir = app.getPath("userData");
   if (!manifest || typeof manifest.version !== "string" || !manifest.version)
     throw new Error("manifest version missing");
+  // Every attempt owns a private directory: an old or parallel helper can only
+  // ever observe its own markers, and a new attempt never removes or reuses
+  // another attempt's files.
+  const attemptId = crypto.randomUUID();
+  const attemptDir = fsImpl.mkdtempSync(path.join(tempDir, "uuuclass-handoff-"));
+  const logFile = path.join(tempDir, "uuuclass-install.log");
+  pruneHandoffAttempts(tempDir, { fsImpl, keep: attemptDir });
   const config = buildHandoffConfig({
-    tempDir,
+    attemptDir,
+    attemptId,
     installerPath: filePath,
     installDir,
     expectedVersion: manifest.version,
@@ -198,16 +238,12 @@ async function startInstallHandoff({
     userDataDir,
     extraArgs,
     parentPid,
+    logFile,
   });
-  const scriptPath = path.join(tempDir, "uuuclass-handoff.ps1");
-  const configPath = path.join(tempDir, "uuuclass-handoff.json");
+  const scriptPath = path.join(attemptDir, "handoff.ps1");
+  const configPath = path.join(attemptDir, "config.json");
   fsImpl.writeFileSync(scriptPath, HANDOFF_SCRIPT, "utf8");
   fsImpl.writeFileSync(configPath, JSON.stringify(config), "utf8");
-  for (const marker of [config.readyFile, config.goFile, config.cancelFile]) {
-    try {
-      fsImpl.rmSync(marker, { force: true });
-    } catch {}
-  }
   let child;
   try {
     child = spawnImpl(
@@ -245,6 +281,7 @@ async function startInstallHandoff({
 module.exports = {
   HANDOFF_SCRIPT,
   buildHandoffConfig,
+  pruneHandoffAttempts,
   waitForReady,
   startInstallHandoff,
 };

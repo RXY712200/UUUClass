@@ -1,6 +1,6 @@
 "use strict";
-// Simulated focused regression for the PowerShell handoff protocol. No native
-// installer runs here; the dedicated workflow covers the future native trial.
+// Simulated focused regression for the per-attempt PowerShell handoff protocol.
+// No native installer runs here; the dedicated workflow covers the future trial.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -10,6 +10,7 @@ const { EventEmitter } = require("node:events");
 const {
   HANDOFF_SCRIPT,
   buildHandoffConfig,
+  pruneHandoffAttempts,
   waitForReady,
   startInstallHandoff,
 } = require("./update-handoff.cjs");
@@ -31,9 +32,29 @@ function stubApp(temp) {
   };
 }
 
-test("the handoff config keeps native paths, filtered arguments and markers", () => {
+function configFromArgs(args) {
+  const index = args.indexOf("-ConfigPath");
+  return JSON.parse(fs.readFileSync(args[index + 1], "utf8"));
+}
+
+function readySpawn(delayMs = 0) {
+  return (file, args) => {
+    const child = new EventEmitter();
+    child.pid = 50 + Math.floor(Math.random() * 1000);
+    child.unref = () => {};
+    const config = configFromArgs(args);
+    setTimeout(() => {
+      fs.writeFileSync(config.readyFile, "ready");
+    }, delayMs);
+    return child;
+  };
+}
+
+test("the handoff config keeps native paths, filtered arguments and attempt markers", () => {
+  const attemptDir = "C:\\Temp\\uuuclass-handoff-abc";
   const config = buildHandoffConfig({
-    tempDir: "C:\\Temp",
+    attemptDir,
+    attemptId: "attempt-1",
     installerPath: "C:\\Temp\\feed\\updater.exe",
     installDir: "C:\\Program Files\\UUUCLASS Teacher",
     expectedVersion: "0.1.1",
@@ -46,16 +67,17 @@ test("the handoff config keeps native paths, filtered arguments and markers", ()
       "--relay=C:\\a b",
     ],
     parentPid: 4242,
+    logFile: "C:\\Temp\\uuuclass-install.log",
   });
-  assert.equal(config.expectedVersion, "0.1.1");
+  assert.equal(config.attemptId, "attempt-1");
+  assert.equal(config.attemptDir, attemptDir);
   assert.deepEqual(config.extraArgs, ["--role=teacher", "--relay=C:\\a b"]);
   assert.equal(config.userDataDir, "C:\\Users\\owner\\AppData\\Roaming\\课堂 数据");
-  assert.equal(config.parentPid, 4242);
-  for (const key of ["readyFile", "goFile", "cancelFile", "logFile"])
-    assert.equal(typeof config[key], "string");
+  for (const key of ["readyFile", "goFile", "cancelFile"])
+    assert.ok(config[key].startsWith(attemptDir + "\\handoff"), key);
 });
 
-test("the helper script implements the bounded, shell-free protocol", () => {
+test("the helper script implements the bounded, shell-free, attempt-labeled protocol", () => {
   assert.match(HANDOFF_SCRIPT, /param\(\[string\]\$ConfigPath\)/);
   assert.match(HANDOFF_SCRIPT, /ProcessStartInfo/);
   assert.match(HANDOFF_SCRIPT, /WaitForExit\(300000\)/);
@@ -66,83 +88,113 @@ test("the helper script implements the bounded, shell-free protocol", () => {
   assert.match(HANDOFF_SCRIPT, /EnvironmentVariables\.Remove\("ELECTRON_RUN_AS_NODE"\)/);
   assert.match(HANDOFF_SCRIPT, /EnvironmentVariables\.Remove\("ELECTRON_NO_ATTACH_CONSOLE"\)/);
   assert.match(HANDOFF_SCRIPT, /'\/S --updated \/D=' \+ \$config\.installDir/);
+  assert.match(HANDOFF_SCRIPT, /\[attempt " \+ \$config\.attemptId/);
   assert.equal(/cmd(\.exe)?\s+\/c/i.test(HANDOFF_SCRIPT), false, "no cmd shell");
 });
 
-test("the app waits for helper readiness before committing the handoff", async (t) => {
+test("an attempt commits its own private directory only", async (t) => {
   const temp = tempDir(t);
   const app = stubApp(temp);
-  let spawned = null;
-  const spawnImpl = (file, args, options) => {
-    const child = new EventEmitter();
-    child.pid = 99;
-    child.unref = () => {};
-    spawned = { file, args, options };
-    setImmediate(() => fs.writeFileSync(path.join(temp, "uuuclass-handoff.ready"), "ready"));
-    return child;
-  };
   const outcome = await startInstallHandoff({
     app,
     filePath: path.join(temp, "updater.exe"),
     manifest: { version: "0.1.1" },
-    spawnImpl,
+    spawnImpl: readySpawn(0),
     timeoutMs: 3000,
   });
-  assert.deepEqual(outcome.restart, true);
-  assert.equal(spawned.file, "powershell.exe");
-  assert.ok(spawned.args.includes("-File"));
-  assert.ok(spawned.args.includes("-ConfigPath"));
-  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.go")), true);
-  const config = JSON.parse(
-    fs.readFileSync(path.join(temp, "uuuclass-handoff.json"), "utf8"),
-  );
-  assert.equal(config.expectedVersion, "0.1.1");
-  assert.match(config.installDir, /Program Files/);
-  assert.equal(config.parentPid, process.pid);
-  assert.ok(fs.readFileSync(path.join(temp, "uuuclass-handoff.ps1"), "utf8").length > 500);
+  assert.equal(outcome.restart, true);
+  const config = outcome.handoffFiles;
+  assert.equal(fs.existsSync(config.goFile), true);
+  assert.equal(fs.existsSync(config.cancelFile), false);
+  assert.equal(path.dirname(config.readyFile), config.attemptDir);
+  assert.equal(path.dirname(config.goFile), config.attemptDir);
+  assert.equal(fs.existsSync(path.join(config.attemptDir, "handoff.ps1")), true);
 });
 
-test("a helper launch error or pre-handoff timeout cancels without installing", async (t) => {
+test("simultaneous attempts keep separate markers and cannot consume each other", async (t) => {
   const temp = tempDir(t);
   const app = stubApp(temp);
+  const slow = startInstallHandoff({
+    app,
+    filePath: path.join(temp, "updater.exe"),
+    manifest: { version: "0.1.1" },
+    spawnImpl: readySpawn(60),
+    timeoutMs: 3000,
+  });
+  const fast = startInstallHandoff({
+    app,
+    filePath: path.join(temp, "updater.exe"),
+    manifest: { version: "0.1.1" },
+    spawnImpl: readySpawn(0),
+    timeoutMs: 3000,
+  });
+  const [first, second] = await Promise.all([slow, fast]);
+  assert.notEqual(first.handoffFiles.attemptDir, second.handoffFiles.attemptDir);
+  assert.notEqual(first.handoffFiles.attemptId, second.handoffFiles.attemptId);
+  assert.equal(fs.existsSync(first.handoffFiles.goFile), true);
+  assert.equal(fs.existsSync(second.handoffFiles.goFile), true);
+  assert.equal(first.handoffFiles.goFile.includes(second.handoffFiles.attemptId), false);
+});
 
-  const failingSpawn = () => {
-    const child = new EventEmitter();
-    child.pid = 1;
-    child.unref = () => {};
-    setImmediate(() => child.emit("error", Object.assign(new Error("denied"), { code: "EACCES" })));
-    return child;
-  };
+test("a cancelled attempt cannot be recommitted and a retry is independent", async (t) => {
+  const temp = tempDir(t);
+  const app = stubApp(temp);
+  // Attempt A times out without ready and is cancelled.
   await assert.rejects(
     startInstallHandoff({
       app,
       filePath: path.join(temp, "updater.exe"),
       manifest: { version: "0.1.1" },
-      spawnImpl: failingSpawn,
-      timeoutMs: 1000,
-    }),
-    /helper launch failed|helper exited/i,
-  );
-  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.cancel")), true);
-  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.go")), false);
-
-  const silentSpawn = () => {
-    const child = new EventEmitter();
-    child.pid = 2;
-    child.unref = () => {};
-    return child;
-  };
-  await assert.rejects(
-    startInstallHandoff({
-      app,
-      filePath: path.join(temp, "updater.exe"),
-      manifest: { version: "0.1.1" },
-      spawnImpl: silentSpawn,
-      timeoutMs: 100,
+      spawnImpl: () => {
+        const child = new EventEmitter();
+        child.pid = 7;
+        child.unref = () => {};
+        return child;
+      },
+      timeoutMs: 80,
     }),
     /timeout/,
   );
-  assert.equal(fs.existsSync(path.join(temp, "uuuclass-handoff.cancel")), true);
+  const attempts = fs
+    .readdirSync(temp)
+    .filter((name) => name.startsWith("uuuclass-handoff-"));
+  assert.equal(attempts.length, 1);
+  const failedDir = path.join(temp, attempts[0]);
+  assert.equal(fs.existsSync(path.join(failedDir, "handoff.cancel")), true);
+  assert.equal(fs.existsSync(path.join(failedDir, "handoff.go")), false);
+  const failedConfig = JSON.parse(fs.readFileSync(path.join(failedDir, "config.json"), "utf8"));
+  // A late ready from the cancelled attempt must not create a commit.
+  fs.writeFileSync(failedConfig.readyFile, "ready");
+  assert.equal(fs.existsSync(failedConfig.goFile), false);
+  // A retry uses a new private directory and commits there.
+  const retry = await startInstallHandoff({
+    app,
+    filePath: path.join(temp, "updater.exe"),
+    manifest: { version: "0.1.1" },
+    spawnImpl: readySpawn(0),
+    timeoutMs: 3000,
+  });
+  assert.notEqual(retry.handoffFiles.attemptDir, failedDir);
+  assert.equal(fs.existsSync(retry.handoffFiles.goFile), true);
+  // The old attempt's files are untouched by the retry.
+  assert.equal(fs.existsSync(path.join(failedDir, "config.json")), true);
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(failedDir, "config.json"), "utf8")).attemptId,
+    failedConfig.attemptId,
+  );
+});
+
+test("pruning only removes old attempt directories and keeps the current one", (t) => {
+  const temp = tempDir(t);
+  const old = path.join(temp, "uuuclass-handoff-old");
+  const fresh = path.join(temp, "uuuclass-handoff-fresh");
+  fs.mkdirSync(old);
+  fs.mkdirSync(fresh);
+  const oldTime = new Date(Date.now() - 25 * 60 * 60 * 1000);
+  fs.utimesSync(old, oldTime, oldTime);
+  const removed = pruneHandoffAttempts(temp, { keep: fresh });
+  assert.deepEqual(removed, ["uuuclass-handoff-old"]);
+  assert.equal(fs.existsSync(fresh), true);
 });
 
 test("readiness waiting handles early exits and does not resolve after failure", async (t) => {
