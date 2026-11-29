@@ -28,7 +28,7 @@ int s5_main(int argc,char**argv) {
     timeval control_timeout{2,0};setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&control_timeout,sizeof(control_timeout));
     signal(SIGPIPE,SIG_IGN);
     prctl(PR_SET_PDEATHSIG,SIGKILL);if(getppid()==1)return 126;
-    const auto deadline=steady_clock::now()+std::chrono::seconds(seconds+25);
+    const auto deadline=steady_clock::now()+std::chrono::seconds(seconds+5);
     std::mutex pool_mutex;
     std::map<std::string,std::shared_ptr<Worker>> pool;
     std::map<std::string,uint64_t> generations;
@@ -93,6 +93,11 @@ int s5_main(int argc,char**argv) {
     // TLS ingress runs independently of serial lifecycle work. No lifecycle wait holds pool_mutex.
     bool wire_stop=false,protocol_failed=false;int client=-1,listener=-1;SSL* ssl=nullptr;
     SSL_CTX* ctx=SSL_CTX_new(TLS_server_method());
+    std::atomic<int> ingress_fd{-1};std::atomic<bool> watchdog_stop{false};
+    std::thread lease_guard([&]{
+        while(!watchdog_stop.load() && steady_clock::now()<deadline)usleep(100000);
+        if(!watchdog_stop.load()){int s=ingress_fd.load();if(s>=0)shutdown(s,SHUT_RDWR);}
+    });
     auto ingress=[&]()->bool {
         if(!ctx || SSL_CTX_set_min_proto_version(ctx,TLS1_3_VERSION)!=1 ||
           SSL_CTX_use_certificate_file(ctx,cert.c_str(),SSL_FILETYPE_PEM)!=1 ||
@@ -105,7 +110,7 @@ int s5_main(int argc,char**argv) {
         socklen_t len=sizeof(addr);getsockname(listener,(sockaddr*)&addr,&len);
         std::cout<<"LISTENER_READY "<<ntohs(addr.sin_port)<<"\n"<<std::flush;
         pollfd p{listener,POLLIN,0};if(poll(&p,1,10000)<=0)return false;
-        client=accept4(listener,nullptr,nullptr,SOCK_CLOEXEC);if(client<0)return false;
+        client=accept4(listener,nullptr,nullptr,SOCK_CLOEXEC);if(client<0)return false;ingress_fd.store(client);
         timeval tv{2,0};setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof(tv));
         ssl=SSL_new(ctx);SSL_set_fd(ssl,client);if(SSL_accept(ssl)!=1)return false;
         X509* peer=SSL_get1_peer_certificate(ssl);char cn[256]{};
@@ -139,9 +144,14 @@ int s5_main(int argc,char**argv) {
         return false;
     };
     protocol_failed=!ingress();
+    watchdog_stop=true;lease_guard.join();
     if(ssl){SSL_shutdown(ssl);SSL_free(ssl);}if(client>=0)close(client);if(listener>=0)close(listener);if(ctx)SSL_CTX_free(ctx);
     done=true;control.join();
-    for(auto&w:snapshot()){stop_worker(*w);if(w->exit_status)control_failed=true;std::cerr<<"s5 final worker="<<w->id<<" frames="<<w->received<<" exit="<<w->exit_status<<"\n";}
+    // All remaining owned processes stop concurrently under the same single owner.
+    // Serial 15 x stalled-stop windows must not overrun participant-time reservations.
+    std::vector<std::thread> teardown;
+    for(auto&w:snapshot())teardown.emplace_back([&,w]{stop_worker(*w);if(w->exit_status)control_failed=true;std::cerr<<"s5 final worker="<<w->id<<" frames="<<w->received<<" exit="<<w->exit_status<<"\n";});
+    for(auto&t:teardown)t.join();
     close(fd);
     std::cout<<"S5_FINAL accepted="<<accepted<<" wire_stop="<<wire_stop<<" protocol_failed="<<protocol_failed<<" control_failed="<<control_failed<<"\n"<<std::flush;
     return accepted>0 && wire_stop && !protocol_failed && !control_failed?0:16;

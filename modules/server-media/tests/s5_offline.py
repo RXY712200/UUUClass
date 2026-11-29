@@ -103,8 +103,48 @@ def native_fault(kind):
         if send:stop(send)
         stop(proc);a.close();stream.t.join(timeout=2)
 
+def lease_partial_frame():
+    import ssl,struct,re
+    a,b=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET);run=uuid.uuid4().hex
+    proc=subprocess.Popen([SUP,'--s5-control-fd',str(b.fileno()),'--run',run,'--worker-binary',WORKER,'--cert',str(PKI/'server.pem'),'--key',str(PKI/'server.key'),'--ca',str(PKI/'ca.pem'),'--seconds','10','--port','0'],pass_fds=(b.fileno(),),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True);b.close()
+    stream=Stream(proc,OUT/'lease-partial.log');tls=None;start=time.monotonic()
+    def frame(kind,payload,seq=0,flags=0):
+        h=bytearray(64);h[:4]=b'US31';h[4]=kind;h[5]=flags
+        struct.pack_into('<QqI',h,8,seq,seq*66666,len(payload));h[28:60]=hashlib.sha256(payload).digest()
+        return bytes(h)+payload
+    try:
+        ready=stream.wait(lambda x:x.startswith('LISTENER_READY'),10)
+        ctx=ssl.create_default_context(cafile=str(PKI/'ca.pem'));ctx.minimum_version=ssl.TLSVersion.TLSv1_3
+        ctx.load_cert_chain(str(PKI/'client.pem'),str(PKI/'client.key'))
+        tls=ctx.wrap_socket(socket.create_connection(('127.0.0.1',int(ready.split()[1]))),server_hostname='s5.test')
+        tls.sendall(frame(1,struct.pack('<IIII',1920,1080,15,1)))
+        response=b''
+        while len(response)<64:response+=tls.recv(64-len(response))
+        assert response[4]==2
+        ctl=WorkerControl(a,run)
+        for wid in ('one','two'):
+            r=ctl.request('ADD',wid,1,seconds=10);assert r['ok'];seen_pids.add(r['pid'])
+        fixture=(LOCAL/'fixture.h264').read_bytes();starts=[]
+        for m in re.finditer(b'\x00\x00(?:\x00)?\x01',fixture):
+            if fixture[m.end()]&31==9:starts.append(m.start())
+        au=fixture[starts[0]:starts[1]];tls.sendall(frame(3,au,1,7))
+        time.sleep(.3)
+        for wid in ('one','two'):
+            r=ctl.request('STATUS',wid,1);assert r['frames']>=1;os.kill(r['pid'],signal.SIGSTOP)
+        # Dribble a partial next frame frequently enough to defeat a per-read timeout.
+        packet=frame(3,b'x'*512,2);tls.sendall(packet[:64])
+        while time.monotonic()-start<19 and proc.poll() is None:
+            try:tls.sendall(b'x');time.sleep(.2)
+            except (OSError,ssl.SSLError):break
+        assert proc.wait(timeout=12)==16
+        elapsed=time.monotonic()-start;assert elapsed<22,elapsed
+        return dict(ok=True,scenario='partial-frame-lease-and-concurrent-stalled-cleanup',elapsed=elapsed,supervisorExit=16)
+    finally:
+        if tls:tls.close()
+        stop(proc);a.close();stream.t.join(timeout=2)
+
 if __name__=='__main__':
-    results=[normal()]+[native_fault(k) for k in ('replay','stall','crash','malformed')]
+    results=[normal()]+[native_fault(k) for k in ('replay','stall','crash','malformed')]+[lease_partial_frame()]
     for pid in seen_pids:
         assert not Path('/proc',str(pid)).exists(),f'owned child survives: {pid}'
     source={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for folder in ('src','tests','scripts') for p in (ROOT/folder).rglob('*') if p.is_file() and '__pycache__' not in str(p)}

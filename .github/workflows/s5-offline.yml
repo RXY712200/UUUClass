@@ -17,3 +17,4 @@ jobs:
       - name: Build and run SDK-free controller regression (no RTC or secrets)
         run: bash modules/server-media/scripts/run-s5-offline.sh
 # Corrected self-contained fixture: no runner FFmpeg dependency.
+# Owner-authorized final verification: lease interruption and concurrent teardown.

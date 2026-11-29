@@ -53,11 +53,17 @@ class ConfigTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'c';p.write_text(json.dumps({'apps':[app()]}));p.chmod(0o644)
             with self.assertRaises(ValueError):ConfigStore(p).load()
+    def test_configured_stricter_policy(self):
+        p=MemoryPolicy(1000*MiB,start_ratio=.5,block_ratio=.3,emergency_ratio=.2)
+        for t in range(6): d=p.evaluate(MemorySample(1000*MiB,450*MiB,t),t)
+        self.assertFalse(d.expand)
+        with self.assertRaises(ValueError):MemoryPolicy(1000*MiB,start_ratio=float('nan'))
     def test_reference_boundary(self):
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/'cred';p.write_text('SYNTHETIC');p.chmod(0o600)
+            p=Path(d)/'cred';p.write_text('APP_ID=a\nROOM_ID=r\nPUBLISHER_USER_ID=p\nPUBLISHER_TOKEN=SYNTHETIC');p.chmod(0o600)
             self.assertEqual(CredentialResolver({'secret://synthetic/a':str(p)}).resolve(app()),str(p.resolve()))
             with self.assertRaises(KeyError):CredentialResolver({}).resolve(app())
+            with self.assertRaises(ValueError):CredentialResolver({'secret://synthetic/b':str(p)}).resolve(app('b'))
 
 class LedgerTests(unittest.TestCase):
     def test_identity_finite_restart_and_wrong_app(self):
@@ -183,6 +189,16 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(self.s.viewers['v2']['worker'],'b')
         self.assertTrue(self.release('v'));self.assertFalse(self.demand('v'))
         self.assertTrue(self.s.request(dict(op='demand',viewer='v',classroom='c',session='session',generation=2)))
+    def test_three_ready_workers_health_poll_does_not_starve_demand(self):
+        self.s.config.apps['c']=app('c',1)
+        for v in ('v1','v2','v3'):self.demand(v)
+        self.advance(55)
+        self.assertEqual(len(self.s.viewers),3)
+        self.assertEqual(len(self.s.workers),3)
+    def test_observed_startup_peak_increases_next_reserve(self):
+        self.demand('v');self.advance(7)
+        self.tick(800)
+        self.assertGreaterEqual(self.s.startup_peak,110*MiB)
     def test_denied_reservation_never_adds(self):
         for a in self.s.config.apps.values():a['budget_minutes']=.1
         self.demand('v');self.advance(12);self.assertFalse(self.ctl.calls)

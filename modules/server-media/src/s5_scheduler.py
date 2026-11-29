@@ -14,6 +14,7 @@ class Scheduler:
         self.presence=Presence(); self.policy=None; self.sample=None
         self.executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self.pending=None; self.stopping=False; self.failed=False
+        self.startup_peak=40*MiB
         self.last_idle=clock(); self.events=0
         ledger.recover() # Any previous process interval remains fully charged, never silently reopened.
     def event(self,name,**data):
@@ -80,7 +81,7 @@ class Scheduler:
         self.event('mediaReleased',viewer=v['viewer'],reason=reason,easyRejoin=True)
     def _occupants(self,w): return [v for v in self.viewers.values() if v['worker']==w['id']]
     def _assign(self,v,w):
-        a=w['app']; duration=max(1,self.deadline-self.clock())+20
+        a=w['app']; duration=max(1,self.deadline-self.clock())+40
         op=uuid.uuid4().hex
         if not self.ledger.reserve(a['app_id'],op,duration,a['budget_minutes'],'viewer',self.period,self.wall()):
             self.event('allowanceRefused',app=a['app_id'],kind='viewer'); return False
@@ -123,7 +124,7 @@ class Scheduler:
         if self.policy is None:
             if type(sample.total_bytes) is not int or sample.total_bytes<=1 or now-sample.monotonic_s>2:
                 self.event('memory',state='unknown',expand=False,reclaim=False,emergency=False);return
-            self.policy=MemoryPolicy(sample.total_bytes)
+            self.policy=MemoryPolicy(sample.total_bytes,**getattr(self.config,"memory",{}))
         d=self.policy.evaluate(sample,now); self.sample=sample
         self.event('memory',total=sample.total_bytes,available=sample.available_bytes,state=d.state,expand=d.expand,reclaim=d.reclaim,emergency=d.emergency)
         self._finish(); self.presence.tick(now)
@@ -132,6 +133,8 @@ class Scheduler:
         for w in self.workers.values():
             if not self._eligible(w['app']): w['draining']=True
             if w['state']=='observing':
+                observed=max(0,w['before_available']-sample.available_bytes)+10*MiB
+                if self.policy.post_ready_safe(sample): self.startup_peak=max(self.startup_peak,observed)
                 if not self.policy.post_ready_safe(sample):
                     w['draining']=True; w['state']='rollback'
                 elif now-w['ready_at']>=5: w['state']='ready'; w['empty_since']=now
@@ -174,19 +177,19 @@ class Scheduler:
                     if cid: self.event('viewerPrompt',challenge=cid,viewer=v['viewer'],worker=w['id'],classroom=v['classroom'],session=v['session'],generation=v['generation'],seconds=10,text='服务器内存紧张，请确认是否继续观看教师屏幕',action='继续观看')
             return
         if d.state in ('unknown','pressure','emergency'): return
-        due=next((w for w in self.workers.values() if w['state']=='ready' and now-w.get('checked_at',now-3)>=2),None)
+        due=next((w for w in self.workers.values() if w['state']=='ready' and now-w.get('checked_at',now-30)>=max(2,len(self.workers)+1)),None)
         if due:
             self._rpc('STATUS',due);return
         for v in list(self.demands.values()):
             running=sorted((w for w in self.workers.values() if w['state']=='ready' and not w['draining'] and self._eligible(w['app']) and len(self._occupants(w))<w['app']['capacity']),key=lambda w:(-self.remaining(w['app']),w['id']))
             if running and self._assign(v,running[0]): continue
-            if not self.policy.can_start(sample,40*MiB,now): return
+            if not self.policy.can_start(sample,max(self.startup_peak,self.policy.startup_reserve_bytes),now): return
             unused=sorted((a for a in self.config.eligible() if a['app_id'] not in self.workers),key=lambda a:(-self.remaining(a),a['app_id']))
             for a in unused:
                 rid=uuid.uuid4().hex
-                if not self.ledger.reserve(a['app_id'],rid,max(1,self.deadline-now)+20,a['budget_minutes'],'publisher',self.period,self.wall()): continue
+                if not self.ledger.reserve(a['app_id'],rid,max(1,self.deadline-now)+40,a['budget_minutes'],'publisher',self.period,self.wall()): continue
                 gen=self.generations.get(a['app_id'],0)+1; self.generations[a['app_id']]=gen
-                w=dict(id=a['app_id'],app=a,generation=gen,state='starting',reservation=rid,empty_since=now,draining=False)
+                w=dict(id=a['app_id'],app=a,generation=gen,state='starting',reservation=rid,empty_since=now,draining=False,before_available=sample.available_bytes)
                 self.workers[w['id']]=w
                 self._rpc('ADD',w,'demand'); return
             self.event('demandBlocked',reason='no-eligible-allowance'); return

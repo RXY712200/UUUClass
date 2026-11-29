@@ -1,6 +1,32 @@
-﻿{
+{
   "apps": [
-    {"app_id":"synthetic-app-1","room_id":"room-1","publisher_uid":"pub-1","subscriber_uid":"sub-1","token_ref":"secret://synthetic/app1","status":"provisioned","capacity":3,"budget_minutes":2},
-    {"app_id":"synthetic-app-2","room_id":"room-2","publisher_uid":"pub-2","subscriber_uid":"sub-2","token_ref":"secret://synthetic/app2","status":"disabled","capacity":0,"budget_minutes":0}
-  ]
+    {
+      "app_id": "synthetic-app-1",
+      "room_id": "room-1",
+      "publisher_uid": "pub-1",
+      "subscriber_uid": "sub-1",
+      "token_ref": "secret://synthetic/app1",
+      "status": "provisioned",
+      "capacity": 3,
+      "budget_minutes": 20
+    },
+    {
+      "app_id": "synthetic-app-2",
+      "room_id": "room-2",
+      "publisher_uid": "pub-2",
+      "subscriber_uid": "sub-2",
+      "token_ref": "secret://synthetic/app2",
+      "status": "disabled",
+      "capacity": 0,
+      "budget_minutes": 0
+    }
+  ],
+  "memory": {
+    "start_ratio": 0.35,
+    "block_ratio": 0.25,
+    "emergency_ratio": 0.15,
+    "healthy_s": 5,
+    "pressure_s": 10,
+    "recovery_s": 30
+  }
 }

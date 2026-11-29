@@ -33,12 +33,20 @@ class MemoryDecision:
     reason: str = ''
 
 class MemoryPolicy:
-    def __init__(self, total_bytes, floor_bytes=200*MiB, startup_reserve_bytes=40*MiB):
+    def __init__(self, total_bytes, floor_bytes=200*MiB, startup_reserve_bytes=40*MiB,
+                 start_ratio=.35,block_ratio=.25,emergency_ratio=.15,healthy_s=5.,pressure_s=10.,recovery_s=30.):
+        if not all(finite(x) for x in (floor_bytes,startup_reserve_bytes,start_ratio,block_ratio,emergency_ratio,healthy_s,pressure_s,recovery_s)):
+            raise ValueError('finite memory policy required')
+        if not .15<=emergency_ratio<block_ratio<start_ratio<1 or block_ratio<.25 or start_ratio<.35:
+            raise ValueError('memory threshold ordering/minimums')
+        if not 5<=healthy_s<=3600 or not 10<=pressure_s<=3600 or not 30<=recovery_s<=3600:
+            raise ValueError('memory observation bounds')
+        self.start_ratio,self.block_ratio,self.emergency_ratio=start_ratio,block_ratio,emergency_ratio
         self.total_bytes = total_bytes
         self.floor_bytes = max(floor_bytes, 200*MiB)
         self.startup_reserve_bytes = max(startup_reserve_bytes, 40*MiB)
         self.max_age_s = self.max_gap_s = 2.0
-        self.healthy_s, self.pressure_s, self.recovery_s = 5., 10., 30.
+        self.healthy_s, self.pressure_s, self.recovery_s = healthy_s, pressure_s, recovery_s
         self.last = None
         self.healthy = self.pressure = self.cleared = None
         self.had_pressure = False
@@ -63,8 +71,8 @@ class MemoryPolicy:
             self.had_pressure = True
         self.last = s  # Rebase after a gap, so later contiguous observations can recover.
         ratio = s.available_bytes/s.total_bytes
-        emergency = s.available_bytes < self.floor_bytes or ratio < .15
-        if emergency or ratio < .25:
+        emergency = s.available_bytes < self.floor_bytes or ratio < self.emergency_ratio
+        if emergency or ratio < self.block_ratio:
             self.had_pressure = True
             self.healthy = self.cleared = None
             if self.pressure is None: self.pressure = s.monotonic_s
@@ -73,12 +81,12 @@ class MemoryPolicy:
         else:
             self.pressure = None
             if self.cleared is None: self.cleared = s.monotonic_s
-            if ratio > .35:
+            if ratio > self.start_ratio:
                 if self.healthy is None: self.healthy = s.monotonic_s
             else: self.healthy = None
             expand = (self.healthy is not None and s.monotonic_s-self.healthy >= self.healthy_s
                       and self.can_restart(s.monotonic_s))
-            self.decision = MemoryDecision(expand, False, False, 'healthy' if ratio > .35 else 'maintain')
+            self.decision = MemoryDecision(expand, False, False, 'healthy' if ratio > self.start_ratio else 'maintain')
         return self.decision
     def can_start(self, s, projected_peak_bytes, now=None):
         now = s.monotonic_s if now is None else now
@@ -94,11 +102,15 @@ class MemoryPolicy:
 
 class ConfigStore:
     FIELDS = {'app_id','room_id','publisher_uid','subscriber_uid','token_ref','status','capacity','budget_minutes'}
-    def __init__(self, path): self.path, self.apps = Path(path), {}
+    def __init__(self, path): self.path, self.apps, self.memory = Path(path), {}, {}
     def load(self):
         data = json.loads(protected(self.path).read_text(encoding='utf-8-sig'))
-        if type(data) is not dict or set(data) != {'apps'} or type(data['apps']) is not list or not 1 <= len(data['apps']) <= 15:
+        if type(data) is not dict or not {'apps'}<=set(data)<={'apps','memory'} or type(data['apps']) is not list or not 1 <= len(data['apps']) <= 15:
             raise ValueError('strict apps schema, 1..15 slots')
+        memory=data.get('memory',{})
+        allowed={'floor_bytes','startup_reserve_bytes','start_ratio','block_ratio','emergency_ratio','healthy_s','pressure_s','recovery_s'}
+        if type(memory) is not dict or not set(memory)<=allowed: raise ValueError('strict memory configuration')
+        MemoryPolicy(1024*MiB,**memory)
         candidate = {}
         for a in data['apps']:
             if type(a) is not dict or set(a) != self.FIELDS: raise ValueError('strict app fields')
@@ -113,7 +125,7 @@ class ConfigStore:
             if a['status'] == 'provisioned' and (not re.fullmatch(r'secret://[A-Za-z0-9_./-]{1,220}', a['token_ref']) or a['capacity'] < 1 or a['budget_minutes'] <= 0):
                 raise ValueError('provisioned slot requires reference/capacity/budget')
             candidate[a['app_id']] = dict(a)
-        self.apps = candidate  # Failed reload never partially mutates the old snapshot.
+        self.apps,self.memory = candidate,dict(memory)  # Failed reload never partially mutates the old snapshot.
         return self
     def eligible(self): return [a for a in self.apps.values() if a['status']=='provisioned']
     @staticmethod
@@ -138,7 +150,16 @@ class CredentialResolver:
     def __init__(self, references): self.references = dict(references)
     def resolve(self, app):
         path = protected(self.references[app['token_ref']])
-        # Contents are consumed by native worker only; require protected host mapping.
+        # Validate selected accounting identity before native code consumes the token.
+        fields={}
+        for line in path.read_text(encoding='utf-8-sig').splitlines():
+            if not line.strip() or line.lstrip().startswith('#'): continue
+            k,sep,v=line.partition('=')
+            if not sep or k.strip() in fields: raise ValueError('invalid credential configuration')
+            fields[k.strip()]=v.strip()
+        for k,expected in (('APP_ID',app['app_id']),('ROOM_ID',app['room_id']),('PUBLISHER_USER_ID',app['publisher_uid'])):
+            if fields.get(k)!=expected: raise ValueError('credential reference identity mismatch')
+        if not fields.get('PUBLISHER_TOKEN') or len(fields['PUBLISHER_TOKEN'])>16384: raise ValueError('invalid token boundary')
         return str(path.resolve())
 
 class UsageLedger:

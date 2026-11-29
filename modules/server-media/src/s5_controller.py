@@ -37,6 +37,10 @@ def main():
         resolver=CredentialResolver(json.loads(protected(args.credential_map).read_text()))
     elif args.credential_map: raise ValueError('credential map only accepted with explicit live gate')
     os.umask(0o077)
+    import fcntl
+    owner_lock=open(args.ledger+'.controller.lock','a')
+    try: fcntl.flock(owner_lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError: raise ValueError('one scheduler already owns this ledger')
     ledger=UsageLedger(args.ledger)
     trace=open(args.trace,'a',encoding='utf8')
     def emit(event):
@@ -58,7 +62,7 @@ def main():
             try: output.put(line.rstrip(),timeout=2)
             except queue.Full: native.terminate();return
     reader_thread=threading.Thread(target=reader,daemon=True);reader_thread.start()
-    next_sample=time.monotonic();limit=time.monotonic()+args.seconds+30
+    next_sample=time.monotonic();limit=time.monotonic()+args.seconds+45
     request_ids={} # Bounded immutable host intent receipts for this run only.
     try:
         while time.monotonic()<limit:
@@ -71,6 +75,7 @@ def main():
                     try:
                         if len(raw)>4096: raise ValueError('oversize authority request')
                         q=json.loads(raw)
+                        if type(q) is not dict: raise ValueError('object request required')
                         rid=q.get('request')
                         if type(rid) is not str or not 1<=len(rid)<=128: raise ValueError('request ID required')
                         canonical=json.dumps(q,sort_keys=True)

@@ -201,6 +201,7 @@ int main(int argc, char** argv) {
         if (frame.type == uuuclass::s3::FrameType::Stop) { stop_received = true; break; }
         if (frame.type != uuuclass::s3::FrameType::Video) break;
         #ifndef UUUCLASS_NO_SDK
+        if (live && room_events.room_state_.load()!=0) { std::cerr << "worker room no longer ready\n";break; }
         if (live && std::chrono::steady_clock::now() - live_started > std::chrono::seconds(config.max_seconds)) {
             std::cerr << "worker live budget exceeded\n"; live_timeout = true; break;
         }
@@ -241,9 +242,16 @@ int main(int argc, char** argv) {
         #endif
     }
     #ifndef UUUCLASS_NO_SDK
-    if (room) { room->publishStreamVideo(false); room->leaveRoom(); }
+    bool leave_confirmed=!live;
+    if (room) {
+        room->publishStreamVideo(false);room->leaveRoom();
+        const auto leave_deadline=std::chrono::steady_clock::now()+std::chrono::seconds(1);
+        while(room_events.room_state_.load()!=2 && std::chrono::steady_clock::now()<leave_deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        leave_confirmed=room_events.room_state_.load()==2;
+    }
     if (engine) { engine->setExternalVideoEncoderEventHandler(nullptr); engine->destroyRTCEngine(); }
-    if (engine_events.error_.load() != 0) return 10;
+    if (engine_events.error_.load() != 0 || !leave_confirmed) return 10;
     #endif
     std::cerr << "worker " << worker_id << " pushed=" << pushed << "\n";
     if (live_timeout || !stop_received) return 10;
