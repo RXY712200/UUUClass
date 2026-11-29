@@ -391,7 +391,9 @@ app.whenReady().then(async () => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     const started = Date.now();
-    const commandArgs = op === "create" ? { ...a, teacherVersion: app.getVersion() } : a;
+    const commandArgs = op === "create"
+      ? { ...a, teacherVersion: app.getVersion() }
+      : roles.get(event.sender.id) === "student" ? { ...a, appVersion: app.getVersion() } : a;
     const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, commandArgs);
     if (String(op) !== "state")
       diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
