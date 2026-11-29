@@ -1,4 +1,6 @@
 const allowed = new Set([
+  "checkAck",
+  "checkRespond",
   "state",
   "join",
   "confirm",
@@ -32,8 +34,16 @@ class Gateway {
     return result;
   }
   studentView(state, identity, notice) {
+    const current = state.classes.at(-1);
+    const check = identity && current
+      ? (current.checks || [])
+          .filter((item) => item.participants?.includes(identity.id) && item.until > Date.now() &&
+            !item.confirmed[identity.id] && !item.declined[identity.id])
+          .at(-1)
+      : null;
     return {
       notice,
+      check: check ? { id: check.id, until: check.until, trigger: check.trigger } : null,
       challenge: identity
         ? state.classes.at(-1)?.challenges?.[identity.id]?.id
         : null,

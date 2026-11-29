@@ -460,6 +460,9 @@ class Classroom {
       "attendance",
       "closeAttendance",
       "confirm",
+      "check",
+      "checkAck",
+      "checkRespond",
       "publish",
       "end",
       "stop",
@@ -497,6 +500,7 @@ class Classroom {
         roster: [],
         sessions: {},
         attendance: [],
+        checks: [],
         exercises: [],
       });
     } else if (op === "prepare") {
@@ -698,6 +702,38 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op === "check") {
+        const now = this.clock();
+        c.checks ||= [];
+        const participants = [...new Set([...c.roster, ...Object.keys(c.sessions)])];
+        const record = {
+          id: crypto.randomUUID(),
+          started: now,
+          until: now + 10000,
+          trigger: a.trigger === "automatic" ? "automatic" : "manual",
+          participants,
+          delivered: {},
+          confirmed: {},
+          declined: {},
+        };
+        c.checks.push(record);
+        c.checks = c.checks.slice(-50);
+      } else if (op === "checkAck" || op === "checkRespond") {
+        if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
+        c.checks ||= [];
+        const check = a.check
+          ? c.checks.find((x) => x.id === a.check)
+          : c.checks.filter((x) => x.until > this.clock()).at(-1);
+        if (!check || check.until <= this.clock()) throw Error("Classroom check expired");
+        if (!check.participants.includes(a.id)) throw Error("Classroom check not addressed");
+        check.delivered[a.id] ||= this.clock();
+        if (op === "checkRespond") {
+          if (a.decision === "confirm") check.confirmed[a.id] = this.clock();
+          else if (a.decision === "decline") check.declined[a.id] = this.clock();
+          else throw Error("Invalid classroom-check decision");
+        }
+        this.save();
+        return structuredClone(check);
       } else if (op === "publish") {
         this.validateDefinition(a);
         this.validateSource(a.source);
