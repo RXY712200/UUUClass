@@ -278,6 +278,13 @@ that native-pixel rendering or the previous full CI gate passed.
   statistics counts only participant exercise rounds and the history viewer shows
   Chinese status plus manual/automatic/total checks; the teacher close prompt
   honors Cancel; the exact desktop menu expectation now includes "统计".
+- §111.2 corrections: internal-CSS documents save as a single HTML file (the
+  CSS already lives in the HTML `<style>`), so reopening never invents or loses
+  internal CSS; external documents keep a real sibling stylesheet linked from the
+  HTML, and an unreferenced sibling file is not loaded on open. Teacher prompt
+  bookkeeping is a small tested helper: Cancel, a cancelled save dialog or a
+  failed save leave the prompt available for a later normal close, while a
+  saved/skipped decision is remembered per classroom.
 
 ## Validation and reproducibility
 

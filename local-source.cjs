@@ -57,17 +57,18 @@ function readSourceFile(filePath) {
   };
 }
 
+// Ordinary source semantics: external CSS is a real sibling stylesheet, while
+// internal CSS already lives inside the HTML (<style>), so no extra file is
+// manufactured for internal mode. A standalone CSS file is written when the
+// caller saves an external document.
 function writeSourceFile(filePath, { html, css, cssMode, cssFilename } = {}) {
   const target = ensureHtmlPath(filePath);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, typeof html === "string" ? html : "", "utf8");
   let cssPath = "";
-  if (typeof css === "string" && css.length) {
+  if (cssMode === "external" && typeof css === "string" && css.length) {
     const base = path.basename(target, path.extname(target));
-    const name =
-      cssMode === "external" && CSS_NAME.test(cssFilename || "")
-        ? cssFilename
-        : base + ".css";
+    const name = CSS_NAME.test(cssFilename || "") ? cssFilename : base + ".css";
     cssPath = path.join(path.dirname(target), name);
     fs.writeFileSync(cssPath, css, "utf8");
   }

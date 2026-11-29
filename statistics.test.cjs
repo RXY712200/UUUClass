@@ -15,6 +15,7 @@ const {
   readStatisticsFile,
   renderStatisticsHtml,
   createStatisticsScheduler,
+  createPromptBookkeeper,
   SCHEMA,
 } = require("./statistics.cjs");
 
@@ -190,6 +191,20 @@ test("a failed snapshot retries on the next tick without losing the schedule", (
   now += 60_000;
   assert.equal(scheduler.tick(classroom.current()).ok, true, "a later tick retries");
   assert.equal(calls, 2);
+});
+
+test("a cancel or cancelled save keeps the later close prompt available", () => {
+  const bookkeeper = createPromptBookkeeper();
+  assert.equal(bookkeeper.shouldPrompt("class-1"), true);
+  assert.equal(bookkeeper.record("class-1", "cancel"), "cancel");
+  assert.equal(bookkeeper.shouldPrompt("class-1"), true, "Cancel does not suppress a later prompt");
+  assert.equal(bookkeeper.record("class-1", "error"), "error");
+  assert.equal(bookkeeper.shouldPrompt("class-1"), true, "a failed save can be retried");
+  assert.equal(bookkeeper.record("class-1", "saved"), "saved");
+  assert.equal(bookkeeper.shouldPrompt("class-1"), false);
+  assert.equal(bookkeeper.shouldPrompt("class-2"), true, "a new classroom prompts again");
+  assert.equal(bookkeeper.record("class-2", "skipped"), "skipped");
+  assert.equal(bookkeeper.shouldPrompt("class-2"), false);
 });
 
 test("unsupported or broken statistics files are rejected", (t) => {

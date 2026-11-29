@@ -9,6 +9,7 @@ const {
   readStatisticsFile,
   renderStatisticsHtml,
   createStatisticsScheduler,
+  createPromptBookkeeper,
 } = require("./statistics.cjs");
 const { readSourceFile, writeSourceFile } = require("./local-source.cjs");
 const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
@@ -43,7 +44,7 @@ const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 const transportRoute = argValue("route", "UUUCLASS_ROUTE");
 const relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
 const frpcPath = argValue("frpc", "UUUCLASS_FRPC");
-const statsPrompted = new Set();
+const statsPrompted = createPromptBookkeeper();
 function statisticsTempDir() {
   return path.join(app.getPath("userData"), "statistics-temp");
 }
@@ -93,8 +94,7 @@ async function openStatisticsDialog(win) {
 }
 async function promptStatisticsSave(win) {
   const current = currentClassroom();
-  if (!current || statsPrompted.has(current.id)) return "skipped";
-  statsPrompted.add(current.id);
+  if (!current || !statsPrompted.shouldPrompt(current.id)) return "skipped";
   const { response } = await dialog.showMessageBox(win || undefined, {
     type: "question",
     title: "保存学生统计",
@@ -104,11 +104,12 @@ async function promptStatisticsSave(win) {
     defaultId: 0,
     cancelId: 2,
   });
-  if (response === 2) return "cancel";
+  if (response === 2) return statsPrompted.record(current.id, "cancel");
   if (response === 0) {
     try {
-      await saveStatisticsDialog(win);
-      return "saved";
+      const result = await saveStatisticsDialog(win);
+      if (!result.saved) return statsPrompted.record(current.id, "cancel");
+      return statsPrompted.record(current.id, "saved");
     } catch (error) {
       await dialog.showMessageBox(win || undefined, {
         type: "warning",
@@ -116,10 +117,10 @@ async function promptStatisticsSave(win) {
         message: "统计文件保存失败：" + error.message,
         buttons: ["确定"],
       });
-      return "error";
+      return statsPrompted.record(current.id, "error");
     }
   }
-  return "skipped";
+  return statsPrompted.record(current.id, "skipped");
 }
 function registerLocalSourceIpc() {
   const studentWindow = (event) => {
@@ -328,10 +329,10 @@ function open(role) {
     w.on("close", async (event) => {
       if (w.__forceClose) return;
       const current = currentClassroom();
-      if (!current || current.ended || statsPrompted.has(current.id)) return;
+      if (!current || current.ended || !statsPrompted.shouldPrompt(current.id)) return;
       event.preventDefault();
       const decision = await promptStatisticsSave(w);
-      if (decision === "cancel") return;
+      if (decision === "cancel" || decision === "error") return;
       w.__forceClose = true;
       w.close();
     });
