@@ -1,0 +1,29 @@
+name: Formal server runtime (SDK-free Linux)
+
+on:
+  push:
+    branches: [integration/formal-server-runtime]
+    paths:
+      - ".github/workflows/formal-server-runtime.yml"
+      - "integration/media/**"
+      - "modules/server-media/**"
+
+permissions:
+  contents: read
+
+jobs:
+  formal-runtime:
+    if: github.repository == 'RXY712200/UUUClass' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Build SDK-free native supervisor/worker and run the existing no-room chain
+        run: bash integration/media/tests/run-linux.sh
+      - name: Serialized formal runtime and provider contract
+        run: node --test integration/media/tests/formal-config.test.mjs integration/media/tests/provider.test.mjs integration/media/tests/formal-runtime.test.mjs
+      - name: Real Python scheduler/config formal policy
+        run: python3 -m unittest modules.server-media.tests.test_formal_policy modules.server-media.tests.test_s5_runtime modules.server-media.tests.test_s5_closure

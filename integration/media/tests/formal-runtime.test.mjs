@@ -1,5 +1,6 @@
 "use strict";
 import test from "node:test";
+import {EventEmitter} from "node:events";
 import assert from "node:assert/strict";
 import { FormalPoolRuntime } from "../formal-runtime.mjs";
 import { FormalMediaAgent } from "../formal-contract.mjs";
@@ -94,13 +95,12 @@ function fixture() {
       settled.push(id);
     },
   };
-  const agent = {
-    async handle(frame) {
-      forwarded.push(frame);
-      if (frame.op === "start") return { ok: true, ingress: { port: 1 }, noRoom: false };
-      if (frame.op === "command") return { ok: true, result: { ok: true } };
-      return { ok: true };
-    },
+  const agent = new EventEmitter();
+  agent.handle = async (frame) => {
+    forwarded.push(frame);
+    if (frame.op === "start") return { ok: true, ingress: { port: 1 }, noRoom: false };
+    if (frame.op === "command") return { ok: true, result: { ok: true } };
+    return { ok: true };
   };
   const runtime = new FormalPoolRuntime({ pool: pool(), provider, allowance, agent, approvals, now: () => time, capMs: 3600000 });
   return { runtime, issued, settled, forwarded, setTime: (v) => (time = v) };
@@ -113,7 +113,7 @@ async function started(t) {
     op: "start",
     body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 100000 },
   });
-  f.runtime.workers.add("worker-1");
+  f.runtime.agent.emit("event", { event: "workerReady", worker: "worker-1" });
   return f;
 }
 

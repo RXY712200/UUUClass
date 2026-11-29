@@ -73,6 +73,8 @@ class FormalPoolRuntime {
     if (typeof agent.on === "function") {
       agent.on("event", (event) => {
         const data = event?.data || event;
+        if (data?.event === "workerReady" && typeof data.worker === "string") this.workers.add(data.worker);
+        if (data?.event === "workerStartFailed" && typeof data.worker === "string") this.workers.delete(data.worker);
         if (data?.event === "workerRetired" && typeof data.worker === "string") this.workers.delete(data.worker);
         if (["serverEnded", "teacherLeaseExpired", "teacherLost", "mediaHostFailed", "formalHostLost"].includes(data?.event)) {
           if (this.scopeState === "active") this.scopeState = "lost";
@@ -175,6 +177,7 @@ class FormalPoolRuntime {
           "ROOM_ID=" + slot.room,
           "PUBLISHER_USER_ID=" + slot.publisherUserRef,
           "PUBLISHER_TOKEN=" + grant.token,
+          "PUBLISHER_STREAM_ID=" + (grant.streamId || ""),
           "MAX_SECONDS=" + Math.max(10, Math.min(3600, Math.floor(this.capMs / 1000))),
           "BUDGET_PARTICIPANT_MINUTES=" + slot.budgetMinutes,
         ].join("\n") + "\n",
@@ -190,20 +193,16 @@ class FormalPoolRuntime {
   }
   async start({ request, body }) {
     const scope = this.#assertScope(body);
+    // Credentials are generated before the native controller starts, so the
+    // controller's credential map is loaded with the fresh per-broadcast tokens
+    // and the 6 s readiness lease is never consumed by 15 sequential issuances.
+    await this.refreshPublisherCredentials();
     const result = await this.agent.handle({
       request,
       op: "start",
       body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
     });
     if (!result || result.ok !== true) throw new Error(result?.reason || "formal start refused");
-    try {
-      await this.refreshPublisherCredentials();
-    } catch (error) {
-      try {
-        await this.agent.handle({ request: request + "-abort", op: "stop", body: { ...body } });
-      } catch {}
-      throw error;
-    }
     this.active = {
       classroom: scope.classroom,
       broadcast: scope.broadcast,
@@ -233,7 +232,7 @@ class FormalPoolRuntime {
         } else {
           this.#assertCurrent(scopeCheck);
         }
-        if (this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
+        if (!["stop", "finishStop"].includes(op) && this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
       }
     }
     if (op === "retire") return this.agent.handle({ request, op: "command", body: { ...body, op: "release" } });
@@ -277,6 +276,7 @@ class FormalPoolRuntime {
     });
   }
   claim(delivery, binding, role) {
+    this.#assertCurrent(binding);
     return this.grants.claim(delivery, binding, role);
   }
   async renewGrant(body) {

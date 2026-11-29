@@ -69,10 +69,13 @@ controller/native supervisor. `createFormalRuntime` requires explicit approvals:
 
 Provider config: `tokenTool`/`tokenToolArgs`, `appKeyRef`, `accessKeyRef`,
 `secretKeyRef`; per-slot `issuerRef` is resolved for each AppId, never a global
-key. The token tool receives AppKey over stdin only. At `start` the runtime
+key. The token tool receives AppKey over stdin only. Before the native controller starts, the runtime
 freshly issues publisher credentials per provisioned slot into owner-only
-files, rewrites the credential map and host config, so workers receive a
-bounded per-broadcast token rather than an eternal one. BanRoomUser 2020-12-01
+files and rewrites the credential map/host config; the controller therefore
+loads fresh bounded per-broadcast tokens before its 6 s readiness lease, and no
+15-token sequence consumes that lease. Failed start aborts the scope.
+`claim` is fenced by the same active scope; stop keeps scope until finishStop;
+workers become eligible only on the scheduler `workerReady` event. BanRoomUser 2020-12-01
 accepts `Result.message="success"`; absence confirmation uses the documented
 GET `GetRoomUsersProperty` Version=2023-11-01 with repeated UserIds query, and
 malformed/unrecognized status is uncertainty, never confirmed absence. Formal caps:

@@ -81,3 +81,11 @@ Readiness: fail closed until the complete 15-slot protected pool, verified provi
 - JS focused: 13/13 (`focused.log`). Python: 41 tests, 39 passed, 2 platform skips (`python.log`).
 - Native worker syntax check with the locally available MSYS2 g++ 16.2.0 and -DUUUCLASS_NO_SDK: exit 0 (`native-worker-syntax.log`). The supervisor cannot be compiled on Windows because it requires Linux headers (arpa/inet.h, sys/prctl.h, sys/socket.h); no Linux/WSL native environment is available here.
 - No representative serialized host-to-real Python scheduler/controller fixture was executed; the Python scheduler/config tests and JS serialized host tests are separate. The exact remaining prerequisite is an authorized Linux (or WSL) environment with the existing SDK-free native fixture to compile/run supervisor + worker and drive the serialized host through start/demand/ready/claim/renew/stop/finishStop/loss.
+
+## §163.1 corrections
+
+- server-cli now awaits the async formal runtime factory before constructing FormalMediaAgent (actual startup blocker).
+- Runtime adds workers only on workerReady events; the test emits the actual event instead of seeding the Set. Claim is fenced by the active scope; stop/finishStop may finalize after lease expiry/process end while other operations cannot.
+- Publisher credentials are generated before the native controller starts, so the controller's credential map is loaded with fresh bounded per-broadcast tokens instead of racing the 6 s readiness lease; failed start aborts.
+- Added .github/workflows/formal-server-runtime.yml: ordinary push-triggered ubuntu-24.04 job that builds the SDK-free supervisor/worker, runs the existing real no-room host/controller/native chain, the serialized formal JS tests and the real Python scheduler/config tests. No manual dispatch, paid runner, credentials or provider call.
+- Native worker syntax passed locally; supervisor remains Linux-only. The workflow result is the actual native integration evidence.
