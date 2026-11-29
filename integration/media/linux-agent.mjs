@@ -34,7 +34,7 @@ export class LinuxMediaAgent extends EventEmitter {
       return await new Promise((resolve,reject)=>{this.ready={resolve,reject};this.readyTimer=setTimeout(()=>{reject(Error('Native ingress startup deadline'));this.lost(false);},5000);});
     }
     if(!this.validScope(body))throw Error('Retired classroom/broadcast generation');
-    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');this.expires=this.now()+6000;return {ok:true};}
+    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');this.expires=this.now()+6000;return {ok:true,leaseExpiresAt:Date.now()+6000};}
     if(op==='stop'){
       this.stopped=true;this.persist(false,true);clearInterval(this.guard);
       try{
@@ -57,7 +57,7 @@ export class LinuxMediaAgent extends EventEmitter {
     if(e.event==='workerStartFailed')this.workers.delete(e.worker);
     if(e.event==='workerRetired')this.workers.delete(e.worker);
     if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')){
-      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
+      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',leaseExpiresAt:Date.now()+6000,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
       this.ready=null;
     }
     if(e.event==='authorityReceipt'){

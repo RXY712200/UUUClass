@@ -71,3 +71,4 @@ test('actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new
   assert.ok(state.charges>=2);
   console.log('S5_RENEWAL '+JSON.stringify({fixtureOnly:true,actualPythonScheduler:true,actualSQLite:true,first:first.id,second:second.id,charges:state.charges,rtcJoined:false}));
 });
+

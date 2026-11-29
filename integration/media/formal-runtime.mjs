@@ -176,7 +176,7 @@ class FormalPoolRuntime {
     }
     return grant;
   }
-  async refreshPublisherCredentials() {
+  async refreshPublisherCredentials(pending = null) {
     if (!this.credentialDir) return false;
     fs.mkdirSync(this.credentialDir, { recursive: true, mode: 0o700 });
     const references = {};
@@ -194,6 +194,7 @@ class FormalPoolRuntime {
         }),
       ),
     );
+    if (pending && this.pendingStart !== pending) throw new Error("Start was cancelled before credential write");
     for (let index = 0; index < slots.length; index += 1) {
       const slot = slots[index];
       const grant = grants[index];
@@ -242,7 +243,7 @@ class FormalPoolRuntime {
     // and the 6 s readiness lease is never consumed by 15 sequential issuances.
     let result;
     try {
-      await this.refreshPublisherCredentials();
+      await this.refreshPublisherCredentials(pending);
       if (!samePending()) throw new Error("Start was cancelled/lost during preparation");
       result = await this.agent.handle({
       request,
@@ -288,6 +289,12 @@ class FormalPoolRuntime {
           broadcastGeneration: body?.broadcastGeneration,
         };
         if (op === "stop" && this.scopeState === "preparing" && this.pendingStart) {
+          if (
+            body?.classroom !== this.pendingStart.scope.classroom ||
+            body?.broadcast !== this.pendingStart.scope.broadcast ||
+            (body?.broadcastGeneration ?? body?.generation) !== this.pendingStart.scope.generation
+          )
+            throw new Error("Stop does not match the pending start scope");
           this.pendingStart.cancelled = true;
           this.pendingStart = null;
           this.scopeState = "idle";
@@ -311,7 +318,9 @@ class FormalPoolRuntime {
     if (op === "stop") this.scopeState = "stopping";
     const result = await this.agent.handle({ request, op, body });
     if (op === "renew" && result?.ok === true && this.active)
-      this.active.expiresAtMs = this.now() + (body.leaseMs || this.leaseMs);
+      this.active.expiresAtMs = Number.isSafeInteger(result.leaseExpiresAt)
+        ? result.leaseExpiresAt
+        : this.now() + 6000;
     if (op === "finishStop" && result?.ok === true) {
       this.active = null;
       this.scopeState = "finalized";
@@ -375,6 +384,7 @@ class FormalPoolRuntime {
       binding.broadcastGeneration === active.generation &&
       this.workers.has(workerId) &&
       this.assignments.get(binding.participantId)?.workerGeneration === binding.workerGeneration &&
+      this.assignments.get(binding.participantId)?.generation === binding.subscriptionGeneration &&
       this.assignments.get(binding.participantId)?.workerId === workerId;
     if (!isCurrent()) throw new Error("Grant scope is no longer current");
     return this.grants.issue({
