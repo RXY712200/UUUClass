@@ -1,6 +1,7 @@
 const allowed = new Set([
   "checkAck",
   "checkRespond",
+  "thumbnailUpload",
   "state",
   "join",
   "confirm",
@@ -32,6 +33,7 @@ class Gateway {
       for (const c of result.classes) {
         c.capacity = this.domain.counts(c);
         c.materials = (c.materials || []).map(({ data, ...meta }) => meta);
+        delete c.thumbnails;
       }
     }
     return result;

@@ -232,10 +232,20 @@ function loadStartMode(mode) {
   $("initialContent").value = mode;
   localDocument.load({ ...localSnapshot(), path: "" });
   syncLocalDirty();
+  preview();
 }
 
-function preview() {
-  if (!teacher && !previewExpanded) return;
+function replacePreviewFrame() {
+  const current = $("preview");
+  const frame = document.createElement("iframe");
+  frame.id = "preview";
+  frame.setAttribute("sandbox", "");
+  current.replaceWith(frame);
+  return frame;
+}
+function preview(force = false) {
+  if (!previewExpanded) return;
+  if (force) replacePreviewFrame();
   render(
     $("preview"),
     h.getValue(),
@@ -311,17 +321,14 @@ $("cssFilename").oninput = () => {
   markLocalChanged();
 };
 const togglePreview = $("togglePreview");
-$("previewSwitch").hidden = teacher;
+$("previewSwitch").hidden = false;
 togglePreview.checked = previewExpanded;
 document.body.classList.toggle("preview-collapsed", !previewExpanded);
 togglePreview.onchange = () => {
   previewExpanded = togglePreview.checked;
   document.body.classList.toggle("preview-collapsed", !previewExpanded);
   if (previewExpanded) {
-    const frame = document.createElement("iframe");
-    frame.id = "preview";
-    frame.setAttribute("sandbox", "");
-    $("preview").replaceWith(frame);
+    replacePreviewFrame();
     preview();
   } else $("preview").srcdoc = "";
   h.refresh();
@@ -341,7 +348,7 @@ s.on("change", () => {
   revision++;
   preview();
 });
-$("refresh").onclick = preview;
+$("refresh").onclick = () => preview(true);
 function syncLocalDirty() {
   const value = localDocument.isDirty(localSnapshot());
   if (value === localDirty) return;
@@ -408,6 +415,7 @@ async function openLocalFile() {
       localDocument.load({ ...localSnapshot(), path: opened.path });
     }
     applyCSSLayout();
+    preview();
     syncLocalDirty();
     $("error").textContent = "已打开本地文件：" + opened.path;
   } catch (error) {
@@ -1612,6 +1620,26 @@ async function save(op, queued) {
       version: sentVersion,
     });
     const acknowledged = e?.submissions[id] || e?.drafts[id];
+    // Thumbnail generation is an optional companion after the canonical submit.
+    // It never blocks, retries or replaces the immutable source submission.
+    if (
+      op === "submit" &&
+      ok &&
+      acknowledged?.version &&
+      typeof classroom.uploadSubmissionThumbnail === "function" &&
+      typeof validateHtmlDocument === "function" &&
+      validateHtmlDocument(sentHTML).ok
+    )
+      classroom
+        .uploadSubmissionThumbnail({
+          exercise: sentExercise,
+          version: acknowledged.version,
+          html: sentHTML,
+          css: sentCSS,
+          cssMode: sentCSSMode,
+          cssFilename: sentCSSFilename,
+        })
+        .catch(() => {});
     if (
       ok &&
       id === sentIdentity &&
@@ -1719,7 +1747,10 @@ async function update() {
   window.mediaCompositionView?.(result);
   const previousClass = c?.id,
     previousExerciseTitle = e?.title;
-  c = state.classes.at(-1);
+  const latestClass = state.classes.at(-1);
+  // An ended classroom is history, not the current work surface. Keeping it in
+  // the live status/notice path made old unknown participants look current.
+  c = teacher && latestClass?.ended ? null : latestClass;
   if (teacher && classroom.transport) {
     try {
       transportInfo = await classroom.transport();
@@ -1731,6 +1762,7 @@ async function update() {
     correctionSource = undefined;
     clearReview();
     if ($("excelResult")) $("excelResult").textContent = "";
+    if ($("records")) $("records").replaceChildren();
   }
   if (!teacher) {
     if (remoteStudentMode === null && classroom.isRemoteStudent) {
@@ -1804,6 +1836,14 @@ async function update() {
   }
   if (!teacher && result.classes?.at(-1)?.materials) syncMaterials(result.classes.at(-1).materials);
   e = c?.exercises.at(-1);
+  if (!e)
+    $("exerciseTitle").textContent = teacher
+      ? c
+        ? "尚未发布练习"
+        : latestClass?.ended
+          ? "暂无进行中的课堂"
+          : "请先创建课堂"
+      : "暂无练习";
   const status = [];
   if (c) {
     status.push(c.title, c.ended ? "已结束" : "进行中");
@@ -1845,7 +1885,12 @@ async function update() {
         status.push("已提交 " + Object.keys(e.submissions).length + " 份");
       else if (e.submissions[id]) status.push("已提交");
     }
-  } else status.push("请先创建课堂");
+  } else
+    status.push(
+      teacher && latestClass?.ended
+        ? "上一课堂已结束；可在“浏览课堂历史”查看"
+        : "请先创建课堂",
+    );
   if (teacher && appVersion) status.push("本机版本 " + appVersion);
   if (!teacher) status.push("教师版本 " + (result.teacherVersion || "未知"), "本机版本 " + (appVersion || "未知"));
   if (teacher && transportInfo?.enabled)
@@ -1862,7 +1907,9 @@ async function update() {
       key.startsWith("pending:"),
     );
   if (teacher) {
-    $("participantNotices").textContent = (c?.events || [])
+    $("participantNotices").textContent = !c
+      ? ""
+      : (c.events || [])
       .slice(-5)
       .map(
         (event) =>
@@ -1934,6 +1981,7 @@ async function update() {
     localDocument.load({ ...localSnapshot(), path: "" });
     syncLocalDirty();
     applyCSSLayout();
+    preview();
     $("exerciseTitle").textContent = e.title;
   }
   if (!teacher) {
@@ -2008,6 +2056,7 @@ async function update() {
       c.roster,
       c.students,
       c.unmatched,
+      c.thumbnailRevision || 0,
     ]);
     gallery();
   }
@@ -2105,6 +2154,8 @@ function gallery() {
       const f = document.createElement("img");
       f.alt = "作品网页缩略图";
       f.style.width = "100%";
+      f.loading = "lazy";
+      f.decoding = "async";
       const rendering = document.createElement("p");
       rendering.textContent = "缩略图等待生成";
       card.append(rendering, f);
@@ -2112,7 +2163,10 @@ function gallery() {
         .thumbnail({ classroom: c.id, exercise: e.id, student: sid })
         .then((result) => {
           f.src = result.image;
-          rendering.textContent = "网页缩略图已渲染";
+          card.dataset.thumbnailSource = result.status || "rendered";
+          card.dataset.thumbnailWidth = String(result.width || f.naturalWidth || "");
+          card.dataset.thumbnailHeight = String(result.height || f.naturalHeight || "");
+          rendering.textContent = result.status === "uploaded" ? "学生端缩略图已接收" : "网页缩略图已渲染";
         })
         .catch(() => {
           rendering.textContent = "缩略图生成失败；仍可查看源码与网页";
@@ -2183,7 +2237,7 @@ if (teacher) {
   });
   const records = document.createElement("section");
   records.id = "records";
-  ctl.after(records);
+  ctl.append(records);
   button(tools, "签到与作答明细", () => {
     records.replaceChildren();
     for (const a of c?.attendance || []) {

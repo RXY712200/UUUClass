@@ -233,3 +233,16 @@ test("an idle classroom with only settings/roster has no statistics work", () =>
     assert.equal(hasStatisticsWork(classroom.current()), true, "a real admission is statistical work");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+
+test("prompt bookkeeper seeds persisted decisions and reports terminal records", () => {
+  const recorded = [];
+  const bookkeeper = createPromptBookkeeper(["old-class"], (ids) => recorded.push(ids));
+  assert.equal(bookkeeper.shouldPrompt("old-class"), false);
+  assert.equal(bookkeeper.shouldPrompt("new-class"), true);
+  assert.equal(bookkeeper.record("new-class", "cancel"), "cancel");
+  assert.equal(recorded.length, 0, "cancel stays retryable and is not persisted");
+  assert.equal(bookkeeper.record("new-class", "skipped"), "skipped");
+  assert.deepEqual(recorded, [["old-class", "new-class"]]);
+  assert.equal(bookkeeper.shouldPrompt("new-class"), false);
+});

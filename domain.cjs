@@ -70,6 +70,13 @@ class Classroom {
   isRetired(c, token) {
     return typeof token === "string" && !!c.retiredSessions?.[digest(token)];
   }
+  thumbnailFor(classroom, exercise, student) {
+    const c = this.s.classes.find((item) => item.id === classroom);
+    const e = c?.exercises.find((item) => item.id === exercise);
+    const answer = e?.submissions?.[student];
+    const image = c?.thumbnails?.[exercise]?.[student];
+    return image && answer && image.version === answer.version ? image : null;
+  }
   counts(c) {
     const keys = Object.keys(c.sessions);
     const unknown = keys.filter((id) => !!c.unmatched?.[id]).length;
@@ -503,6 +510,7 @@ class Classroom {
       "check",
       "checkAck",
       "checkRespond",
+      "thumbnailUpload",
       "addMaterial",
       "getMaterial",
       "windowPolicy",
@@ -757,6 +765,21 @@ class Classroom {
         delete c.challenges?.[a.id];
         if (!Object.hasOwn(check.confirmations, a.id))
           check.confirmations[a.id] = this.clock();
+      } else if (op === "thumbnailUpload") {
+        const exercise = c.exercises.find((item) => item.id === a.exercise);
+        if (!exercise || !exercise.submissions[a.id]) throw Error("Submission unavailable");
+        if (exercise.submissions[a.id].version !== a.version) throw Error("Thumbnail submission version mismatch");
+        if (typeof a.image !== "string" || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(a.image))
+          throw Error("Invalid thumbnail image");
+        const encoded = a.image.split(",")[1] || "";
+        if (Buffer.byteLength(encoded, "base64") > 180 * 1024) throw Error("Thumbnail image exceeds bound");
+        if (!((a.width === 1280 && a.height === 720) || (a.width === 960 && a.height === 540))) throw Error("Invalid thumbnail dimensions");
+        c.thumbnails ||= {};
+        c.thumbnails[exercise.id] ||= {};
+        const prior = c.thumbnails[exercise.id][a.id];
+        if (prior && prior.version === a.version) return;
+        c.thumbnails[exercise.id][a.id] = {version:a.version,image:a.image,width:a.width,height:a.height,at:this.clock()};
+        c.thumbnailRevision = (c.thumbnailRevision || 0) + 1;
       } else if (op.startsWith("admin")) {
         const reason = typeof a.reason === "string" ? a.reason.trim().slice(0, 300) : "";
         if (!reason) throw Error("Maintenance reason required");

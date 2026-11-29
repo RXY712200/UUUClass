@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 export class ClassroomMedia extends EventEmitter {
   constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000,appIdPool=[]}){
     super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[]});
-    this.generation=0;this.viewers=new Map();this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
+    this.generation=0;this.viewers=new Map();this.hostReadiness=null;this.broadcastDeadlineMs=null;this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
     server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
     server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
   }
@@ -23,7 +23,12 @@ export class ClassroomMedia extends EventEmitter {
     this.publish('starting',{...this.scope(),mode:this.mode,reason:this.mode==='formal'?'正在连接正式媒体服务器':'无RTC组合验证：等待服务器',firstFrame:false});
     this.startTask=(async()=>{
       try{
-        const ready=await this.server.start({...this.scope(),leaseMs:this.mode==='formal'?this.grantMs:this.leaseMs,mode:this.mode});
+        if(this.mode==='formal'&&typeof this.server.status==='function'){
+          const pre=await this.server.status({});
+          if(!pre?.readiness?.ready)throw Error('Formal media host readiness not confirmed: '+(pre?.readiness?.missing||[]).join('、'));
+          this.hostReadiness=pre.readiness;
+        }
+        const ready=await this.server.start({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});
         if(generation!==this.generation)throw Error('Broadcast start retired');
         if(this.mode==='formal'&&typeof this.server.status==='function'){
           const status=await this.server.status({});
@@ -31,6 +36,7 @@ export class ClassroomMedia extends EventEmitter {
             throw Error('Formal media host scope was not confirmed');
           this.hostVerified=true;
         }
+        this.broadcastDeadlineMs=Number.isSafeInteger(ready.broadcastDeadlineMs)?ready.broadcastDeadlineMs:this.now()+this.grantMs;
         await this.source.start(sourceToken,ready.ingress);
         if(generation!==this.generation){await this.source.stop();throw Error('Broadcast start retired');}
         this.publish('ingress-ready',{mode:this.mode,reason:this.mode==='formal'?'正式媒体入口已就绪':'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
@@ -65,6 +71,7 @@ export class ClassroomMedia extends EventEmitter {
   }
   async tick(){
     if(this.openClass && this.now()-this.teacherBeat>this.leaseMs)return this.teacherLost();
+    if(this.startTask)return;
     if(!this.broadcast)return;
     const idle=this.idleSeconds();
     if(!Number.isFinite(idle)||idle<0)return this.stop('idle-telemetry-unavailable');
@@ -148,7 +155,7 @@ export class ClassroomMedia extends EventEmitter {
     const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
       v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
     const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
-    const authorityUntilMs=Date.now()+this.grantMs;
+    const authorityUntilMs=Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs);
     const issued=await this.server.grantIssue({binding,workerId:v.worker,appId:v.appId,role:'viewer',authorityUntilMs});
     if(!issued)throw Error('Media grant issue refused');
     if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant issuance');}
@@ -167,7 +174,7 @@ export class ClassroomMedia extends EventEmitter {
     const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
       v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
     const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
-    const issued=await this.server.grantRenew({id:v.grantId,binding,workerId:v.worker,appId:v.appId,localStopped:true,authorityUntilMs:Date.now()+this.grantMs});
+    const issued=await this.server.grantRenew({id:v.grantId,binding,workerId:v.worker,appId:v.appId,localStopped:true,authorityUntilMs:Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs)});
     if(!issued)throw Error('Media grant renewal refused');
     if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant renewal');}
     const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});

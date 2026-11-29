@@ -49,7 +49,7 @@ function mediaHost(endpoint, capability, state) {
       const now = Date.now();
       if (frame.op === "start") {
         state.active = {classroom: body.classroom, broadcast: body.broadcast, generation: body.broadcastGeneration, until: now + body.leaseMs};
-        return ack({v: "uuuclass.media-host/2", ok: true, ingress: {url: "wss://media.example.test/ingest"}});
+        return ack({v: "uuuclass.media-host/2", ok: true, leaseExpiresAt: now + 6000, broadcastDeadlineMs: now + 3600000, ingress: {url: "wss://media.example.test/ingest"}});
       }
       if (frame.op === "renew") {
         if (state.active) state.active.until = now + body.leaseMs;
@@ -102,7 +102,7 @@ function mediaHost(endpoint, capability, state) {
         return ack({v: "uuuclass.media-host/2", ok: true, result: grant});
       }
       if (frame.op === "grantRetire") return ack({v: "uuuclass.media-host/2", ok: true, result: {confirmed: true}});
-      if (frame.op === "status") return ack({v: "uuuclass.media-host/2", ok: true, result: {mode: "formal", active: state.active}});
+      if (frame.op === "status") return ack({v: "uuuclass.media-host/2", ok: true, result: {active: state.active, scopeState: state.active ? "active" : "idle", readiness: {ready: true, configured: 15, provisioned: 15, approved: 15, grantCapMs: 3600000, scopeState: state.active ? "active" : "idle", missing: []}}});
       if (["stop", "finishStop"].includes(frame.op)) {
         if (frame.op === "finishStop") state.active = null;
         return ack({v: "uuuclass.media-host/2", ok: true});

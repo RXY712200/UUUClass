@@ -29,6 +29,11 @@ let serverProfileStartup = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
+// Automated GUI acceptance must never write into the owner's real application
+// data directory, even when a launcher ignores Chromium's user-data switch.
+if (process.env.UUUCLASS_TEST_USER_DATA) {
+  app.setPath("userData", path.resolve(process.env.UUUCLASS_TEST_USER_DATA));
+}
 if (!process.env.UUUCLASS_PACKAGED_ENTRY && !app.requestSingleInstanceLock()) app.quit();
 const argv = process.argv.slice(1);
 function argValue(name, envName) {
@@ -41,6 +46,7 @@ function argValue(name, envName) {
 const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
 const explicitRole = argValue("role", "UUUCLASS_ROLE");
 let mediaMain=null, remoteMedia=null;
+let studentThumbnails=null;
 const explicitStudent = explicitRole === "student";
 const remoteStudent = !!joinFile || explicitStudent;
 const transportPort = Number.parseInt(
@@ -57,7 +63,8 @@ let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
 const mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
 const mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
 let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
-const statsPrompted = createPromptBookkeeper();
+let statsPrompted = createPromptBookkeeper();
+const statisticsEligible = new Set();
 function statisticsTempDir() {
   return path.join(app.getPath("userData"), "statistics-temp");
 }
@@ -69,7 +76,7 @@ function currentClassroom() {
   }
 }
 function shouldPromptStatistics(c) {
-  return !!c && hasStatisticsWork(c) && statsPrompted.shouldPrompt(c.id);
+  return !!c && statisticsEligible.has(c.id) && hasStatisticsWork(c) && statsPrompted.shouldPrompt(c.id);
 }
 async function saveStatisticsDialog(win) {
   const current = currentClassroom();
@@ -172,6 +179,16 @@ function registerLocalSourceIpc() {
     if (roles.get(event.sender.id) !== "student") throw Error("Student only");
     return roles.get(event.sender.id);
   };
+  if (!remoteStudent)
+    ipcMain.handle("join-status", (event) => {
+      studentWindow(event);
+      return {
+        enabled: false,
+        phase: "local",
+        message: "本地演示课堂：不涉及跨设备连接",
+        unresolved: { expired: 0, rejected: 0, quarantined: 0 },
+      };
+    });
   ipcMain.handle("local-open", async (event) => {
     studentWindow(event);
     const result = await dialog.showOpenDialog({
@@ -523,6 +540,19 @@ app.whenReady().then(async () => {
     version: app.getVersion(),
   });
   diagnostics.log("info", "app", "startup", { phase: "ready" });
+  const statisticsPromptFile = path.join(app.getPath("userData"), "statistics-prompted.json");
+  let promptedClassIds = [];
+  try {
+    const storedPrompted = JSON.parse(fs.readFileSync(statisticsPromptFile, "utf8"));
+    if (Array.isArray(storedPrompted)) promptedClassIds = storedPrompted.filter((id) => typeof id === "string");
+  } catch {}
+  statsPrompted = createPromptBookkeeper(promptedClassIds, (ids) => {
+    try {
+      const temporary = statisticsPromptFile + ".tmp";
+      fs.writeFileSync(temporary, JSON.stringify(ids));
+      fs.renameSync(temporary, statisticsPromptFile);
+    } catch {}
+  });
   maintenance = createMaintenance({ userData: app.getPath("userData") });
   app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
     ipcMain.handle("retrieve-material", async (event, material) => {
@@ -616,6 +646,23 @@ app.whenReady().then(async () => {
       };
     }
     remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles,privateLive,helperPath:mediaHelperPath});
+    const {Thumbnails}=require("./thumbnails.cjs");
+    const {validateHtmlDocument}=require("./preview.js");
+    studentThumbnails=new Thumbnails(null,{electron:require("electron")});
+    ipcMain.handle("submit-thumbnail", async (event, a) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student") throw Error("Student only");
+      try {
+        if (!a || typeof a.exercise !== "string" || !Number.isSafeInteger(a.version) ||
+            typeof a.html !== "string" || typeof a.css !== "string" ||
+            a.html.length + a.css.length > 200000 || !validateHtmlDocument(a.html).ok) return {ok:false,reason:"invalid"};
+        const rendered=await studentThumbnails.render({html:a.html,css:a.css,cssMode:a.cssMode,cssFilename:a.cssFilename});
+        const image=rendered?.image;
+        if (typeof image !== "string" || Buffer.byteLength(image,"utf8") > 180*1024) return {ok:false,reason:"image-bound"};
+        await studentProxy.command("student",event.sender.id,"thumbnailUpload",{exercise:a.exercise,version:a.version,image,width:rendered.width,height:rendered.height});
+        return {ok:true};
+      } catch (error) { return {ok:false,reason:String(error.message||error).slice(0,160)}; }
+    });
+    app.on("before-quit", () => studentThumbnails?.close());
     ipcMain.handle("command", async (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw Error("Frame access denied");
@@ -810,6 +857,9 @@ app.whenReady().then(async () => {
       : role === "student" ? { ...a, appVersion: app.getVersion() } : a;
     if(role==="student"&&["mediaDemand","mediaRelease","mediaStatus"].includes(op))return mediaMain.before(role,event.sender.id,op,commandArgs);
     const result = await gateway.command(role, event.sender.id, op, commandArgs);
+    const currentId = result?.classes?.at(-1)?.id;
+    if (currentId && (op === "create" || ["join", "draft", "submit", "confirm", "present", "attendance", "check", "checkAck", "checkRespond"].includes(op)))
+      statisticsEligible.add(currentId);
     if (String(op) !== "state")
       diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
         operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
@@ -829,6 +879,25 @@ app.whenReady().then(async () => {
     return mediaMain.after(role,event.sender,op,a,result);
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
+  const {validateHtmlDocument:validateAuthoredHtml}=require("./preview.js");
+  ipcMain.handle("submit-thumbnail", async (event, a) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student") throw Error("Student only");
+    try {
+      if (!a || typeof a.exercise !== "string" || !Number.isSafeInteger(a.version) ||
+          typeof a.html !== "string" || typeof a.css !== "string" ||
+          a.html.length + a.css.length > 200000 || !validateAuthoredHtml(a.html).ok) return {ok:false,reason:"invalid"};
+      const rendered=await thumbnails.render({html:a.html,css:a.css,cssMode:a.cssMode,cssFilename:a.cssFilename});
+      const image=rendered?.image;
+      if (typeof image !== "string" || Buffer.byteLength(image,"utf8") > 180*1024) return {ok:false,reason:"image-bound"};
+      const binding=gateway.bindings.get(event.sender.id);
+      if(!binding) throw Error("Invalid session");
+      await gateway.command("student",event.sender.id,"thumbnailUpload",{
+        exercise:a.exercise,version:a.version,image,width:rendered.width,height:rendered.height,
+        id:binding.id,token:binding.token,
+      });
+      return {ok:true};
+    } catch (error) { return {ok:false,reason:String(error.message||error).slice(0,160)}; }
+  });
   ipcMain.handle("send-image", async (event, payload) => {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
       throw Error("Teacher only");

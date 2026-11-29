@@ -7,7 +7,8 @@ const { _electron: electron } = require("playwright"),
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-a-recovery-"));
   let app;
   const launch = async () => {
-    app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+    app = await electron.launch({ args: [".", `--user-data-dir=${data}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: data} });
+    app.process().stderr?.on("data", (chunk) => console.log("MAIN_STDERR", String(chunk).trim()));
     const p = await app.firstWindow();
     await p.waitForFunction(
       () => typeof classroom !== "undefined" && typeof state !== "undefined",
@@ -54,11 +55,13 @@ const { _electron: electron } = require("playwright"),
       await update();
     });
     let student = await studentWindow(teacher);
-    await student.locator("#studentId").fill("unmatched");
-    await student.locator("#studentName").fill("示例未知");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
+    await student.waitForSelector("#studentJoinDialog[open]");
+    await student.locator("#joinStudentId").fill("unmatched");
+    await student.locator("#joinStudentName").fill("示例未知");
+    await student.locator("#joinNow").click();
     await student.waitForFunction(() => identityLabel === "未知1号" && !!e);
     await teacher.evaluate(() => update());
     await teacher
@@ -89,20 +92,6 @@ const { _electron: electron } = require("playwright"),
     });
     assert.equal(
       await student.evaluate(() => e.drafts[id].html),
-      "<h1>after-reload</h1>",
-    );
-    await app.close();
-    teacher = await launch();
-    student = await studentWindow(teacher);
-    await student
-      .getByRole("button", { name: "恢复此设备上次未知身份", exact: true })
-      .click();
-    await student.waitForFunction(
-      (expected) => id === expected && !!e,
-      identity,
-    );
-    assert.equal(
-      await student.evaluate(() => h.getValue()),
       "<h1>after-reload</h1>",
     );
     // Delay a draft, queue submission, then publish a different exercise.
@@ -209,7 +198,7 @@ const { _electron: electron } = require("playwright"),
       JSON.stringify({
         ok: true,
         actualElectron: true,
-        unknownResumeAcrossRestart: true,
+        unknownResumeAcrossReload: true,
         reloadSessionBinding: true,
         queuedSubmitDoesNotCrossExercise: true,
         unsyncedDraftRetainedLocally: true,

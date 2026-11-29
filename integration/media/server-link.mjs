@@ -25,7 +25,7 @@ export class TeacherServerLink extends EventEmitter {
     try{return await new Promise((resolve,reject)=>this.socket.timeout(op==='stop'?30000:8000).emit('media:control',{request:randomUUID(),op,body},(error,result)=>error?reject(Error('Media host ACK deadline')):result?.ok===false?reject(Error(result.reason||'Media host refused')):resolve(result)));}
     finally{this.pending--;}
   }
-  async start(scope){const result=await this.rpc('start',scope);if(!result?.ingress||typeof result.ingress!=='object')throw Error('Media host did not return an ingress');return {ingress:{...result.ingress,...this.ingressConfig},noRoom:scope?.mode==='no-room'};}
+  async start(scope){const result=await this.rpc('start',scope);if(!result?.ingress||typeof result.ingress!=='object')throw Error('Media host did not return an ingress');return {ingress:{...result.ingress,...this.ingressConfig},noRoom:scope?.mode==='no-room',leaseExpiresAt:result.leaseExpiresAt,broadcastDeadlineMs:result.broadcastDeadlineMs};}
   request(body){return this.rpc('command',body);}
   renew(body){return this.rpc('renew',body);}
   finishStop(body){return this.rpc('finishStop',body);}

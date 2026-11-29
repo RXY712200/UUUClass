@@ -12,6 +12,7 @@ const assert = require("node:assert/strict");
   const app = await electron.launch({
     args: [".", `--user-data-dir=${data}`, "--no-transport", "--no-sandbox", "--disable-gpu"],
     cwd: process.cwd(),
+    env: {...process.env, UUUCLASS_TEST_USER_DATA: data},
   });
   try {
     const teacher = await app.firstWindow();

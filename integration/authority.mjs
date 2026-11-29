@@ -520,7 +520,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         try{return {ok:true,readOnly:true,result:{...viewFor(record),media:await media.command(record,operation,args)},revision:revision()};}
         catch(error){return {ok:false,error:{code:"MEDIA_REFUSED",message:error.message},revision:revision()};}
       }
-      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial"].includes(operation))
+      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial", "thumbnailUpload"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
       // already committed operation must return its durable outcome or a

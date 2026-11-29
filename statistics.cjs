@@ -270,15 +270,19 @@ function hasStatisticsWork(c) {
     Object.keys(check.declined || {}).length)) return true;
   return false;
 }
-function createPromptBookkeeper() {
-  const prompted = new Set();
+function createPromptBookkeeper(initial = [], onRecord = null) {
+  const prompted = new Set(Array.isArray(initial) ? initial.filter((id) => typeof id === "string" && id) : []);
   return {
     shouldPrompt(classroomId) {
       return Boolean(classroomId) && !prompted.has(classroomId);
     },
     record(classroomId, decision) {
-      if (classroomId && decision !== "cancel" && decision !== "error")
+      if (classroomId && decision !== "cancel" && decision !== "error") {
+        const before = prompted.size;
         prompted.add(classroomId);
+        if (prompted.size !== before && typeof onRecord === "function")
+          onRecord([...prompted]);
+      }
       return decision;
     },
     has(classroomId) {

@@ -24,7 +24,7 @@ export const ErrorCode = Object.freeze({
   AUTHORITY_ERROR: "AUTHORITY_ERROR",
 });
 
-export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["state", "confirm", "draft", "submit", "present", "checkAck", "checkRespond", "getMaterial", "mediaDemand", "mediaRelease", "mediaStatus", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"]);
+export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["state", "confirm", "draft", "submit", "present", "checkAck", "checkRespond", "getMaterial", "mediaDemand", "mediaRelease", "mediaStatus", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire", "thumbnailUpload"]);
 
 export const defaultLimits = Object.freeze({
   maxRequestIdBytes: 128,
