@@ -83,7 +83,7 @@ test("the combined teacher menu keeps both the statistics entry and its exact la
   assert.ok(labels.includes("统计"), "statistics menu missing");
   const smoke = read("desktop-recovery-smoke.cjs");
   assert.ok(
-    smoke.includes('["课堂", "编辑", "查看", "设置", "诊断", "统计", "窗口"]'),
+    smoke.includes('["课堂", "编辑", "查看", "设置", "诊断", "统计", "帮助", "窗口"]'),
     "desktop menu expectation out of date",
   );
 });

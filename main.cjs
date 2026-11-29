@@ -245,12 +245,14 @@ function open(role) {
         { label: "全屏", role: "togglefullscreen" },
       ],
     },
-    {
-      label: "设置",
-      submenu: [
-        { label: "服务器配置…", click: () => panel("server-profile") },
-      ],
-    },
+    ...(role === "teacher"
+      ? [{
+          label: "设置",
+          submenu: [
+            { label: "服务器配置…", click: () => panel("server-profile") },
+          ],
+        }]
+      : []),
     {
       label: "诊断",
       submenu: [
@@ -308,6 +310,12 @@ function open(role) {
         ]
       : []),
     {
+      label: "帮助",
+      submenu: [
+        { label: "关于 UUUCLASS", click: () => panel("about") },
+      ],
+    },
+    {
       label: "窗口",
       submenu: [
         { label: "最小化", role: "minimize" },
@@ -315,7 +323,7 @@ function open(role) {
       ],
     },
   ]);
-  if (role === "teacher") Menu.setApplicationMenu(menu);
+  Menu.setApplicationMenu(menu);
   w.setMenu(menu);
   const client = w.webContents.id;
   roles.set(client, role);
@@ -560,6 +568,11 @@ app.whenReady().then(async () => {
         throw error;
       }
     });
+    ipcMain.handle("student-maintenance-status", (event) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+        throw Error("Student only");
+      return maintenance.status();
+    });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
       return studentProxy.status();
@@ -590,7 +603,7 @@ app.whenReady().then(async () => {
     const studentUpdateHooks = createUpdateHooks({
       canUpdate: () => {
         const phase = studentProxy?.status?.()?.phase;
-        return phase !== "ready" && phase !== "connecting";
+        return ["unconfigured", "error", "disconnected", "revoked"].includes(phase);
       },
       prepareQuit: async () => { studentProxy?.close(); return true; },
     });
@@ -662,7 +675,7 @@ app.whenReady().then(async () => {
     canUpdate: () => {
       const current = service.s.classes.at(-1);
       const mediaState = mediaMain?.media?.snapshot?.state;
-      return (!current || current.ended) && !relayState.ready && (!mediaState || mediaState === "stopped");
+      return (!current || current.ended) && !relayState.ready && mediaState === "stopped";
     },
     prepareQuit: async () => {
       const teacherWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "teacher");

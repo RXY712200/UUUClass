@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("classroom", {
   applyWindowPolicy: (policy) => ipcRenderer.invoke("apply-window-policy", policy),
   isRemoteStudent: () => ipcRenderer.invoke("is-remote-student"),
   appVersion: () => ipcRenderer.invoke("app-version"),
+  studentMaintenanceStatus: () => ipcRenderer.invoke("student-maintenance-status"),
   maintenanceStatus: () => ipcRenderer.invoke("maintenance-status"),
   maintenanceToggle: (password, enable) => ipcRenderer.invoke("maintenance-toggle", password, enable),
   maintenanceCorrect: (action, payload) => ipcRenderer.invoke("maintenance-correct", action, payload),
@@ -47,7 +48,7 @@ contextBridge.exposeInMainWorld("classroom", {
   saveAndCloseCancelled: () => ipcRenderer.send("local-save-cancelled"),
   onPanel: (callback) => {
     ipcRenderer.on("show-panel", (_, name) => {
-      if (name === "import" || name === "members") callback(name);
+      if (["import", "members", "server-profile", "about"].includes(name)) callback(name);
     });
   },
 });

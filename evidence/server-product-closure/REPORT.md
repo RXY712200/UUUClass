@@ -65,3 +65,22 @@ settlement; selected profile's real media-server adapter and secret provisioning
 receiver and real native playback; Windows GUI/installer and real classroom trial.
 No VPS, provider call, token generation, paid service, deployment, packaging edit,
 manual CI, merge, tag or release.
+
+
+## Actual local Electron GUI verification
+
+Actual packaged Electron launched on this host through Playwright (no
+`ELECTRON_RUN_AS_NODE`):
+
+- Teacher title `UUU课堂 · 教师端`; menus
+  `课堂|编辑|查看|设置|诊断|统计|帮助|窗口`; actual About menu opened
+  `教师端 · 版本 0.1.0 · UUUCLASS`; no teacher maintenance/password UI.
+- Student title `UUU课堂 · 学生端`; menus
+  `课堂|编辑|查看|诊断|帮助|窗口` (no Settings); actual About opened
+  `学生端 · 版本 0.1.0 · UUUCLASS`.
+- About-focused hidden `QUIVELD` opened local maintenance dialog showing that
+  no local verifier is configured; no password field or remote privilege.
+- Teacher 1024×700 no horizontal/vertical page overflow; student controls wrap,
+  page scrollWidth 1009 < viewport, vertical scroll available; CSS label now
+  renders `作答状态：`.
+- Screenshots and details: `evidence/server-product-closure/gui/`.
