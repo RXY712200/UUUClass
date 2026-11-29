@@ -1,8 +1,8 @@
 name: Windows validation
 on: [push, pull_request, workflow_dispatch]
-concurrency:
-  group: windows-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+# The previous expression-based concurrency group is no longer accepted by
+# GitHub for this repository (runs failed with zero jobs). Push and pull_request
+# runs therefore both execute; read the pull_request run for the PR head.
 jobs:
   validate:
     runs-on: windows-latest
@@ -21,6 +21,8 @@ jobs:
       - run: node --check integration/authority.mjs
       - run: node --check integration/student-client.mjs
       - run: node --check integration/teacher-host.mjs
+      - run: node --check integration/join-bundle.mjs
+      - run: node --check integration/relay-fixture.mjs
       - run: node --check desktop-transport-smoke.cjs
       - run: npm audit --audit-level=high
       - name: Desktop teacher/student flow, 120 logical sessions and gallery
