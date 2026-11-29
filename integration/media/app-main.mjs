@@ -90,17 +90,24 @@ export async function installRemoteStudentMedia({ipcMain,proxy,roles,privateLive
   };
   ipcMain.handle('media-frame-ack',(event,key)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized frame ACK');const p=pendingAcks.get(event.sender.id);if(p?.key===key){pendingAcks.delete(event.sender.id);p.resolve();}});
   ipcMain.handle('media-control',(event,op)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized media caller');if(op!=='state')throw Error('Teacher broadcast authorization required');return publicView(event.sender.id);});
+  let receiversPaused=false, authorityExpired=false;
   const timer=setInterval(()=>{
-    if(expired&&proxy.authorityAge()<1000&&proxy.info().phase==='ready')expired=false;
-    if(!expired&&proxy.authorityAge()>30000&&proxy.info().phase!=="ready"){
-      expired=true;
+    if(authorityExpired)return;
+    const age=proxy.authorityAge();
+    if(age>30000&&proxy.info().phase!=="ready"){
+      authorityExpired=true;
       // Media heartbeat expiry alone must not revoke business authority. A
       // sustained absence of successful authenticated business commands does:
       // this aligns with the existing 30 s classroom reconnect grace.
       proxy.expireTeacherAuthority();
       for(const r of receivers.values())void r.stop();
-    } else if(!expired&&proxy.authorityAge()>6000){
+      return;
+    }
+    if(!receiversPaused&&age>6000){
+      receiversPaused=true;
       for(const r of receivers.values())void r.stop();
+    } else if(receiversPaused&&age<1000&&proxy.info().phase==="ready"){
+      receiversPaused=false;
     }
   },500);timer.unref?.();
   return {

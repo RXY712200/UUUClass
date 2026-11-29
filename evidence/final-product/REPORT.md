@@ -413,3 +413,46 @@ Real provider/SDK/VPS/RTC credentials, full 15-slot owner provisioning, provider
 allowance/rights and physical 3–5-computer acceptance remain external. Round2
 joint media demand/stop/loss/capacity proof, installer/signing, deployment,
 manual CI, merge/tag/release and public Stable release remain outside this round.
+
+
+## Round1 watchdog evidence reconciliation
+
+The committed `round1-combined/remote-frame-watchdog.log` is preserved exactly
+as the original failed evidence: 1 pass, 1 fail, with
+`sustained business authority loss retires the session` reporting 0 instead of
+1. The failure was real in the state exercised by that test, not a documentation
+typo.
+
+Root cause: the timer used one `expired` flag for two different meanings. At
+`authorityAge > 6000` it set `expired` even while the business proxy was still
+ready and merely paused media receivers. That same flag then prevented the later
+sustained-loss branch (`authorityAge > 30000 && phase !== "ready"`) from ever
+retiring the business session. The implementation therefore did not satisfy the
+intended distinction despite the earlier report.
+
+The combined client correction splits the states explicitly:
+
+- `receiversPaused` stops receivers once for media-only expiry and resets when
+  the proxy is ready with fresh authenticated contact;
+- `authorityExpired` is a separate terminal state for sustained non-ready
+  authority loss and calls `expireTeacherAuthority()` once;
+- repeated timer ticks no longer churn receiver stop calls.
+
+Corrected evidence is preserved separately:
+`round1-combined/remote-frame-watchdog-corrected.log` records 2/2 passing,
+including media-only readiness versus sustained authority loss. The original
+failed log remains in the repository unchanged.
+
+A focused combined relay run after the correction produced
+`{"ok":true,...,"teacherRevocationFencesStudent":true,
+"remoteThumbnailUploaded":true,"remoteThumbnailWidth":1280,
+"remoteThumbnailHeight":720}` in
+`round1-combined/transport-watchdog-fix.log`. The test process required manual
+termination after printing its successful result during local cleanup; the
+assertion result itself is complete and is reported separately from that local
+process-cleanup limitation.
+
+The affected generic file `integration/media/app-main.mjs` was copied to the
+existing generic application after the correction; its SHA-256 matches the
+combined candidate. No wholesale generic rebuild or repeated GUI campaign was
+performed.
