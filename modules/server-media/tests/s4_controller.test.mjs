@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_POLICY, MemoryAdmission, QuotaLedger, PresenceChallenges,
+  DEFAULT_POLICY, MemoryAdmission, StartGate, QuotaLedger, PresenceChallenges,
   selectNewAppId, selectRunningWorker, selectRetiree, makeMemorySample,
 } from "../src/s4_controller.mjs";
 
@@ -143,6 +143,25 @@ test("pressure recovery cooldown prevents immediate restart oscillation", () => 
   assert.equal(p.canRestart(30000), true);
   p.evaluate(sample(500), 31000);
   assert.equal(p.canRestart(31000), true);
+});
+
+test("sequential startup permits one pending worker and rolls back a failed post-start check", () => {
+  const admission = new MemoryAdmission({ memTotalBytes: TOTAL });
+  admission.evaluate(sample(500), 0);
+  const gate = new StartGate({}, admission);
+  assert.equal(gate.begin(1000).ok, true);
+  assert.equal(gate.begin(1001).reason, "start-already-pending-or-ready");
+  assert.equal(gate.confirmReady(6000, sample(500), 100 * MB).ok, true);
+  assert.equal(gate.canStartNext(10000), false);
+  assert.equal(gate.canStartNext(11000), true);
+
+  const failing = new StartGate({}, admission);
+  failing.begin(20000);
+  const result = failing.confirmReady(26000, sample(500), 400 * MB);
+  assert.equal(result.ok, false);
+  assert.match(result.reason, /^rollback:/);
+  assert.equal(failing.rollbacks, 1);
+  assert.equal(failing.canStartNext(30000), false);
 });
 
 test("partial viewer responses leave unknown viewers pending and do not release identity", () => {

@@ -138,6 +138,50 @@ export function selectRetiree(workers, nowMs, idleMs = DEFAULT_POLICY.idleMs) {
   return occupied.length ? { workerId: occupied[0].workerId, reason: "least-disruptive" } : null;
 }
 
+// One pending start at a time. A failed post-start memory check rolls back that
+// uncommitted worker; no second start is admitted until the observation window
+// and recovery gate pass.
+export class StartGate {
+  constructor(policy = {}, admission = null) {
+    this.policy = { ...DEFAULT_POLICY, ...policy };
+    this.admission = admission;
+    this.pending = null;
+    this.readyAtMs = null;
+    this.rollbacks = 0;
+  }
+
+  begin(nowMs) {
+    if (this.pending || this.readyAtMs !== null) return { ok: false, reason: "start-already-pending-or-ready" };
+    this.pending = { startedAtMs: nowMs };
+    return { ok: true };
+  }
+
+  confirmReady(nowMs, sample, estimateBytes) {
+    if (!this.pending) return { ok: false, reason: "no-pending-start" };
+    const admission = this.admission || new MemoryAdmission({ ...this.policy, memTotalBytes: sample?.totalBytes ?? 0 });
+    const check = admission.canStart(sample, estimateBytes, nowMs);
+    if (!check.ok) {
+      this.pending = null;
+      this.rollbacks += 1;
+      return { ok: false, reason: `rollback:${check.reason}` };
+    }
+    this.pending = null;
+    this.readyAtMs = nowMs;
+    return { ok: true, projectedBytes: check.projectedBytes };
+  }
+
+  rollback() {
+    if (!this.pending) return false;
+    this.pending = null;
+    this.rollbacks += 1;
+    return true;
+  }
+
+  canStartNext(nowMs) {
+    return this.readyAtMs !== null && nowMs - this.readyAtMs >= this.policy.postReadyMs;
+  }
+}
+
 export class QuotaLedger {
   constructor({ allowanceSeconds, publisherOverheadSeconds = 0 } = {}) {
     this.allowanceSeconds = Number.isFinite(allowanceSeconds) ? allowanceSeconds : 0;

@@ -6,7 +6,7 @@ No live RTC room, no public listener, no AppId02, no purchase.
 ## Controller/fanout/process tests
 
 Command: `node --test tests/s4_controller.test.mjs tests/s4_fanout.test.mjs tests/s4_supervisor.test.mjs`
-Result: **19 passed, 0 failed**.
+Result: **20 passed, 0 failed**.
 
 Covered:
 - memory-only healthy/maintain/pressure/emergency/unknown states;
