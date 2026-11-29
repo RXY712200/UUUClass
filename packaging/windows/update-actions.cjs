@@ -19,11 +19,10 @@ function readConfig(dir) {
   }
 }
 
-function buildInstallCommand(installerPath, appExe) {
-  const installDir = path.dirname(appExe);
-  // NSIS /D must be last and unquoted; @'start' runs only after the installer
-  // exits. The install directory is the current one, so this upgrades in place.
-  return `"${installerPath}" /S --updated /D=${installDir} & start "" "${appExe}"`;
+// The NSIS silent update does not relaunch by itself. A small detached helper
+// waits for the installer process to exit, then starts the upgraded app.
+function buildRelaunchCommand(appExe, installerPid) {
+  return `Wait-Process -Id ${installerPid} -Timeout 300; Start-Sleep -Seconds 2; Start-Process '${appExe}'`;
 }
 
 function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
@@ -40,16 +39,24 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
     applyUpdate ||
     (({ filePath }) => {
       // The streamed file already matched the pinned signed manifest's size and
-      // SHA-512. Install silently in place, then start the new build after the
-      // installer exits: the NSIS silent update does not relaunch by itself.
-      const command = buildInstallCommand(filePath, app.getPath("exe"));
-      const child = spawn("cmd.exe", ["/c", command], {
+      // SHA-512. Spawn the NSIS installer directly (the earlier cmd wrapper did
+      // not run reliably), then let a detached helper relaunch after it exits.
+      const appExe = app.getPath("exe");
+      const installDir = path.dirname(appExe);
+      const child = spawn(filePath, ["/S", "--updated", `/D=${installDir}`], {
         detached: true,
         stdio: "ignore",
         windowsHide: true,
-        windowsVerbatimArguments: true,
       });
       child.unref();
+      if (Number.isInteger(child.pid)) {
+        const relaunch = spawn(
+          "powershell.exe",
+          ["-NoProfile", "-WindowStyle", "Hidden", "-Command", buildRelaunchCommand(appExe, child.pid)],
+          { detached: true, stdio: "ignore", windowsHide: true },
+        );
+        relaunch.unref();
+      }
       return { restart: true };
     });
 
@@ -118,7 +125,7 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
 
 module.exports = {
   createUpdateActions,
-  buildInstallCommand,
+  buildRelaunchCommand,
   NOTICE_UNCONFIGURED,
   NOTICE_ERROR,
 };

@@ -10,7 +10,7 @@ const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
-const { createUpdateActions, buildInstallCommand } = require("./update-actions.cjs");
+const { createUpdateActions, buildRelaunchCommand } = require("./update-actions.cjs");
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-update-actions-"));
@@ -136,12 +136,12 @@ test("a failed metadata request is classified honestly in the gate result", asyn
   assert.ok(["ECONNREFUSED", "unknown"].includes(result.detail.code));
 });
 
-test("the silent installer command upgrades in place and relaunches the app", () => {
-  const command = buildInstallCommand(
-    "C:\\tmp\\installer.exe",
+test("the relaunch helper waits for the installer and starts the app", () => {
+  const command = buildRelaunchCommand(
     "C:\\uuu-verify\\app\\UUUCLASS-Teacher.exe",
+    4242,
   );
-  assert.match(command, /^"C:\\tmp\\installer\.exe" \/S --updated \/D=C:\\uuu-verify\\app & start "" "C:\\uuu-verify\\app\\UUUCLASS-Teacher\.exe"$/);
+  assert.match(command, /^Wait-Process -Id 4242 -Timeout 300; Start-Sleep -Seconds 2; Start-Process 'C:\\uuu-verify\\app\\UUUCLASS-Teacher\.exe'$/);
 });
 
 test("no helper file is accidentally discovered as a test", () => {

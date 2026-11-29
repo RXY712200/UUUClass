@@ -36,3 +36,17 @@ Additional evidence from run 46240619741 (d7987a0):
     NSIS installer does not relaunch by itself, so the app now starts the new
     build after the installer exits via cmd);
   * require the update log to contain an action restart entry.
+Authorized job 46241537655 at pushed head 32472e5 (2026-11-29):
+- Seeded teaching record, initial window and 0.1.1 build/feed all passed.
+- Update step: feed-http=200; the gate logged action restart (installer spawn
+  requested); after 180 s the installed version was still 0.1.0 and no
+  relaunched window appeared; the step failed on "automatic full-package update
+  did not install 0.1.1".
+- Cause: the new cmd.exe wrapper used for the installer + relaunch sequence did
+  not run the installer (cmd quoting with verbatim arguments). The earlier run
+  46240619741, which spawned the installer directly, did upgrade to 0.1.1.
+- Local correction (not pushed, because pushing would auto-trigger another run):
+  direct installer spawn plus a detached PowerShell helper that waits for the
+  installer PID, then starts the upgraded app; unit-tested relaunch command.
+- Focused tests after the fix: update-actions + update-gate 14/14.
+- No second job was triggered and no retry performed.
