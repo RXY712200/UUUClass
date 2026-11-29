@@ -128,6 +128,7 @@ test("formal runtime requires all 15 slots plus explicit approvals", () => {
 
 test("grants derive scope/worker from the server; clients cannot pass booleans or functions", async (t) => {
   const f = await started(t);
+  f.runtime.publisherStreams.set("app-01", "publisher-stream-1");
   const granted = await f.runtime.handle({
     request: "g1",
     op: "grantIssue",
@@ -135,6 +136,7 @@ test("grants derive scope/worker from the server; clients cannot pass booleans o
   });
   assert.equal(granted.rtc.appId, "app-01");
   assert.equal(granted.rtc.roomId, "room-01");
+  assert.equal(granted.rtc.streamId, "publisher-stream-1");
   assert.equal(granted.rtc.userId.startsWith("u"), true);
   assert.notEqual(granted.rtc.userId, "participant.session");
   assert.equal(f.issued[0].issuerRef, "secret://issuer/01");
