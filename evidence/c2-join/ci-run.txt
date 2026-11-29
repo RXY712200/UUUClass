@@ -1,0 +1,47 @@
+C.2 server-route join evidence (2026-11-29, Asia/Singapore)
+Branch integration/a-c1-transport, stacked draft PR #8 (base phase-a/local-teaching).
+A donor 1442672, C.1 donor f1277e2.
+
+Verified implementation head: 46dd21418aa2c4f77319d56885aa39713bb824bf
+Windows validation: https://github.com/RXY712200/UUUClass/actions/runs/46220188760 - job success
+
+Steps (all blocking steps passed):
+  npm ci                              success
+  npm test                            success - 89 tests, 89 pass, 0 fail
+      42 A unit + 26 classroom-transport module + 12 C.1 integration + 9 C.2 join/relay
+  node --check ui.js / main.cjs / review.cjs / integration/*.mjs / desktop-transport-smoke.cjs  success
+  npm audit --audit-level=high        success (0 vulnerabilities)
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Historical review, correction copy and review diagnostics        success
+  Separate teacher/student processes over the C.1 transport        success
+      {"ok":true,"actualElectron":true,"relayEndpoint":"https://127.0.0.1:62363",
+       "teacherLocalPort":62361,"studentJoinedThroughRelay":true,
+       "networkedSubmission":true,"studentHasNoLocalAuthority":true,
+       "wrongTeacherIdentityRefused":true,"teacherRevocationFencesStudent":true}
+  Editing functional checks (native-pixel visual capture deferred) success
+  Deferred native-pixel visual capture  outcome failure UnknownVizError (deferred, non-gating)
+  Build portable Windows demonstration  success
+  Portable demonstration smoke          success
+
+C.2 join/relay tests (c2-join.test.mjs):
+  join bundle fingerprint/HTTPS/expiry/tamper validation; relay join with end-to-end teacher
+  TLS through the fixture relay; publish/draft/submit/attendance through the relay; relay
+  interruption reconnect and resume; unregistered route refused; wrong teacher certificate
+  refused; admission retry secret claim conflict; replaced socket cannot command or release;
+  bounded receipts (duplicate/conflict/immutable submit/per-identity pruning/fail-closed
+  pressure); remote save hints; scoped stores with no silent eviction and corruption
+  preservation.
+
+Local evidence: node --test 89/89 in 9.4 s; npm audit 0 vulnerabilities
+(unit-and-integration.log, audit.log). Electron cannot start in this implementation
+window (minimal non-repository app crashes 0xc0000005 before app.whenReady), so all
+Electron flows ran in Windows CI.
+
+CI infrastructure note: runs for the branch started failing with zero jobs after the C.2
+push even with the previously successful workflow blob. A minimal probe isolated the
+expression-based `concurrency` group as the construct GitHub now rejects for this
+repository; the workflow no longer defines it, so push and pull_request runs both execute
+(read the pull_request run for the PR head). This is recorded, not hidden.
+
+Visual appearance remains deferred to the owner.

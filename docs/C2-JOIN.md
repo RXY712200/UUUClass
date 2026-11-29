@@ -153,6 +153,22 @@ processes):
 - TLS overrides are refused (`rejectUnauthorized:false` at any nesting level,
   custom `checkServerIdentity`).
 
+## Validation status
+
+- Local: `npm test` 89/89 (42 A unit + 26 transport module + 12 C.1 + 9 C.2),
+  `npm audit` 0 vulnerabilities; logs in `evidence/c2-join/`.
+- Windows CI for head `46dd21418aa2c4f77319d56885aa39713bb824bf`: run
+  [46220188760](https://github.com/RXY712200/UUUClass/actions/runs/46220188760) —
+  all functional steps passed, including the relay-based two-process smoke
+  (`studentJoinedThroughRelay`, `wrongTeacherIdentityRefused`,
+  `teacherRevocationFencesStudent`) and packaging. The deferred native-pixel
+  step still fails `UnknownVizError` and is non-gating.
+- CI infrastructure note: after the C.2 push, runs failed with zero jobs even
+  with the previously successful workflow blob. A probe isolated the
+  expression-based `concurrency` group as the construct GitHub now rejects for
+  this repository; the workflow no longer defines it, so push and pull_request
+  runs both execute. This is recorded rather than hidden.
+
 ## Limitations
 
 - Not deployed. frp is selected and configured in this document only; the local
