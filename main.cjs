@@ -2,7 +2,11 @@ const { app, BrowserWindow, ipcMain, Menu, dialog } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const { Classroom } = require("./domain.cjs");
+const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
 let service, gateway, transportHost, authority, studentProxy, teacherCertificatePem, joinBundleModule;
+let relayController = null;
+let relayQuitStarted = false;
+const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
 if (!app.requestSingleInstanceLock()) app.quit();
 const argv = process.argv.slice(1);
@@ -14,7 +18,9 @@ function argValue(name, envName) {
 // A student application process joins a teacher-owned authority through a
 // teacher-provided join bundle. Without one it keeps the local window mode.
 const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
-const remoteStudent = !!joinFile;
+const explicitRole = argValue("role", "UUUCLASS_ROLE");
+const explicitStudent = explicitRole === "student";
+const remoteStudent = !!joinFile || explicitStudent;
 const transportPort = Number.parseInt(
   argValue("transport-port", "UUUCLASS_TRANSPORT_PORT") || "0",
   10,
@@ -25,6 +31,8 @@ const tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
 const tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 const transportRoute = argValue("route", "UUUCLASS_ROUTE");
+const relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
+const frpcPath = argValue("frpc", "UUUCLASS_FRPC");
 function open(role) {
   const w = new BrowserWindow({
     title: role === "teacher" ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端",
@@ -100,10 +108,71 @@ function open(role) {
 function teacherOnly() {
   throw Error("Teacher only");
 }
+function verifyRouteTls(hostname, port) {
+  return new Promise((resolve, reject) => {
+    const socket = require("node:tls").connect({
+      host: hostname,
+      port,
+      ca: [teacherCertificatePem],
+      servername: hostname,
+      rejectUnauthorized: true,
+      timeout: 5000,
+    }, () => { socket.end(); resolve(true); });
+    socket.once("timeout", () => { socket.destroy(); reject(new Error("route TLS timeout")); });
+    socket.once("error", reject);
+  });
+}
+
+async function startOwnedRelay() {
+  if (!relayConfigPath && !frpcPath) return;
+  relayState.requested = true;
+  if (relayState.ready && relayController) return;
+  relayState.error = "";
+  relayState.endpoint = publicEndpoint;
+  relayState.route = transportRoute;
+  if (!relayConfigPath || !frpcPath || !publicEndpoint || !teacherCertificatePem) {
+    relayState.error = "relay configuration or teacher TLS identity missing";
+    return;
+  }
+  try {
+    const url = new URL(publicEndpoint);
+    if (url.protocol !== "https:") throw new Error("relay endpoint must be https");
+    const remotePort = Number(url.port || 443);
+    const config = fs.readFileSync(relayConfigPath, "utf8");
+    if (!new RegExp(`remotePort\\s*=\\s*${remotePort}(\\D|$)`).test(config))
+      throw new Error("relay config remotePort does not match endpoint");
+    relayController = new FrpLifecycle({
+      frpc: frpcPath,
+      config: relayConfigPath,
+      remotePort,
+      remoteHost: url.hostname,
+      localPort: transportHost.port,
+      onExit: () => {
+        relayState.ready = false;
+        relayState.error = "relay process exited";
+      },
+    });
+    await relayController.start();
+    await verifyRouteTls(url.hostname, remotePort);
+    relayState.ready = true;
+  } catch (error) {
+    relayState.error = error.message;
+    if (relayController) await relayController.stop().catch(() => {});
+    relayController = null;
+  }
+}
+
+async function stopOwnedRelay() {
+  if (relayController) await relayController.stop().catch(() => {});
+  relayController = null;
+  relayState.ready = false;
+}
+
 function currentJoinBundle() {
   if (!transportHost || !teacherCertificatePem)
     throw Error("教师端未启用 TLS 课堂连接，无法生成加入信息");
   if (!joinBundleModule) throw Error("教师端尚未初始化");
+  if (relayState.requested && !relayState.ready) throw Error("中继路由尚未就绪");
   const current = service.s.classes.at(-1);
   if (!current || current.ended) throw Error("请先创建课堂");
   const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
@@ -132,12 +201,14 @@ app.whenReady().then(async () => {
     studentProxy = createStudentTransportProxy({
       dataDir: app.getPath("userData"),
     });
-    try {
-      studentProxy.configure(fs.readFileSync(joinFile, "utf8"));
-    } catch (error) {
-      // Surface the reason through join status; the UI stays usable so the
-      // student can import a corrected bundle.
-      console.error("Join information rejected:", error.message);
+    if (joinFile) {
+      try {
+        studentProxy.configure(fs.readFileSync(joinFile, "utf8"));
+      } catch (error) {
+        // Surface the reason through join status; the UI stays usable so the
+        // student can import a corrected bundle.
+        console.error("Join information rejected:", error.message);
+      }
     }
     ipcMain.handle("command", (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
@@ -216,16 +287,27 @@ app.whenReady().then(async () => {
       console.error("Classroom transport unavailable:", error.message);
     }
   }
-  ipcMain.handle("command", (event, op, a = {}) => {
+  await startOwnedRelay();
+  ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
-    return gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
+    const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
+    if (op === "end") await stopOwnedRelay();
+    if (op === "create" && result?.ok !== false) await startOwnedRelay();
+    return result;
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
-  app.on("before-quit", () => {
+  app.on("before-quit", (event) => {
+    if (relayController && !relayQuitStarted) {
+      event.preventDefault();
+      relayQuitStarted = true;
+      stopOwnedRelay().finally(() => app.quit());
+      return;
+    }
     thumbnails.close();
     authority?.close();
     transportHost?.close();
+    stopOwnedRelay();
   });
   ipcMain.handle("import-roster", async (event, bytes) => {
     if (
@@ -275,6 +357,7 @@ app.whenReady().then(async () => {
           endpoint: publicEndpoint || transportHost.endpoint,
           classroomId: current && !current.ended ? current.id : null,
           tls: !!tls,
+          relay: { ...relayState },
         }
       : { enabled: false };
   });
@@ -317,8 +400,8 @@ app.whenReady().then(async () => {
       console.error("Classroom persistence failed", error);
     }
   }, 500);
-  open(process.argv.includes("student") ? "student" : "teacher");
+  open(process.argv.includes("student") || explicitStudent ? "student" : "teacher");
 });
 app.on("second-instance", (_, args) =>
-  open(args.includes("student") ? "student" : "teacher"),
+  open(args.includes("student") || args.includes("--role=student") ? "student" : "teacher"),
 );

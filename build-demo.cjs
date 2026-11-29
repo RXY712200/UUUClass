@@ -51,6 +51,11 @@ fs.cpSync(
   path.join(application, "modules/classroom-transport/src"),
   { recursive: true },
 );
+fs.mkdirSync(path.join(application, "deployment/business-relay"), { recursive: true });
+fs.copyFileSync(
+  "deployment/business-relay/frp-lifecycle.cjs",
+  path.join(application, "deployment/business-relay/frp-lifecycle.cjs"),
+);
 fs.cpSync("notices", path.join(target, "notices"), { recursive: true });
 for (const role of ["teacher", "student"])
   fs.writeFileSync(
