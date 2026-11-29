@@ -1,8 +1,9 @@
 "use strict";
 const { loadStore, saveStore, validateProfile, readiness, publicExport } = require("./server-profiles.cjs");
 
-function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId }) {
+function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog }) {
   let store = loadStore(storeFile);
+  let pendingFile = null;
   let dirty = false;
   function teacher(event) {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
@@ -59,6 +60,34 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
     },
     "server-profiles-check"(event) { teacher(event); return status().readiness; },
     "server-profiles-export"(event) { teacher(event); return publicExport(store); },
+    async "server-profiles-choose"(event) {
+      teacher(event);
+      if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
+      if (!dialog?.showOpenDialog) throw Error("File chooser unavailable");
+      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Teacher configuration", extensions: ["uuuconfig", "json"] }] });
+      if (picked.canceled || !picked.filePaths?.[0]) return null;
+      const stat = require("node:fs").statSync(picked.filePaths[0]);
+      if (stat.size <= 0 || stat.size > 64 * 1024) throw Error("Configuration file is empty or too large");
+      const value = require("node:fs").readFileSync(picked.filePaths[0], "utf8");
+      let parsed;
+      try { parsed = JSON.parse(value); } catch { throw Error("Configuration file is not JSON"); }
+      if (parsed?.schema !== "uuuclass.server-profile/1" || !Array.isArray(parsed.profiles) || parsed.profiles.length > 50)
+        throw Error("Configuration schema is invalid");
+      const profiles = parsed.profiles.map(validateProfile);
+      const selectedId = profiles.some((profile) => profile.id === parsed.selectedId) ? parsed.selectedId : "";
+      pendingFile = { schema: parsed.schema, profiles, selectedId };
+      return { profiles: profiles.map((profile) => ({ ...profile, trust: profile.trust ? "configured" : "" })), selectedId, bytes: stat.size };
+    },
+    "server-profiles-cancel"(event) { teacher(event); pendingFile = null; return true; },
+    "server-profiles-confirm"(event) {
+      teacher(event);
+      if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
+      if (!pendingFile) throw Error("No configuration file selected");
+      store = saveStore(storeFile, pendingFile);
+      pendingFile = null;
+      dirty = true;
+      return status();
+    },
     "server-profiles-import"(event, value, confirmed) {
       teacher(event);
       if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");

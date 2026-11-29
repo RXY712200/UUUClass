@@ -494,14 +494,19 @@ async function openServerProfileDialog() {
     const remove = document.createElement("button"); remove.textContent = "删除配置";
     const check = document.createElement("button"); check.textContent = "连接检查";
     const exportButton = document.createElement("button"); exportButton.textContent = "导出公开配置";
-    const importFile = document.createElement("input"); importFile.type = "file"; importFile.accept = ".uuuconfig,.json,application/json"; importFile.id = "serverProfileFile";
-    const importBox = document.createElement("textarea"); importBox.placeholder = "或粘贴公开配置 JSON"; importBox.id = "serverProfileImport";
-    importFile.onchange = async () => {
-      const file = importFile.files?.[0]; if (!file) return;
-      importBox.value = await file.text();
+    const chooseFile = document.createElement("button"); chooseFile.textContent = "选择教师配置文件…";
+    const importBox = document.createElement("textarea"); importBox.placeholder = "公开配置预览（只读）"; importBox.id = "serverProfileImport"; importBox.readOnly = true;
+    let pendingPreview = null;
+    chooseFile.onclick = async () => {
+      try {
+        pendingPreview = await classroom.chooseServerProfileFile();
+        if (!pendingPreview) return;
+        importBox.value = pendingPreview.profiles.map((p) => `${p.name} · ${p.mode} · ${p.endpoint || "未填写"}`).join("\n");
+        status.textContent = "已选择文件，请确认后导入。";
+      } catch (error) { status.textContent = error.message; }
     };
     const trust = document.createElement("input"); trust.type = "checkbox"; trust.id = "serverProfileTrust";
-    const importButton = document.createElement("button"); importButton.textContent = "确认导入";
+    const importButton = document.createElement("button"); importButton.textContent = "确认导入已选文件";
     const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => serverProfileDialog.close();
     let current = null;
     async function refresh() {
@@ -535,10 +540,14 @@ async function openServerProfileDialog() {
     check.onclick = async () => { try { status.textContent = JSON.stringify(await classroom.checkServerProfile(), null, 2); } catch (error) { status.textContent = error.message; } };
     exportButton.onclick = async () => { importBox.value = await classroom.exportServerProfiles(); };
     importButton.onclick = async () => {
-      try { await classroom.importServerProfiles(importBox.value, trust.checked); await refresh(); }
-      catch (error) { status.textContent = error.message; }
+      try {
+        if (!pendingPreview) throw Error("请先选择教师配置文件");
+        if (!trust.checked) throw Error("请确认导入内容可信");
+        await classroom.confirmServerProfileFile();
+        pendingPreview = null; importBox.value = ""; await refresh();
+      } catch (error) { status.textContent = error.message; }
     };
-    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, save, select, remove, check, exportButton, importFile, importBox, trust, "我确认导入内容可信", importButton, close);
+    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, save, select, remove, check, exportButton, chooseFile, importBox, trust, "我确认导入内容可信", importButton, close);
     document.body.append(serverProfileDialog);
   }
   serverProfileDialog.showModal();

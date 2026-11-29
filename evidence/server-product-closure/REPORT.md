@@ -30,6 +30,12 @@ live RTC/provider, Linux process, installer or real-device acceptance.
   and grant seam retained. Live provider remains disabled; no token/secret.
 - Existing media/grant/gating/receiver boundaries and maintenance/window/version/
   image/teaching/statistics behavior preserved.
+- Teacher profile import uses a bounded main-process file chooser/preview, not
+  renderer file text; strict schema, non-secret export and active-class guard.
+- Shared update hook contract is installed at runtime: `__uuuclassCanUpdate`
+  requires idle/no media/no relay; `__uuuclassReserveUpdate` is one-shot, blocks
+  new classes, prompts normal statistics save, shuts down media/relay/maintenance,
+  and releases on cancel/failure. No installer/update execution.
 
 ## Focused verification
 
@@ -38,9 +44,10 @@ live RTC/provider, Linux process, installer or real-device acceptance.
 | Python S5 lifecycle (`test_s5*.py`) | 38 discovered, 36 passed, 2 platform skips, 0 failures |
 | S6 policy | 4/4 |
 | JS grants + s5 allowance seam | 24/24 |
-| Server profiles | 4/4 |
+| Server profiles + main-owned chooser | 5/5 |
 | Actual staged teacher selected-profile startup | 1/1 |
-| Actual staged both-role main/preload | 1/1 |
+| Actual staged both-role main/preload + update hooks | 1/1 |
+| Shared update hooks unit | 1/1 |
 | Composition/menu/preload/staging | 5/5 |
 | D3 business lifecycle | 1/1 |
 | Maintenance lifecycle/statistics | 7/7 |

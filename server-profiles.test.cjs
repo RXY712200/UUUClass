@@ -75,3 +75,22 @@ test("distinct selected profiles produce distinct endpoint and route without CLI
   const experimental = validateProfile({ name: "E", mode: "self-hosted-experimental", endpoint: "https://e.example.test" });
   assert.deepEqual(startupRouting(experimental), { endpoint: "", route: "" });
 });
+
+test("main-owned chooser previews and imports selected private file", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-choose-"));
+  try {
+    const source = path.join(dir, "owner.uuuconfig");
+    const profile = validateProfile({ name: "Owner", mode: "volcengine-vps", endpoint: "https://owner.example.test", port: 7443, route: "owner-route", appIdPool: ["app-1"] });
+    fs.writeFileSync(source, JSON.stringify({ schema: "uuuclass.server-profile/1", selectedId: profile.id, profiles: [profile] }));
+    const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    const handlers = new Map(), roles = new Map([[1, "teacher"]]);
+    registerServerProfileIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom, storeFile: storePath(dir), startupSelectedId: "", dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [source] }) } });
+    const frame = {}, event = { senderFrame: frame, sender: { id: 1, mainFrame: frame } };
+    const preview = await handlers.get("server-profiles-choose")(event);
+    assert.equal(preview.profiles.length, 1);
+    assert.equal(preview.profiles[0].endpoint, "https://owner.example.test");
+    const imported = handlers.get("server-profiles-confirm")(event);
+    assert.equal(imported.selectedId, profile.id);
+    assert.equal(imported.profiles.length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

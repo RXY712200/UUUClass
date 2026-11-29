@@ -4,6 +4,7 @@ const { createMaintenance } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
 const { loadStore, storePath, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
+const { createUpdateHooks } = require("./update-hooks.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -586,6 +587,15 @@ app.whenReady().then(async () => {
     ipcMain.handle("join-bundle", teacherOnly);
     ipcMain.handle("export-join", teacherOnly);
     app.on("before-quit", () => studentProxy?.close());
+    const studentUpdateHooks = createUpdateHooks({
+      canUpdate: () => {
+        const phase = studentProxy?.status?.()?.phase;
+        return phase !== "ready" && phase !== "connecting";
+      },
+      prepareQuit: async () => { studentProxy?.close(); return true; },
+    });
+    globalThis.__uuuclassCanUpdate = studentUpdateHooks.canUpdate;
+    globalThis.__uuuclassReserveUpdate = studentUpdateHooks.reserveUpdate;
     registerLocalSourceIpc();
     open("student");
     return;
@@ -647,7 +657,27 @@ app.whenReady().then(async () => {
   const mediaConfigPath = argValue("media-config");
   mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath});
   registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
-  registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "" });
+  registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "", dialog });
+  const updateHooks = createUpdateHooks({
+    canUpdate: () => {
+      const current = service.s.classes.at(-1);
+      const mediaState = mediaMain?.media?.snapshot?.state;
+      return (!current || current.ended) && !relayState.ready && (!mediaState || mediaState === "stopped");
+    },
+    prepareQuit: async () => {
+      const teacherWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "teacher");
+      if (teacherWindow) {
+        const decision = await promptStatisticsSave(teacherWindow);
+        if (decision === "cancel" || decision === "error") return false;
+      }
+      await mediaMain.shutdown().catch(() => {});
+      await stopOwnedRelay();
+      maintenance.clear();
+      return true;
+    },
+  });
+  globalThis.__uuuclassCanUpdate = updateHooks.canUpdate;
+  globalThis.__uuuclassReserveUpdate = updateHooks.reserveUpdate;
   diagnostics.log("info", "server-profile", "startup", { selected: serverProfileStartup?.id || "", mode: serverProfileStartup?.mode || "none" });
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
@@ -656,6 +686,8 @@ app.whenReady().then(async () => {
     const role=roles.get(event.sender.id);
     if (String(op).startsWith("admin"))
       throw Error("Maintenance operations require the owner-authorized boundary");
+    if (op === "create" && updateHooks.reserved)
+      throw Error("Update handoff in progress");
     const commandArgs = op === "create"
       ? { ...a, teacherVersion: app.getVersion() }
       : role === "student" ? { ...a, appVersion: app.getVersion() } : a;

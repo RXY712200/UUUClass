@@ -28,6 +28,7 @@ for (const file of [
   "maintenance-payload.js",
   "server-profiles.cjs",
   "server-profile-ipc.cjs",
+  "update-hooks.cjs",
 ])
   fs.copyFileSync(file, path.join(application, file));
 fs.cpSync(

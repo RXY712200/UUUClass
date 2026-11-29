@@ -15,6 +15,9 @@
 - Private file validation only reports counts/presence: 1 selected formal profile,
   3 verified AppId identifiers prefilled, endpoint and route still empty,
   readiness unavailable. No values are printed here.
+- Private server operator inventory (outside all repositories):
+  `C:\Users\rxy71\.uuuclass\operator.uuuconfig` — 15 slots, 3 AppId identifiers
+  prefilled, 12 blank; no provider token/key/secret values.
 
 ## Private file contract
 
@@ -51,7 +54,10 @@ does not prove live server/media operation.
 - Actual staged teacher/student startup with zero profile settings: pass.
 - Actual staged teacher startup with a selected formal profile: pass; profile
   selected and readiness unavailable, no media config invented.
-- Profile persistence/schema/import/export/active-class safeguards: 4/4.
+- Profile persistence/schema/import/export/active-class safeguards and main-owned
+  chooser: 5/5.
+- Shared update hooks (`canUpdate`/one-shot reservation/release/cancel): 1/1.
+- Actual staged teacher profile startup and both-role startup: 1/1 each.
 - Owner private file parsed offline: 1 profile, 3 AppId identifiers, endpoint
   and route absent, readiness unavailable. No values exposed.
 - Server template remains 15 slots with empty values.
