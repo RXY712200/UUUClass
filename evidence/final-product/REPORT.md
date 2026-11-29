@@ -456,3 +456,76 @@ The affected generic file `integration/media/app-main.mjs` was copied to the
 existing generic application after the correction; its SHA-256 matches the
 combined candidate. No wholesale generic rebuild or repeated GUI campaign was
 performed.
+
+
+## Round 2 — complete product verification (PR33)
+
+Started from accepted Round1 head
+`81e2a137d43a624debd2c8cb86a6e9613fca0dfc`. Existing accepted GUI, relay,
+thumbnail, native, preview, statistics and media-fixture evidence was reused;
+no historical full-suite or standalone S5/C6 campaign was repeated.
+
+### Server path causal closure
+
+`integration/media/readiness-tests/complete-product-server.test.mjs` previously
+pre-created the scheduler assignment, replayed worker readiness manually and
+returned synthetic stop/finishStop results. It now starts the production
+ClassroomMedia/TeacherServerLink/FormalMediaAgent/FormalPoolRuntime chain and
+sends a real demand after start. The Python fixture runs the actual Scheduler and
+SQLite ledger in deferred mode, emits the actual demand, worker readiness,
+assignment and stop events, and the JS client waits for the real assignment
+before issuing and renewing grants.
+
+Verified:
+
+- start with authenticated classroom/broadcast scope;
+- actual demand creates a scheduler viewer and real worker/AppId assignment;
+- grant issue and renewal through the existing allowance adapter;
+- actual scheduler/SQLite charge creation;
+- stop/finishStop leaves zero workers and zero viewers;
+- grant lifetime remains bounded by the actual scheduler deadline.
+
+Evidence: `evidence/final-product/round2/complete-server-causal.log`.
+The provider `issue`/`retire` implementation and the native worker/publisher
+stream remain synthetic boundaries; no real vendor identity, SDK, RTC,
+allowance or playback is claimed.
+
+### Client authority-loss lifecycle
+
+`integration/media/app-main.mjs` now:
+
+- distinguishes media receiver pause from business authority retirement;
+- retires business authority after 30 seconds without a successful authenticated
+  business command, without trusting a stale transport `ready` phase;
+- preserves media-only failures with a live business proxy;
+- resets both watchdog states when a new authenticated broadcast scope appears,
+  so a previous teacher-loss retirement cannot disable liveness for a new
+  classroom/session.
+
+`integration/media/tests/remote-frame.test.mjs` verifies media-only preservation,
+sustained loss retirement, and re-arming on a new broadcast. Evidence:
+`evidence/final-product/round2/watchdog-reset.log`.
+
+### Ordinary combined verification and reuse
+
+- Combined ordinary teacher/student flow, join, submit, gallery and end:
+  `evidence/final-product/round2/desktop-smoke.log`.
+- Restart/reload/rejoin/local-draft/shutdown recovery:
+  `evidence/final-product/round2/recovery.log`.
+- Actual S5 allowance/renewal/15-slot demand->ready->assignment->grant->stop:
+  `evidence/final-product/round2/s5-allowance.log` (5/5).
+- Existing authority-loss media-only and revoked-view tests:
+  `evidence/final-product/round2/authority-loss.log` (2/2).
+
+### Remaining limitations
+
+- Provider identity, real SDK/RTC/VPS credentials, actual worker publisher stream,
+  real playback, provider allowance/rights and full 15-slot provisioning remain
+  external and are not inferred from fixtures.
+- Physical 3–5 computer acceptance, installer/signing, deployment, manual CI,
+  merge/tag/release and public Stable release remain outside Round2.
+- The relay harness previously showed a local process-cleanup hang after success;
+  normal combined desktop shutdown/recovery passed, but no claim is made that
+  every Playwright cleanup path exits promptly.
+- No full historical Node/Python suite was rerun; previously accepted evidence is
+  reused as scoped evidence, not a new whole-product PASS.

@@ -90,11 +90,11 @@ export async function installRemoteStudentMedia({ipcMain,proxy,roles,privateLive
   };
   ipcMain.handle('media-frame-ack',(event,key)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized frame ACK');const p=pendingAcks.get(event.sender.id);if(p?.key===key){pendingAcks.delete(event.sender.id);p.resolve();}});
   ipcMain.handle('media-control',(event,op)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized media caller');if(op!=='state')throw Error('Teacher broadcast authorization required');return publicView(event.sender.id);});
-  let receiversPaused=false, authorityExpired=false;
+  let receiversPaused=false, authorityExpired=false, watchdogScope="";
   const timer=setInterval(()=>{
     if(authorityExpired)return;
     const age=proxy.authorityAge();
-    if(age>30000&&proxy.info().phase!=="ready"){
+    if(age>30000){
       authorityExpired=true;
       // Media heartbeat expiry alone must not revoke business authority. A
       // sustained absence of successful authenticated business commands does:
@@ -114,6 +114,11 @@ export async function installRemoteStudentMedia({ipcMain,proxy,roles,privateLive
     async apply(sender,result){
       if(result?.media){
         const view={...result.media};
+        const scope=view.broadcast ? `${view.classroom || ""}:${view.broadcast}` : "";
+        // A new authenticated broadcast is a new media lifecycle. Reset both
+        // watchdog states so a previous teacher-loss retirement cannot disable
+        // liveness enforcement for the new classroom/session.
+        if(scope && scope!==watchdogScope){watchdogScope=scope;receiversPaused=false;authorityExpired=false;}
         views.set(sender.id,view);
         try{await get(sender).apply(view);}catch(error){
           const failed={...view,state:'media-failed',receiverStatus:'media-failed',reason:error.message};

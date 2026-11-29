@@ -93,10 +93,15 @@ test("remote media watchdog preserves business authority while connected", async
   });
   t.after(() => remote.close());
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  age = 31000; phase = "ready";
+  age = 7000; phase = "ready";
   await wait(650);
   assert.equal(expired, 0, "media-only failure with healthy business authority must not revoke");
-  phase = "disconnected";
+  age = 31000; phase = "disconnected";
   await wait(650);
   assert.equal(expired, 1, "sustained business authority loss retires the session");
+  const sender = {id: 1, isDestroyed: () => false, send() {}};
+  await remote.apply(sender, {media: {state: "playing", classroom: "class", broadcast: "new-broadcast"}}).catch(() => {});
+  age = 31000; phase = "disconnected";
+  await wait(650);
+  assert.equal(expired, 2, "a new authenticated broadcast re-arms liveness enforcement");
 });
