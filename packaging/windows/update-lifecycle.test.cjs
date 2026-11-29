@@ -309,3 +309,37 @@ test("prevented quit, watchdog and failed commit return a cancelled outcome", as
   assert.equal(missing.app.quitCalled, false);
   assert.ok(missing.calls.includes("cancel"));
 });
+
+
+test("early manual refusals display one notice and missing callbacks release", async () => {
+  const previous = process.env.UUUCLASS_TEST_NO_DIALOG;
+  delete process.env.UUUCLASS_TEST_NO_DIALOG;
+  const dialog = fakeDialog();
+  const busy = createUpdateLifecycle({
+    app: fakeApp(), dialog, role: "teacher", dir: ".", canUpdate: () => false,
+  });
+  const busyResult = await busy.checkManual();
+  assert.equal(busyResult.reason, "busy");
+  assert.equal(dialog.calls.length, 1);
+  const unknown = createUpdateLifecycle({ app: fakeApp(), dialog, role: "teacher", dir: "." });
+  const unknownResult = await unknown.checkManual();
+  assert.equal(unknownResult.reason, "unknown-state");
+  assert.equal(dialog.calls.length, 2);
+
+  const released = [];
+  globalThis.__uuuclassReserveUpdate = () => ({
+    valid: async () => true, prepareQuit: async () => true, release: () => released.push("release"),
+  });
+  const app = fakeApp();
+  const missing = createUpdateLifecycle({
+    app, dialog, role: "teacher", dir: ".", canUpdate: () => true,
+    actions: { check: async () => ({ action: "restart", commitShutdown: () => true }) },
+  });
+  const result = await missing.checkManual();
+  assert.equal(result.reason, "missing-handoff");
+  assert.equal(app.quitCalled, false);
+  assert.ok(released.includes("release"));
+  delete globalThis.__uuuclassReserveUpdate;
+  if (previous === undefined) delete process.env.UUUCLASS_TEST_NO_DIALOG;
+  else process.env.UUUCLASS_TEST_NO_DIALOG = previous;
+});

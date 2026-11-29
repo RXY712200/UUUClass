@@ -81,6 +81,13 @@ function createUpdateLifecycle({
     if (resolve) resolve(decision);
   }
 
+  async function showManualNotice(notice) {
+    if (!notice || process.env.UUUCLASS_TEST_NO_DIALOG === "1") return;
+    await dialog
+      .showMessageBox({ type: "info", title: "UUUCLASS 更新", message: notice, buttons: ["确定"] })
+      .catch(() => {});
+  }
+
   function cancelAttempt(result) {
     if (result && typeof result.cancelShutdown === "function") {
       try {
@@ -95,27 +102,31 @@ function createUpdateLifecycle({
     inFlight = (async () => {
       try {
         if (manual) {
-          if (typeof canUpdate !== "function")
-            return { action: "enter", notice: refusedNotice("unknown"), reason: "unknown-state" };
+          if (typeof canUpdate !== "function") {
+            const notice = refusedNotice("unknown");
+            await showManualNotice(notice);
+            return { action: "enter", notice, reason: "unknown-state" };
+          }
           let state = null;
           try {
             state = await canUpdate();
           } catch {
             state = null;
           }
-          if (state !== true)
+          if (state !== true) {
+            const notice = refusedNotice(state === false ? "busy" : "unknown");
+            await showManualNotice(notice);
             return {
               action: "enter",
-              notice: refusedNotice(state === false ? "busy" : "unknown"),
+              notice,
               reason: state === false ? "busy" : "unknown-state",
             };
+          }
           const reserve = globalThis.__uuuclassReserveUpdate;
           if (typeof reserve !== "function") {
-            return {
-              action: "enter",
-              reason: "no-reservation",
-              notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。",
-            };
+            const notice = "无法确认可安全安装更新的课堂状态，已取消本次更新。";
+            await showManualNotice(notice);
+            return { action: "enter", reason: "no-reservation", notice };
           }
           try {
             reservation = reserve();
@@ -123,11 +134,9 @@ function createUpdateLifecycle({
             reservation = null;
           }
           if (!reservation) {
-            return {
-              action: "enter",
-              reason: "no-reservation",
-              notice: "无法确认可安全安装更新的课堂状态，已取消本次更新。",
-            };
+            const notice = "无法确认可安全安装更新的课堂状态，已取消本次更新。";
+            await showManualNotice(notice);
+            return { action: "enter", reason: "no-reservation", notice };
           }
         }
         const result = await actions.check({ manual });
@@ -140,22 +149,22 @@ function createUpdateLifecycle({
               prepared = false;
             }
             if (!prepared) {
-              if (typeof result.cancelShutdown === "function") result.cancelShutdown();
+              cancelAttempt(result);
               releaseReservation();
-              return {
-                action: "enter",
-                notice: "课堂或未保存工作尚未安全结束，已取消本次更新。",
-                reason: "shutdown-refused",
-              };
+              const notice = "课堂或未保存工作尚未安全结束，已取消本次更新。";
+              await showManualNotice(notice);
+              return { action: "enter", notice, reason: "shutdown-refused" };
             }
           }
-          if (typeof result.commitShutdown !== "function") {
+          if (
+            typeof result.commitShutdown !== "function" ||
+            typeof result.cancelShutdown !== "function"
+          ) {
             cancelAttempt(result);
-            return {
-              action: "enter",
-              notice: "更新准备不完整，已取消安装并进入当前版本。",
-              reason: "missing-handoff",
-            };
+            releaseReservation();
+            const notice = "更新准备不完整，已取消安装并进入当前版本。";
+            await showManualNotice(notice);
+            return { action: "enter", notice, reason: "missing-handoff" };
           }
           const terminal = new Promise((resolve) => {
             pending = { resolve, watchdog: null, listener: null };
@@ -174,6 +183,9 @@ function createUpdateLifecycle({
             }
             if (!committed) {
               cancelAttempt(result);
+              try {
+                if (event && typeof event.preventDefault === "function") event.preventDefault();
+              } catch {}
               finish("commit-failed");
               return;
             }
@@ -196,11 +208,7 @@ function createUpdateLifecycle({
             decision === "commit-failed"
               ? "更新安装标记写入失败，已取消安装并进入当前版本。"
               : "更新安装已取消，已进入当前版本。";
-          if (manual && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-            await dialog
-              .showMessageBox({ type: "info", title: "UUUCLASS 更新", message: notice, buttons: ["确定"] })
-              .catch(() => {});
-          }
+          await showManualNotice(notice);
           return { action: "enter", notice, reason: "shutdown-" + decision };
         }
         releaseReservation();

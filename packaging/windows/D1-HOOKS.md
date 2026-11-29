@@ -27,10 +27,12 @@ const updates = globalThis.__uuuclassUpdates; // created by entry.cjs
 submenu: [ ...existingItems, updates.menuItem() ]
 ```
 
-The controller is single-flight across startup and all manual entries. It fails
-closed when `canUpdate` is absent or false, shows truthful current/busy/error/
-update notices, and re-checks `canUpdate` immediately before the executable
-handoff. Packaging must receive the product's classroom state:
+The controller is single-flight across startup and all manual entries. Manual
+checks require the D1 reservation; the pre-handoff recheck uses
+`reservation.valid()` (the underlying idle state while the reservation is held),
+never the reservation-blind `canUpdate`, so a held reservation cannot deadlock
+its own update. Early refusals, cancellation and commit failure each show one
+truthful dismissible notice. Packaging must receive the product's state:
 
 ```js
 // Passed to the controller only if D1 constructs it early; the packaged entry
@@ -66,11 +68,14 @@ and owns the startup attempt. The installer path calls `app.quit()`, so existing
 The packaged controller exposes the same instance as `globalThis.__uuuclassUpdates`.
 D1 owns the last safe pre-handoff decision:
 
-1. `globalThis.__uuuclassCanUpdate` returns true only when no classroom is active,
-   no media/broadcast is running, and no unknown/transitional state exists.
-2. Immediately before the executable handoff the controller re-invokes that
-   function; false or an exception cancels the attempt and deletes the verified
-   package without installing.
+1. `globalThis.__uuuclassCanUpdate` is the reservation-blind pre-check: true only
+   when no classroom is active, no media/broadcast is running and no unknown
+   state exists. D1's menu may use it to enable/disable the item.
+2. `globalThis.__uuuclassReserveUpdate()` returns null or a reservation whose
+   `valid()` reports the underlying idle state while held. Before the executable
+   handoff the controller uses `valid()`; false, exception or a missing callback
+   cancels the attempt, cancels the prepared helper, releases the reservation and
+   deletes the verified package without installing.
 3. On acceptance the installer path calls `app.quit()`, so D1's ordinary
    `before-quit`/window close handlers stop relay/media, flush statistics and
    prompt for unsaved work. Do not bypass or replace those handlers.
@@ -80,7 +85,7 @@ D1 owns the last safe pre-handoff decision:
 5. If shutdown is not confirmed (quit cancelled by a dialog), the helper never
    receives the committed go signal and no install occurs; the app keeps running.
 
-Exact interface: one controller (`globalThis.__uuuclassUpdates`), one state probe
-(`globalThis.__uuuclassCanUpdate`), no second controller and no global accelerator.
+Exact interface: one controller (`globalThis.__uuuclassUpdates`), one pre-check probe
+(`globalThis.__uuuclassCanUpdate`), one reservation (`globalThis.__uuuclassReserveUpdate`), no second controller and no global accelerator.
 
 Implementation status: the packaged lifecycle acquires `__uuuclassReserveUpdate` before any manual download, calls `prepareQuit()`, writes the helper `go` only inside `will-quit` when not prevented, cancels on refusal/timeout, and manual checks fail closed without the hook. Startup uses the safe pre-product path. D1 must implement the hook exactly as above; no shared source is edited by packaging.

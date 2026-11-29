@@ -54,17 +54,24 @@ async function fixture(t) {
   return { dir, port, server };
 }
 
-function fakeApp(dir) {
-  const handlers = {};
-  return {
-    handlers,
-    quitCalled: false,
-    getVersion: () => "0.1.0",
-    getPath: () => dir,
-    once(event, handler) { handlers[event] = handler; },
-    removeListener() {},
-    quit() { this.quitCalled = true; },
-  };
+class FakeApp extends EventEmitter {
+  constructor(dir) {
+    super();
+    this.dir = dir;
+    this.quitCalled = false;
+  }
+  getVersion() { return "0.1.0"; }
+  getPath() { return this.dir; }
+  quit() { this.quitCalled = true; }
+}
+
+async function waitFor(check, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("fixture synchronization timeout");
 }
 
 function readySpawn(captured) {
@@ -84,7 +91,7 @@ function readySpawn(captured) {
 async function lifecycleFor(t, { prepareQuit = async () => true, valid = async () => true } = {}) {
   const base = await fixture(t);
   const captured = {};
-  const app = fakeApp(base.dir);
+  const app = new FakeApp(base.dir);
   const released = [];
   globalThis.__uuuclassReserveUpdate = () => ({
     valid,
@@ -114,10 +121,9 @@ async function lifecycleFor(t, { prepareQuit = async () => true, valid = async (
 test("real gate/actions/lifecycle produces a commit only at will-quit", async (t) => {
   const { lifecycle, app, captured, released } = await lifecycleFor(t);
   const pending = lifecycle.checkManual();
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  assert.ok(captured.config, "the helper was prepared through the real handoff");
+  await waitFor(() => app.listenerCount("will-quit") === 1 && captured.config);
   assert.equal(fs.existsSync(captured.config.goFile), false, "no go before the quit decision");
-  app.handlers["will-quit"]({ defaultPrevented: false });
+  app.emit("will-quit", { defaultPrevented: false });
   const result = await pending;
   assert.equal(result.action, "restart");
   assert.equal(fs.existsSync(captured.config.goFile), true);
@@ -142,5 +148,20 @@ test("a reservation whose underlying state is active refuses before handoff", as
   assert.equal(result.action, "enter");
   assert.equal(result.reason, "update refused");
   assert.equal(captured.config, undefined, "download only; no helper handoff");
+  assert.ok(released.includes("release"));
+});
+
+
+test("a prevented quit cancels the real signed-chain attempt and removes the listener", async (t) => {
+  const { lifecycle, app, captured, released } = await lifecycleFor(t);
+  const pending = lifecycle.checkManual();
+  await waitFor(() => app.listenerCount("will-quit") === 1 && captured.config);
+  app.emit("will-quit", { defaultPrevented: true });
+  const result = await pending;
+  assert.equal(result.action, "enter");
+  assert.equal(result.reason, "shutdown-cancelled");
+  assert.equal(fs.existsSync(captured.config.goFile), false);
+  assert.equal(fs.existsSync(captured.config.cancelFile), true);
+  assert.equal(app.listenerCount("will-quit"), 0);
   assert.ok(released.includes("release"));
 });
