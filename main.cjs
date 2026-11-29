@@ -1,5 +1,7 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
+const { createMaintenance } = require("./maintenance.cjs");
+const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -17,6 +19,7 @@ const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs"
 let service, gateway, transportHost, authority, studentProxy, teacherCertificatePem, joinBundleModule;
 let relayController = null;
 let diagnostics = null;
+let maintenance = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
@@ -449,6 +452,7 @@ app.whenReady().then(async () => {
     version: app.getVersion(),
   });
   diagnostics.log("info", "app", "startup", { phase: "ready" });
+  maintenance = createMaintenance({ userData: app.getPath("userData") });
   app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
     ipcMain.handle("retrieve-material", async (event, material) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
@@ -619,11 +623,14 @@ app.whenReady().then(async () => {
   // Recovered unfinished history is not live classroom/broadcast authorization.
   if(service.s.classes.at(-1) && !service.s.classes.at(-1).ended)service.act("end");
   mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:argValue("media-config")});
+  registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     const started = Date.now();
     const role=roles.get(event.sender.id);
+    if (String(op).startsWith("admin"))
+      throw Error("Maintenance operations require the owner-authorized boundary");
     const commandArgs = op === "create"
       ? { ...a, teacherVersion: app.getVersion() }
       : role === "student" ? { ...a, appVersion: app.getVersion() } : a;
@@ -635,10 +642,16 @@ app.whenReady().then(async () => {
         correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
         classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
       });
-    if (op === "end") await stopOwnedRelay();
+    if (op === "end") {
+      maintenance?.clear();
+      await stopOwnedRelay();
+    }
     if (op === "end" && result?.ok !== false)
       promptStatisticsSave(BrowserWindow.fromWebContents(event.sender)).catch(() => {});
-    if (op === "create" && result?.ok !== false) await startOwnedRelay();
+    if (op === "create" && result?.ok !== false) {
+      maintenance?.clear();
+      await startOwnedRelay();
+    }
     return mediaMain.after(role,event.sender,op,a,result);
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
@@ -678,6 +691,7 @@ app.whenReady().then(async () => {
     thumbnails.close();
     authority?.close();
     transportHost?.close();
+    maintenance?.clear();
     stopOwnedRelay();
   });
   ipcMain.handle("import-roster", async (event, bytes) => {
