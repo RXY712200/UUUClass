@@ -8,7 +8,9 @@ const OPS = new Set(["start", "demand", "renew", "retire", "status", "grantIssue
 
 function validateRequest(frame) {
   if (!frame || typeof frame !== "object" || Array.isArray(frame)) throw new Error("host frame object required");
-  if (frame.v !== VERSION) throw new Error("host protocol version required");
+  // Existing host frames omit v; treat them as v2. Any explicit different
+  // version is refused rather than silently interpreted.
+  if (frame.v !== undefined && frame.v !== VERSION) throw new Error("host protocol version required");
   if (typeof frame.request !== "string" || !frame.request || Buffer.byteLength(frame.request) > 128)
     throw new Error("bounded request id required");
   if (!OPS.has(frame.op)) throw new Error("unsupported host operation");
