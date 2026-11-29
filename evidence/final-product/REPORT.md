@@ -1,0 +1,56 @@
+# Final product candidate composition — D1/D2 unified
+
+- Branch: `integration/final-product-candidate`
+- Parents: PR28 `58d08fa2984d9426249285796d851a2bf9b67167`;
+  PR26 `39c5b2db640a86514c63203f6914e31eab50a678`
+- Merge was a clean three-way merge; no textual conflict. D1 retained shared
+  product/staging/role contract; D2 retained packaging, updater, signing/AtomGit
+  checks and dedicated workflow. Manual D1 integration: packaged-entry lock
+  ownership, actual updater menu item when `__uuuclassUpdates` exists, standalone
+  informational fallback.
+- No donor heads or main changed; no force push.
+
+## Requirement → user action → runtime evidence
+
+| Requirement | User action | Runtime evidence | Status |
+|---|---|---|---|
+| Teacher/student role launch and isolation | `teacher.cmd` / `student.cmd` | Actual Electron: teacher menu includes Settings; student excludes it; role userData isolated | Actual local proof |
+| Ordinary role About | Help → About | Actual menu item opened teacher/student About with version | Actual local proof |
+| Student local maintenance | About + hidden QUIVELD | Actual dialog; unprovisioned verifier reports unavailable; scrypt auth path exists | Actual local proof / external verifier |
+| Teacher maintenance not exposed | ordinary teacher UI | No teacher maintenance button/menu/password | Actual local proof |
+| Server profile import | Settings → 服务器配置 → choose file | Bounded main-owned chooser, preview, merge default, explicit replace, strict schema, no secrets/public refs | Source + unit tests |
+| Selected profile bootstrap | select/restart | endpoint/port/route, relay config/TLS refs applied before transport; imported frpc executable is not auto-executed | Source + tests; live VPS external |
+| Classroom create/join/local editor | normal teaching UI | Staged main/preload both roles pass; actual local GUI opens usable workbench | Actual local proof |
+| Statistics/save/dirty close | end class/window close | Statistics prompt path retained; student dirty close dialog retained; update prepareQuit currently refuses/dirty prompt is not fully integrated | Partial local |
+| Update check | Help → Check Updates | Standalone app truthful no-controller notice; packaged entry creates one D2 lifecycle and D1 menu uses it | Standalone actual; packaged fixture |
+| Update reservation | manual packaged update | Held after successful prepare until terminal release; failed/cancel releases; teacher create/student join/import-join blocked | Unit tests |
+| Signing/AtomGit/stream bounds | packaged update | D2 donor retained; 27 focused updater tests | Offline fixture |
+| Live RTC/media | broadcast | Formal backend remains fail-closed; no provider adapter implemented | External/provider gate |
+
+## Verification gate
+
+- D1 focused `server-profiles + update-hooks + composition`: 12/12.
+- D2 updater `update-lifecycle + update-gate + entry + integration`: 27/27.
+- Actual staged both-role main/preload: 1/1.
+- Python S5: 38 discovered, 36 passed, 2 platform skips.
+- S6 policy: 4/4.
+- JS grants/allowance: 24/24.
+- Raw logs: `evidence/final-product/`.
+
+## Conflicts / reservations
+
+No merge conflict. Existing D2 evidence logs contain trailing whitespace and were
+preserved verbatim rather than rewritten.
+
+Remaining concrete defects/limits:
+- Packaged update runtime was not executed; UI/helper/state transitions are
+  fixture-tested only. No installer build/run or signed update.
+- Dirty editor Save/Don't Save/Cancel is implemented for normal close, not fully
+  integrated into update handoff; a dirty editor should block or be saved before
+  update preparation.
+- Student local maintenance verifier is not provisioned; no local mutation
+  operations are granted.
+- Formal live media adapter/provider issuance/removal, VPS endpoint/trust,
+  AppId/provider pool, allowance and rights remain external.
+- Imported `frpcPath` is stored/displayed as a protected reference but not
+  auto-executed; operator must explicitly supply/verify the executable via CLI.
