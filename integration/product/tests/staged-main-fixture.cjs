@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {EventEmitter}=require('node:events'),Module=require('node:module');
 const application=process.argv[2],role=process.argv[3],data=process.argv[4];process.chdir(application);
-process.argv=[process.execPath,path.join(application,'main.cjs'),'--no-transport',...(role==='student'?['--role=student']:[])];
+process.argv=[process.execPath,path.join(application,'main.cjs'),...((process.env.UUUCLASS_STAGE_TRANSPORT==='1')?[]:['--no-transport']),...(role==='student'?['--role=student']:[])];
 const handlers=new Map(),listeners=new Map(),windows=[],intervals=[],preloads=[];
 let activeWindow,dialogMode='cancel',prevented=false;
 const app=new EventEmitter();Object.assign(app,{requestSingleInstanceLock:()=>true,whenReady:()=>Promise.resolve(),getPath:()=>data,getVersion:()=> '0.1.0',quit:()=>{}});
@@ -24,8 +24,9 @@ require(path.join(application,'main.cjs'));
  const end=Date.now()+5000;while(!windows.length&&Date.now()<end)await new Promise(r=>setTimeout(r,10));assert.ok(windows.length,'staged main reached role window');
  require(path.join(application,'preload.cjs'));const api=preloads[0];activeWindow=windows[0];
  for(const channel of ['command','app-version','local-open','local-save','local-save-as','local-discard','retrieve-material','apply-window-policy','media-control'])assert.ok(handlers.has(channel),channel);
- for(const key of ['media','appVersion','openLocalSource','saveLocalSource','readLocalImage','retrieveMaterial','applyWindowPolicy'])assert.equal(typeof api[key],'function',key);
- assert.equal(await api.appVersion(),'0.1.0');
+ if(role==='teacher')for(const channel of ['server-profiles-status','server-profiles-save','server-profiles-select','server-profiles-delete','server-profiles-check','server-profiles-export','server-profiles-import'])assert.ok(handlers.has(channel),channel);
+ for(const key of ['media','appVersion','openLocalSource','saveLocalSource','readLocalImage','retrieveMaterial','applyWindowPolicy','serverProfilesStatus','saveServerProfile','selectServerProfile','deleteServerProfile','checkServerProfile','exportServerProfiles','importServerProfiles'])assert.equal(typeof api[key],'function',key);
+ assert.equal(await api.appVersion(),'0.1.0');const profileStatus=(role==='teacher')?await api.serverProfilesStatus():{selectedId:'',readiness:{ready:false}};
  if(role==='teacher'){
    const teacher=activeWindow;const created=await api.act('create',{title:'D1 staged closure'});assert.equal(created.classes.at(-1).teacherVersion,'0.1.0');
    assert.equal((await api.media('state')).state,'stopped');await assert.rejects(api.media('start',{sourceToken:'missing'}),/not provisioned/);
@@ -44,5 +45,5 @@ require(path.join(application,'main.cjs'));
    assert.equal((await api.media('state')).mode,'no-room');await assert.rejects(api.media('start',{}),/Teacher/);
    assert.equal(await api.readLocalImage(),null);
  }
- console.log(JSON.stringify({ok:true,role,actualStagedMain:true,actualPreload:true,dynamicImportClosure:true,electronAPI:'fixture-not-GUI',handlers:[...handlers.keys()],rendererScriptsParsed:true,intervals:intervals.length}));process.exit(0);
+ console.log(JSON.stringify({ok:true,role,actualStagedMain:true,profileSelectedId:profileStatus.selectedId,profileReady:profileStatus.readiness.ready,actualPreload:true,dynamicImportClosure:true,electronAPI:'fixture-not-GUI',handlers:[...handlers.keys()],rendererScriptsParsed:true,intervals:intervals.length}));process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1);});

@@ -29,6 +29,8 @@ test("both feature scripts and staged modules are present", () => {
     "maintenance.cjs",
     "maintenance-ipc.cjs",
     "maintenance-payload.js",
+    "server-profiles.cjs",
+    "server-profile-ipc.cjs",
   ])
     assert.ok(build.includes(`"${module}"`), `missing staged module ${module}`);
 });
@@ -39,6 +41,8 @@ test("the preload exposes both accepted APIs", () => {
     "readLocalImage",
     "applyWindowPolicy",
     "appVersion",
+    "serverProfilesStatus",
+    "saveServerProfile",
     "openLocalSource",
     "saveLocalSource",
     "saveLocalSourceAs",
@@ -67,6 +71,10 @@ test("each feature IPC handler is registered exactly once", () => {
   const ipc = read("maintenance-ipc.cjs");
   for (const channel of ["maintenance-status", "maintenance-toggle", "maintenance-correct"])
     assert.ok(ipc.includes(channel), `missing maintenance IPC ${channel}`);
+  assert.ok(main.includes("registerServerProfileIpc"));
+  const profileIpc = read("server-profile-ipc.cjs");
+  for (const channel of ["server-profiles-status", "server-profiles-save", "server-profiles-select", "server-profiles-check", "server-profiles-export", "server-profiles-import"])
+    assert.ok(profileIpc.includes(channel), `missing profile IPC ${channel}`);
 });
 
 test("the combined teacher menu keeps both the statistics entry and its exact labels", () => {
@@ -75,7 +83,7 @@ test("the combined teacher menu keeps both the statistics entry and its exact la
   assert.ok(labels.includes("统计"), "statistics menu missing");
   const smoke = read("desktop-recovery-smoke.cjs");
   assert.ok(
-    smoke.includes('["课堂", "编辑", "查看", "诊断", "统计", "窗口"]'),
+    smoke.includes('["课堂", "编辑", "查看", "设置", "诊断", "统计", "窗口"]'),
     "desktop menu expectation out of date",
   );
 });

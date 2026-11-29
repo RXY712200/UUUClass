@@ -31,6 +31,10 @@ not actual RTC/provider, installer, GUI or real-device acceptance.
 | Media authority vs teaching, no-room default | PASS existing focused | media session 4/4; live grants 21/21 |
 | Frozen grant contract/gating/staging | PASS | grants 21/21; staging closure |
 | Maintenance and media import closure staged | PASS | `stageApplication` 9 required paths + composition |
+| Teacher server profiles: CRUD/select/import/export, role-local persistence, active-class switch refusal, restart status | PASS | `server-profiles.test.cjs` 3/3; Settings menu/dialog source |
+| Formal Volcengine + operator VPS profile contract and no live fallback | PASS configuration only; live unavailable | readiness false, no media config invented |
+| Experimental self-hosted scaffold | LABELED UNAVAILABLE | explicit Chinese notice; no backend/receiver/cascade |
+| Actual staged main/preload selected-profile startup | PASS fixture (not GUI) | `profile-staging.test.mjs` 1/1 |
 
 ## Verification run
 
@@ -39,6 +43,9 @@ not actual RTC/provider, installer, GUI or real-device acceptance.
 - `d3-business-lifecycle.test.mjs`: 1/1 (actual TLS authority/transport, two students)
 - `integration/media/readiness-tests/grants.test.mjs`: 21/21
 - `integration/media/tests/session.test.mjs`: 4/4
+- `server-profiles.test.cjs`: 3/3
+- `integration/product/tests/profile-staging.test.mjs`: 1/1
+- `integration/product/tests/staging.test.mjs`: teacher + student staged roles
 - `stageApplication` temp closure: all required main/preload/maintenance/media/grant
   modules present.
 - Raw focused logs are in the imported donor evidence plus the tests above; no
