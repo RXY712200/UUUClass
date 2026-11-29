@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMoni
 const { createDiagnostics } = require("./diagnostics.cjs");
 const { createMaintenance } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
-const { loadStore, storePath } = require("./server-profiles.cjs");
+const { loadStore, storePath, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
@@ -49,8 +49,8 @@ const transportHostName =
   argValue("transport-host", "UUUCLASS_TRANSPORT_HOST") || "127.0.0.1";
 const tlsCertPath = argValue("tls-cert", "UUUCLASS_TLS_CERT");
 const tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
-const publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
-const transportRoute = argValue("route", "UUUCLASS_ROUTE");
+let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
+let transportRoute = argValue("route", "UUUCLASS_ROUTE");
 const relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
 const frpcPath = argValue("frpc", "UUUCLASS_FRPC");
 const statsPrompted = createPromptBookkeeper();
@@ -593,6 +593,14 @@ app.whenReady().then(async () => {
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
   maintenance.bindClassroom(service);
   gateway = new (require("./gateway.cjs").Gateway)(service);
+  serverProfileStoreFile = storePath(app.getPath("userData"));
+  const profileStore = loadStore(serverProfileStoreFile);
+  serverProfileStartup = profileStore.profiles.find((profile) => profile.id === profileStore.selectedId) || null;
+  if (serverProfileStartup?.mode === "volcengine-vps") {
+    const routed = startupRouting(serverProfileStartup, { endpoint: publicEndpoint, route: transportRoute });
+    publicEndpoint = routed.endpoint;
+    transportRoute = routed.route;
+  }
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");
   const { createJoinBundle, parseJoinBundle } = await import(
@@ -633,10 +641,8 @@ app.whenReady().then(async () => {
   await startOwnedRelay();
   // Recovered unfinished history is not live classroom/broadcast authorization.
   if(service.s.classes.at(-1) && !service.s.classes.at(-1).ended)service.act("end");
-  serverProfileStoreFile = storePath(app.getPath("userData"));
-  const profileStore = loadStore(serverProfileStoreFile);
-  serverProfileStartup = profileStore.profiles.find((profile) => profile.id === profileStore.selectedId) || null;
-  // The selected profile is loaded for the teacher session and status/UI.
+  // The selected profile was loaded before transport bootstrap; media remains
+  // fail-closed until an actual backend is provisioned.
   // No live media configuration is invented for an unavailable backend.
   const mediaConfigPath = argValue("media-config");
   mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath});

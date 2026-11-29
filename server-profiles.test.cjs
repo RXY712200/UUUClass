@@ -5,7 +5,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
-const { storePath, validateProfile, loadStore, saveStore, publicExport, readiness, EXPERIMENTAL } = require("./server-profiles.cjs");
+const { storePath, validateProfile, loadStore, saveStore, publicExport, readiness, EXPERIMENTAL, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
 
 test("server profiles persist safely, reject secrets and mark backends unavailable", () => {
@@ -64,4 +64,14 @@ test("profile export/import is explicit, secret-free and bounded", () => {
     assert.equal(imported.profiles.length, 1);
     assert.equal(imported.selectedId, "");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("distinct selected profiles produce distinct endpoint and route without CLI override", () => {
+  const a = validateProfile({ name: "A", mode: "volcengine-vps", endpoint: "https://a.example.test", port: 7443, route: "route-a" });
+  const b = validateProfile({ name: "B", mode: "volcengine-vps", endpoint: "https://b.example.test", port: 8443, route: "route-b" });
+  assert.deepEqual(startupRouting(a), { endpoint: "https://a.example.test:7443", route: "route-a" });
+  assert.deepEqual(startupRouting(b), { endpoint: "https://b.example.test:8443", route: "route-b" });
+  assert.deepEqual(startupRouting(a, { endpoint: "https://cli.example.test", route: "cli" }), { endpoint: "https://cli.example.test", route: "cli" });
+  const experimental = validateProfile({ name: "E", mode: "self-hosted-experimental", endpoint: "https://e.example.test" });
+  assert.deepEqual(startupRouting(experimental), { endpoint: "", route: "" });
 });

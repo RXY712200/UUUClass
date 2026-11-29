@@ -1,0 +1,9 @@
+test_break_then_prompt_yes_is_fresh_after_confirmed_stop_and_recovery (__main__.Policy.test_break_then_prompt_yes_is_fresh_after_confirmed_stop_and_recovery) ... ok
+test_no_safe_app_hard_stops_broadcast_without_new_worker (__main__.Policy.test_no_safe_app_hard_stops_broadcast_without_new_worker) ... ok
+test_provider_unknown_or_hard_exhaustion_fences_without_prompt (__main__.Policy.test_provider_unknown_or_hard_exhaustion_fences_without_prompt) ... ok
+test_unknown_stays_stopped_quota_never_waits_for_prompt (__main__.Policy.test_unknown_stays_stopped_quota_never_waits_for_prompt) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.580s
+
+OK

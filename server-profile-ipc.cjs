@@ -29,6 +29,8 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
     "server-profiles-save"(event, input) {
       teacher(event);
       const profile = validateProfile(input);
+      if (activeClassroom() && profile.id === store.selectedId)
+        throw Error("请先结束当前课堂，再修改当前选中的服务器配置");
       const existing = store.profiles.findIndex((p) => p.id === profile.id);
       if (existing >= 0) store.profiles[existing] = profile;
       else store.profiles.push(profile);
@@ -59,6 +61,7 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
     "server-profiles-export"(event) { teacher(event); return publicExport(store); },
     "server-profiles-import"(event, value, confirmed) {
       teacher(event);
+      if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
       if (confirmed !== true) throw Error("请确认导入内容可信");
       let parsed;
       try { parsed = JSON.parse(value); } catch { throw Error("Server profile bundle is not JSON"); }

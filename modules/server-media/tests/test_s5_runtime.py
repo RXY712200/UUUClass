@@ -160,6 +160,9 @@ class SchedulerTests(unittest.TestCase):
         self.advance(29);self.assertFalse(self.s.workers)
         self.advance(10);self.assertTrue(self.s.workers)
     def test_partial_yes_release_requires_confirmed_subscription_stop(self):
+        # Historical non-product compatibility mode; controller always selects
+        # break-before-make. Current policy is covered in s6_policy/closure tests.
+        self.s.break_before_make=False
         # Capacity2 permits a partial response on the same worker.
         self.s.config.apps['a']['capacity']=2
         self.demand('v');self.demand('v2');self.advance(15)

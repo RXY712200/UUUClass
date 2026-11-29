@@ -1,0 +1,60 @@
+# S.5/S.6/B.4/D.1 server-product closure — evidence
+
+Status: complete feasible source composition and offline verification. Not a
+live RTC/provider, Linux process, installer or real-device acceptance.
+
+## Provenance
+
+- Branch: `integration/server-product-closure`
+- Base: frozen PR25 `77622c7abce773cb34fc38bc230c6372a72a7cd7`
+- Donor PR27 `73697125e511de02dbf5f7e76d3cebeab74e5ed8`
+- Common S5 donor PR23 `ad08a8f412be090b458996de502dd653e8836297`
+- Donor histories preserved; no existing PR merged/closed.
+
+## Implemented
+
+- Selected formal `volcengine-vps` profile is loaded before business transport
+  startup; if no CLI override, its bare HTTPS endpoint/port and route become the
+  teacher business endpoint/route. Explicit CLI values retain precedence.
+  Experimental self-hosted profile never drives the business route.
+- Profile schema is strict/bounded and rejects unknown fields, URL credentials,
+  query/fragment/path, secret-bearing fields and malformed AppId identifiers.
+  Profiles are role-userData local, atomic, teacher-only IPC; exports are public
+  only. Active-class edit of the selected profile, import, delete and switch are
+  refused. No original-owner defaults or silent fallback.
+- Formal backend remains fail-closed/unavailable in this offline candidate; local
+  teaching is preserved, and no no-room/media config is invented as live.
+- Experimental self-hosted mode remains clearly labeled unavailable; no backend,
+  receiver or cascade was added.
+- PR27 S5 durable allowance/ledger, scheduler/runtime/controller, server agent
+  and grant seam retained. Live provider remains disabled; no token/secret.
+- Existing media/grant/gating/receiver boundaries and maintenance/window/version/
+  image/teaching/statistics behavior preserved.
+
+## Focused verification
+
+| Suite | Result |
+|---|---|
+| Python S5 lifecycle (`test_s5*.py`) | 38 discovered, 36 passed, 2 platform skips, 0 failures |
+| S6 policy | 4/4 |
+| JS grants + s5 allowance seam | 24/24 |
+| Server profiles | 4/4 |
+| Actual staged teacher selected-profile startup | 1/1 |
+| Actual staged both-role main/preload | 1/1 |
+| Composition/menu/preload/staging | 5/5 |
+| D3 business lifecycle | 1/1 |
+| Maintenance lifecycle/statistics | 7/7 |
+| Media session/no-room | 4/4 |
+
+Raw logs in this directory. Prior accepted native Linux evidence and PR27 raw
+logs remain preserved; no native rebuild.
+
+## Remaining genuine gates
+
+Actual Volcengine account/AppIds, official issuer/token/removal permissions,
+key custody, allowance/expiry/overage policy, normal class duration and provider
+settlement; selected profile's real media-server adapter and secret provisioning
+(not in repo); actual Linux exact-head process/controller run; provider delivery/
+receiver and real native playback; Windows GUI/installer and real classroom trial.
+No VPS, provider call, token generation, paid service, deployment, packaging edit,
+manual CI, merge, tag or release.
