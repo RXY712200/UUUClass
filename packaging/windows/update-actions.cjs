@@ -80,6 +80,9 @@ function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
         allowedHosts,
         trustedPublicKeyPem: publicKeyPem,
         manual,
+        allowInsecureHttp:
+          process.env.UUUCLASS_TEST_UPDATE_HTTP === "1" &&
+          /^http:\/\/(127\.0\.0\.1|localhost)([:/]|$)/.test(feedUrl),
         tempDir: app.getPath("temp"),
         applyUpdate: install,
       });

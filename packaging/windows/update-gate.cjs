@@ -50,9 +50,15 @@ function verifyManifest(manifest, signatureBase64, publicKeyPem) {
   }
 }
 
-function httpsAllowed(url, allowedHosts) {
+function httpsAllowed(url, allowedHosts, allowInsecureHttp) {
   try {
     const u = new URL(url);
+    if (allowInsecureHttp === true)
+      return (
+        allowedHosts.includes(u.hostname) &&
+        ((u.protocol === "https:") ||
+          (u.protocol === "http:" && ["127.0.0.1", "localhost"].includes(u.hostname)))
+      );
     return u.protocol === "https:" && allowedHosts.includes(u.hostname);
   } catch {
     return false;
@@ -149,6 +155,7 @@ async function runStartupGate(options) {
     metadataTimeoutMs = 8000,
     transferTimeoutMs = 120000,
     maxMirrors = 3,
+    allowInsecureHttp = false,
     tempDir = os.tmpdir(),
   } = options || {};
   const local = parseSemver(currentVersion);
@@ -156,7 +163,7 @@ async function runStartupGate(options) {
     throw new Error("invalid local gate input");
   if (typeof fetchImpl !== "function" || typeof trustedPublicKeyPem !== "string")
     return safeNotice("missing update transport/trust", manual);
-  if (!httpsAllowed(metadataUrl, allowedHosts || []))
+  if (!httpsAllowed(metadataUrl, allowedHosts || [], allowInsecureHttp))
     return safeNotice("metadata origin not allowed", manual);
 
   let metadata;
@@ -181,7 +188,7 @@ async function runStartupGate(options) {
     const candidates = (
       Array.isArray(manifest.mirrors) && manifest.mirrors.length ? manifest.mirrors : [manifest.url]
     ).slice(0, Math.max(1, maxMirrors));
-    if (!candidates.length || candidates.some((u) => !httpsAllowed(u, allowedHosts || [])))
+    if (!candidates.length || candidates.some((u) => !httpsAllowed(u, allowedHosts || [], allowInsecureHttp)))
       return safeNotice("artifact origin not allowed", manual);
 
     const cmp = compareSemver(currentVersion, metadata.version);

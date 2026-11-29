@@ -17,7 +17,8 @@ const arg = (name, fallback) => {
 const dir = path.resolve(arg("dir", fs.mkdtempSync(path.join(os.tmpdir(), "uuu-gate-e2e-"))));
 const certPath = arg("cert", path.join(dir, "cert.pem"));
 const keyPath = arg("key", path.join(dir, "key.pem"));
-if (!fs.existsSync(certPath) || !fs.existsSync(keyPath)) throw new Error("cert/key missing");
+const useHttp = process.argv.includes("--http");
+if (!useHttp && (!fs.existsSync(certPath) || !fs.existsSync(keyPath))) throw new Error("cert/key missing");
 
 const artifact = crypto.randomBytes(2 * 1024 * 1024);
 fs.writeFileSync(path.join(dir, "artifact.bin"), artifact);
@@ -29,7 +30,7 @@ const made = spawnSync(process.execPath, [
   "--artifact", path.join(dir, "artifact.bin"),
   "--version", "0.1.1",
   "--role", "teacher",
-  "--url", `https://127.0.0.1:${port}/artifact.bin`,
+  "--url", `${useHttp ? "http" : "https"}://127.0.0.1:${port}/artifact.bin`,
   "--mirror", `https://127.0.0.1:${port}/missing.bin`,
   "--out", manifestPath,
   "--public-key-out", publicKeyPath,
@@ -37,13 +38,9 @@ const made = spawnSync(process.execPath, [
 ], { encoding: "utf8" });
 if (made.status !== 0) throw new Error(made.stderr || "manifest failed");
 
-const server = spawn(process.execPath, [
-  "packaging/windows/test-update-server.cjs",
-  "--cert", certPath,
-  "--key", keyPath,
-  "--dir", dir,
-  "--port", String(port),
-], { stdio: ["ignore", "pipe", "inherit"] });
+const serverArgs = ["packaging/windows/test-update-server.cjs", "--dir", dir, "--port", String(port)];
+if (!useHttp) serverArgs.push("--cert", certPath, "--key", keyPath);
+const server = spawn(process.execPath, serverArgs, { stdio: ["ignore", "pipe", "inherit"] });
 
 (async () => {
   await new Promise((resolve, reject) => {
@@ -59,7 +56,8 @@ const server = spawn(process.execPath, [
     currentVersion: "0.1.0",
     role: "teacher",
     arch: "x64",
-    metadataUrl: `https://127.0.0.1:${port}/latest.json`,
+    metadataUrl: `${useHttp ? "http" : "https"}://127.0.0.1:${port}/latest.json`,
+    allowInsecureHttp: useHttp,
     allowedHosts: ["127.0.0.1"],
     trustedPublicKeyPem: fs.readFileSync(publicKeyPath, "utf8"),
     metadataTimeoutMs: 3000,
