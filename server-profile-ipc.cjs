@@ -79,11 +79,20 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       return { profiles: profiles.map((profile) => ({ ...profile, trust: profile.trust ? "configured" : "" })), selectedId, bytes: stat.size };
     },
     "server-profiles-cancel"(event) { teacher(event); pendingFile = null; return true; },
-    "server-profiles-confirm"(event) {
+    "server-profiles-confirm"(event, replace) {
       teacher(event);
       if (activeClassroom()) throw Error("请先结束当前课堂，再导入服务器配置");
       if (!pendingFile) throw Error("No configuration file selected");
-      store = saveStore(storeFile, pendingFile);
+      let next = pendingFile;
+      if (replace !== true) {
+        const merged = [...store.profiles];
+        for (const profile of pendingFile.profiles) {
+          const index = merged.findIndex((item) => item.id === profile.id);
+          if (index >= 0) merged[index] = profile; else merged.push(profile);
+        }
+        next = { schema: pendingFile.schema, selectedId: pendingFile.selectedId || store.selectedId, profiles: merged };
+      }
+      store = saveStore(storeFile, next);
       pendingFile = null;
       dirty = true;
       return status();

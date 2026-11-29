@@ -1,0 +1,7 @@
+﻿{
+  "private": true,
+  "description": "Packaging-only tooling; not a runtime dependency",
+  "devDependencies": {
+    "electron-builder": "26.0.12"
+  }
+}

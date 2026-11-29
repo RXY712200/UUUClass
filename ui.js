@@ -564,6 +564,7 @@ async function openServerProfileDialog() {
       } catch (error) { status.textContent = error.message; }
     };
     const trustCheck = document.createElement("input"); trustCheck.type = "checkbox"; trustCheck.id = "serverProfileTrust";
+    const replaceCheck = document.createElement("input"); replaceCheck.type = "checkbox"; replaceCheck.id = "serverProfileReplace";
     const importButton = document.createElement("button"); importButton.textContent = "确认导入已选文件";
     const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => serverProfileDialog.close();
     let current = null;
@@ -603,11 +604,11 @@ async function openServerProfileDialog() {
       try {
         if (!pendingPreview) throw Error("请先选择教师配置文件");
         if (!trustCheck.checked) throw Error("请确认导入内容可信");
-        await classroom.confirmServerProfileFile();
+        await classroom.confirmServerProfileFile(replaceCheck.checked);
         pendingPreview = null; importBox.value = ""; await refresh();
       } catch (error) { status.textContent = error.message; }
     };
-    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, trust, relayConfig, frpc, tlsCert, tlsKey, save, select, remove, check, exportButton, chooseFile, importBox, trustCheck, "我确认导入内容可信", importButton, close);
+    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, trust, relayConfig, frpc, tlsCert, tlsKey, save, select, remove, check, exportButton, chooseFile, importBox, trustCheck, "我确认导入内容可信", replaceCheck, "替换现有配置（默认合并）", importButton, close);
     document.body.append(serverProfileDialog);
   }
   serverProfileDialog.showModal();

@@ -28,7 +28,7 @@ contextBridge.exposeInMainWorld("classroom", {
   exportServerProfiles: () => ipcRenderer.invoke("server-profiles-export"),
   importServerProfiles: (value, confirmed) => ipcRenderer.invoke("server-profiles-import", value, confirmed),
   chooseServerProfileFile: () => ipcRenderer.invoke("server-profiles-choose"),
-  confirmServerProfileFile: () => ipcRenderer.invoke("server-profiles-confirm"),
+  confirmServerProfileFile: (replace) => ipcRenderer.invoke("server-profiles-confirm", replace === true),
   cancelServerProfileFile: () => ipcRenderer.invoke("server-profiles-cancel"),
   joinBundle: () => ipcRenderer.invoke("join-bundle"),
   exportJoin: () => ipcRenderer.invoke("export-join"),

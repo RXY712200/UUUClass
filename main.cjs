@@ -28,7 +28,7 @@ let serverProfileStartup = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!process.env.UUUCLASS_PACKAGED_ENTRY && !app.requestSingleInstanceLock()) app.quit();
 const argv = process.argv.slice(1);
 function argValue(name, envName) {
   const prefix = `--${name}=`;
@@ -313,7 +313,11 @@ function open(role) {
       label: "帮助",
       submenu: [
         { label: "关于 UUUCLASS", click: () => panel("about") },
-        { label: "检查更新…", click: () => dialog.showMessageBox({ type: "info", title: "检查更新", message: "当前本地候选未安装更新控制器。请使用 D2 构建的已签名正式包检查更新。" }) },
+        (() => {
+          const updater = globalThis.__uuuclassUpdates;
+          if (updater && typeof updater.menuItem === "function") return updater.menuItem();
+          return { label: "检查更新…", click: () => dialog.showMessageBox({ type: "info", title: "检查更新", message: "当前本地通用应用未安装更新控制器。" }) };
+        })(),
       ],
     },
     {
@@ -642,7 +646,6 @@ app.whenReady().then(async () => {
     publicEndpoint = routed.endpoint;
     transportRoute = routed.route;
     if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
-    if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
     if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
     if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
   }

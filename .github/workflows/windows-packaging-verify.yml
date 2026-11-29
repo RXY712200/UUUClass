@@ -1,0 +1,313 @@
+name: Windows packaging verification (teacher and student, manual)
+
+# Manual dispatch only. No push may start an installer job.
+# Requires separate owner authorization for one bounded run on the final
+# composed candidate. Builds both role installers, installs the current version,
+# launches and seeds isolated data, serves a disposable signed feed, applies the
+# full-package update, and verifies the distinct relaunched window, version and
+# preserved data for each role.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Installed version
+        required: false
+        default: "0.1.0"
+      target_version:
+        description: Full-package update target
+        required: false
+        default: "0.1.1"
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [teacher, student]
+    runs-on: windows-latest
+    timeout-minutes: 50
+    env:
+      UUUCLASS_TEST_NO_DIALOG: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install application dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install Electron runtime
+        run: node node_modules/electron/install.js
+
+      - name: Install packaging tooling
+        run: npm ci --no-audit --no-fund --prefix packaging/windows/tooling
+
+      - name: Install packaging Electron runtime
+        run: node packaging/windows/tooling/node_modules/electron/install.js
+
+      - name: Updater unit tests
+        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs packaging/windows/update-lifecycle.test.cjs packaging/windows/entry.test.cjs packaging/windows/version-pointer.test.cjs packaging/windows/pointer-mode.test.cjs
+
+      - name: Staging closure (canonical build-demo stageApplication)
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $env:UUUCLASS_ROLE = "${{ matrix.role }}"
+          $env:UUUCLASS_VERSION = "${{ inputs.version }}"
+          ./packaging/windows/build-installer.ps1 -Role ${{ matrix.role }} -Version "${{ inputs.version }}" -StageOnly
+          if ($LASTEXITCODE -ne 0) { throw "staging failed" }
+          node packaging/windows/staging-check.cjs
+          if ($LASTEXITCODE -ne 0) { throw "staging closure check failed" }
+
+      - name: Build current ${{ matrix.role }} installer
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./packaging/windows/build-installer.ps1 -Role ${{ matrix.role }} -Version "${{ inputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "current installer build failed" }
+
+      - name: Install current version into an isolated directory
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $role = "${{ matrix.role }}"
+          $installer = (Get-ChildItem dist/windows/*${{ inputs.version }}*$role*.exe | Select-Object -First 1).FullName
+          New-Item -ItemType Directory -Force -Path "C:\uuu-verify\$role\app dir", "C:\uuu-verify\$role\user data" | Out-Null
+          $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\uuu-verify\$role\app dir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "initial installer exited $($install.ExitCode)" }
+          Write-Output "initial-installer-exit=$($install.ExitCode)"
+          $exe = "C:\uuu-verify\$role\app dir\UUUCLASS-$(if ($role -eq 'teacher') { 'Teacher' } else { 'Student' }).exe"
+          if (-not (Test-Path $exe)) { throw "install did not place the $role application" }
+
+      - name: Launch installed application and seed synthetic data
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $role = "${{ matrix.role }}"
+          $userData = "C:\uuu-verify\$role\user data"
+          $exe = "C:\uuu-verify\$role\app dir\UUUCLASS-$(if ($role -eq 'teacher') { 'Teacher' } else { 'Student' }).exe"
+          if ($role -eq "teacher") {
+            node packaging/windows/seed-teaching-record.cjs --file "$userData\classroom.json" --expected-out "C:\uuu-verify\$role\expected.json"
+            if ($LASTEXITCODE -ne 0) { throw "seeding the synthetic teaching record failed" }
+          }
+          @{ marker = "uuuclass-verify"; role = $role } | ConvertTo-Json |
+            Set-Content -Path "$userData\verify-marker.json" -Encoding utf8
+          if ($role -eq "teacher") {
+            '{"schema":"uuuclass.server-profile/1","profiles":[],"selected":""}' |
+              Set-Content -Path "$userData\server-profiles.json" -Encoding utf8
+          }
+          $proc = Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="' + $userData + '"') -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          $window = ""
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+            $proc.Refresh()
+            if ($proc.HasExited) { throw "$role application exited during launch: $($proc.ExitCode)" }
+            $window = (Get-Process -Id $proc.Id).MainWindowTitle
+            if ($window) { break }
+          }
+          if (-not $window) { throw "$role application did not create a window" }
+          Write-Output "window-title=$window"
+          $diag = "$userData\logs\diagnostics.log"
+          if (-not (Test-Path $diag)) { throw "no app diagnostics log after launch" }
+          if (-not (Select-String -Path $diag -Pattern ('"role":"' + $role + '"') -Quiet)) { throw "diagnostics role mismatch" }
+          if (-not (Select-String -Path $diag -Pattern ('"version":"' + "${{ inputs.version }}" + '"') -Quiet)) { throw "diagnostics version mismatch" }
+          Stop-Process -Id $proc.Id -Force
+          Start-Sleep -Seconds 2
+
+      - name: Build target installer and signed test feed
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $role = "${{ matrix.role }}"
+          $port = if ($role -eq "teacher") { 8443 } else { 8444 }
+          ./packaging/windows/build-installer.ps1 -Role $role -Version "${{ inputs.target_version }}"
+          if ($LASTEXITCODE -ne 0) { throw "target installer build failed" }
+          $feed = "C:\uuu-verify\$role\feed"
+          New-Item -ItemType Directory -Force -Path $feed, "$feed\v${{ inputs.target_version }}\attach_files" | Out-Null
+          $artifact = (Get-ChildItem dist/windows/*${{ inputs.target_version }}*$role*.exe | Select-Object -First 1).FullName
+          $exeName = "UUUCLASS-${{ inputs.target_version }}-$role-x64.exe"
+          $url = "http://127.0.0.1:$port/v${{ inputs.target_version }}/attach_files/$exeName/download"
+          $manifestPath = "$feed\v${{ inputs.target_version }}\attach_files\UUUCLASS-${{ inputs.target_version }}-$role-x64.manifest.json"
+          node packaging/windows/make-test-manifest.cjs --artifact $artifact --version "${{ inputs.target_version }}" --role $role --url $url --artifact-name $exeName --out $manifestPath --public-key-out "$feed\public.pem" --private-key "$feed\key.pem"
+          if ($LASTEXITCODE -ne 0) { throw "test manifest generation failed" }
+          "${{ inputs.target_version }}" | Set-Content -Path "$feed\version.txt" -Encoding ascii -NoNewline
+          Write-Output "feed-prepared role=$role pointer=$((Get-Content "$feed\version.txt" -Raw).Trim())"
+
+      - name: Full-package update, relaunch and data preservation
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $role = "${{ matrix.role }}"
+          $port = if ($role -eq "teacher") { 8443 } else { 8444 }
+          $exe = "C:\uuu-verify\$role\app dir\UUUCLASS-$(if ($role -eq 'teacher') { 'Teacher' } else { 'Student' }).exe"
+          $userData = "C:\uuu-verify\$role\user data"
+          $feed = "C:\uuu-verify\$role\feed"
+          $server = Start-Process -FilePath node -ArgumentList @("packaging/windows/update-feed-server.cjs", "--dir", $feed, "--port", "$port") -PassThru -RedirectStandardOutput "$feed\server.log"
+          $server.Id | Set-Content "C:\uuu-verify\$role\server.pid"
+          try {
+            Start-Sleep -Seconds 3
+            $code = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/version.txt")
+            Write-Output "pointer-http=$code"
+            if ($code -ne "200") { throw "version pointer not reachable before launch (http $code)" }
+            $env:UUUCLASS_UPDATE_VERSION_POINTER = "http://127.0.0.1:$port/version.txt"
+            $env:UUUCLASS_TEST_ATOMGIT_BASE = "http://127.0.0.1:$port"
+            $env:UUUCLASS_UPDATE_HOSTS = "127.0.0.1"
+            $env:UUUCLASS_UPDATE_PUBLIC_KEY = Get-Content "$feed\public.pem" -Raw
+            $env:UUUCLASS_TEST_UPDATE_HTTP = "1"
+            Remove-Item "$userData\Singleton*" -Force -ErrorAction SilentlyContinue
+            $updateStart = Get-Date
+            $proc = Start-Process -FilePath $exe -ArgumentList ('--user-data-dir="' + $userData + '"') -PassThru
+            $requestPid = $proc.Id
+            $deadline = (Get-Date).AddSeconds(180)
+            $updated = $false
+            while ((Get-Date) -lt $deadline) {
+              Start-Sleep -Seconds 3
+              $versionFile = "C:\uuu-verify\$role\app dir\resources\version.txt"
+              $version = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "missing" }
+              if ($version -eq "${{ inputs.target_version }}") { $updated = $true; break }
+            }
+            Write-Output "updated=$updated version=$version"
+            if (-not $updated) { throw "automatic full-package update did not install ${{ inputs.target_version }}" }
+            $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
+            if (-not (Select-String -Path $updateLog -Pattern '"action":"restart"' -Quiet)) { throw "update gate did not report a restart" }
+            $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+            $relaunchDeadline = (Get-Date).AddSeconds(120)
+            $relaunched = $null
+            while ((Get-Date) -lt $relaunchDeadline) {
+              Start-Sleep -Seconds 3
+              $relaunched = Get-Process -Name "UUUCLASS-$(if ($role -eq 'teacher') { 'Teacher' } else { 'Student' })" -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $exe -and $_.Id -ne $requestPid -and $_.StartTime -gt $updateStart -and $_.MainWindowTitle } |
+                Select-Object -First 1
+              if ($relaunched) { break }
+            }
+            if (-not $relaunched) { throw "no distinct relaunched $role window after the upgrade" }
+            Write-Output "relaunched=True pid=$($relaunched.Id) title=$($relaunched.MainWindowTitle)"
+            $relaunched | Stop-Process -Force
+            if ($role -eq "teacher") {
+              node packaging/windows/check-teaching-record.cjs --file "$userData\classroom.json" --expected "C:\uuu-verify\$role\expected.json"
+              if ($LASTEXITCODE -ne 0) { throw "teaching record check failed" }
+            }
+            $roleMarker = Get-Content "$userData\packaged-role.json" -Raw | ConvertFrom-Json
+            if ($roleMarker.role -ne $role) { throw "packaged role marker mismatch: $($roleMarker.role)" }
+            if ($roleMarker.userData -ne $userData) { throw "packaged user-data marker mismatch" }
+            $marker = Get-Content "$userData\verify-marker.json" -Raw | ConvertFrom-Json
+            if ($marker.marker -ne "uuuclass-verify") { throw "user data marker was not preserved" }
+            if ($role -eq "teacher") {
+              $profile = Get-Content "$userData\server-profiles.json" -Raw | ConvertFrom-Json
+              if ($profile.schema -ne "uuuclass.server-profile/1") { throw "selected classroom profile was not preserved" }
+            }
+            $diag = "$userData\logs\diagnostics.log"
+            if (-not (Select-String -Path $diag -Pattern ('"version":"' + "${{ inputs.target_version }}" + '"') -Quiet)) { throw "relaunched diagnostics version mismatch" }
+            Write-Output "data-preserved=true role=$($roleMarker.role)"
+            if (Test-Path $updateLog) { Copy-Item $updateLog "C:\uuu-verify\$role\update.log" -Force }
+            if (Test-Path $installLog) { Copy-Item $installLog "C:\uuu-verify\$role\install.log" -Force }
+          } catch {
+            Write-Output "update-failure: $($_.Exception.Message)"
+            $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
+            if (Test-Path $updateLog) { Write-Output "--- update log ---"; Get-Content $updateLog }
+            $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+            if (Test-Path $installLog) { Write-Output "--- install log ---"; Get-Content $installLog }
+            $feedLog = "$feed\server.log"
+            if (Test-Path $feedLog) { Write-Output "--- feed log ---"; Get-Content $feedLog }
+            $after = (curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:$port/version.txt")
+            Write-Output "pointer-http-after=$after"
+            $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
+            $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+            if (Test-Path $updateLog) { Copy-Item $updateLog "C:\uuu-verify\$role\update.log" -Force }
+            if (Test-Path $installLog) { Copy-Item $installLog "C:\uuu-verify\$role\install.log" -Force }
+            throw
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+          }
+
+      - name: Print update diagnostics
+        if: always()
+        shell: powershell
+        run: |
+          $role = "${{ matrix.role }}"
+          $updateLog = Join-Path $env:TEMP "uuuclass-update.log"
+          if (Test-Path $updateLog) { Get-Content $updateLog } else { Write-Output "no update log" }
+          $installLog = Join-Path $env:TEMP "uuuclass-install.log"
+          if (Test-Path $installLog) { Write-Output "--- install log ---"; Get-Content $installLog }
+
+      - name: Stop the test feed and summarize
+        if: always()
+        shell: powershell
+        run: |
+          $role = "${{ matrix.role }}"
+          if (Test-Path "C:\uuu-verify\$role\server.pid") {
+            $id = (Get-Content "C:\uuu-verify\$role\server.pid" -Raw).Trim()
+            Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+          }
+          Get-ChildItem "C:\uuu-verify\$role" -Recurse -File -ErrorAction SilentlyContinue |
+            Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Upload verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-packaging-verification-${{ matrix.role }}
+          path: |
+            C:\uuu-verify\${{ matrix.role }}\feed\server.log
+            C:\uuu-verify\${{ matrix.role }}\install.log
+            C:\uuu-verify\${{ matrix.role }}\update.log
+            C:\uuu-verify\${{ matrix.role }}\user data\verify-marker.json
+            C:\uuu-verify\${{ matrix.role }}\user data\packaged-role.json
+            C:\uuu-verify\${{ matrix.role }}\expected.json
+          if-no-files-found: ignore
+
+  role-isolation:
+    # Same-machine coexistence: both packaged roles installed and running
+    # together with distinct identities, user-data directories and windows.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      UUUCLASS_TEST_NO_DIALOG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node node_modules/electron/install.js
+      - run: npm ci --no-audit --no-fund --prefix packaging/windows/tooling
+      - run: node packaging/windows/tooling/node_modules/electron/install.js
+      - name: Build both role installers
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./packaging/windows/build-installer.ps1 -Role teacher -Version "${{ inputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "teacher build failed" }
+          ./packaging/windows/build-installer.ps1 -Role student -Version "${{ inputs.version }}"
+          if ($LASTEXITCODE -ne 0) { throw "student build failed" }
+      - name: Install and launch both roles together
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($role in @("teacher", "student")) {
+            $installer = (Get-ChildItem dist/windows/*${{ inputs.version }}*$role*.exe | Select-Object -First 1).FullName
+            New-Item -ItemType Directory -Force -Path "C:\uuu-verify\$role\app dir", "C:\uuu-verify\$role\user data" | Out-Null
+            $install = Start-Process -FilePath $installer -ArgumentList "/S", "/D=C:\uuu-verify\$role\app dir" -Wait -PassThru
+            if ($install.ExitCode -ne 0) { throw "$role installer exited $($install.ExitCode)" }
+          }
+          $teacher = Start-Process -FilePath "C:\uuu-verify\teacher\app dir\UUUCLASS-Teacher.exe" -ArgumentList ('--user-data-dir="C:\uuu-verify\teacher\user data"') -PassThru
+          $student = Start-Process -FilePath "C:\uuu-verify\student\app dir\UUUCLASS-Student.exe" -ArgumentList ('--user-data-dir="C:\uuu-verify\student\user data"') -PassThru
+          Start-Sleep -Seconds 12
+          $teacher.Refresh(); $student.Refresh()
+          if ($teacher.HasExited) { throw "teacher exited" }
+          if ($student.HasExited) { throw "student exited" }
+          if ($teacher.Id -eq $student.Id) { throw "roles share a process id" }
+          foreach ($pair in @(@("teacher", $teacher.Id), @("student", $student.Id))) {
+            $role = $pair[0]; $pidValue = $pair[1]
+            $marker = Get-Content "C:\uuu-verify\$role\user data\packaged-role.json" -Raw | ConvertFrom-Json
+            if ($marker.role -ne $role) { throw "$role role marker mismatch" }
+            $diag = "C:\uuu-verify\$role\user data\logs\diagnostics.log"
+            if (-not (Select-String -Path $diag -Pattern ('"role":"' + $role + '"') -Quiet)) { throw "$role diagnostics mismatch" }
+            if (-not (Get-Process -Id $pidValue).MainWindowTitle) { throw "$role has no window" }
+          }
+          Write-Output "role-isolation=ok"
+          Stop-Process -Id $teacher.Id -Force
+          Stop-Process -Id $student.Id -Force
