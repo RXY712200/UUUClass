@@ -1,0 +1,801 @@
+install prefix            /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/shipping-runtime/ffmpeg
+source path               /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source
+C compiler                gcc
+C library                 mingw64
+ARCH                      x86 (generic)
+big-endian                no
+runtime cpu detection     yes
+standalone assembly       no
+x86 assembler             nasm
+MMX enabled               yes
+MMXEXT enabled            yes
+SSE enabled               yes
+SSSE3 enabled             yes
+AESNI enabled             yes
+CLMUL enabled             yes
+AVX enabled               yes
+AVX2 enabled              yes
+AVX-512 enabled           yes
+AVX-512ICL enabled        yes
+XOP enabled               yes
+FMA3 enabled              yes
+FMA4 enabled              yes
+i686 features enabled     yes
+CMOV is fast              yes
+EBX available             yes
+EBP available             yes
+debug symbols             no
+strip symbols             yes
+optimize for size         no
+optimizations             yes
+static                    no
+shared                    yes
+network support           no
+threading support         w32threads
+safe bitstream reader     yes
+texi2html enabled         no
+perl enabled              no
+pod2man enabled           no
+makeinfo enabled          no
+makeinfo supports HTML    no
+experimental features     yes
+xmllint enabled           no
+
+External libraries:
+mediafoundation
+
+External libraries providing hardware acceleration:
+d3d11va
+
+Libraries:
+avcodec                 avformat                swscale
+avdevice                avutil
+avfilter                swresample
+
+Programs:
+ffmpeg
+
+Enabled decoders:
+bmp                     rawvideo
+h264                    wrapped_avframe
+
+Enabled encoders:
+h264_mf                 rawvideo                wrapped_avframe
+
+Enabled hwaccels:
+
+Enabled parsers:
+h264
+
+Enabled demuxers:
+h264
+
+Enabled muxers:
+h264                    null                    rawvideo
+
+Enabled protocols:
+file                    pipe
+
+Enabled filters:
+aformat                 hflip                   setsar
+anull                   hwdownload              testsrc2
+atrim                   null                    transpose
+color                   pad                     trim
+crop                    realtime                vflip
+ddagrab                 rotate
+format                  scale
+
+Enabled bsfs:
+h264_metadata           h264_mp4toannexb
+
+Enabled indevs:
+gdigrab                 lavfi
+
+Enabled outdevs:
+
+License: LGPL version 2.1 or later
+GEN	libavdevice/libavdevice.version
+GEN	libavfilter/libavfilter.version
+GEN	libavformat/libavformat.version
+GEN	libavcodec/libavcodec.version
+GEN	libavutil/libavutil.version
+GEN	libswresample/libswresample.version
+GEN	libswscale/libswscale.version
+CC	libavdevice/alldevices.o
+CC	libavdevice/avdevice.o
+CC	libavdevice/gdigrab.o
+CC	libavdevice/lavfi.o
+CC	libavdevice/utils.o
+CC	libavdevice/version.o
+WINDRES	libavdevice/avdeviceres.o
+CC	libavfilter/af_aformat.o
+CC	libavfilter/af_anull.o
+CC	libavfilter/allfilters.o
+CC	libavfilter/audio.o
+CC	libavfilter/avfilter.o
+CC	libavfilter/avfiltergraph.o
+CC	libavfilter/buffersink.o
+CC	libavfilter/buffersrc.o
+CC	libavfilter/ccfifo.o
+CC	libavfilter/colorspace.o
+CC	libavfilter/drawutils.o
+CC	libavfilter/f_realtime.o
+CC	libavfilter/formats.o
+CC	libavfilter/framepool.o
+CC	libavfilter/framequeue.o
+CC	libavfilter/framesync.o
+CC	libavfilter/graphdump.o
+CC	libavfilter/graphparser.o
+CC	libavfilter/pthread.o
+CC	libavfilter/scale_eval.o
+CC	libavfilter/trim.o
+CC	libavfilter/version.o
+CC	libavfilter/vf_aspect.o
+CC	libavfilter/vf_crop.o
+CC	libavfilter/vf_format.o
+CC	libavfilter/vf_hflip.o
+CC	libavfilter/vf_hwdownload.o
+CC	libavfilter/vf_null.o
+CC	libavfilter/vf_pad.o
+CC	libavfilter/vf_rotate.o
+CC	libavfilter/vf_scale.o
+CC	libavfilter/vf_transpose.o
+CC	libavfilter/vf_vflip.o
+CC	libavfilter/video.o
+CC	libavfilter/vsrc_ddagrab.o
+CC	libavfilter/vsrc_testsrc.o
+WINDRES	libavfilter/avfilterres.o
+CC	libavfilter/log2_tab.o
+CC	libswscale/half2float.o
+CC	libswscale/log2_tab.o
+WINDRES	libswscale/swscaleres.o
+WINDRES	libavutil/avutilres.o
+CC	libavformat/allformats.o
+CC	libavformat/av1.o
+CC	libavformat/avformat.o
+CC	libavformat/avio.o
+CC	libavformat/aviobuf.o
+CC	libavformat/codecstring.o
+CC	libavformat/demux.o
+CC	libavformat/demux_utils.o
+CC	libavformat/dump.o
+CC	libavformat/dv.o
+CC	libavformat/file.o
+CC	libavformat/format.o
+CC	libavformat/h264dec.o
+CC	libavformat/id3v1.o
+CC	libavformat/id3v2.o
+CC	libavformat/isom_tags.o
+CC	libavformat/lcevc.o
+CC	libavformat/metadata.o
+CC	libavformat/mux.o
+CC	libavformat/mux_utils.o
+CC	libavformat/nal.o
+CC	libavformat/nullenc.o
+CC	libavformat/options.o
+CC	libavformat/os_support.o
+CC	libavformat/packet_list.o
+CC	libavformat/protocols.o
+CC	libavformat/rawdec.o
+CC	libavformat/rawenc.o
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavformat/rawdec.c:106:12: warning: 'raw_data_read_header' defined but not used [-Wunused-function]
+  106 | static int raw_data_read_header(AVFormatContext *s)
+      |            ^~~~~~~~~~~~~~~~~~~~
+CC	libavformat/riff.o
+CC	libavformat/sdp.o
+CC	libavformat/seek.o
+CC	libavformat/url.o
+CC	libavformat/urldecode.o
+CC	libavformat/utils.o
+CC	libavformat/version.o
+CC	libavformat/vpcc.o
+WINDRES	libavformat/avformatres.o
+CC	libavformat/h2645_parse.o
+CC	libavformat/lcevctab.o
+CC	libavformat/log2_tab.o
+CC	libavformat/to_upper4.o
+WINDRES	libavcodec/avcodecres.o
+CC	libavcodec/float_scalarproduct.o
+CC	libavcodec/log2_tab.o
+CC	libavcodec/reverse.o
+CC	libavcodec/timecode_internal.o
+GEN	libavdevice/libavdevice.pc
+GEN	libavfilter/libavfilter.pc
+GEN	libavformat/libavformat.pc
+GEN	libavcodec/libavcodec.pc
+CC	libswresample/audioconvert.o
+CC	libswresample/dither.o
+CC	libswresample/options.o
+CC	libswresample/rematrix.o
+CC	libswresample/resample.o
+CC	libswresample/resample_dsp.o
+CC	libswresample/swresample.o
+CC	libswresample/swresample_frame.o
+CC	libswresample/version.o
+CC	libswresample/log2_tab.o
+WINDRES	libswresample/swresampleres.o
+GEN	libswresample/libswresample.pc
+GEN	libswscale/libswscale.pc
+GEN	libavutil/libavutil.pc
+HOSTCC	ffbuild/bin2c_host.o
+CC	fftools/cmdutils.o
+CC	fftools/opt_common.o
+CC	fftools/ffmpeg.o
+WINDRES	fftools/fftoolsres.o
+MINIFY	fftools/resources/graph.css.min
+GEN	libavdevice/libavdevice.ver
+GEN	libavfilter/libavfilter.ver
+CC	libswscale/alphablend.o
+CC	libswscale/cms.o
+CC	libswscale/csputils.o
+CC	libswscale/filters.o
+CC	libswscale/format.o
+CC	libswscale/framepool.o
+CC	libswscale/gamma.o
+CC	libswscale/graph.o
+CC	libswscale/hscale.o
+CC	libswscale/hscale_fast_bilinear.o
+CC	libswscale/input.o
+CC	libswscale/lut3d.o
+CC	libswscale/ops.o
+CC	libswscale/ops_chain.o
+CC	libswscale/ops_dispatch.o
+CC	libswscale/ops_memcpy.o
+CC	libswscale/ops_optimizer.o
+CC	libswscale/options.o
+CC	libswscale/output.o
+CC	libswscale/rational64.o
+CC	libswscale/rgb2rgb.o
+CC	libswscale/slice.o
+CC	libswscale/swscale.o
+CC	libswscale/swscale_unscaled.o
+CC	libswscale/uops.o
+CC	libswscale/uops_backend.o
+CC	libswscale/utils.o
+CC	libswscale/version.o
+CC	libswscale/vscale.o
+CC	libswscale/x86/hscale_fast_bilinear_simd.o
+CC	libswscale/x86/rgb2rgb.o
+CC	libswscale/x86/swscale.o
+CC	libswscale/x86/yuv2rgb.o
+CC	libswscale/yuv2rgb.o
+CC	libavutil/adler32.o
+CC	libavutil/aes.o
+CC	libavutil/aes_ctr.o
+CC	libavutil/ambient_viewing_environment.o
+CC	libavutil/audio_fifo.o
+CC	libavutil/avsscanf.o
+CC	libavutil/avstring.o
+CC	libavutil/base64.o
+CC	libavutil/blowfish.o
+CC	libavutil/bprint.o
+CC	libavutil/buffer.o
+CC	libavutil/camellia.o
+CC	libavutil/cast5.o
+CC	libavutil/channel_layout.o
+CC	libavutil/container_fifo.o
+CC	libavutil/cpu.o
+CC	libavutil/crc.o
+CC	libavutil/csp.o
+CC	libavutil/des.o
+CC	libavutil/detection_bbox.o
+CC	libavutil/dict.o
+CC	libavutil/display.o
+CC	libavutil/dovi_meta.o
+CC	libavutil/downmix_info.o
+CC	libavutil/encryption_info.o
+CC	libavutil/error.o
+CC	libavutil/eval.o
+CC	libavutil/executor.o
+CC	libavutil/fifo.o
+CC	libavutil/file.o
+CC	libavutil/file_open.o
+CC	libavutil/film_grain_params.o
+CC	libavutil/fixed_dsp.o
+CC	libavutil/float_dsp.o
+CC	libavutil/float_scalarproduct.o
+CC	libavutil/frame.o
+CC	libavutil/hash.o
+CC	libavutil/hdr_dynamic_metadata.o
+CC	libavutil/hdr_dynamic_vivid_metadata.o
+CC	libavutil/hmac.o
+CC	libavutil/hwcontext.o
+CC	libavutil/hwcontext_d3d11va.o
+CC	libavutil/hwcontext_stub.o
+CC	libavutil/iamf.o
+CC	libavutil/imgutils.o
+CC	libavutil/integer.o
+CC	libavutil/intmath.o
+CC	libavutil/lfg.o
+CC	libavutil/lls.o
+CC	libavutil/log.o
+CC	libavutil/log2_tab.o
+CC	libavutil/lzo.o
+CC	libavutil/mastering_display_metadata.o
+CC	libavutil/mathematics.o
+CC	libavutil/md5.o
+CC	libavutil/mem.o
+CC	libavutil/murmur3.o
+CC	libavutil/opt.o
+CC	libavutil/parseutils.o
+CC	libavutil/pixdesc.o
+CC	libavutil/pixelutils.o
+CC	libavutil/random_seed.o
+CC	libavutil/rational.o
+CC	libavutil/raw_color_params.o
+CC	libavutil/rc4.o
+CC	libavutil/refstruct.o
+CC	libavutil/reverse.o
+CC	libavutil/ripemd.o
+CC	libavutil/samplefmt.o
+CC	libavutil/sha.o
+CC	libavutil/sha512.o
+CC	libavutil/side_data.o
+CC	libavutil/slicethread.o
+CC	libavutil/spherical.o
+CC	libavutil/stereo3d.o
+CC	libavutil/tdrdi.o
+CC	libavutil/tea.o
+CC	libavutil/threadmessage.o
+CC	libavutil/time.o
+CC	libavutil/timecode.o
+CC	libavutil/timecode_internal.o
+CC	libavutil/timestamp.o
+CC	libavutil/tree.o
+CC	libavutil/twofish.o
+CC	libavutil/tx.o
+CC	libavutil/tx_double.o
+CC	libavutil/tx_float.o
+CC	libavutil/tx_int32.o
+CC	libavutil/utils.o
+CC	libavutil/uuid.o
+CC	libavutil/version.o
+CC	libavutil/video_enc_params.o
+CC	libavutil/video_hint.o
+CC	libavutil/x86/cpu.o
+CC	libavutil/xga_font_data.o
+CC	libavutil/xtea.o
+GEN	libavformat/libavformat.ver
+CC	libavcodec/ac3_parser.o
+CC	libavcodec/adts_parser.o
+CC	libavcodec/allcodecs.o
+CC	libavcodec/aom_film_grain.o
+CC	libavcodec/atsc_a53.o
+CC	libavcodec/avcodec.o
+CC	libavcodec/avdct.o
+CC	libavcodec/bitstream.o
+CC	libavcodec/bitstream_filters.o
+CC	libavcodec/bmp.o
+CC	libavcodec/bsf.o
+CC	libavcodec/bsf/h264_metadata.o
+CC	libavcodec/bsf/h264_mp4toannexb.o
+CC	libavcodec/bswapdsp.o
+CC	libavcodec/cabac.o
+CC	libavcodec/cbs.o
+CC	libavcodec/cbs_bsf.o
+CC	libavcodec/cbs_h264.o
+CC	libavcodec/cbs_h2645.o
+CC	libavcodec/cbs_sei.o
+CC	libavcodec/codec_desc.o
+CC	libavcodec/codec_par.o
+CC	libavcodec/d3d11va.o
+CC	libavcodec/decode.o
+CC	libavcodec/dirac.o
+CC	libavcodec/dovi_rpu.o
+CC	libavcodec/dovi_rpudec.o
+CC	libavcodec/dv_profile.o
+CC	libavcodec/dxva2.o
+CC	libavcodec/dynamic_hdr_vivid.o
+CC	libavcodec/encode.o
+CC	libavcodec/error_resilience.o
+CC	libavcodec/exif.o
+CC	libavcodec/faandct.o
+CC	libavcodec/faanidct.o
+CC	libavcodec/fdctdsp.o
+CC	libavcodec/frame_thread_encoder.o
+CC	libavcodec/get_buffer.o
+CC	libavcodec/golomb.o
+CC	libavcodec/h2645_parse.o
+CC	libavcodec/h2645_sei.o
+CC	libavcodec/h2645_vui.o
+CC	libavcodec/h2645data.o
+CC	libavcodec/h264_cabac.o
+CC	libavcodec/h264_cavlc.o
+CC	libavcodec/h264_direct.o
+CC	libavcodec/h264_levels.o
+CC	libavcodec/h264_loopfilter.o
+CC	libavcodec/h264_mb.o
+CC	libavcodec/h264_parse.o
+CC	libavcodec/h264_parser.o
+CC	libavcodec/h264_picture.o
+CC	libavcodec/h264_ps.o
+CC	libavcodec/h264_refs.o
+CC	libavcodec/h264_sei.o
+CC	libavcodec/h264_slice.o
+CC	libavcodec/h264chroma.o
+CC	libavcodec/h264data.o
+CC	libavcodec/h264dec.o
+CC	libavcodec/h264dsp.o
+CC	libavcodec/h264idct.o
+CC	libavcodec/h264pred.o
+CC	libavcodec/h264qpel.o
+CC	libavcodec/h274.o
+CC	libavcodec/idctdsp.o
+CC	libavcodec/imgconvert.o
+CC	libavcodec/itut35.o
+CC	libavcodec/jfdctfst.o
+CC	libavcodec/jfdctint.o
+CC	libavcodec/jni.o
+CC	libavcodec/jrevdct.o
+CC	libavcodec/mathtables.o
+CC	libavcodec/me_cmp.o
+CC	libavcodec/mediacodec.o
+CC	libavcodec/mf_utils.o
+CC	libavcodec/mfenc.o
+CC	libavcodec/mpeg12framerate.o
+CC	libavcodec/msrledec.o
+CC	libavcodec/options.o
+CC	libavcodec/packet.o
+CC	libavcodec/parser.o
+CC	libavcodec/parsers.o
+CC	libavcodec/profiles.o
+CC	libavcodec/pthread.o
+CC	libavcodec/pthread_frame.o
+CC	libavcodec/pthread_slice.o
+CC	libavcodec/qsv_api.o
+CC	libavcodec/raw.o
+CC	libavcodec/rawdec.o
+CC	libavcodec/rawenc.o
+CC	libavcodec/simple_idct.o
+CC	libavcodec/startcode.o
+CC	libavcodec/threadprogress.o
+CC	libavcodec/tiff_common.o
+CC	libavcodec/utils.o
+CC	libavcodec/version.o
+CC	libavcodec/videodsp.o
+CC	libavcodec/vlc.o
+CC	libavcodec/vorbis_parser.o
+CC	libavcodec/wrapped_avframe.o
+CC	libavcodec/x86/constants.o
+In function 'add_level',
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'vlc_multi_gen' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:508:5,
+    inlined from 'ff_vlc_init_multi_from_lengths' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:564:11:
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:443:36: warning: array subscript 3 is above array bounds of 'uint16_t[3]' {aka 'short unsigned int[3]'} [-Warray-bounds=]
+  443 |             if (is16bit) info.val16[curlevel] = sym;
+      |                          ~~~~~~~~~~^~~~~~~~~~
+In file included from C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:39:
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.h: In function 'ff_vlc_init_multi_from_lengths':
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.h:59:18: note: while referencing 'val16'
+   59 |         uint16_t val16[VLC_MULTI_MAX_SYMBOLS / 2];
+      |                  ^~~~~
+In function 'add_level',
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'vlc_multi_gen' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:508:5,
+    inlined from 'ff_vlc_init_multi_from_lengths' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:564:11:
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:443:36: warning: array subscript 4 is above array bounds of 'uint16_t[3]' {aka 'short unsigned int[3]'} [-Warray-bounds=]
+  443 |             if (is16bit) info.val16[curlevel] = sym;
+      |                          ~~~~~~~~~~^~~~~~~~~~
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.h: In function 'ff_vlc_init_multi_from_lengths':
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.h:59:18: note: while referencing 'val16'
+   59 |         uint16_t val16[VLC_MULTI_MAX_SYMBOLS / 2];
+      |                  ^~~~~
+In function 'add_level',
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'add_level' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:457:17,
+    inlined from 'vlc_multi_gen' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:508:5,
+    inlined from 'ff_vlc_init_multi_from_lengths' at C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:564:11:
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.c:443:36: warning: array subscript 5 is above array bounds of 'uint16_t[3]' {aka 'short unsigned int[3]'} [-Warray-bounds=]
+  443 |             if (is16bit) info.val16[curlevel] = sym;
+      |                          ~~~~~~~~~~^~~~~~~~~~
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.h: In function 'ff_vlc_init_multi_from_lengths':
+C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vlc.h:59:18: note: while referencing 'val16'
+   59 |         uint16_t val16[VLC_MULTI_MAX_SYMBOLS / 2];
+      |                  ^~~~~
+CC	libavcodec/x86/fdct.o
+CC	libavcodec/x86/fdctdsp_init.o
+CC	libavcodec/xiph.o
+GEN	libswresample/libswresample.ver
+CC	fftools/ffmpeg_dec.o
+CC	fftools/ffmpeg_demux.o
+CC	fftools/ffmpeg_enc.o
+CC	fftools/ffmpeg_filter.o
+CC	fftools/ffmpeg_hw.o
+CC	fftools/ffmpeg_mux.o
+CC	fftools/ffmpeg_mux_init.o
+CC	fftools/ffmpeg_opt.o
+CC	fftools/ffmpeg_sched.o
+CC	fftools/graph/graphprint.o
+CC	fftools/sync_queue.o
+CC	fftools/thread_queue.o
+CC	fftools/textformat/avtextformat.o
+CC	fftools/textformat/tf_compact.o
+CC	fftools/textformat/tf_default.o
+CC	fftools/textformat/tf_flat.o
+CC	fftools/textformat/tf_ini.o
+CC	fftools/textformat/tf_json.o
+CC	fftools/textformat/tf_mermaid.o
+CC	fftools/textformat/tf_xml.o
+CC	fftools/textformat/tw_avio.o
+CC	fftools/textformat/tw_buffer.o
+CC	fftools/textformat/tw_stdout.o
+CC	fftools/resources/resman.o
+HOSTLD	ffbuild/bin2c.exe
+GEN	libswscale/libswscale.ver
+GEN	libavutil/libavutil.ver
+GEN	libavcodec/libavcodec.ver
+BIN2C	fftools/resources/graph.html.c
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libavutil/libavutil.ver @libavutil/avutil-61.dll.objs > libavutil/avutil-61.def
+BIN2C	fftools/resources/graph.css.c
+CC	fftools/resources/graph.html.o
+CC	fftools/resources/graph.css.o
+LD	libavutil/avutil-61.dll
+dlltool -m i386:x86-64 -d libavutil/avutil-61.def -l libavutil/avutil.lib -D avutil-61.dll
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libswscale/libswscale.ver @libswscale/swscale-10.dll.objs > libswscale/swscale-10.def
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libavcodec/libavcodec.ver @libavcodec/avcodec-63.dll.objs > libavcodec/avcodec-63.def
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libswresample/libswresample.ver @libswresample/swresample-7.dll.objs > libswresample/swresample-7.def
+LD	libswscale/swscale-10.dll
+LD	libswresample/swresample-7.dll
+dlltool -m i386:x86-64 -d libswscale/swscale-10.def -l libswscale/swscale.lib -D swscale-10.dll
+dlltool -m i386:x86-64 -d libswresample/swresample-7.def -l libswresample/swresample.lib -D swresample-7.dll
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libavfilter/libavfilter.ver @libavfilter/avfilter-12.dll.objs > libavfilter/avfilter-12.def
+LD	libavcodec/avcodec-63.dll
+dlltool -m i386:x86-64 -d libavcodec/avcodec-63.def -l libavcodec/avcodec.lib -D avcodec-63.dll
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libavformat/libavformat.ver @libavformat/avformat-63.dll.objs > libavformat/avformat-63.def
+LD	libavfilter/avfilter-12.dll
+dlltool -m i386:x86-64 -d libavfilter/avfilter-12.def -l libavfilter/avfilter.lib -D avfilter-12.dll
+LD	libavformat/avformat-63.dll
+dlltool -m i386:x86-64 -d libavformat/avformat-63.def -l libavformat/avformat.lib -D avformat-63.dll
+EXTERN_PREFIX="" AR="ar" NM="nm -g" /c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/compat/windows/makedef libavdevice/libavdevice.ver @libavdevice/avdevice-63.dll.objs > libavdevice/avdevice-63.def
+LD	libavdevice/avdevice-63.dll
+dlltool -m i386:x86-64 -d libavdevice/avdevice-63.def -l libavdevice/avdevice.lib -D avdevice-63.dll
+LD	ffmpeg_g.exe
+STRIP	ffmpeg.exe
+INSTALL	libavdevice/avdevice.dll
+STRIP	install-libavdevice-shared
+INSTALL	libavdevice/avdevice.dll
+INSTALL	libavdevice/avdevice.dll
+INSTALL	libavfilter/avfilter.dll
+STRIP	install-libavfilter-shared
+INSTALL	libavfilter/avfilter.dll
+INSTALL	libavfilter/avfilter.dll
+INSTALL	libavformat/avformat.dll
+STRIP	install-libavformat-shared
+INSTALL	libavformat/avformat.dll
+INSTALL	libavformat/avformat.dll
+INSTALL	libavcodec/avcodec.dll
+STRIP	install-libavcodec-shared
+INSTALL	libavcodec/avcodec.dll
+INSTALL	libavcodec/avcodec.dll
+INSTALL	libswresample/swresample.dll
+STRIP	install-libswresample-shared
+INSTALL	libswresample/swresample.dll
+INSTALL	libswresample/swresample.dll
+INSTALL	libswscale/swscale.dll
+STRIP	install-libswscale-shared
+INSTALL	libswscale/swscale.dll
+INSTALL	libswscale/swscale.dll
+INSTALL	libavutil/avutil.dll
+STRIP	install-libavutil-shared
+INSTALL	libavutil/avutil.dll
+INSTALL	libavutil/avutil.dll
+INSTALL	install-progs-yes
+INSTALL	ffmpeg.exe
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/presets/libvpx-1080p.ffpreset
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/presets/libvpx-1080p50_60.ffpreset
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/presets/libvpx-360p.ffpreset
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/presets/libvpx-720p.ffpreset
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/presets/libvpx-720p50_60.ffpreset
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/ffprobe.xsd
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/avio_http_serve_files.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/avio_list_dir.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/avio_read_callback.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_filter_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_filter_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/demux_decode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/encode_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/encode_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/extract_mvs.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/filter_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/hw_decode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/mux.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/qsv_decode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/qsv_transcode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/remux.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/resample_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/scale_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/show_metadata.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/transcode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/transcode_aac.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/vaapi_encode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/vaapi_transcode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/README
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/Makefile
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/avio_http_serve_files.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/avio_list_dir.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/avio_read_callback.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_filter_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_filter_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/decode_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/demux_decode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/encode_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/encode_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/extract_mvs.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/filter_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/hw_decode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/mux.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/qsv_decode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/qsv_transcode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/remux.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/resample_audio.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/scale_video.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/show_metadata.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/transcode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/transcode_aac.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/vaapi_encode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/vaapi_transcode.c
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/README
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/doc/examples/Makefile
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavdevice/avdevice.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavdevice/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavdevice/version_major.h
+INSTALL	libavdevice/libavdevice.pc
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavfilter/avfilter.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavfilter/buffersink.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavfilter/buffersrc.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavfilter/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavfilter/version_major.h
+INSTALL	libavfilter/libavfilter.pc
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavformat/avformat.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavformat/avio.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavformat/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavformat/version_major.h
+INSTALL	libavformat/libavformat.pc
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/ac3_parser.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/adts_parser.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/avcodec.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/avdct.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/bsf.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/codec.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/codec_desc.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/codec_id.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/codec_par.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/d3d11va.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/defs.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/dirac.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/dv_profile.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/dxva2.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/exif.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/jni.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/mediacodec.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/packet.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/qsv.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/smpte_436m.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vdpau.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/version_major.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/videotoolbox.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavcodec/vorbis_parser.h
+INSTALL	libavcodec/libavcodec.pc
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libswresample/swresample.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libswresample/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libswresample/version_major.h
+INSTALL	libswresample/libswresample.pc
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libswscale/swscale.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libswscale/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libswscale/version_major.h
+INSTALL	libswscale/libswscale.pc
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/adler32.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/aes.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/aes_ctr.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/ambient_viewing_environment.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/attributes.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/audio_fifo.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/avassert.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/avstring.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/avutil.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/base64.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/blowfish.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/bprint.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/bswap.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/buffer.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/cast5.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/camellia.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/channel_layout.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/common.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/container_fifo.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/cpu.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/crc.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/csp.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/des.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/detection_bbox.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/dict.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/display.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/dovi_meta.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/downmix_info.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/encryption_info.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/error.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/eval.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/executor.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/fifo.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/file.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/film_grain_params.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/frame.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hash.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hdr_dynamic_metadata.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hdr_dynamic_vivid_metadata.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hmac.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_cuda.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_d3d11va.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_d3d12va.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_drm.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_dxva2.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_amf.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_qsv.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_mediacodec.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_opencl.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_oh.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_vaapi.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_videotoolbox.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_vdpau.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/hwcontext_vulkan.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/iamf.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/imgutils.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/intfloat.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/intreadwrite.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/lfg.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/log.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/lzo.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/macros.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/mathematics.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/mastering_display_metadata.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/md5.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/mem.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/motion_vector.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/murmur3.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/opt.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/parseutils.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/pixdesc.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/pixelutils.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/pixfmt.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/random_seed.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/raw_color_params.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/rc4.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/rational.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/refstruct.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/replaygain.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/ripemd.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/samplefmt.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/sha.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/sha512.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/spherical.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/stereo3d.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/tdrdi.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/threadmessage.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/time.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/timecode.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/timestamp.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/tree.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/twofish.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/uuid.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/version.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/video_enc_params.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/xtea.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/tea.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/tx.h
+INSTALL	c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/runtime-build/source/libavutil/video_hint.h
+INSTALL	libavutil/avconfig.h
+INSTALL	libavutil/ffversion.h
+INSTALL	libavutil/libavutil.pc

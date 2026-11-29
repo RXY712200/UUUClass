@@ -53,7 +53,7 @@ async function scenario(mode){
     })().catch(e=>{serverError??=e;socket.destroy();});
   });
   server.on('tlsClientError',()=>{});server.listen(0,'127.0.0.1');await once(server,'listening');
-  adapter=new S3SourceAdapter(source,{...credentials,port:server.address().port,...(mode==='wrong-host'?{servername:'wrong.local'}:{}),...(mode==='wrong-ca'?{ca:root+'other-ca.pem'}:{}),...(mode==='wrong-client'?{cert:root+'other-ca.pem',key:root+'other-ca.key'}:{})});
+  adapter=new S3SourceAdapter(source,{...credentials,port:server.address().port,...(mode==='no-ready'?{startupTimeoutMs:500}:{}),...(mode==='wrong-host'?{servername:'wrong.local'}:{}),...(mode==='wrong-ca'?{ca:root+'other-ca.pem'}:{}),...(mode==='wrong-client'?{cert:root+'other-ca.pem',key:root+'other-ca.key'}:{})});
   let faultResolve;const fault=new Promise(r=>faultResolve=r);adapter.on('fault',e=>{event({event:'adapterFault',mode,message:e.message});faultResolve(e);});adapter.on('sent',e=>event({event:'sentAU',mode,...e}));
   let expectedFailure=false;
   try{

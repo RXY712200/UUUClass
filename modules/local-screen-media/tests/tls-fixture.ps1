@@ -1,10 +1,12 @@
+param([string]$EvidenceDirectory='evidence/b37')
 $ErrorActionPreference='Stop'
 Push-Location (Join-Path $PSScriptRoot '..')
 try {
   $target=Join-Path (Get-Location) '.local/b37-tls'
-  New-Item -ItemType Directory -Force $target | Out-Null
+  New-Item -ItemType Directory -Force $target,$EvidenceDirectory | Out-Null
+  $generationLog=Join-Path $EvidenceDirectory 'tls-generation.log'
   function Run-OpenSSL([string[]]$Arguments) {
-    & openssl @Arguments 2>> evidence/b37/tls-generation.log
+    & openssl @Arguments 2>> $generationLog
     if ($LASTEXITCODE -ne 0) { throw 'Local test certificate generation failed' }
   }
   Run-OpenSSL @('req','-x509','-newkey','rsa:2048','-nodes','-keyout',"$target/ca.key",'-out',"$target/ca.pem",'-days','2','-subj','/CN=UUU-B37-local-test-CA')

@@ -1,0 +1,7 @@
+{"event":"result","mode":"delay","ok":true,"elapsedMs":5515.5233,"sourceStarts":1,"socketDestroyed":true}
+{"event":"result","mode":"cancel","ok":true,"elapsedMs":43.18249999999989,"sourceStarts":0,"socketDestroyed":true}
+{"event":"result","mode":"tls-cancel","ok":true,"elapsedMs":34.38000000000011,"sourceStarts":0,"socketDestroyed":true}
+{"mode":"timeout","event":"fault","message":"S.3 READY/startup deadline"}
+{"event":"result","mode":"timeout","ok":true,"elapsedMs":163.90389999999934,"sourceStarts":0,"socketDestroyed":true}
+{"mode":"bad-identity","event":"fault","message":"Hostname/IP does not match certificate's altnames: Host: wrong.local. is not in the cert's altnames: DNS:relay.local, IP Address:127.0.0.1"}
+{"event":"result","mode":"bad-identity","ok":true,"elapsedMs":3.8964999999998327,"sourceStarts":0,"socketDestroyed":true}

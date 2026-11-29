@@ -1,5 +1,10 @@
 # B.4 component boundary — Section 37.1
 
+This accepted boundary is retained. [RTC_RECEIVER.md](RTC_RECEIVER.md) and
+[B47_REPORT.md](B47_REPORT.md) describe the subsequent SDK-typed native receiver
+and configurable S.3 startup deadline. Statements below that the native observer
+pipe is not implemented describe the Section37 head, not the current candidate.
+
 This module prepares media adapters. It does not integrate or replace the active
 A/C teaching authority, S publisher/SDK worker or their state machines.
 

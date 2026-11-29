@@ -1,0 +1,6 @@
+{
+  "source": "synthetic only",
+  "frames": 24,
+  "stderr": "Input #0, lavfi, from 'testsrc2=size=1920x1080:rate=15':\r\n  Duration: N/A, start: 0.000000, bitrate: N/A\r\n  Stream #0:0: Video: wrapped_avframe, yuv420p, 1920x1080 [SAR 1:1 DAR 16:9], 15 fps, 15 tbr, 15 tbn\r\nStream mapping:\r\n  Stream #0:0 -> #0:0 (wrapped_avframe (native) -> h264 (h264_mf))\r\nPress [q] to stop, [?] for help\r\n[h264_mf @ 000001e1ad263fc0] MFT name: 'H264 Encoder MFT'\r\nOutput #0, h264, to 'pipe:1':\r\n  Metadata:\r\n    encoder         : Lavf63.1.102\r\n  Stream #0:0: Video: h264, yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], q=2-31, 1500 kb/s, 15 fps, 15 tbn\r\n    Metadata:\r\n      encoder         : Lavc63.1.102 h264_mf\r\n[out#0/h264 @ 000001e1ad1cc5c0] video:1049KiB audio:0KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: 0.000000%\r\nframe=   24 fps=0.0 q=-0.0 Lsize=    1049KiB time=00:00:01.60 bitrate=5370.1kbits/s speed=  11x elapsed=0:00:00.14    \r\n",
+  "backend": "OS Media Foundation software"
+}

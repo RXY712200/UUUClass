@@ -14,6 +14,7 @@ export class EncodedReceiver extends EventEmitter {
     player.on('presented',e=>{if(e.generation<(this.minimumPresentedGeneration??0))return;this.setState('playing');this.emit('presented',e);});
   }
   setState(state){if(this.state!==state){this.state=state;this.emit('state',{state});}}
+  retireCurrentStream(){this.box.clear();this.minimumPresentedGeneration=this.player.generation+1;this.setState('recovering');}
   fail(e){if(this.failure)return;this.failure=e;this.setState('error');this.box.close();this.emit('fault',e);}
   async start(){
     if(this.started)throw Error('Receiver already used');this.started=true;await this.player.start();this.setState('waiting');

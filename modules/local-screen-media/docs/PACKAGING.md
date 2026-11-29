@@ -1,5 +1,9 @@
 # Packaging choices — no binary redistribution in this candidate
 
+Historical Section37 comparison. [SHIPPING_RUNTIME.md](SHIPPING_RUNTIME.md)
+records the actual Section47 LGPL-profile build, corresponding source/notices,
+clean-PATH tests and local candidate archive; no public release was made.
+
 The current externally installed test FFmpeg is still Gyan **9.0.2 GPLv3+**.
 Nothing in this work relabels it LGPL or authorizes bundling it. The architecture
 can use a separate executable with a restricted build instead of copying codecs.

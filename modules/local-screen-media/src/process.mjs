@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
-export const ffmpeg = process.env.UUUB_FFMPEG || 'ffmpeg';
-export const surface = new URL('../.local/surface.exe', import.meta.url);
+import {runtimePaths} from './runtime.mjs';
+export const runtime=runtimePaths();
+export const ffmpeg = runtime.ffmpeg;
+export const surface = runtime.surface;
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export async function deadline(promise, ms, fallback = null) {
   let timer;

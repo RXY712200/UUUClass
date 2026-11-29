@@ -1,5 +1,12 @@
 # Local Windows screen media — B.1–B.3
 
+Latest: [Section 47.1 report](docs/B47_REPORT.md), [Windows RTC bridge](docs/RTC_RECEIVER.md)
+and [built shipping runtime](docs/SHIPPING_RUNTIME.md). The native SDK receiver
+boundary now compiles/links and passes no-room pipe/playback tests; real RTC
+remains gated. A minimal LGPL/MF runtime candidate is actually built under
+ignored `.local/media-runtime-candidate`, separate from the GPL development tool.
+Follow those current commands rather than rerunning the accepted performance matrix.
+
 Section 37.1 continuation: see [current report](docs/B37_REPORT.md),
 [B.4 adapter boundary](docs/B4_INTEGRATION.md) and [packaging options](docs/PACKAGING.md).
 The accepted 2527630 feasibility evidence remains in place. The latest focused

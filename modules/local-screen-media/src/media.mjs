@@ -14,7 +14,7 @@ export async function runLocal(options = {}, event = () => {}) {
   if (!Number.isFinite(seconds) || seconds < 2 || seconds > 60) throw Error('Duration must be 2–60 seconds');
   if (options.slowMs !== undefined && (!Number.isInteger(options.slowMs) || options.slowMs < 0 || options.slowMs > 500)) throw Error('Slow consumer bound: 0–500ms');
   if (options.dropAt !== undefined && (!Number.isInteger(options.dropAt) || options.dropAt < 1 || options.dropAt > 500)) throw Error('Loss sequence bound');
-  const probe = options.backend ? {selected:options.backend,hardware:options.backend !== 'libx264',attempts:[]} : await probeBackends(c);
+  const probe = options.backend ? {selected:options.backend,hardware:!['libx264','h264_mf_software'].includes(options.backend),attempts:[]} : await probeBackends(c);
   event({event:'backend',...probe});
   const source = new ScreenSource(c,probe.selected), player = new Player(), reader = new WireReader();
   const box = new Mailbox(() => source.requestKeyframe());
