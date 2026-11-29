@@ -57,4 +57,3 @@ S.1 SDK archives, headers and exports were verified. S.2 offline build/link/load
 ## S.5 operational continuation (§61.1)
 
 The current executable is src/s5_controller.py. See docs/S5.md for the private host/native contract and scripts/run-s5-offline.sh for the self-contained Linux no-room test. docs/S61_REPORT.md and evidence/s5-61 separate actual final-source Linux proof from historical S1-S4 research. The original status text above is historical; no live S5/SDK/provider or S6 composition acceptance is claimed.
-

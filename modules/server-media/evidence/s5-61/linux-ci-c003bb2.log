@@ -141,10 +141,10 @@ s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:33.7664434Z test_partial_yes_release_requires_confirmed_subscription_stop (test_s5_runtime.SchedulerTests.test_partial_yes_release_requires_confirmed_subscription_stop) ... ok
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:33.9264709Z test_rollback_unknown_and_recovery (test_s5_runtime.SchedulerTests.test_rollback_unknown_and_recovery) ... ok
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1936639Z test_stale_release_unknown_and_running_first (test_s5_runtime.SchedulerTests.test_stale_release_unknown_and_running_first) ... ok
-s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1938017Z 
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1938017Z
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1938499Z ----------------------------------------------------------------------
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1939226Z Ran 19 tests in 0.859s
-s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1939558Z 
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1939558Z
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.1940008Z OK
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.3418895Z {"event": "memory", "at": 51.726581127, "sequence": 1, "total": 16464273408, "available": 15407341568, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:06:34.3419751Z {"event": "native", "line": "LISTENER_READY 34779", "at": 51.72668185}

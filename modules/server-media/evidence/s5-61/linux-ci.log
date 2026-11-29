@@ -144,10 +144,10 @@ s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:51.3831690Z test_rollback_unknown_and_recovery (test_s5_runtime.SchedulerTests.test_rollback_unknown_and_recovery) ... ok
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:51.9968511Z test_stale_release_unknown_and_running_first (test_s5_runtime.SchedulerTests.test_stale_release_unknown_and_running_first) ... ok
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5019411Z test_three_ready_workers_health_poll_does_not_starve_demand (test_s5_runtime.SchedulerTests.test_three_ready_workers_health_poll_does_not_starve_demand) ... ok
-s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020007Z 
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020007Z
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020151Z ----------------------------------------------------------------------
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020579Z Ran 22 tests in 1.831s
-s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020713Z 
+s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020713Z
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.5020795Z OK
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.6424141Z {"event": "memory", "at": 23.035536433, "sequence": 1, "total": 16760320000, "available": 15682498560, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
 s5-offline	Build and run SDK-free controller regression (no RTC or secrets)	2026-11-29T07:17:52.6425466Z {"event": "native", "line": "LISTENER_READY 42425", "at": 23.035589883}

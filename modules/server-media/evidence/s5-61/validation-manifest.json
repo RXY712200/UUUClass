@@ -171,5 +171,6 @@
     2292,
     2307,
     2309
-  ]
+  ],
+  "logNormalization": "GitHub log export retains job names/timestamps/content; trailing whitespace normalized for Git. Original logs linked by run ID."
 }
