@@ -13,6 +13,7 @@ const {
 } = require("./local-source.cjs");
 const {
   createLocalDocument,
+  localSavePayload,
   editorLocked,
   networkActionsEnabled,
 } = require("./local-document.cjs");
@@ -137,6 +138,55 @@ test("network draft/submit controls follow the active exercise, identity and end
     networkActionsEnabled({ ...active, identity: "001", exerciseClosed: false }),
     true,
   );
+});
+
+test("the production save payload writes and reopens external HTML/CSS from real files", (t) => {
+  const dir = tempDir(t);
+  const document = createLocalDocument();
+  document.load({
+    html: '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>C</h1></body></html>',
+    css: "h1 { color: blue; }",
+    mode: "external",
+    name: "style.css",
+    path: "",
+  });
+  const payload = localSavePayload({
+    ...document,
+    html: '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>C</h1></body></html>',
+    css: "h1 { color: blue; }",
+    mode: "external",
+    name: "style.css",
+  });
+  assert.deepEqual(payload, {
+    html: '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><h1>C</h1></body></html>',
+    css: "h1 { color: blue; }",
+    cssMode: "external",
+    cssFilename: "style.css",
+  });
+  const written = writeSourceFile(path.join(dir, "roundtrip"), payload);
+  assert.equal(written.path, path.join(dir, "roundtrip.html"));
+  assert.equal(written.cssPath, path.join(dir, "style.css"), "the external sibling is actually written");
+  assert.equal(fs.readFileSync(written.cssPath, "utf8"), "h1 { color: blue; }");
+  const reopened = readSourceFile(written.path);
+  assert.equal(reopened.css, "h1 { color: blue; }");
+  assert.equal(reopened.cssFilename, "style.css");
+  assert.equal(reopened.cssMode, "external");
+  // Internal mode stays a single HTML file through the same payload helper.
+  const internal = localSavePayload({
+    html: '<!doctype html><html><head><style>p{}</style></head><body><p>x</p></body></html>',
+    css: "p{}",
+    mode: "internal",
+    name: "",
+  });
+  assert.deepEqual(internal, {
+    html: '<!doctype html><html><head><style>p{}</style></head><body><p>x</p></body></html>',
+    css: "p{}",
+    cssMode: "internal",
+    cssFilename: "",
+  });
+  const internalWritten = writeSourceFile(path.join(dir, "one-file"), internal);
+  assert.equal(internalWritten.cssPath, "");
+  assert.equal(fs.existsSync(path.join(dir, "one-file.css")), false);
 });
 
 test("the chosen path gets an html extension and spaces/Chinese paths are supported", (t) => {
