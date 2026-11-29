@@ -1,0 +1,18 @@
+name: S6 finite no-room composition
+on:
+  push:
+    branches: [integration/s6-server-media]
+    paths: [.github/workflows/s6-composition.yml]
+permissions:
+  contents: read
+jobs:
+  composition:
+    if: github.repository == 'RXY712200/UUUClass' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: bash integration/media/tests/run-linux.sh

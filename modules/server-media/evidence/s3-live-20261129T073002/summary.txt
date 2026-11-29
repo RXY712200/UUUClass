@@ -1,0 +1,73 @@
+# S.3 live experiment — 2026-11-29T07:30 (Asia/Singapore)
+
+Status: **PASS for one bounded SSH-tunnel S.3 media path**. Not a production or
+capacity result.
+
+## Setup
+
+- Windows sender and receiver; Ubuntu 24.04.2 VPS relay.
+- Verified SSH host key and dedicated key; live ingest bound only to
+  `127.0.0.1:19443`; Windows sender reached it through the existing SSH tunnel.
+- No public ingest listener, security-group change or firewall change.
+- mTLS TLS 1.3; client CN `teacher-test`; relay cert IP SAN matched the
+  authorized VPS address (address redacted).
+- Publisher token transferred only over authenticated SSH into a mode-0600
+  non-repository VPS config; subscriber token stayed local. No secrets in logs.
+- Authorized cap: 4 participant-minutes, 60 seconds per process. No retry after a
+  media failure; no additional AppId, purchase or public port.
+
+An initial orchestration launch failed before the sender started (local Node path
+was not resolvable). The receiver was terminated and the loopback relay never
+joined RTC; this was not counted as a media attempt. The corrected bounded run
+below was the one media attempt. Estimated total participant time, including the
+aborted receiver, remains below 4 minutes.
+
+## Relay and sender
+
+- `relay: READY`
+- relay pushed: **688** frames; dropped: **0**; hash_mismatch: **0**;
+  push_error: **0**; room_state: **0**
+- sender sent: **688** frames; sender exit: 0
+- ingress/push identity: the relay recomputed SHA-256 at ingress and at push;
+  zero mismatches. Same encoded payload counters match (688/688).
+
+## Receiver and decode
+
+- receiver room state: **0**
+- encoded frames: **625**
+- encoded bytes: **8,965,255**
+- received access units: **625**, IDR/SPS/PPS: **45/45/45**
+- FFmpeg decoded: **625** frames, H.264 High, 1920x1080, yuv420p
+- readable frame: `UUUCLASS S2 FRAME 49` (S.3 reuses the S.2 fixture)
+- received SHA256:
+  `A269DA1F07532CD4F838C24DCB259A7B145936052AC9FCFEEC4CC005B74D76E2`
+
+The 688-to-625 difference is a receiver start/stop window difference; it is not
+evidence of exact network loss and no packet-loss attribution was made.
+
+## VPS resources
+
+- relay wall clock: **53.03 s** (under 55 s relay limit and 60 s external cap)
+- CPU: **7% of one logical core** (~3.5% of the two-vCPU host; user 2.97 s,
+  system 0.76 s over 53 s)
+- peak RSS: **58,104 KiB** (~56.7 MiB)
+- `eth0` received: **10,526,193 bytes**
+- `eth0` transmitted: **11,487,816 bytes**
+- loopback traffic: **10,006,396 bytes** each direction (TLS tunnel)
+- cleanup: relay exited, no listener on 19443, only SSH/system listeners remain
+
+## Billing note
+
+Two participants were active for at most about 60 seconds each (conservative
+~2 participant-minutes), below the 4-minute cap. Settlement is at the beginning
+of the following month and was not independently observed. No purchase was made.
+
+## Limitations
+
+- This proves tunnel-only ingest and actual RTC relay delivery/decode, not a
+  public direct-ingest or performance path.
+- It does not prove provider-internal no-transcode, 120 viewers, direct campus
+  network behavior, or long-run stability.
+- No SDK-rendered playback; the receiver's encoded callback was decoded
+  post-run by FFmpeg. The Windows receiver remains the same S.2 harness.
+- No production certificate distribution or secrets-management design.

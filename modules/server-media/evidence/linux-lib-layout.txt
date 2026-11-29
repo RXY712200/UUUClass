@@ -1,0 +1,11 @@
+
+Name                                   Length
+----                                   ------
+libbytenn.so                          9596480
+libbytertc_fdk-aac_extension.so        951768
+libbytertc_ffmpeg_audio_extension.so  5041152
+libbytertc_license_extension.so         31104
+libbytertc_nico_extension.so           702576
+libbytertc_vp8codec_extension.so     20252504
+libRTCFFmpeg.so                       3602400
+libVolcEngineRTC.so                  43761320

@@ -1,0 +1,57 @@
+{
+  "assignment": "PROJECT_ROADMAP.md \u00a7118.1",
+  "roadmapMain": "78e64f14a1ff4b64e96881a42e3e159b38e87f84",
+  "businessParent": "29964ef7391ec0d644c795f4b171051aabb3ce31",
+  "mediaParent": "cfb2197eebd18e3c9788374fc4afd140b5a250a7",
+  "commonBase": "7199902f998414cca42f2641c43a33a9b85b74d5",
+  "composition": "three-way merge with both frozen parents; no existing PR merged",
+  "textualConflicts": [
+    "main.cjs",
+    "index.html"
+  ],
+  "reviewedAutomaticMerges": [
+    "preload.cjs",
+    "ui.js",
+    "integration/authority.mjs",
+    "integration/student-client.mjs"
+  ],
+  "focusTests": 35,
+  "passed": 35,
+  "failed": 0,
+  "directCorrectionPasses": 0,
+  "actualLoopbackTLSStudentProxy": true,
+  "actualStagedMainAndPreloadExecuted": true,
+  "electronAPI": "explicit test fixture, not native Electron GUI",
+  "rendererScripts": "actual staged scripts read/parsed, not browser execution",
+  "actualPortableExeLaunch": false,
+  "nativeBuildOrSDKJoin": false,
+  "manualCI": false,
+  "sourceSha256LF": {
+    "main.cjs": "17f2102e61683151dfddca6aeb617c55254ef39f5ae707e5f88a8a0fedc3b644",
+    "index.html": "df041452248e61ee27450d0dc8476a085c746748b22d2d6591ee448bfcdb324c",
+    "preload.cjs": "04f48941a8bea56eace4c07be4c16e402ad4aa0d54cd98963c948ea900eccb2c",
+    "ui.js": "51e87698054c441a3615a8164821e3168f4b7968e7793617517a45f065f1953d",
+    "build-demo.cjs": "d8bd2c14886ea386036196a3f7ab155a639cba6a8601137f3d39a013b5385eaa",
+    "integration/authority.mjs": "e1aa9780a5656eeb275ba451c3c6447e4d71f443bfbc108a98a4cb7f6a32f18a",
+    "integration/student-client.mjs": "dbe0c0b2d7885b6646fbc34557595d48ac6e94ba6bae333cca7a6befa1fb0df1",
+    "integration/media/coordinator.mjs": "8a1956609d8cb1d6d10ba1ecc1be21dcb8f0617f9ab5cfc22faa1c80a434a3c3",
+    "integration/media/app-main.mjs": "2991a4e4e285646b675c5871cafa967f5b2534e12725e3abbceba189926d161f",
+    "media-ui.js": "145610f54ce027870215024f8a2e658d415a69aac2b4571ed7954dc9e9f534a1",
+    "local-source.cjs": "e06bda9aa1ab72f552cd4d454b48ff1962bb85e823aa75b01ddfeb338167dba1",
+    "local-document.cjs": "9fe8e034b1761aa0e95807f138065ba0545acfb39d8e12fa821808a50409431b",
+    "statistics.cjs": "76303f99828be32f30d67ae10c60c7ac4efd0b74316a64e971428a71133d24c6",
+    "material-cache.cjs": "9546319bc6e638a077838e8261587a310e4a83c109f08222f229f8c38acc512e",
+    "window-policy-client.js": "513a9b435847260d94e461c4ebfbeab8f38842c7019a49bd909c4fa317a7cc9e",
+    "integration/product/tests/authority-loss.test.mjs": "1f6e9e0c85a4df73a9c129052224a51e304d3794ed31981b302c029a6bdc9e30",
+    "integration/product/tests/staging.test.mjs": "bbc8b11f12d9e597998e2000c6893e163f08f2dd46d82b47371dc7ab69d1a83a",
+    "integration/product/tests/staged-main-fixture.cjs": "6404f7fa5014632dc2a93d868bb77dd5bda2f9ba33f828ff1ba3a2ad30c22c92"
+  },
+  "frozenMediaNativeSourcesAndEvidenceUnchanged": true,
+  "inheritedMediaProof": {
+    "linuxRun": 46239919575,
+    "testedComposition": "632bac8979c2d85d1d89ed8a176bbd589794a5d7",
+    "source": "evidence/s6/linux-composition.json",
+    "reexecuted": false,
+    "windowsSource": "evidence/s6/windows-composition.json"
+  }
+}

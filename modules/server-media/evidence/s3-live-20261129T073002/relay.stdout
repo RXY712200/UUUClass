@@ -1,0 +1,5 @@
+espresso version: 2.12.82.0412
+mobilecv2: 1.8.19.0902
+relay: listening on TLS port 19443
+relay: READY
+relay: pushed=688 dropped=0 hash_mismatch=0 push_error=0 room_state=0 got_video=1

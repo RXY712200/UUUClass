@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "actualClassroomAuthority": true,
+  "actualExistingSocketIOHostChannel": true,
+  "actualBSourceAdapter": true,
+  "syntheticEncoderInput": true,
+  "actualS5PrivateCapability": true,
+  "actualNativeLinuxWorker": true,
+  "realSDKJoined": false,
+  "studentRemotePlayback": false,
+  "encodedSent": 209,
+  "serverEnded": {
+    "event": "controllerFinal",
+    "ok": true,
+    "nativeExit": 0,
+    "workers": 0,
+    "at": 42.215055944
+  },
+  "scope": {
+    "classroom": "6800e34c-5eea-4b83-8ccc-1a55ae36bc3e",
+    "broadcast": null,
+    "broadcastGeneration": 2
+  }
+}

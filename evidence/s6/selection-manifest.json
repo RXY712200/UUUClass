@@ -1,0 +1,97 @@
+{
+  "roadmapMain": "2e6f2f59afa86adfc236aa016d4e74dea0770feb",
+  "base": "7199902f998414cca42f2641c43a33a9b85b74d5",
+  "testedComposition": "632bac8979c2d85d1d89ed8a176bbd589794a5d7",
+  "imports": [
+    {
+      "revision": "5bd09ce8ab01b2d6c6edb79f5ace1aca924af6f2",
+      "path": "modules/local-screen-media",
+      "files": 189,
+      "unchanged": 188,
+      "modified": [
+        "modules/local-screen-media/src/player.mjs"
+      ],
+      "missing": [],
+      "acceptedEvidenceUnchanged": true
+    },
+    {
+      "revision": "e3442a5ba0334dd89ce8189ec4353f14d621dba0",
+      "path": "modules/server-media",
+      "files": 181,
+      "unchanged": 178,
+      "modified": [
+        "modules/server-media/src/s5_controller.py",
+        "modules/server-media/src/s5_runtime.py",
+        "modules/server-media/src/s5_scheduler.py"
+      ],
+      "missing": [],
+      "acceptedEvidenceUnchanged": true
+    }
+  ],
+  "allCompositionSourceMatchesLinuxTestedHead": true,
+  "linuxJob": 46239919575,
+  "linuxComposition": {
+    "ok": true,
+    "actualClassroomAuthority": true,
+    "actualExistingSocketIOHostChannel": true,
+    "actualBSourceAdapter": true,
+    "syntheticEncoderInput": true,
+    "actualS5PrivateCapability": true,
+    "actualNativeLinuxWorker": true,
+    "realSDKJoined": false,
+    "studentRemotePlayback": false,
+    "encodedSent": 209,
+    "serverEnded": {
+      "event": "controllerFinal",
+      "ok": true,
+      "nativeExit": 0,
+      "workers": 0,
+      "at": 42.215055944
+    },
+    "scope": {
+      "classroom": "6800e34c-5eea-4b83-8ccc-1a55ae36bc3e",
+      "broadcast": null,
+      "broadcastGeneration": 2
+    }
+  },
+  "windowsNativeReceiver": {
+    "actualNativeCallbackPipe": true,
+    "actualFFmpegDecode": true,
+    "embeddedBGRAAckSink": true,
+    "actualElectronCanvas": false,
+    "nativeAUs": 15,
+    "decodedFrames": 13
+  },
+  "focusedJavascriptTests": 10,
+  "focusedPythonPolicyTests": 4,
+  "liveRTC": false,
+  "providerRequests": false,
+  "newScreenCapture": false,
+  "sourceSha256LF": {
+    "integration/media/app-main.mjs": "bac45216074dfd4f7beca990bf47e14e1d355655fd0abc96a464f5b00ed6399f",
+    "integration/media/coordinator.mjs": "989724b2091b0293c7ae05639002d00ee46e33ad75dff5fb2c9c1364095a2776",
+    "integration/media/embedded-surface.mjs": "065d217376d6c5beef81f5ff5d071cc93477f06b3b50843b8a875fa5be2d9ba5",
+    "integration/media/linux-agent.mjs": "5f87a9cd231dd2001047065aae932e7712a160c33e3d92346a1437cc8a40d299",
+    "integration/media/server-cli.mjs": "9fe5dd4d87f9a3842c6973f8088620da0d52547b3c7ff46f3c2d6f1e59817ba7",
+    "integration/media/server-link.mjs": "ada423d91efa6e3d310da81c3adcc02eb19249e15ae34febbea7867e4479ad2e",
+    "integration/media/server_agent.py": "7a9599e667f1b1d0bccd4fbbc0cf8e4eacf4e1cfad5d5f13af260fd30e25f7be",
+    "integration/media/tests/linux-no-room.mjs": "cb57be6ff4bfcb7ebace93329f35651e07bc3b631d31b910a21fe4a69144ec48",
+    "integration/media/tests/run-linux.sh": "4a58e209488b3cb16ec4c48d09a3537507cfb97e46801777ea2f3111bb65c3c2",
+    "integration/media/tests/s6_policy.py": "4985215dd97c9ecb8a4e5555ef44ff34a5e2abb6b065eb5f89cec35b97a0226d",
+    "integration/media/tests/session.test.mjs": "6600e81046bd09cee8e38e439eedc20aeccd7c1ba166a1acce9f045d051ee206",
+    "integration/media/tests/windows-no-room.mjs": "55145e9bee6239226edd0e5ad20f85a52466fc2d1b10d7894ef54ff431cbd6d0",
+    "integration/media/windows-host.mjs": "12cc2f0700e53a831b136f5d052f17cf9ac701c717e0435bfd48f1eec86d8dcf",
+    "main.cjs": "82135882ad471a30fe040c19723883d39c2aeae2e36f99e9074b020670660be4",
+    "preload.cjs": "5ab20d4c731eda0a691748f3a76d49533d5c6acb40e482c0c15d6094948529f9",
+    "ui.js": "6c3f206f5ed523f06ddc9420c05bedf170e8446b9c7d1152c90cd9288e8da0e9",
+    "media-ui.js": "145610f54ce027870215024f8a2e658d415a69aac2b4571ed7954dc9e9f534a1",
+    "index.html": "161b0ef264373d91c711c2351802de0574d9fbc7b5d6a7d6ac742d967e84e22b",
+    "integration/authority.mjs": "e8b3073f1918a845d5fa915d720d9d167ee14bc9233df57b3a9009436cebc85d",
+    "integration/student-client.mjs": "acb67702d861377e993b0bb901ecc941955934194c90640734a54a8049de1ce1",
+    "modules/classroom-transport/src/transport.mjs": "7d43457f7806b664f650c8c67ed473b2bb89b2ffd07a1b32fde3671d01416559",
+    "modules/local-screen-media/src/player.mjs": "aa4fd03dcdb70ea338917c4506857713ee3cee0e1fd6696299ef12775aedb222",
+    "modules/server-media/src/s5_controller.py": "0912f830ff47984e548b91ef5d94c2071d0b844a6f2ab3554c418eed0706fc0b",
+    "modules/server-media/src/s5_runtime.py": "8ef6853ba0e45c8588f076c63cfc85b7013aefcd5823a8f81574b3638866c828",
+    "modules/server-media/src/s5_scheduler.py": "083305c045dd24f213c7fe4a532fc9c5ce5dfdb3f8d916d33eebbc15df6874e9"
+  }
+}

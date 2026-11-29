@@ -1,0 +1,15 @@
+✔ AUD parser survives every byte boundary and emits owned Annex-B units (1.1752ms)
+✔ AU bound and incomplete recovery rejected (6.6935ms)
+✔ exactly 2 MiB AU accepts a byte-split following AUD; invalid HELLO flags rejected (16.1054ms)
+✔ S.3 exact offsets, SHA256, first HELLO and monotonic sequences/timestamps (0.3434ms)
+✔ S.3 rejects oversized, reserved, forged flags and post-STOP data (0.222ms)
+✔ bounded slow consumer drops reference chain and recovers only on complete IDR (0.239ms)
+✔ source selection is explicit and argument-safe; rates bounded (0.2214ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 87.8456

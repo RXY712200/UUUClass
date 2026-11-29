@@ -1,0 +1,111 @@
+{"event": "memory", "at": 51.726581127, "sequence": 1, "total": 16464273408, "available": 15407341568, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
+{"event": "native", "line": "LISTENER_READY 34779", "at": 51.72668185}
+{"event": "mediaDemand", "at": 51.764314071, "sequence": 2, "viewer": "v1"}
+{"event": "authorityReceipt", "request": "8e46c84f2e11480d9412420ae617b481", "ok": true, "at": 51.764355437}
+{"event": "memory", "at": 52.7677132, "sequence": 3, "total": 16464273408, "available": 15427723264, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 53.771179609, "sequence": 4, "total": 16464273408, "available": 15444721664, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 54.774639751, "sequence": 5, "total": 16464273408, "available": 15462129664, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 55.778150927, "sequence": 6, "total": 16464273408, "available": 15459540992, "state": "healthy", "expand": false, "reclaim": false, "emergency": false}
+{"event": "native", "line": "s5 ingress authenticated, zero-worker READY is transport-only", "at": 55.77824015}
+{"event": "memory", "at": 56.781973026, "sequence": 7, "total": 16464273408, "available": 15464964096, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 56.783709758, "sequence": 8, "op": "ADD", "worker": "a", "generation": 1, "reason": "demand"}
+{"event": "native", "line": "worker a line=READY a", "at": 56.833887662}
+{"event": "memory", "at": 57.787072508, "sequence": 9, "total": 16464273408, "available": 15473029120, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 57.787157579, "sequence": 10, "ok": true, "status": "READY", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 1, "op": "ADD", "worker": "a", "generation": 1, "pid": 2234, "frames": 0, "exit": -1}
+{"event": "memory", "at": 58.790667754, "sequence": 11, "total": 16464273408, "available": 15480709120, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 59.794252964, "sequence": 12, "total": 16464273408, "available": 15493009408, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 60.797289644, "sequence": 13, "total": 16464273408, "available": 15501266944, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 61.800609827, "sequence": 14, "total": 16464273408, "available": 15509524480, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 62.804100232, "sequence": 15, "total": 16464273408, "available": 15528325120, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 62.804354664, "sequence": 16, "op": "STATUS", "worker": "a", "generation": 1, "reason": ""}
+{"event": "memory", "at": 63.807491892, "sequence": 17, "total": 16464273408, "available": 15546343424, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 63.807573436, "sequence": 18, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 2, "op": "STATUS", "worker": "a", "generation": 1, "pid": 2234, "frames": 90, "exit": -1}
+{"event": "mediaAssignment", "at": 63.808333606, "sequence": 19, "viewer": "v1", "worker": "a", "generation": 1, "workerGeneration": 1, "leaseEndsAt": 99.675782045}
+{"event": "mediaDemand", "at": 63.808584155, "sequence": 20, "viewer": "v2"}
+{"event": "authorityReceipt", "request": "baa0c8fbd6374dc893e01d48dc0df66b", "ok": true, "at": 63.808598446}
+{"event": "memory", "at": 64.811555642, "sequence": 21, "total": 16464273408, "available": 15546109952, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 64.812518145, "sequence": 22, "op": "ADD", "worker": "b", "generation": 1, "reason": "demand"}
+{"event": "native", "line": "worker b line=READY b", "at": 64.862698833}
+{"event": "memory", "at": 65.815680366, "sequence": 23, "total": 16464273408, "available": 15548952576, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 65.815762364, "sequence": 24, "ok": true, "status": "READY", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 3, "op": "ADD", "worker": "b", "generation": 1, "pid": 2237, "frames": 0, "exit": -1}
+{"event": "workerOperation", "at": 65.815931248, "sequence": 25, "op": "STATUS", "worker": "a", "generation": 1, "reason": ""}
+{"event": "memory", "at": 66.81939645, "sequence": 26, "total": 16464273408, "available": 15558668288, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 66.819475672, "sequence": 27, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 4, "op": "STATUS", "worker": "a", "generation": 1, "pid": 2234, "frames": 136, "exit": -1}
+{"event": "memory", "at": 67.823054566, "sequence": 28, "total": 16464273408, "available": 15558410240, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 68.826288883, "sequence": 29, "total": 16464273408, "available": 15561646080, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 68.826508504, "sequence": 30, "op": "STATUS", "worker": "a", "generation": 1, "reason": ""}
+{"event": "memory", "at": 69.829782286, "sequence": 31, "total": 16464273408, "available": 15559622656, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 69.82987013, "sequence": 32, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 5, "op": "STATUS", "worker": "a", "generation": 1, "pid": 2234, "frames": 181, "exit": -1}
+{"event": "memory", "at": 70.833432486, "sequence": 33, "total": 16464273408, "available": 15559307264, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 70.833675989, "sequence": 34, "op": "STATUS", "worker": "b", "generation": 1, "reason": ""}
+{"event": "memory", "at": 71.836763332, "sequence": 35, "total": 16464273408, "available": 15559462912, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 71.836838786, "sequence": 36, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 6, "op": "STATUS", "worker": "b", "generation": 1, "pid": 2237, "frames": 86, "exit": -1}
+{"event": "workerOperation", "at": 71.837028406, "sequence": 37, "op": "STATUS", "worker": "a", "generation": 1, "reason": ""}
+{"event": "memory", "at": 72.840473605, "sequence": 38, "total": 16464273408, "available": 15559471104, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 72.840555151, "sequence": 39, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 7, "op": "STATUS", "worker": "a", "generation": 1, "pid": 2234, "frames": 226, "exit": -1}
+{"event": "mediaAssignment", "at": 72.841230914, "sequence": 40, "viewer": "v2", "worker": "b", "generation": 1, "workerGeneration": 1, "leaseEndsAt": 99.675782045}
+{"event": "mediaReleased", "at": 72.841801603, "sequence": 41, "viewer": "v1", "reason": "confirmed-release", "easyRejoin": true}
+{"event": "authorityReceipt", "request": "3e5dde7aec2545a0bd3a18b4750ba2c3", "ok": true, "at": 72.841819146}
+{"event": "workerDraining", "at": 72.841856521, "sequence": 42, "worker": "a"}
+{"event": "authorityReceipt", "request": "0a196d6f9141405abd7cc09d03b1d233", "ok": true, "at": 72.841869188}
+{"event": "memory", "at": 73.845277339, "sequence": 43, "total": 16464273408, "available": 15559237632, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 73.845467397, "sequence": 44, "op": "DRAIN", "worker": "a", "generation": 1, "reason": "idle"}
+{"event": "native", "line": "worker a pushed=257", "at": 73.895792506}
+{"event": "native", "line": "s5 retired worker=a pid=2234 frames=257 exit=0", "at": 73.946071793}
+{"event": "memory", "at": 74.848972769, "sequence": 45, "total": 16464273408, "available": 15558696960, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 74.849084427, "sequence": 46, "ok": true, "status": "STOPPED", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 8, "op": "DRAIN", "worker": "a", "generation": 1, "pid": 2234, "frames": 257, "exit": 0}
+{"event": "workerRetired", "at": 74.849574078, "sequence": 47, "worker": "a", "reason": "idle", "graceful": true}
+{"event": "workerOperation", "at": 74.849693625, "sequence": 48, "op": "STATUS", "worker": "b", "generation": 1, "reason": ""}
+{"event": "mediaDemand", "at": 74.84983934, "sequence": 49, "viewer": "v3"}
+{"event": "authorityReceipt", "request": "cc28b3c810f940fc86845e4bba8b7db6", "ok": true, "at": 74.849907637}
+{"event": "memory", "at": 75.853137821, "sequence": 50, "total": 16464273408, "available": 15558279168, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 75.853216032, "sequence": 51, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 9, "op": "STATUS", "worker": "b", "generation": 1, "pid": 2237, "frames": 147, "exit": -1}
+{"event": "workerOperation", "at": 75.853930305, "sequence": 52, "op": "ADD", "worker": "a", "generation": 2, "reason": "demand"}
+{"event": "native", "line": "worker a line=READY a", "at": 75.904190818}
+{"event": "memory", "at": 76.857263604, "sequence": 53, "total": 16464273408, "available": 15558426624, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 76.857358182, "sequence": 54, "ok": true, "status": "READY", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 10, "op": "ADD", "worker": "a", "generation": 2, "pid": 2239, "frames": 0, "exit": -1}
+{"event": "memory", "at": 77.860023683, "sequence": 55, "total": 16464273408, "available": 15558402048, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 77.860268728, "sequence": 56, "op": "STATUS", "worker": "b", "generation": 1, "reason": ""}
+{"event": "memory", "at": 78.863351006, "sequence": 57, "total": 16464273408, "available": 15558393856, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 78.86342575, "sequence": 58, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 11, "op": "STATUS", "worker": "b", "generation": 1, "pid": 2237, "frames": 192, "exit": -1}
+{"event": "memory", "at": 79.866613102, "sequence": 59, "total": 16464273408, "available": 15558397952, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 80.869854339, "sequence": 60, "total": 16464273408, "available": 15559241728, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 80.870163986, "sequence": 61, "op": "STATUS", "worker": "b", "generation": 1, "reason": ""}
+{"event": "memory", "at": 81.872983987, "sequence": 62, "total": 16464273408, "available": 15559036928, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 81.873079891, "sequence": 63, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 12, "op": "STATUS", "worker": "b", "generation": 1, "pid": 2237, "frames": 238, "exit": -1}
+{"event": "workerOperation", "at": 81.873250133, "sequence": 64, "op": "STATUS", "worker": "a", "generation": 2, "reason": ""}
+{"event": "memory", "at": 82.8765496, "sequence": 65, "total": 16464273408, "available": 15558852608, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 82.876630054, "sequence": 66, "ok": true, "status": "OK", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 13, "op": "STATUS", "worker": "a", "generation": 2, "pid": 2239, "frames": 88, "exit": -1}
+{"event": "mediaAssignment", "at": 82.877410758, "sequence": 67, "viewer": "v3", "worker": "a", "generation": 1, "workerGeneration": 2, "leaseEndsAt": 99.675782045}
+{"event": "mediaReleased", "at": 82.878092414, "sequence": 68, "viewer": "v2", "reason": "confirmed-release", "easyRejoin": true}
+{"event": "authorityReceipt", "request": "0fb19863ae094e6db4f94052de4a5372", "ok": true, "at": 82.878120772}
+{"event": "mediaReleased", "at": 82.878465209, "sequence": 69, "viewer": "v3", "reason": "confirmed-release", "easyRejoin": true}
+{"event": "authorityReceipt", "request": "d8cdd43134c7441ebbf3882d527e2e86", "ok": true, "at": 82.878481343}
+{"event": "authorityReceipt", "request": "69a2629bcef3426483f94e3b8448eb84", "ok": true, "at": 82.878513319}
+{"event": "memory", "at": 83.881839449, "sequence": 70, "total": 16464273408, "available": 15558258688, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerOperation", "at": 83.881933608, "sequence": 71, "op": "DRAIN", "worker": "b", "generation": 1, "reason": "lease-or-host-stop"}
+{"event": "native", "line": "worker b pushed=283", "at": 83.932132763}
+{"event": "native", "line": "s5 retired worker=b pid=2237 frames=283 exit=0", "at": 84.03246045}
+{"event": "memory", "at": 84.885387369, "sequence": 72, "total": 16464273408, "available": 15558815744, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 84.885466243, "sequence": 73, "ok": true, "status": "STOPPED", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 14, "op": "DRAIN", "worker": "b", "generation": 1, "pid": 2237, "frames": 283, "exit": 0}
+{"event": "workerRetired", "at": 84.885992268, "sequence": 74, "worker": "b", "reason": "lease-or-host-stop", "graceful": true}
+{"event": "workerOperation", "at": 84.886125417, "sequence": 75, "op": "DRAIN", "worker": "a", "generation": 2, "reason": "lease-or-host-stop"}
+{"event": "native", "line": "worker a pushed=133", "at": 84.936392633}
+{"event": "native", "line": "s5 retired worker=a pid=2239 frames=133 exit=0", "at": 84.986699845}
+{"event": "memory", "at": 85.889822393, "sequence": 76, "total": 16464273408, "available": 15558815744, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "workerReceipt", "at": 85.889901373, "sequence": 77, "ok": true, "status": "STOPPED", "run": "f71e89a9d1c9401d908a7180f60e1502", "request": 15, "op": "DRAIN", "worker": "a", "generation": 2, "pid": 2239, "frames": 133, "exit": 0}
+{"event": "workerRetired", "at": 85.890572607, "sequence": 78, "worker": "a", "reason": "lease-or-host-stop", "graceful": true}
+{"event": "memory", "at": 86.893671449, "sequence": 79, "total": 16464273408, "available": 15558815744, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 87.896912525, "sequence": 80, "total": 16464273408, "available": 15558762496, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 88.900098189, "sequence": 81, "total": 16464273408, "available": 15558766592, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 89.903887275, "sequence": 82, "total": 16464273408, "available": 15558766592, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 90.907199906, "sequence": 83, "total": 16464273408, "available": 15558766592, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 91.910837827, "sequence": 84, "total": 16464273408, "available": 15558766592, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 92.914425712, "sequence": 85, "total": 16464273408, "available": 15558242304, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 93.918115954, "sequence": 86, "total": 16464273408, "available": 15558242304, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 94.921586685, "sequence": 87, "total": 16464273408, "available": 15558021120, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 95.925416196, "sequence": 88, "total": 16464273408, "available": 15555960832, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 96.928780271, "sequence": 89, "total": 16464273408, "available": 15556055040, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "memory", "at": 97.932503026, "sequence": 90, "total": 16464273408, "available": 15566786560, "state": "healthy", "expand": true, "reclaim": false, "emergency": false}
+{"event": "native", "line": "S5_FINAL accepted=633 wire_stop=1 protocol_failed=0 control_failed=0", "at": 97.932595525}
+{"event": "controllerFinal", "ok": true, "nativeExit": 0, "workers": 0, "at": 97.932655912}
