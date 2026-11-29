@@ -265,9 +265,9 @@ processes):
   while roster claims are refused; late admission cleanup not releasing a
   replacement; capability expiry/revocation/route/classroom enforcement with
   resume exemption; pending expiry/rejection surfaced and never replayed.
-- Windows CI for head `6a4da34eb8fd4d79f1e122e9266cda910d2c7f55`: run
-  [46224326045](https://github.com/RXY712200/UUUClass/actions/runs/46224326045) —
-  job success; 100/100 tests, relay two-process smoke, packaging and portable
+- Windows CI for head `51a04a729321786f978d3753df3f8e3c21cfffc7`: run
+  [46225764571](https://github.com/RXY712200/UUUClass/actions/runs/46225764571) —
+  job success; 102/102 tests, relay two-process smoke, packaging and portable
   smoke passed; the deferred native-pixel step remains `UnknownVizError` and
   non-gating. Raw evidence in `evidence/c2-datasafety/`.
 - CI infrastructure note: after the C.2 push, runs failed with zero jobs even
