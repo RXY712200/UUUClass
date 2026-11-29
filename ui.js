@@ -1081,6 +1081,8 @@ async function update() {
       else if (e.submissions[id]) status.push("已提交");
     }
   } else status.push("请先创建课堂");
+  if (teacher && appVersion) status.push("本机版本 " + appVersion);
+  if (!teacher) status.push("教师版本 " + (result.teacherVersion || "未知"), "本机版本 " + (appVersion || "未知"));
   if (teacher && transportInfo?.enabled)
     status.push(
       "学生端连接 " +

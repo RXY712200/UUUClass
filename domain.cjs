@@ -753,6 +753,8 @@ class Classroom {
       } else if (op === "setVersion") {
         const version = typeof a.version === "string" ? a.version.trim().slice(0, 40) : "";
         if (!version) return;
+        if (a.studentId && c.studentVersions?.[a.studentId] === version) return structuredClone(this.s);
+        if (!a.studentId && c.teacherVersion === version) return structuredClone(this.s);
         c.teacherVersion ||= "";
         c.studentVersions ||= {};
         if (a.studentId) c.studentVersions[a.studentId] = version;
