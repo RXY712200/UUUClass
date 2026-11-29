@@ -1,0 +1,22 @@
+✔ explicit open/start, authenticated student demand and stale broadcast refusal (20.8621ms)
+✔ 30+10 system idle stops only broadcast, no automatic resume (3.6489ms)
+✖ teacher lease ends classroom immediately, quota stops only media (6.958ms)
+✔ automatic check is after media fence; manual check does not stop media (95.1407ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 215.7932
+
+✖ failing tests:
+
+test at integration\media\tests\session.test.mjs:43:1
+✖ teacher lease ends classroom immediately, quota stops only media (6.958ms)
+  Error: No active classroom
+      at Classroom.current (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass-s6-composition\domain.cjs:373:30)
+      at TestContext.<anonymous> (file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-s6-composition/integration/media/tests/session.test.mjs:44:129)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)

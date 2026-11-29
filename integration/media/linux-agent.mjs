@@ -1,0 +1,71 @@
+import {EventEmitter} from 'node:events';
+import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
+import {spawn} from 'node:child_process';
+import {randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+const AGENT=fileURLToPath(new URL('./server_agent.py',import.meta.url));
+// Existing trusted transport terminates here. Python alone creates the private fd.
+export class LinuxMediaAgent extends EventEmitter {
+  constructor(config,{spawnProcess=spawn,now=()=>performance.now()}={}){super();this.config=config;this.spawnProcess=spawnProcess;this.now=now;this.receipts=new Map();}
+  validScope(body){return this.scope&&body.classroom===this.scope.classroom&&body.broadcast===this.scope.broadcast&&body.broadcastGeneration===this.scope.broadcastGeneration;}
+  async handle(q){
+    const key=q.request,canonical=JSON.stringify(q);const old=this.receipts.get(key);
+    if(old){if(old.canonical!==canonical)throw Error('Host operation conflict');return old.task;}
+    if(this.receipts.size>=4096)throw Error('Host receipt bound');
+    const task=this.execute(q);this.receipts.set(key,{canonical,task});return task;
+  }
+  async execute({op,body}){
+    if(op==='start'){
+      if(this.process||body.mode!=='no-room'||!body.classroom||!body.broadcast||!Number.isInteger(body.broadcastGeneration))throw Error('No-room explicit broadcast start required');
+      if(this.config.mode!=='no-room')throw Error('Live SDK provisioning/revocation not approved');
+      if(this.config.fenceFile&&existsSync(this.config.fenceFile)){const old=JSON.parse(readFileSync(this.config.fenceFile,'utf8'));if((old.classroom===body.classroom&&old.endedClass)||old.broadcast===body.broadcast)throw Error('Persisted retired/uncertain broadcast');}
+      this.workers=new Set();this.stopped=false;this.scope={classroom:body.classroom,broadcast:body.broadcast,broadcastGeneration:body.broadcastGeneration};
+      this.persist(false,false);
+      this.expires=this.now()+Math.min(6000,body.leaseMs||0);this.pending=new Map();
+      const p=this.process=this.spawnProcess(this.config.python||'python3',[AGENT,'--config',this.config.controllerConfig],{windowsHide:true,stdio:['pipe','pipe','pipe']});
+      this.exit=new Promise(resolve=>p.once('close',(code)=>{this.process=null;for(const task of this.pending.values())task.reject(Error('Controller ended'));this.pending.clear();this.emit('event',{...this.scope,data:{event:'serverEnded',code}});resolve(code);}));
+      p.stderr.on('data',()=>{});p.on('error',()=>this.lost());
+      let buffer='';
+      p.stdout.on('data',b=>{buffer+=b.toString();if(buffer.length>65536){this.lost();return;}let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n);buffer=buffer.slice(n+1);try{this.event(JSON.parse(line));}catch{this.lost();}}});
+      this.guard=setInterval(()=>{if(this.now()>this.expires)this.lost();},250);this.guard.unref?.();
+      return await new Promise((resolve,reject)=>{this.ready={resolve,reject};this.readyTimer=setTimeout(()=>reject(Error('Native ingress startup deadline')),5000);});
+    }
+    if(!this.validScope(body))throw Error('Retired classroom/broadcast generation');
+    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');this.expires=this.now()+6000;return {ok:true};}
+    if(op==='stop'){this.stopped=true;clearInterval(this.guard);await this.command({op:'stop'});const end=this.now()+25000;while(this.workers.size&&this.now()<end)await new Promise(r=>setTimeout(r,25));if(this.workers.size)throw Error('Worker teardown unconfirmed');return {ok:true,workersStopped:true};}
+    if(op==='finishStop'){const code=await Promise.race([this.exit,new Promise((_,reject)=>setTimeout(()=>reject(Error('Controller exit deadline')),5000))]);if(code!==0)throw Error('Controller cleanup failed');return {ok:true,exit:code};}
+    if(op==='command'){
+      if(this.stopped)throw Error('Retired broadcast');
+      const {classroom,broadcast,broadcastGeneration,...command}=body;
+      if(!['demand','release','promptDelivered','promptResponse','quotaStop','usageObservation'].includes(command.op))throw Error('Unsupported media operation');
+      return this.command({...command,classroom});
+    }
+    throw Error('Unknown host operation');
+  }
+  event(e){
+    if(e.event==='workerOperation'&&e.op==='ADD')this.workers.add(e.worker);
+    if(e.event==='workerRetired')this.workers.delete(e.worker);
+    if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')){
+      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:true,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
+    }
+    if(e.event==='authorityReceipt'){
+      const task=this.pending.get(e.request);if(task){this.pending.delete(e.request);clearTimeout(task.timer);task.resolve({ok:e.ok});}
+    }
+    this.emit('event',{...this.scope,data:e});
+  }
+  command(q){
+    if(!this.process||this.pending.size>=128)return Promise.reject(Error('Controller unavailable/busy'));
+    const request=randomUUID();return new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{this.pending.delete(request);reject(Error('Controller ACK deadline'));},4000);
+      this.pending.set(request,{resolve,reject,timer});this.process.stdin.write(JSON.stringify({...q,request})+'\n',e=>{if(e){clearTimeout(timer);this.pending.delete(request);reject(e);}});
+    });
+  }
+  persist(endedClass,stopped){if(!this.config.fenceFile)return;const path=this.config.fenceFile;writeFileSync(path+'.tmp',JSON.stringify({...this.scope,endedClass,stopped}),{mode:0o600});renameSync(path+'.tmp',path);}
+  lost(){
+    if(this.stopped)return;this.persist(true,true);this.stopped=true;clearInterval(this.guard);
+    void this.command({op:'stop'}).catch(()=>{});
+    // Local independent lease expiry fences server authority even if teacher is dead.
+    this.emit('event',{...this.scope,data:{event:'teacherLeaseExpired'}});
+    if(this.process){const p=this.process;const timer=setTimeout(()=>p.kill('SIGTERM'),5000);timer.unref?.();}
+  }
+}

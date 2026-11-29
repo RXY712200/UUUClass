@@ -1,0 +1,25 @@
+Microsoft (R) COFF/PE Dumper Version 14.44.35230.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file .local\receiver\rtc-receiver.exe
+
+File Type: EXECUTABLE IMAGE
+
+  Image has the following dependencies:
+
+    bcrypt.dll
+    KERNEL32.dll
+
+  Image has the following delay load dependencies:
+
+    VolcEngineRTC.dll
+
+  Summary
+
+        3000 .data
+        1000 .fptable
+        3000 .pdata
+       15000 .rdata
+        1000 .reloc
+       31000 .text

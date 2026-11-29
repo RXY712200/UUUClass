@@ -1,0 +1,16 @@
+# S.2 deterministic fixture evidence
+
+Generated 2026-11-29 with FFmpeg 9.0.2 full build, libx264.
+Command summary: testsrc2 1920x1080@15, 4 s, drawtext 'UUUCLASS S2 FRAME %{n}', libx264 high, yuv420p, 1.5 Mbps target, GOP 15, no audio.
+
+s2-code-text.h264 SHA256: B1DBBD2658FEEEFE0C91CCB8DC34FDA72F4756A1E7C0920C0E84E4E2EBA03201
+s2-code-text.mp4 SHA256: 951FF47DB550AA6F4E94870E2BEBAAA906099EA9C02925A043E71CD0C01A1B1F
+
+ffprobe (MP4): h264 High, 1920x1080, yuv420p, 15/1 fps, 60 frames, 4.0 s, ~1.7 Mbps including container/test pattern.
+ffprobe frames: 4 I frames, 56 P frames.
+Annex-B NAL type counts (type:count):
+1:952, 5:68, 6:2, 7:4, 8:4, 9:60
+
+NAL type key: 1=non-IDR slice, 5=IDR slice, 6=SEI, 7=SPS, 8=PPS, 9=AUD.
+The fixture contains SPS/PPS and IDR/inter access units; it is not placeholder bytes.
+Frames extracted at index 0 and 45 show readable text. See evidence/fixture-frame-000.png.

@@ -1,0 +1,18 @@
+✔ teacher classroom check records delivery, confirmation and decline (38.9945ms)
+✔ diagnostics persist metadata, redact unknown fields and rotate (4.722ms)
+✔ check outcomes freeze at deadline and survive disconnect (24.7198ms)
+✔ manual check crosses the local transport with two students (557.7629ms)
+✔ classroom window policy follows global and explicit overrides (40.6491ms)
+✔ final policy selection releases cached enabled state after authority loss (0.194ms)
+✔ explicit open/start, authenticated student demand and stale broadcast refusal (16.1598ms)
+✔ 30+10 system idle stops only broadcast, no automatic resume (3.9639ms)
+✔ teacher lease ends classroom immediately, quota stops only media (10.8527ms)
+✔ automatic check is after media fence; manual check does not stop media (95.3987ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 705.379

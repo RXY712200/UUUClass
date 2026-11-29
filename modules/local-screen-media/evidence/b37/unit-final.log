@@ -1,0 +1,20 @@
+✔ receiver copies callback memory immediately, rejects replay and fences recovery state (54.6305ms)
+✔ bounded pipe stall is an error and cleanup still attempts every owned resource (30.0034ms)
+✔ SDK observer copies before return; explicit discontinuity changes epoch without inventing network IDs (63.0408ms)
+✔ Electron adapter enforces host role/main-frame boundary; renderer cannot inject source config (0.7422ms)
+✔ DXGI mapping binds both adapter device and output; missing adapter is rejected (0.2946ms)
+✔ AUD parser survives every byte boundary and emits owned Annex-B units (1.1598ms)
+✔ AU bound and incomplete recovery rejected (7.3047ms)
+✔ exactly 2 MiB AU accepts a byte-split following AUD; invalid HELLO flags rejected (16.065ms)
+✔ S.3 exact offsets, SHA256, first HELLO and monotonic sequences/timestamps (0.3345ms)
+✔ S.3 rejects oversized, reserved, forged flags and post-STOP data (0.2238ms)
+✔ bounded slow consumer drops reference chain and recovers only on complete IDR (0.2211ms)
+✔ source selection is explicit and argument-safe; rates bounded (0.2161ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 213.3679

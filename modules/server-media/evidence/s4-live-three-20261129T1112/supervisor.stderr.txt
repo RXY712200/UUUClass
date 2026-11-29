@@ -1,0 +1,18 @@
+WARNING: you should run this program as super-user.
+worker worker-1 line=espresso version: 2.12.82.0412
+worker worker-1 line=mobilecv2: 1.8.19.0902
+worker worker-1 line=READY worker-1
+WARNING: output may be incomplete or inaccurate, you should run this program as super-user.
+WARNING: you should run this program as super-user.
+worker worker-2 line=espresso version: 2.12.82.0412
+worker worker-2 line=mobilecv2: 1.8.19.0902
+worker worker-2 line=READY worker-2
+WARNING: output may be incomplete or inaccurate, you should run this program as super-user.
+WARNING: you should run this program as super-user.
+worker worker-3 line=espresso version: 2.12.82.0412
+worker worker-3 line=mobilecv2: 1.8.19.0902
+worker worker-3 line=READY worker-3
+WARNING: output may be incomplete or inaccurate, you should run this program as super-user.
+worker worker-1 pushed=117
+worker worker-2 pushed=117
+worker worker-3 pushed=117

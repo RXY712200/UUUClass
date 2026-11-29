@@ -1,0 +1,6 @@
+supervisor: workers READY=3 live=1
+worker worker-1 received=117 dropped=0 recovery=0 exit=0 pss_kb=0 rss_kb=48248 cpu_ticks=133
+worker worker-2 received=117 dropped=0 recovery=0 exit=0 pss_kb=0 rss_kb=47832 cpu_ticks=105
+worker worker-3 received=117 dropped=0 recovery=0 exit=0 pss_kb=0 rss_kb=48276 cpu_ticks=74
+supervisor: net_rx_delta=2151603 net_tx_delta=6350146
+supervisor: accepted=117 workers=3 all_exact=1 all_exit=1 stop=1 protocol_failed=0

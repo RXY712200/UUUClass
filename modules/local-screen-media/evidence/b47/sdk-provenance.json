@@ -1,0 +1,33 @@
+{
+  "version": "3.60.107.2100",
+  "archiveSha256": "3c90a7cb0e57a4e6b1f5eda3fa8dbfdb190635360a149cb739098713623463d7",
+  "sourceDonor": "be8e7b3dc3a2c856f742df7d38baaaf8528176f2",
+  "sdkCopied": false,
+  "roomJoined": false,
+  "files": [
+    {
+      "sha256": "7c2b08909f093ed0a0fdf47aea71b3acdedd41ade5ca85fd802090b293258a18",
+      "path": "include/bytertc_engine.h"
+    },
+    {
+      "sha256": "acda52a45bb6e50ebd09b08365dec108c1444f22c2c1edd783e87ac78ae1eca4",
+      "path": "include/bytertc_room.h"
+    },
+    {
+      "sha256": "284a0449c54e897a4f295c86691b82f921899179ec1da10b698759d08b36446e",
+      "path": "include/rtc/bytertc_video_frame.h"
+    },
+    {
+      "sha256": "cac924f79ff0249c875247150ad51978c98e102491ec70a461de5ac07ec18115",
+      "path": "include/rtc/bytertc_video_defines.h"
+    },
+    {
+      "sha256": "48be3478a6376ae16fb3e4460e76f89762efd9bfef54ef3b06638c18e62fd77d",
+      "path": "lib/x64/VolcEngineRTC.lib"
+    },
+    {
+      "sha256": "93cb530007104965978f598aecd129c8f431f6db01de6d91c8895e53e34968da",
+      "path": "bin/x64/VolcEngineRTC.dll"
+    }
+  ]
+}

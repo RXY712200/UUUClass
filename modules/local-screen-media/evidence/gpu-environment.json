@@ -1,0 +1,10 @@
+[
+  {
+    "Name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "DriverVersion": "32.0.16.2101"
+  },
+  {
+    "Name": "AMD Radeon(TM) 610M",
+    "DriverVersion": "32.0.21036.11002"
+  }
+]

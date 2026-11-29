@@ -1,0 +1,50 @@
+# S.2 live attempt — 2026-11-29T06:31 (Asia/Singapore)
+
+Status: **PASS for the single two-client media proof**. No retry was performed.
+
+## Authorization and billing basis
+
+- Application display name: UUUCLASS01 (actual AppId not recorded here).
+- Room: uuuclass-s2-test.
+- Users: teacher-test / student-test.
+- Free package: 10,000 participant-minutes/month, ordinary 1080p at 1:1.
+- Settlement: beginning of the following month.
+- Authorized combined cap: 4 participant-minutes.
+- Maximum execution window: 60 seconds per process.
+- VPS: not used.
+- Purchases: none.
+- Token validation: no separate console/API validation was available to Harness;
+  the official SDK `joinRoom` result is the runtime validation. The receiver and
+  publisher both reached room state 0.
+
+## Execution
+
+One receiver and one publisher were started, receiver first. External PowerShell
+supervision waited up to 70 seconds; neither process required a forced kill. No
+retry or rejoin was issued.
+
+## Result
+
+- Publisher: room state 0, encoded stream started, **783 pushed frames**, one
+  keyframe request handled. No publisher stderr.
+- Receiver: room state 0, remote encoded stream configured, **681 encoded
+  frames / 9,826,698 bytes** captured. No receiver stderr.
+- Received H.264 grouping: **681 access units, 51 IDR, 51 SPS, 51 PPS**.
+- Received SHA256:
+  `231E25B327208D5AF1781D1BD96C216203E16F1787087B888A2F028BAE39BA42`.
+- Decode: FFmpeg decoded **681 frames**, 1920×1080 H.264 High, yuv420p. Frames 0
+  and 30 produced readable `UUUCLASS S2 FRAME 0` / `UUUCLASS S2 FRAME 34` text.
+- Conservative participant time: two participants for at most 60 seconds each,
+  below the authorized 4 participant-minutes. Settlement is next month and was
+  not independently observed.
+
+## Sanitized evidence
+
+- `publisher.stdout.log`, `publisher.stderr.log`
+- `receiver.stdout.log`, `receiver.stderr.log`
+- `received-frame-000.png`
+- `received-frame-030.png`
+
+The raw received bitstream is local-only at
+`.local/evidence/live-20261129T0631/received.h264`; its hash is recorded above.
+The logs contain no AppId, token, room/user identifier or frame payload.

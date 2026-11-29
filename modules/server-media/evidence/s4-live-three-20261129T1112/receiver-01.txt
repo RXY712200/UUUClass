@@ -1,0 +1,8 @@
+espresso version: 2.12.84.1031
+mobilecv2: 1.8.19.0902
+ByteNN version: 3.4.26.
+config valid: app_id=present publisher_token=present subscriber_token=present max_seconds=45
+room: state=0
+receiver: remote encoded stream configured
+receiver: encoded_frames=109 bytes=1568148
+receiver pid=45812 elapsed=45.18 timed_out=False exit= survivors=False output=D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-live3-output\app01.h264

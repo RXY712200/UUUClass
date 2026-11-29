@@ -221,6 +221,7 @@ export function createStudentTransportProxy({
   let credentials = null;
   let pending = null;
   let lastView = null;
+  let lastAuthorityContact = 0;
   let notice = "";
   let recovery = null;
   let revoked = false;
@@ -317,7 +318,7 @@ export function createStudentTransportProxy({
           });
           if (!inScope()) return false;
           if (resumed.ok && resumed.result?.snapshot) {
-            lastView = resumed.result.snapshot;
+            lastView = resumed.result.snapshot; lastAuthorityContact=performance.now();
             notice = "";
             return true;
           }
@@ -331,7 +332,7 @@ export function createStudentTransportProxy({
         });
         if (!inScope()) return false;
         if (rejoined.ok) {
-          lastView = rejoined.result.snapshot || lastView;
+          lastView = rejoined.result.snapshot || lastView; lastAuthorityContact=performance.now();
           await scopeClient.resync();
           if (!inScope()) return false;
           notice = "";
@@ -372,7 +373,7 @@ export function createStudentTransportProxy({
         classroomId: bundle.classroomId,
       });
       if (!resumed.ok) throw Error(resumed.error?.message || "恢复失败");
-      lastView = resumed.result?.snapshot || lastView;
+      lastView = resumed.result?.snapshot || lastView; lastAuthorityContact=performance.now();
       lastClaims = {
         id: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
@@ -410,7 +411,7 @@ export function createStudentTransportProxy({
       if (!response.ok) throw Error(response.error?.message || "加入课堂失败");
       if (response.result.resumeCredential)
         credentials.setResumeCredential(response.result.resumeCredential);
-      lastView = response.result.snapshot || lastView;
+      lastView = response.result.snapshot || lastView; lastAuthorityContact=performance.now();
       lastClaims = {
         id: typeof id === "string" ? id : "",
         name: typeof name === "string" ? name : "",
@@ -456,6 +457,7 @@ export function createStudentTransportProxy({
     // Material bytes are a scoped retrieval result, not a replacement for the
     // classroom view. Return the full response so the caller can persist bytes.
     if (operation === "getMaterial") return response;
+    if(response.ok)lastAuthorityContact=performance.now();
     if (response.result) lastView = response.result;
     return lastView;
   }
@@ -554,6 +556,8 @@ export function createStudentTransportProxy({
       if (op === "heartbeat") return { ok: true };
       return send(op, args);
     },
+    authorityAge(){return lastAuthorityContact ? performance.now()-lastAuthorityContact : 0;},
+    expireTeacherAuthority(){client?.close();revoked=true;lastView=null;lastError="课堂已结束：教师连接超时，未发送内容仍在本机";},
     info() {
       return status();
     },
