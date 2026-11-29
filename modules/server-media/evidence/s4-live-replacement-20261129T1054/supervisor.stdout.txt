@@ -1,0 +1,2 @@
+supervisor: both workers READY live=1
+supervisor: accepted=114 worker1=114 worker2=114 dropped1=0 dropped2=0 recovery1=0 recovery2=0 alive1=1 alive2=1 exit1=0 exit2=0 stop=1 protocol_failed=0

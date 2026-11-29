@@ -31,6 +31,8 @@ All outputs are sanitized; no AppId, token, secret or vendor binary is included.
 | `s4-offline.txt` | Controller/fanout/worker/presence tests and supervisor smoke test |
 | `s4-native-path.txt` | Actual native no-room one-ingress/two-worker run and bad-hash rejection |
 | `s4-live-preflight.txt` | Owner-config validation, READY ordering, receiver/guard tests, no join |
+| `s4-live-attempt-20261129T1048/` | Failed first attempt: receiver-only, CRLF env defect, no publisher |
+| `s4-live-replacement-20261129T1054/` | Replacement live run: 114/114 publisher frames, 105/104 decoded receiver frames |
 | `fixture.txt` | Deterministic H.264 fixture metadata, hashes and NAL counts |
 | `fixture-frame-000.png` | Readable 1080p fixture frame (frame 0) |
 | `compile.txt` | Syntax/object compile commands and exits |
