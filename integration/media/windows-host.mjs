@@ -26,11 +26,12 @@ export class TeacherScreenSource extends EventEmitter {
 }
 // Main-only receiver. No token/config travels through renderer preload.
 export class StudentMedia {
-  constructor({present,helperPath,leaseMs=6000,privateLive}={}){
-    this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();
+  constructor({present,helperPath,leaseMs=6000,privateLive,onStatus}={}){
+    this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();this.onStatus=onStatus;
     if(privateLive){
-      const bridgeFactory=privateLive.bridgeFactory||(({maxMs})=>new WindowsRTCBridge({helperPath,receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(present)})}),maxMs}));
-      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onStatus:status=>{this.status=status;}});
+      const custom=privateLive["bridgeFactory"];const bridgeFactory=custom?(options=>custom({...options,present})):(({maxMs})=>new WindowsRTCBridge({helperPath,receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(present)})}),maxMs}));
+      if(custom?.syntheticOnly===true)bridgeFactory.syntheticOnly=true;
+      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onStatus:status=>{this.status=status;this.onStatus?.(status);}});
     }
   }
   apply(view){

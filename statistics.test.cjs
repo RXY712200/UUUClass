@@ -16,6 +16,7 @@ const {
   renderStatisticsHtml,
   createStatisticsScheduler,
   createPromptBookkeeper,
+  hasStatisticsWork,
   SCHEMA,
 } = require("./statistics.cjs");
 
@@ -215,4 +216,33 @@ test("unsupported or broken statistics files are rejected", (t) => {
   const wrong = path.join(dir, "wrong.json");
   fs.writeFileSync(wrong, JSON.stringify({ schema: "other", kind: "x", students: [] }));
   assert.throws(() => readStatisticsFile(wrong), /格式/);
+});
+
+
+test("an idle classroom with only settings/roster has no statistics work", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-stats-work-"));
+  try {
+    const classroom = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    classroom.act("create", { title: "idle" });
+    assert.equal(hasStatisticsWork(classroom.current()), false, "a fresh class is not statistical work");
+    classroom.act("roster", { text: "001\n002" });
+    assert.equal(hasStatisticsWork(classroom.current()), false, "roster settings alone do not prompt");
+    classroom.act("attendance");
+    assert.equal(hasStatisticsWork(classroom.current()), false, "an open empty attendance round is not data");
+    classroom.act("join", { id: "001", token: "t" });
+    assert.equal(hasStatisticsWork(classroom.current()), true, "a real admission is statistical work");
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+test("prompt bookkeeper seeds persisted decisions and reports terminal records", () => {
+  const recorded = [];
+  const bookkeeper = createPromptBookkeeper(["old-class"], (ids) => recorded.push(ids));
+  assert.equal(bookkeeper.shouldPrompt("old-class"), false);
+  assert.equal(bookkeeper.shouldPrompt("new-class"), true);
+  assert.equal(bookkeeper.record("new-class", "cancel"), "cancel");
+  assert.equal(recorded.length, 0, "cancel stays retryable and is not persisted");
+  assert.equal(bookkeeper.record("new-class", "skipped"), "skipped");
+  assert.deepEqual(recorded, [["old-class", "new-class"]]);
+  assert.equal(bookkeeper.shouldPrompt("new-class"), false);
 });

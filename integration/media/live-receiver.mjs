@@ -29,25 +29,66 @@ export class GrantedReceiver {
       receiverGrant(grant,binding,this.now());
       if(epoch!==this.epoch||this.used.has(grant.id)||grant.fixture!==this.fixture)throw Error('Receiver grant retired/replayed/profile mismatch');
       this.used.add(grant.id);
-      const bridge=this.bridge=this.bridgeFactory({maxMs:Math.min(60000,grant.stopAtMs-this.now())});
-      const current=()=>epoch===this.epoch&&this.bridge===bridge&&sameBinding(this.grant?.binding,binding);
-      bridge.on('nativeState',e=>{if(current())this.statusChanged(e.code===101?'room-joined':'helper-ready');});
-      bridge.on('nativeStream',e=>{if(current())this.statusChanged(e.active?'stream-bound':'stream-unbound');});
-      bridge.on('presented',()=>{if(current())this.statusChanged(this.fixture?'playing-synthetic':'playing');});
-      bridge.on('fault',()=>{if(current())void this.stop().catch(()=>{});});
-      this.timer=setTimeout(()=>void this.stop().catch(()=>{}),Math.max(1,grant.stopAtMs-this.now()));this.timer.unref?.();
-      this.statusChanged('helper-starting');
-      await bridge.start({mode:'sdk',allowRoomJoin:true,sdkDirectory:this.sdkDirectory,sessionConfig:grant.rtc});
-      if(!current())throw Error('Receiver start retired');
-    }catch{
+      await this.startBridge(grant,binding,epoch);
+    }catch(error){
+      this.lastFailure=error instanceof Error?error.message:'Receiver failure';
       await this.retire();throw Error('Private media receiver start refused');
     }
+  }
+  async startBridge(grant,binding,epoch){
+    const bridge=this.bridge=this.bridgeFactory({maxMs:Math.min(3600000,grant.stopAtMs-this.now())});
+    const current=()=>epoch===this.epoch&&this.bridge===bridge&&sameBinding(this.grant?.binding,binding);
+    bridge.on('nativeState',e=>{if(current())this.statusChanged(e.code===101?'room-joined':'helper-ready');});
+    bridge.on('nativeStream',e=>{if(current())this.statusChanged(e.active?'stream-bound':'stream-unbound');});
+    bridge.on('presented',()=>{if(current())this.statusChanged(this.fixture?'playing-synthetic':'playing');});
+    bridge.on('fault',()=>{if(current())void this.stop().catch(()=>{});});
+    this.timer=setTimeout(()=>void this.stop().catch(()=>{}),Math.max(1,grant.stopAtMs-this.now()));this.timer.unref?.();
+    this.scheduleRenewal(grant,epoch);
+    this.statusChanged('helper-starting');
+    await bridge.start({mode:'sdk',allowRoomJoin:true,sdkDirectory:this.sdkDirectory,sessionConfig:grant.rtc});
+    if(!current())throw Error('Receiver start retired');
+  }
+  scheduleRenewal(grant,epoch){
+    clearTimeout(this.renewTimer);this.renewTimer=null;
+    const remaining=grant.stopAtMs-this.now();
+    // Renew well before the grant stop boundary; short experimental grants use
+    // their explicit stop instead of an unsafe late renewal.
+    if(remaining<120000)return;
+    this.renewTimer=setTimeout(()=>{
+      if(epoch!==this.epoch||!this.grant||this.grant.id!==grant.id)return;
+      this.renew().catch(()=>void this.stop().catch(()=>{}));
+    },remaining-60000);
+    this.renewTimer.unref?.();
+  }
+  async renew(){
+    if(this.renewing)return this.renewing;
+    if(typeof this.port?.renew!=='function'||!this.grant||!this.bridge)throw Error('Receiver renewal unavailable');
+    const oldGrant=this.grant;
+    const epoch=++this.epoch;
+    const bridge=this.bridge;this.bridge=null;clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
+    this.renewing=(async()=>{
+      let localStopped=true;
+      try{await bridge.stop({abort:true});}catch{localStopped=false;}
+      if(!localStopped)throw Error('Local receiver stop unconfirmed');
+      const grant=await this.port.renew(oldGrant.id,oldGrant.binding,{localStopped:true});
+      receiverGrant(grant,oldGrant.binding,this.now());
+      if(epoch!==this.epoch||this.used.has(grant.id)||grant.fixture!==this.fixture)throw Error('Renewed receiver grant retired/replayed/profile mismatch');
+      this.used.add(grant.id);this.grant=grant;
+      await this.startBridge(grant,oldGrant.binding,epoch);
+      return grant;
+    })().catch(async error=>{
+      this.lastFailure=error instanceof Error?error.message:'Receiver renewal failed';
+      this.approved=false;
+      this.statusChanged('retirement-uncertain');
+      throw Error('Private media renewal refused');
+    }).finally(()=>{this.renewing=null;});
+    return this.renewing;
   }
   async stop(){++this.epoch;return this.retire();}
   async retire(){
     if(this.retiring)return this.retiring;
     const bridge=this.bridge,grant=this.grant;this.bridge=null;this.grant=null;
-    clearTimeout(this.timer);this.timer=null;
+    clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
     this.retiring=(async()=>{
       let localStopped=true;
       try{if(bridge)await bridge.stop({abort:true});}catch{localStopped=false;}
@@ -73,6 +114,11 @@ export function privateGrantPort(authority,authenticatedContext){
       const grant=await authority.issue(context);
       if(!context.isCurrent()){await authority.retire(grant.id,grant.binding);throw Error('Media scope changed during delivery');}
       return authority.claim(grant,context.binding,context.role);
+    },
+    async renew(id,binding,proof){
+      const context=await authenticatedContext();
+      if(!context||typeof context.isCurrent!=='function'||!context.isCurrent()||!sameBinding(context.binding,binding))throw Error('Authenticated media scope unavailable');
+      return authority.renew(id,binding,proof);
     },
     // Retirement is permitted for a retired session's exact opaque binding; it
     // can only stop/reconcile its own existing grant, never issue a fresh one.

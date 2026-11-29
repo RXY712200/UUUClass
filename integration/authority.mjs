@@ -468,6 +468,26 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       try {
         classroom.act("heartbeat", bound);
       } catch {}
+      if (["mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation)) {
+        if (!media)
+          return { ok: false, error: { code: "MEDIA_UNAVAILABLE", message: "Media not provisioned" }, revision: revision() };
+        try {
+          if (operation === "mediaGrantClaim") {
+            const grant = await media.grantForStudent(record);
+            // The private grant is returned only over this authenticated student
+            // transport; it is never placed in the classroom snapshot/renderer.
+            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
+          }
+          if (operation === "mediaGrantRenew") {
+            const grant = await media.grantRenew(record, args || {});
+            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
+          }
+          const retirement = await media.grantRetire(record, args || {});
+          return { ok: true, readOnly: true, result: retirement, revision: revision() };
+        } catch (error) {
+          return { ok: false, error: { code: "MEDIA_REFUSED", message: error.message }, revision: revision() };
+        }
+      }
       if (operation === "state") {
         // Bounded, validated save hints ride the read-only poll so remote seat
         // protection matches the local A behaviour. Liveness stays distinct.
@@ -500,7 +520,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         try{return {ok:true,readOnly:true,result:{...viewFor(record),media:await media.command(record,operation,args)},revision:revision()};}
         catch(error){return {ok:false,error:{code:"MEDIA_REFUSED",message:error.message},revision:revision()};}
       }
-      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial"].includes(operation))
+      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial", "thumbnailUpload"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
       // already committed operation must return its durable outcome or a

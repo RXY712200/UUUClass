@@ -8,7 +8,7 @@ const visualCapture = !process.argv.includes("--functional-only");
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-editing-"));
   let app;
   try {
-    app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+    app = await electron.launch({ args: [".", `--user-data-dir=${data}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: data} });
     const teacher = await app.firstWindow();
     await teacher.waitForFunction(
       () => typeof classroom !== "undefined" && typeof state !== "undefined",
@@ -31,11 +31,13 @@ const visualCapture = !process.argv.includes("--functional-only");
     const student = await waiting;
     await student.waitForLoadState();
     await student.waitForFunction(() => typeof state !== "undefined");
-    await student.locator("#studentId").fill("missing");
-    await student.locator("#studentName").fill("示例学生");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
+    await student.waitForSelector("#studentJoinDialog[open]");
+    await student.locator("#joinStudentId").fill("missing");
+    await student.locator("#joinStudentName").fill("示例学生");
+    await student.locator("#joinNow").click();
     await student.waitForFunction(() => !!id && !!e);
     assert.equal(
       await student.evaluate(() => h.getValue()),

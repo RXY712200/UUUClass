@@ -29,7 +29,7 @@ async function previewFrame(page, marker) {
   let app;
   try {
     // First session: build a classroom whose submissions become history.
-    app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+    app = await electron.launch({ args: [".", `--user-data-dir=${data}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: data} });
     let teacher = await app.firstWindow();
     await teacher.waitForFunction(
       () => typeof classroom !== "undefined" && typeof state !== "undefined",
@@ -102,11 +102,15 @@ async function previewFrame(page, marker) {
     fs.writeFileSync(file, JSON.stringify(saved));
 
     // Second session reviews the historical submissions from the reloaded store.
-    app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+    app = await electron.launch({ args: [".", `--user-data-dir=${data}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: data} });
     teacher = await app.firstWindow();
     await teacher.waitForFunction(
       () => typeof classroom !== "undefined" && typeof state !== "undefined",
     );
+    await teacher.evaluate(async () => {
+      await classroom.act("create", { title: "纠错课堂" });
+      await update();
+    });
     await teacher
       .getByRole("button", { name: "浏览课堂历史", exact: true })
       .click();
@@ -260,11 +264,13 @@ async function previewFrame(page, marker) {
     const student = await waiting;
     await student.waitForLoadState();
     await student.waitForFunction(() => typeof state !== "undefined");
-    await student.locator("#studentId").fill("999");
-    await student.locator("#studentName").fill("旁听学生");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
+    await student.waitForSelector("#studentJoinDialog[open]");
+    await student.locator("#joinStudentId").fill("999");
+    await student.locator("#joinStudentName").fill("旁听学生");
+    await student.locator("#joinNow").click();
     await student.waitForFunction(() => !!id && !!e);
     const view = await student.evaluate(() => classroom.act("state"));
     const text = JSON.stringify(view);

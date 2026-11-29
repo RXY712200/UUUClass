@@ -254,15 +254,35 @@ function createStatisticsScheduler({
 // Teacher prompt bookkeeping: a classroom is only remembered after a definitive
 // decision; Cancel, a cancelled save dialog or a failed save leave the prompt
 // available for a later normal close.
-function createPromptBookkeeper() {
-  const prompted = new Set();
+function hasStatisticsWork(c) {
+  if (!c || typeof c !== "object") return false;
+  if (Object.keys(c.sessions || {}).length) return true;
+  if (Object.keys(c.identityArchive || {}).length) return true;
+  if (Object.keys(c.unmatched || {}).length) return true;
+  if ((c.exercises || []).some((exercise) =>
+    Object.keys(exercise.drafts || {}).length ||
+    Object.keys(exercise.submissions || {}).length)) return true;
+  if ((c.attendance || []).some((round) =>
+    Object.keys(round.confirmations || {}).length)) return true;
+  if ((c.checks || []).some((check) =>
+    Object.keys(check.delivered || {}).length ||
+    Object.keys(check.confirmed || {}).length ||
+    Object.keys(check.declined || {}).length)) return true;
+  return false;
+}
+function createPromptBookkeeper(initial = [], onRecord = null) {
+  const prompted = new Set(Array.isArray(initial) ? initial.filter((id) => typeof id === "string" && id) : []);
   return {
     shouldPrompt(classroomId) {
       return Boolean(classroomId) && !prompted.has(classroomId);
     },
     record(classroomId, decision) {
-      if (classroomId && decision !== "cancel" && decision !== "error")
+      if (classroomId && decision !== "cancel" && decision !== "error") {
+        const before = prompted.size;
         prompted.add(classroomId);
+        if (prompted.size !== before && typeof onRecord === "function")
+          onRecord([...prompted]);
+      }
       return decision;
     },
     has(classroomId) {
@@ -339,6 +359,7 @@ module.exports = {
   renderStatisticsHtml,
   createStatisticsScheduler,
   createPromptBookkeeper,
+  hasStatisticsWork,
   studentKeys,
   statusText,
 };

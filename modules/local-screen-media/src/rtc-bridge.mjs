@@ -9,7 +9,7 @@ import {child,write,deadline,stop,cleanup,runtime} from './process.mjs';
 // Main/helper-only API. Never expose sessionConfig or SDK paths through preload.
 export class WindowsRTCBridge extends EventEmitter {
   constructor({helperPath=fileURLToPath(runtime.receiver),receiver=new EncodedReceiver(),maxMs=12000,fixtureWriterDelay=0}={}){
-    super();if(!Number.isInteger(maxMs)||maxMs<500||maxMs>60000)throw Error('Native helper lifetime bound');
+    super();if(!Number.isInteger(maxMs)||maxMs<500||maxMs>3600000)throw Error('Native helper lifetime bound');
     this.helperPath=helperPath;this.receiver=receiver;this.maxMs=maxMs;this.fixtureWriterDelay=fixtureWriterDelay;
     this.fixtureGeneration=1n;
     this.frames=new Mailbox(()=>this.requestKeyframe());this.controls=new Map();this.stats={offered:0,nativeAUs:0,retiredPackets:0};

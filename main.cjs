@@ -16,6 +16,7 @@ const {
   renderStatisticsHtml,
   createStatisticsScheduler,
   createPromptBookkeeper,
+  hasStatisticsWork,
 } = require("./statistics.cjs");
 const { readSourceFile, writeSourceFile } = require("./local-source.cjs");
 const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
@@ -28,7 +29,12 @@ let serverProfileStartup = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
-if (!app.requestSingleInstanceLock()) app.quit();
+// Automated GUI acceptance must never write into the owner's real application
+// data directory, even when a launcher ignores Chromium's user-data switch.
+if (process.env.UUUCLASS_TEST_USER_DATA) {
+  app.setPath("userData", path.resolve(process.env.UUUCLASS_TEST_USER_DATA));
+}
+if (!process.env.UUUCLASS_PACKAGED_ENTRY && !app.requestSingleInstanceLock()) app.quit();
 const argv = process.argv.slice(1);
 function argValue(name, envName) {
   const prefix = `--${name}=`;
@@ -40,6 +46,7 @@ function argValue(name, envName) {
 const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
 const explicitRole = argValue("role", "UUUCLASS_ROLE");
 let mediaMain=null, remoteMedia=null;
+let studentThumbnails=null;
 const explicitStudent = explicitRole === "student";
 const remoteStudent = !!joinFile || explicitStudent;
 const transportPort = Number.parseInt(
@@ -53,8 +60,11 @@ let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 let transportRoute = argValue("route", "UUUCLASS_ROUTE");
 let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
+const mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
+const mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
 let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
-const statsPrompted = createPromptBookkeeper();
+let statsPrompted = createPromptBookkeeper();
+const statisticsEligible = new Set();
 function statisticsTempDir() {
   return path.join(app.getPath("userData"), "statistics-temp");
 }
@@ -64,6 +74,9 @@ function currentClassroom() {
   } catch {
     return null;
   }
+}
+function shouldPromptStatistics(c) {
+  return !!c && statisticsEligible.has(c.id) && hasStatisticsWork(c) && statsPrompted.shouldPrompt(c.id);
 }
 async function saveStatisticsDialog(win) {
   const current = currentClassroom();
@@ -102,9 +115,37 @@ async function openStatisticsDialog(win) {
   showStatisticsWindow(statistics);
   return { opened: true, path: result.filePaths[0] };
 }
+async function confirmDirtyForUpdate(win) {
+  if (!win || !win.__localDirty) return true;
+  const { response } = await dialog.showMessageBox(win, {
+    type: "question",
+    title: "更新前保存",
+    message: "当前学生草稿尚未保存。更新前必须保存或放弃更改。",
+    buttons: ["保存并继续", "放弃更改并继续", "取消更新"],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (response === 2) return false;
+  if (response === 1) {
+    // Do not erase the dirty flag before shutdown is actually committed. If
+    // the update aborts while this window stays alive, the edits still count.
+    return true;
+  }
+  return await new Promise((resolve) => {
+    win.__updateSaveResolve = resolve;
+    win.webContents.send("local-save-and-close");
+    setTimeout(() => {
+      if (win.__updateSaveResolve === resolve) {
+        win.__updateSaveResolve = null;
+        resolve(false);
+      }
+    }, 60_000).unref?.();
+  });
+}
 async function promptStatisticsSave(win) {
   const current = currentClassroom();
-  if (!current || !statsPrompted.shouldPrompt(current.id)) return "skipped";
+  if (!shouldPromptStatistics(current)) return "skipped";
   const { response } = await dialog.showMessageBox(win || undefined, {
     type: "question",
     title: "保存学生统计",
@@ -138,6 +179,16 @@ function registerLocalSourceIpc() {
     if (roles.get(event.sender.id) !== "student") throw Error("Student only");
     return roles.get(event.sender.id);
   };
+  if (!remoteStudent)
+    ipcMain.handle("join-status", (event) => {
+      studentWindow(event);
+      return {
+        enabled: false,
+        phase: "local",
+        message: "本地演示课堂：不涉及跨设备连接",
+        unresolved: { expired: 0, rejected: 0, quarantined: 0 },
+      };
+    });
   ipcMain.handle("local-open", async (event) => {
     studentWindow(event);
     const result = await dialog.showOpenDialog({
@@ -185,6 +236,12 @@ function registerLocalSourceIpc() {
   ipcMain.on("local-save-done", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) return;
     const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) win.__localDirty = false;
+    if (win?.__updateSaveResolve) {
+      const resolve = win.__updateSaveResolve;
+      win.__updateSaveResolve = null;
+      resolve(true);
+    }
     if (win?.__pendingClose) {
       win.__forceClose = true;
       win.__pendingClose = false;
@@ -194,7 +251,14 @@ function registerLocalSourceIpc() {
   ipcMain.on("local-save-cancelled", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) return;
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win) win.__pendingClose = false;
+    if (win) {
+      win.__pendingClose = false;
+      if (win.__updateSaveResolve) {
+        const resolve = win.__updateSaveResolve;
+        win.__updateSaveResolve = null;
+        resolve(false);
+      }
+    }
   });
 }
 function open(role) {
@@ -313,7 +377,11 @@ function open(role) {
       label: "帮助",
       submenu: [
         { label: "关于 UUUCLASS", click: () => panel("about") },
-        { label: "检查更新…", click: () => dialog.showMessageBox({ type: "info", title: "检查更新", message: "当前本地候选未安装更新控制器。请使用 D2 构建的已签名正式包检查更新。" }) },
+        (() => {
+          const updater = globalThis.__uuuclassUpdates;
+          if (updater && typeof updater.menuItem === "function") return updater.menuItem();
+          return { label: "检查更新…", click: () => dialog.showMessageBox({ type: "info", title: "检查更新", message: "当前本地通用应用未安装更新控制器。" }) };
+        })(),
       ],
     },
     {
@@ -330,7 +398,7 @@ function open(role) {
   roles.set(client, role);
   if (role === "student") {
     w.on("close", async (event) => {
-      if (w.__forceClose || !w.__localDirty) return;
+      if (w.__forceClose || w.__updateQuitConfirmed || !w.__localDirty) return;
       event.preventDefault();
       const { response } = await dialog.showMessageBox(w, {
         type: "question",
@@ -354,7 +422,7 @@ function open(role) {
     w.on("close", async (event) => {
       if (w.__forceClose) return;
       const current = currentClassroom();
-      if (!current || !statsPrompted.shouldPrompt(current.id)) return;
+      if (!shouldPromptStatistics(current)) return;
       event.preventDefault();
       const decision = await promptStatisticsSave(w);
       if (decision === "cancel" || decision === "error") return;
@@ -472,6 +540,19 @@ app.whenReady().then(async () => {
     version: app.getVersion(),
   });
   diagnostics.log("info", "app", "startup", { phase: "ready" });
+  const statisticsPromptFile = path.join(app.getPath("userData"), "statistics-prompted.json");
+  let promptedClassIds = [];
+  try {
+    const storedPrompted = JSON.parse(fs.readFileSync(statisticsPromptFile, "utf8"));
+    if (Array.isArray(storedPrompted)) promptedClassIds = storedPrompted.filter((id) => typeof id === "string");
+  } catch {}
+  statsPrompted = createPromptBookkeeper(promptedClassIds, (ids) => {
+    try {
+      const temporary = statisticsPromptFile + ".tmp";
+      fs.writeFileSync(temporary, JSON.stringify(ids));
+      fs.renameSync(temporary, statisticsPromptFile);
+    } catch {}
+  });
   maintenance = createMaintenance({ userData: app.getPath("userData") });
   app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
     ipcMain.handle("retrieve-material", async (event, material) => {
@@ -550,7 +631,38 @@ app.whenReady().then(async () => {
         diagnostics?.log("warn", "student", "join", { phase: "rejected", error: error.message });
       }
     }
-    remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles});
+    let privateLive = null;
+    if (mediaSdkDirectory && mediaHelperPath) {
+      privateLive = {
+        sdkDirectory: mediaSdkDirectory,
+        approved: true,
+        fixture: false,
+        port: {
+          ready: () => studentProxy.info().phase === "ready",
+          acquire: (binding) => studentProxy.claimMediaGrant(binding),
+          renew: (id, binding, proof) => studentProxy.renewMediaGrant(id, binding, proof),
+          retire: (id, binding, proof) => studentProxy.retireMediaGrant(id, binding, proof),
+        },
+      };
+    }
+    remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles,privateLive,helperPath:mediaHelperPath});
+    const {Thumbnails}=require("./thumbnails.cjs");
+    const {validateHtmlDocument}=require("./preview.js");
+    studentThumbnails=new Thumbnails(null,{electron:require("electron")});
+    ipcMain.handle("submit-thumbnail", async (event, a) => {
+      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student") throw Error("Student only");
+      try {
+        if (!a || typeof a.exercise !== "string" || !Number.isSafeInteger(a.version) ||
+            typeof a.html !== "string" || typeof a.css !== "string" ||
+            a.html.length + a.css.length > 200000 || !validateHtmlDocument(a.html).ok) return {ok:false,reason:"invalid"};
+        const rendered=await studentThumbnails.render({html:a.html,css:a.css,cssMode:a.cssMode,cssFilename:a.cssFilename});
+        const image=rendered?.image;
+        if (typeof image !== "string" || Buffer.byteLength(image,"utf8") > 180*1024) return {ok:false,reason:"image-bound"};
+        await studentProxy.command("student",event.sender.id,"thumbnailUpload",{exercise:a.exercise,version:a.version,image,width:rendered.width,height:rendered.height});
+        return {ok:true};
+      } catch (error) { return {ok:false,reason:String(error.message||error).slice(0,160)}; }
+    });
+    app.on("before-quit", () => studentThumbnails?.close());
     ipcMain.handle("command", async (event, op, a = {}) => {
       if (event.senderFrame !== event.sender.mainFrame)
         throw Error("Frame access denied");
@@ -623,7 +735,18 @@ app.whenReady().then(async () => {
         const phase = studentProxy?.status?.()?.phase;
         return ["unconfigured", "error", "disconnected", "revoked"].includes(phase);
       },
-      prepareQuit: async () => { studentProxy?.close(); return true; },
+      prepareQuit: async () => {
+        const studentWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "student");
+        if (!(await confirmDirtyForUpdate(studentWindow))) return false;
+        if (studentWindow) studentWindow.__updateQuitConfirmed = true;
+        studentProxy?.close();
+        return true;
+      },
+      onCancel: () => {
+        for (const w of BrowserWindow.getAllWindows()) {
+          w.__updateQuitConfirmed = false;
+        }
+      },
     });
     globalThis.__uuuclassCanUpdate = studentUpdateHooks.canUpdate;
     globalThis.__uuuclassReserveUpdate = studentUpdateHooks.reserveUpdate;
@@ -642,7 +765,6 @@ app.whenReady().then(async () => {
     publicEndpoint = routed.endpoint;
     transportRoute = routed.route;
     if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
-    if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
     if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
     if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
   }
@@ -690,7 +812,7 @@ app.whenReady().then(async () => {
   // fail-closed until an actual backend is provisioned.
   // No live media configuration is invented for an unavailable backend.
   const mediaConfigPath = argValue("media-config");
-  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath});
+  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath,profile:serverProfileStartup});
   registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
   registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "", dialog });
   const updateHooks = createUpdateHooks({
@@ -708,7 +830,14 @@ app.whenReady().then(async () => {
       await mediaMain.shutdown().catch(() => {});
       await stopOwnedRelay();
       maintenance.clear();
+      for (const w of BrowserWindow.getAllWindows()) w.__updateQuitConfirmed = true;
       return true;
+    },
+    onCancel: () => {
+      for (const w of BrowserWindow.getAllWindows()) {
+        w.__updateQuitConfirmed = false;
+        w.__updateDirtyDiscard = false;
+      }
     },
   });
   globalThis.__uuuclassCanUpdate = updateHooks.canUpdate;
@@ -728,6 +857,9 @@ app.whenReady().then(async () => {
       : role === "student" ? { ...a, appVersion: app.getVersion() } : a;
     if(role==="student"&&["mediaDemand","mediaRelease","mediaStatus"].includes(op))return mediaMain.before(role,event.sender.id,op,commandArgs);
     const result = await gateway.command(role, event.sender.id, op, commandArgs);
+    const currentId = result?.classes?.at(-1)?.id;
+    if (currentId && (op === "create" || ["join", "draft", "submit", "confirm", "present", "attendance", "check", "checkAck", "checkRespond"].includes(op)))
+      statisticsEligible.add(currentId);
     if (String(op) !== "state")
       diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
         operation: String(op).slice(0, 40), ok: result?.ok !== false, durationMs: Date.now() - started,
@@ -747,6 +879,25 @@ app.whenReady().then(async () => {
     return mediaMain.after(role,event.sender,op,a,result);
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
+  const {validateHtmlDocument:validateAuthoredHtml}=require("./preview.js");
+  ipcMain.handle("submit-thumbnail", async (event, a) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student") throw Error("Student only");
+    try {
+      if (!a || typeof a.exercise !== "string" || !Number.isSafeInteger(a.version) ||
+          typeof a.html !== "string" || typeof a.css !== "string" ||
+          a.html.length + a.css.length > 200000 || !validateAuthoredHtml(a.html).ok) return {ok:false,reason:"invalid"};
+      const rendered=await thumbnails.render({html:a.html,css:a.css,cssMode:a.cssMode,cssFilename:a.cssFilename});
+      const image=rendered?.image;
+      if (typeof image !== "string" || Buffer.byteLength(image,"utf8") > 180*1024) return {ok:false,reason:"image-bound"};
+      const binding=gateway.bindings.get(event.sender.id);
+      if(!binding) throw Error("Invalid session");
+      await gateway.command("student",event.sender.id,"thumbnailUpload",{
+        exercise:a.exercise,version:a.version,image,width:rendered.width,height:rendered.height,
+        id:binding.id,token:binding.token,
+      });
+      return {ok:true};
+    } catch (error) { return {ok:false,reason:String(error.message||error).slice(0,160)}; }
+  });
   ipcMain.handle("send-image", async (event, payload) => {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
       throw Error("Teacher only");
@@ -896,6 +1047,16 @@ app.whenReady().then(async () => {
   registerLocalSourceIpc();
   open(process.argv.includes("student") || explicitStudent ? "student" : "teacher");
 });
-app.on("second-instance", (_, args) =>
-  open(args.includes("student") || args.includes("--role=student") ? "student" : "teacher"),
-);
+if (!process.env.UUUCLASS_PACKAGED_ENTRY) app.on("second-instance", (_, args) => {
+  const packaged = process.env.UUUCLASS_PACKAGED_ENTRY === "1";
+  const requested = packaged
+    ? (explicitStudent ? "student" : "teacher")
+    : (args.includes("student") || args.includes("--role=student") ? "student" : "teacher");
+  const existing = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === requested && !w.isDestroyed());
+  if (existing) {
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return;
+  }
+  open(requested);
+});

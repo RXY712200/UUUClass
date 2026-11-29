@@ -44,7 +44,9 @@ async function waitFor(fn, timeout = 20000) {
         `--public-endpoint=${relayEndpoint}`,
         "--tls-cert=integration/fixtures/tls/teacher-cert.pem",
         "--tls-key=integration/fixtures/tls/teacher-key.pem",
+        ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : []),
       ],
+      env: {...process.env, UUUCLASS_TEST_USER_DATA: teacherData},
     });
     const teacher = await teacherApp.firstWindow();
     await teacher.waitForFunction(
@@ -94,8 +96,9 @@ async function waitFor(fn, timeout = 20000) {
     fs.writeFileSync(wrongFile, JSON.stringify(wrongBundle));
 
     studentApp = await electron.launch({
-      args: [".", `--user-data-dir=${studentData}`, `--join-file=${joinFile}`],
+      args: [".", `--user-data-dir=${studentData}`, `--join-file=${joinFile}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: studentData},
     });
+    studentApp.process().stderr?.on("data", (chunk) => console.log("STUDENT_STDERR", String(chunk).trim()));
     const student = await studentApp.firstWindow();
     await student.waitForFunction(() => typeof classroom !== "undefined");
     assert.ok(
@@ -110,11 +113,13 @@ async function waitFor(fn, timeout = 20000) {
     const status = await student.evaluate(() => classroom.joinStatus());
     assert.equal(status.endpoint, relayEndpoint);
     assert.equal(status.classroomId, setup.classroomId);
-    await student.locator("#studentId").fill("001");
-    await student.locator("#studentName").fill("示例甲");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
+    await student.waitForSelector("#studentJoinDialog[open]");
+    await student.locator("#joinStudentId").fill("001");
+    await student.locator("#joinStudentName").fill("示例甲");
+    await student.locator("#joinNow").click();
     assert.ok(
       await waitFor(() =>
         student.evaluate(() => id === "001" && !!e && !dirty),
@@ -151,9 +156,21 @@ async function waitFor(fn, timeout = 20000) {
       "the student process owns no local classroom store",
     );
 
+    // Teacher revocation reaches the relayed student session.
+    await teacher.evaluate(() => classroom.act("disconnect", { id: "001" }));
+    assert.ok(
+      await waitFor(() =>
+        student.evaluate(
+          () =>
+            id === "" &&
+            document.getElementById("error").textContent.includes("会话已释放"),
+        ),
+      ),
+      "revocation fences the relayed student session",
+    );
     // Wrong teacher identity: valid bundle shape, different certificate.
     wrongApp = await electron.launch({
-      args: [".", `--user-data-dir=${wrongData}`, `--join-file=${wrongFile}`],
+      args: [".", `--user-data-dir=${wrongData}`, `--join-file=${wrongFile}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: wrongData},
     });
     const wrong = await wrongApp.firstWindow();
     await wrong.waitForFunction(() => typeof classroom !== "undefined");
@@ -177,18 +194,6 @@ async function waitFor(fn, timeout = 20000) {
       "joining through an unverified teacher identity fails closed",
     );
 
-    // Teacher revocation reaches the relayed student session.
-    await teacher.evaluate(() => classroom.act("disconnect", { id: "001" }));
-    assert.ok(
-      await waitFor(() =>
-        student.evaluate(
-          () =>
-            id === "" &&
-            document.getElementById("error").textContent.includes("会话已释放"),
-        ),
-      ),
-      "revocation fences the relayed student session",
-    );
     console.log(
       JSON.stringify({
         ok: true,

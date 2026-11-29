@@ -3,13 +3,20 @@ import {createHash} from 'node:crypto';
 import {ClassroomMedia} from './coordinator.mjs';
 import {TeacherServerLink} from './server-link.mjs';
 import {TeacherScreenSource,StudentMedia} from './windows-host.mjs';
+import {createFormalTeacherLink,formalReadiness} from './formal-client-runtime.mjs';
 
-export function installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath}){
-  const source=new TeacherScreenSource();let server;
-  if(configPath){const config=JSON.parse(readFileSync(configPath,'utf8'));if(config.mode!=='no-room')throw Error('Live RTC composition is not provisioned');
-    if(!transportHost)throw Error('Classroom transport required');
-    server=new TeacherServerLink({transport:transportHost.transport,hostCapability:config.hostCapability,ingressConfig:config.ingress});}
-  const media=new ClassroomMedia({classroom:service,server,source,idleSeconds:()=>powerMonitor.getSystemIdleTime()});authority.setMedia(media);
+export function installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath,profile}){
+  const source=new TeacherScreenSource();let server=null;let mode='no-room';
+  if(configPath){const config=JSON.parse(readFileSync(configPath,'utf8'));if(config.mode!=='no-room')throw Error('Live RTC composition is not provisioned');}
+  const formal=formalReadiness(profile,{transportReady:!!transportHost,grantPortReady:!!transportHost,sdkReady:true});
+  if(profile?.mode==='volcengine-vps'&&formal.ready&&transportHost){
+    try{server=createFormalTeacherLink({transport:transportHost.transport,profile});mode='formal';}
+    catch(error){server=null;mode='formal';}
+  }
+  const media=new ClassroomMedia({classroom:service,server,source,idleSeconds:()=>powerMonitor.getSystemIdleTime(),mode,appIdPool:profile?.appIdPool||[]});
+  if(profile?.mode==='volcengine-vps'&&!formal.ready)
+    media.snapshot={...media.snapshot,mode:'formal',reason:'正式媒体未就绪：'+formal.missing.join('、')};
+  authority.setMedia(media);
   const students=new Map(),pendingFrames=new Map();
   function record(client){const b=gateway.bindings.get(client);if(!b||!gateway.valid(b))throw Error('Authenticated classroom session required');
     const c=service.current();return {classroomId:c.id,identityId:b.id,participantId:c.presence[b.id].participantId,sessionId:createHash('sha256').update(b.token).digest('hex'),generation:1};}
@@ -47,11 +54,60 @@ export function installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialo
     async shutdown(){clearInterval(timer);try{if(!service.current().ended)service.act('end');}catch{}await Promise.allSettled([...students.values()].map(r=>r.stop()));await media.stop('teacher-exit');},
   };
 }
-export async function installRemoteStudentMedia({ipcMain,proxy,roles}){
+
+export async function installRemoteStudentMedia({ipcMain,proxy,roles,privateLive=null,helperPath}){
   const {StudentMedia}=await import('./windows-host.mjs');
-  const receivers=new Map();let expired=false;
-  const get=sender=>{if(!receivers.has(sender.id))receivers.set(sender.id,new StudentMedia({present:()=>Promise.reject(Error('No live receiver grant provisioned'))}));return receivers.get(sender.id);};
-  ipcMain.handle('media-control',(event,op)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized media caller');if(op!=='state')throw Error('Teacher broadcast authorization required');return {state:'stopped',mode:'no-room',reason:'Live receiver grant not provisioned'};});
-  const timer=setInterval(()=>{if(expired&&proxy.authorityAge()<1000&&proxy.info().phase==='ready')expired=false;if(!expired&&proxy.authorityAge()>6000){expired=true;proxy.expireTeacherAuthority();for(const r of receivers.values())void r.stop();}},500);timer.unref?.();
-  return {async apply(sender,result){if(result?.media)await get(sender).apply(result.media);return result;},close(){clearInterval(timer);return Promise.allSettled([...receivers.values()].map(r=>r.stop()));}};
+  const receivers=new Map(),views=new Map(),senders=new Map(),pendingAcks=new Map();
+  let expired=false;
+  function publicView(id){
+    return views.get(id)||{state:'stopped',mode:'no-room',reason:'Live receiver grant not provisioned'};
+  }
+  function mergedStatus(base,status){
+    const known=["grant-pending","helper-starting","helper-ready","room-joined","stream-bound","playing","retirement-uncertain","media-failed","stopped"];
+    return {...base,receiverStatus:status,state:known.includes(status)?status:base.state};
+  }
+  function publishStatus(sender,status){
+    const base=views.get(sender.id);if(!base)return;
+    const next=mergedStatus(base,status);views.set(sender.id,next);
+    try{if(!sender.isDestroyed?.())sender.send('uuu-media-state-v1',next);}catch{}
+  }
+  const get=sender=>{
+    if(!receivers.has(sender.id)){
+      senders.set(sender.id,sender);
+      receivers.set(sender.id,new StudentMedia({
+        present:frame=>new Promise((resolve,reject)=>{
+          const key=`${frame.generation}:${frame.decodedOrdinal}`;
+          sender.send('uuu-media-frame-v1',{...frame,key});
+          const timer=setTimeout(()=>{pendingAcks.delete(sender.id);reject(Error('Renderer did not acknowledge frame'));},900);
+          pendingAcks.set(sender.id,{key,resolve:()=>{clearTimeout(timer);resolve();}});
+        }),
+        helperPath,
+        privateLive:privateLive||undefined,
+        onStatus:status=>publishStatus(sender,status),
+      }));
+    }
+    return receivers.get(sender.id);
+  };
+  ipcMain.handle('media-frame-ack',(event,key)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized frame ACK');const p=pendingAcks.get(event.sender.id);if(p?.key===key){pendingAcks.delete(event.sender.id);p.resolve();}});
+  ipcMain.handle('media-control',(event,op)=>{if(event.senderFrame!==event.sender.mainFrame||roles.get(event.sender.id)!=='student')throw Error('Unauthorized media caller');if(op!=='state')throw Error('Teacher broadcast authorization required');return publicView(event.sender.id);});
+  const timer=setInterval(()=>{
+    if(expired&&proxy.authorityAge()<1000&&proxy.info().phase==='ready')expired=false;
+    if(!expired&&proxy.authorityAge()>6000){expired=true;proxy.expireTeacherAuthority();for(const r of receivers.values())void r.stop();}
+  },500);timer.unref?.();
+  return {
+    async apply(sender,result){
+      if(result?.media){
+        const view={...result.media};
+        views.set(sender.id,view);
+        try{await get(sender).apply(view);}catch(error){
+          const failed={...view,state:'media-failed',receiverStatus:'media-failed',reason:error.message};
+          views.set(sender.id,failed);
+          try{if(!sender.isDestroyed?.())sender.send('uuu-media-state-v1',failed);}catch{}
+        }
+        result={...result,media:publicView(sender.id)};
+      }
+      return result;
+    },
+    close(){clearInterval(timer);return Promise.allSettled([...receivers.values()].map(r=>r.stop()));},
+  };
 }

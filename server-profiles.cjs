@@ -8,6 +8,26 @@ const SCHEMA = "uuuclass.server-profile/1";
 const MODES = new Set(["volcengine-vps", "self-hosted-experimental"]);
 const EXPERIMENTAL = "实验性功能：未经真实服务器测试，不保证实际可用性。";
 const FORBIDDEN = /secret|token|password|private.?key|credential|api.?key/i;
+const PRIVATE_FIELDS = ["relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress"];
+
+// Public profile updates and public-only imports omit protected main-only
+// values. Preserve them unless the caller explicitly asks to clear a field.
+function preserveProtected(input, existing, clearProtected = []) {
+  const source = { ...input };
+  const clear = new Set(Array.isArray(clearProtected) ? clearProtected : []);
+  for (const field of PRIVATE_FIELDS) {
+    if (clear.has(field)) {
+      source[field] = field === "liveIngress" ? null : "";
+      continue;
+    }
+    const supplied = Object.prototype.hasOwnProperty.call(input, field)
+      ? input[field]
+      : undefined;
+    if ((supplied === undefined || supplied === "" || supplied === null) && existing)
+      source[field] = existing[field];
+  }
+  return source;
+}
 
 function storePath(userData) { return path.join(userData, "server-profiles.json"); }
 function startupRouting(profile, { endpoint = "", route = "" } = {}) {
@@ -30,9 +50,10 @@ function publicProfile(profile) {
     trust: profile.trust || "",
   };
 }
-function validateProfile(input) {
+function validateProfile(input, { existing = null, clearProtected = [] } = {}) {
   if (!input || typeof input !== "object") throw Error("Invalid server profile");
-  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath"]);
+  input = preserveProtected(input, existing, clearProtected);
+  const allowed = new Set(["id", "name", "mode", "endpoint", "port", "route", "appIdPool", "trust", "relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress"]);
   for (const key of Object.keys(input)) {
     if (FORBIDDEN.test(key)) throw Error("Server profile cannot contain secrets");
     if (!allowed.has(key)) throw Error("Unknown server profile field");
@@ -53,6 +74,7 @@ function validateProfile(input) {
   const appIdPool = Array.isArray(input.appIdPool)
     ? [...new Set(input.appIdPool.filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id)))]
     : [];
+  if (appIdPool.length > 15) throw Error("Server profile supports at most 15 AppId identifiers");
   const trust = typeof input.trust === "string" ? input.trust.trim().slice(0, 200) : "";
   const localRef = (value) => {
     if (value === undefined || value === "") return "";
@@ -60,11 +82,25 @@ function validateProfile(input) {
       throw Error("Protected local reference must be an absolute filesystem path");
     return value;
   };
+  if (input.hostCapability !== undefined && input.hostCapability !== "" && (typeof input.hostCapability !== "string" || input.hostCapability.length < 43 || input.hostCapability.length > 256))
+    throw Error("Protected host capability is invalid");
+  if (input.liveIngress !== undefined && input.liveIngress !== null) {
+    if (typeof input.liveIngress !== "object" || Array.isArray(input.liveIngress)) throw Error("Live ingress is invalid");
+    const keys = Object.keys(input.liveIngress);
+    if (keys.length < 1 || keys.length > 8 || keys.some((key) => !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(key) || FORBIDDEN.test(key)))
+      throw Error("Live ingress is invalid");
+    for (const value of Object.values(input.liveIngress)) {
+      if (!["string", "number", "boolean"].includes(typeof value) || (typeof value === "string" && value.length > 512))
+        throw Error("Live ingress is invalid");
+    }
+    if (JSON.stringify(input.liveIngress).length > 2048) throw Error("Live ingress is invalid");
+  }
   return {
     id: typeof input.id === "string" && /^[A-Za-z0-9_-]{8,80}$/.test(input.id) ? input.id : crypto.randomUUID(),
     name, mode: input.mode, endpoint, port, route, appIdPool, trust,
     relayConfigPath: localRef(input.relayConfigPath), frpcPath: localRef(input.frpcPath),
     tlsCertPath: localRef(input.tlsCertPath), tlsKeyPath: localRef(input.tlsKeyPath),
+    hostCapability: input.hostCapability || "", liveIngress: input.liveIngress || null,
   };
 }
 function emptyStore() { return { schema: SCHEMA, selectedId: "", profiles: [] }; }
@@ -100,4 +136,4 @@ function readiness(profile) {
 function publicExport(store) {
   return JSON.stringify({ schema: SCHEMA, selectedId: store.selectedId, profiles: store.profiles.map(publicProfile) }, null, 2);
 }
-module.exports = { SCHEMA, MODES, EXPERIMENTAL, storePath, validateProfile, loadStore, saveStore, readiness, publicExport, publicProfile, startupRouting };
+module.exports = { SCHEMA, MODES, EXPERIMENTAL, PRIVATE_FIELDS, storePath, validateProfile, preserveProtected, loadStore, saveStore, readiness, publicExport, publicProfile, startupRouting };

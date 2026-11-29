@@ -3,9 +3,9 @@ import {randomUUID} from 'node:crypto';
 
 // Teacher authority owns classroom identity. This object owns ephemeral media only.
 export class ClassroomMedia extends EventEmitter {
-  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000}){
-    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs});
-    this.generation=0;this.viewers=new Map();this.snapshot={state:'stopped',mode:'no-room',reason:'尚未开始广播'};
+  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000,appIdPool=[]}){
+    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[]});
+    this.generation=0;this.viewers=new Map();this.hostReadiness=null;this.broadcastDeadlineMs=null;this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
     server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
     server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
   }
@@ -20,14 +20,26 @@ export class ClassroomMedia extends EventEmitter {
     if(!this.server||!this.source)throw Error('Server media is not provisioned; RTC remains disabled');
     this.classId=c.id;this.broadcast=randomUUID();++this.generation;this.teacherBeat=this.now();this.idleReset=this.now();this.idleBase=this.idleSeconds();
     const generation=this.generation;
-    this.publish('starting',{...this.scope(),reason:'无RTC组合验证：等待服务器',firstFrame:false});
+    this.publish('starting',{...this.scope(),mode:this.mode,reason:this.mode==='formal'?'正在连接正式媒体服务器':'无RTC组合验证：等待服务器',firstFrame:false});
     this.startTask=(async()=>{
       try{
-        const ready=await this.server.start({...this.scope(),leaseMs:this.leaseMs,mode:'no-room'});
+        if(this.mode==='formal'&&typeof this.server.status==='function'){
+          const pre=await this.server.status({});
+          if(!pre?.readiness?.ready)throw Error('Formal media host readiness not confirmed: '+(pre?.readiness?.missing||[]).join('、'));
+          this.hostReadiness=pre.readiness;
+        }
+        const ready=await this.server.start({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});
         if(generation!==this.generation)throw Error('Broadcast start retired');
+        if(this.mode==='formal'&&typeof this.server.status==='function'){
+          const status=await this.server.status({});
+          if(!status?.active||status.active.broadcast!==this.broadcast||status.active.generation!==this.generation)
+            throw Error('Formal media host scope was not confirmed');
+          this.hostVerified=true;
+        }
+        this.broadcastDeadlineMs=Number.isSafeInteger(ready.broadcastDeadlineMs)?ready.broadcastDeadlineMs:this.now()+this.grantMs;
         await this.source.start(sourceToken,ready.ingress);
         if(generation!==this.generation){await this.source.stop();throw Error('Broadcast start retired');}
-        this.publish('ingress-ready',{reason:'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
+        this.publish('ingress-ready',{mode:this.mode,reason:this.mode==='formal'?'正式媒体入口已就绪':'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
         return this.snapshot;
       }catch(e){if(generation===this.generation)await this.stop('start-failed');throw e;}
       finally{this.startTask=null;}
@@ -59,6 +71,7 @@ export class ClassroomMedia extends EventEmitter {
   }
   async tick(){
     if(this.openClass && this.now()-this.teacherBeat>this.leaseMs)return this.teacherLost();
+    if(this.startTask)return;
     if(!this.broadcast)return;
     const idle=this.idleSeconds();
     if(!Number.isFinite(idle)||idle<0)return this.stop('idle-telemetry-unavailable');
@@ -71,7 +84,7 @@ export class ClassroomMedia extends EventEmitter {
     if(effective>=30000&&!this.warningAt){this.warningAt=this.now();this.publish('idle-warning',{idleWarning:true,seconds:10});}
     this.flushPrompts();
     const generation=this.generation;
-    try{await this.server.renew?.({...this.scope(),leaseMs:this.leaseMs});}
+    try{await this.server.renew?.({...this.scope(),leaseMs:this.mode==='formal'?this.grantMs:this.leaseMs,mode:this.mode});}
     catch(error){if(generation===this.generation)await this.stop('media-host-renew-failed');}
   }
   continueBroadcast(){if(!this.broadcast)throw Error('Explicit broadcast start required');this.idleReset=this.now();this.warningAt=null;return this.publish('ingress-ready',{idleWarning:false});}
@@ -96,11 +109,20 @@ export class ClassroomMedia extends EventEmitter {
     this.viewers.set(record.participantId,v);
     await this.server.request({...this.scope(),op:'demand',...binding});return this.view(record);
   }
-  view(record){const v=this.viewers.get(record.participantId);return {...this.snapshot,assignment:v?.session===record.sessionId&&!v.stopped?v.assignment:null,mustStop:!this.broadcast||!v||v.stopped,mode:'no-room'};}
+  formalBinding(record,v){
+    return {classroomId:record.classroomId,sessionId:record.sessionId,participantId:record.participantId,broadcastId:v.grantBinding?.broadcastId||this.broadcast,
+      broadcastGeneration:v.grantBinding?.broadcastGeneration||this.generation,subscriptionGeneration:v.mediaGeneration||1,workerGeneration:v.workerGeneration||1};
+  }
+  view(record){
+    const v=this.viewers.get(record.participantId);
+    const assigned=v?.session===record.sessionId&&!v.stopped?v.assignment:null;
+    return {...this.snapshot,assignment:assigned,mustStop:!this.broadcast||!v||v.stopped,mode:this.mode,
+      privateBinding:assigned&&this.mode==='formal'?this.formalBinding(record,v):null};
+  }
   async serverEvent(e){
     if(!this.broadcast||e.broadcast!==this.broadcast||e.classroom!==this.classId||e.broadcastGeneration!==this.generation)return false;
     const data=e.data||{};const v=this.viewers.get(data.viewer);
-    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration,noRoom:true};}
+    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
     if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
     if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){
       // Stop is already initiated. Existing check API owns delivery, response and history.
@@ -119,6 +141,56 @@ export class ClassroomMedia extends EventEmitter {
     const viewers=[...this.promptQueue.values()];this.promptQueue.clear();
     this.classroom.act('check',{trigger:'automatic',participants:viewers.map(v=>v.identity)});
     const id=this.current().checks.at(-1).id;for(const v of viewers)v.checkId=id;
+  }
+  async grantForStudent(record){
+    this.current();
+    if(!this.broadcast||this.openClass!==record.classroomId)throw Error('Teacher broadcast authorization required');
+    if(this.mode!=='formal')throw Error('Formal media grant path is not enabled');
+    const v=this.viewers.get(record.participantId);
+    if(!v||v.session!==record.sessionId||v.stopped)throw Error('Current student media assignment required');
+    if(!v.worker||!v.appId)throw Error('Media server has not assigned a worker and AppId');
+    if(typeof this.server?.grantIssue!=='function')throw Error('Media grant issuer unavailable');
+    const binding=this.formalBinding(record,v);
+    const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
+    const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
+      v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
+    const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
+    const authorityUntilMs=Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs);
+    const issued=await this.server.grantIssue({binding,workerId:v.worker,appId:v.appId,role:'viewer',authorityUntilMs});
+    if(!issued)throw Error('Media grant issue refused');
+    if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant issuance');}
+    const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
+    if(!claimed)throw Error('Media grant claim refused');
+    if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during grant delivery');}
+    v.grantId=claimed.id;v.grantBinding=binding;v.privateBinding=binding;return claimed;
+  }
+  async grantRenew(record,args={}){
+    const v=this.viewers.get(record.participantId);
+    if(!v||v.session!==record.sessionId||!v.grantId)throw Error('Current student media grant required');
+    if(typeof this.server?.grantRenew!=='function')throw Error('Media grant renewal unavailable');
+    const binding=this.formalBinding(record,v);
+    if(args.localStopped!==true)throw Error('Local receiver stop proof required for renewal');
+    const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
+    const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
+      v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
+    const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
+    const issued=await this.server.grantRenew({id:v.grantId,binding,workerId:v.worker,appId:v.appId,localStopped:true,authorityUntilMs:Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs)});
+    if(!issued)throw Error('Media grant renewal refused');
+    if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant renewal');}
+    const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
+    if(!claimed)throw Error('Renewed media grant claim refused');
+    if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during renewed grant delivery');}
+    v.grantId=claimed.id;v.grantBinding=binding;return claimed;
+  }
+  async grantRetire(record,args={}){
+    const v=this.viewers.get(record.participantId);
+    if(!v?.grantId||typeof this.server?.grantRetire!=='function')return {confirmed:false};
+    const binding=v.grantBinding||this.formalBinding(record,v);
+    try{
+      const result=await this.server.grantRetire({id:v.grantId,binding,proof:{localStopped:args.localStopped===true}});
+      if(result?.confirmed===true)v.grantId="";
+      return result||{confirmed:false};
+    }catch{return {confirmed:false};}
   }
   async checkEvent(record,op,args){
     const v=this.viewers.get(record.participantId);

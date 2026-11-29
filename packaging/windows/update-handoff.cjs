@@ -1,0 +1,309 @@
+"use strict";
+// Bounded installer handoff for the packaged updater.
+// The app writes a small system-PowerShell helper and a JSON config into the
+// user temp directory (never into the installation being replaced), waits for
+// the helper to report ready, commits the handoff and exits. The helper then
+// waits for the app process to exit, runs the NSIS installer without a shell,
+// observes the real exit code, checks the installed version and relaunches the
+// app with a clean environment (no ELECTRON_RUN_AS_NODE leak).
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { spawn } = require("node:child_process");
+
+const HANDOFF_SCRIPT = String.raw`
+param([string]$ConfigPath)
+$ErrorActionPreference = "Stop"
+$config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+function Write-HandoffLog([string]$text) {
+  Add-Content -Path $config.logFile -Value ((Get-Date()).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
+}
+function Quote-WindowsArgument([string]$value) {
+  if ($value -eq "") { return '""' }
+  if ($value -notmatch '[\s"]') { return $value }
+  $builder = New-Object System.Text.StringBuilder
+  [void]$builder.Append('"')
+  $slashes = 0
+  foreach ($character in $value.ToCharArray()) {
+    if ($character -eq '\') { $slashes += 1; continue }
+    if ($character -eq '"') {
+      [void]$builder.Append('\', ($slashes * 2 + 1))
+      [void]$builder.Append('"')
+      $slashes = 0
+      continue
+    }
+    if ($slashes -gt 0) { [void]$builder.Append('\', $slashes); $slashes = 0 }
+    [void]$builder.Append($character)
+  }
+  if ($slashes -gt 0) { [void]$builder.Append('\', ($slashes * 2)) }
+  [void]$builder.Append('"')
+  return $builder.ToString()
+}
+try {
+  if (-not (Test-Path -LiteralPath $config.installerPath)) { throw "installer missing" }
+  # Ready only after the helper can actually proceed; the app commits the
+  # handoff after this file appears and then exits.
+  Set-Content -LiteralPath $config.readyFile -Value "ready" -Encoding ASCII
+  $go = $false
+  $handoffDeadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $handoffDeadline) {
+    if (Test-Path -LiteralPath $config.cancelFile) { Write-HandoffLog "cancelled-before-handoff"; exit 10 }
+    if (Test-Path -LiteralPath $config.goFile) { $go = $true; break }
+    Start-Sleep -Milliseconds 100
+  }
+  if (-not $go) { Write-HandoffLog "handoff-timeout"; exit 11 }
+  # Installation must not begin before the original application exit.
+  $exitDeadline = (Get-Date).AddSeconds(60)
+  while ((Get-Date) -lt $exitDeadline) {
+    if (-not (Get-Process -Id $config.parentPid -ErrorAction SilentlyContinue)) { break }
+    Start-Sleep -Milliseconds 200
+  }
+  if (Get-Process -Id $config.parentPid -ErrorAction SilentlyContinue) {
+    Write-HandoffLog "parent-still-running"
+    exit 12
+  }
+  if (Test-Path -LiteralPath $config.cancelFile) { Write-HandoffLog "cancelled-after-exit"; exit 13 }
+  # Native NSIS command line: no shell, installer path quoted by the OS, /D last
+  # and unquoted so ordinary spaces and non-ASCII paths survive.
+  $installer = New-Object System.Diagnostics.ProcessStartInfo
+  $installer.FileName = $config.installerPath
+  $installer.Arguments = '/S --updated /D=' + $config.installDir
+  $installer.UseShellExecute = $false
+  $installer.CreateNoWindow = $true
+  $process = [System.Diagnostics.Process]::Start($installer)
+  Write-HandoffLog ("installer-started=" + $process.Id)
+  if (-not $process.WaitForExit(300000)) {
+    try { $process.Kill() } catch {}
+    $stopped = $process.WaitForExit(5000)
+    Write-HandoffLog ("installer-timeout stopped=" + $stopped)
+    exit 20
+  }
+  Write-HandoffLog ("installer-exit=" + $process.ExitCode)
+  if ($process.ExitCode -ne 0) { exit 21 }
+  $versionFile = Join-Path (Split-Path -Parent $config.appExe) "resources\version.txt"
+  $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw -Encoding UTF8).Trim() } else { "" }
+  Write-HandoffLog ("installed-version=" + $installed)
+  if ($installed -ne $config.expectedVersion) { exit 22 }
+  $relaunchArgs = @("--user-data-dir=" + $config.userDataDir)
+  foreach ($extra in $config.extraArgs) {
+    if ($extra -is [string] -and $extra.StartsWith("--")) { $relaunchArgs += $extra }
+  }
+  $argumentString = (($relaunchArgs | ForEach-Object { Quote-WindowsArgument $_ }) -join ' ')
+  $relaunch = New-Object System.Diagnostics.ProcessStartInfo
+  $relaunch.FileName = $config.appExe
+  $relaunch.Arguments = $argumentString
+  $relaunch.UseShellExecute = $false
+  $relaunch.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE")
+  $relaunch.EnvironmentVariables.Remove("ELECTRON_NO_ATTACH_CONSOLE")
+  $appProcess = [System.Diagnostics.Process]::Start($relaunch)
+  Write-HandoffLog ("relaunched=" + $appProcess.Id)
+  exit 0
+} catch {
+  Write-HandoffLog ("error: " + $_.Exception.Message)
+  exit 30
+}
+`;
+
+function buildHandoffConfig({
+  attemptDir,
+  attemptId,
+  installerPath,
+  installDir,
+  expectedVersion,
+  appExe,
+  userDataDir,
+  extraArgs,
+  parentPid,
+  logFile,
+}) {
+  if (!expectedVersion) throw new Error("manifest version missing");
+  if (!attemptDir) throw new Error("attempt directory missing");
+  const base = path.join(attemptDir, "handoff");
+  return {
+    attemptId,
+    installerPath,
+    installDir,
+    expectedVersion,
+    appExe,
+    userDataDir,
+    extraArgs: (extraArgs || []).filter(
+      (value) =>
+        typeof value === "string" &&
+        value.startsWith("--") &&
+        !value.startsWith("--user-data-dir="),
+    ),
+    parentPid,
+    attemptDir,
+    readyFile: base + ".ready",
+    goFile: base + ".go",
+    cancelFile: base + ".cancel",
+    logFile,
+  };
+}
+
+// Bounded, best-effort cleanup of abandoned attempt directories only: an
+// attempt that reached ready (and possibly committed or cancelled) is retained
+// for diagnostics and is never removed merely because of age; only never-started
+// leftovers older than the threshold are pruned. Installer processes are never
+// touched.
+function pruneHandoffAttempts(tempDir, { fsImpl = fs, now = Date.now, maxAgeMs = 24 * 60 * 60 * 1000, keep = "" } = {}) {
+  const removed = [];
+  const current = typeof now === "function" ? now() : now;
+  let entries = [];
+  try {
+    entries = fsImpl.readdirSync(tempDir, { withFileTypes: true });
+  } catch {
+    return removed;
+  }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("uuuclass-handoff-")) continue;
+    const full = path.join(tempDir, entry.name);
+    if (keep && path.resolve(full) === path.resolve(keep)) continue;
+    try {
+      const committed =
+        fsImpl.existsSync(path.join(full, "handoff.go")) ||
+        fsImpl.existsSync(path.join(full, "handoff.cancel"));
+      if (committed) continue;
+      const stat = fsImpl.statSync(full);
+      if (current - stat.mtimeMs <= maxAgeMs) continue;
+      fsImpl.rmSync(full, { recursive: true, force: true });
+      removed.push(entry.name);
+    } catch {}
+  }
+  return removed;
+}
+
+function waitForReady(child, config, { timeoutMs = 10000, fsImpl = fs } = {}) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      try {
+        child.removeListener("error", onError);
+        child.removeListener("exit", onExit);
+      } catch {}
+      if (error) reject(error);
+      else resolve();
+    };
+    const onError = (error) =>
+      finish(new Error("helper launch failed: " + (error.code || error.message)));
+    const onExit = (code) =>
+      finish(new Error("helper exited before handoff: " + code));
+    const poll = setInterval(() => {
+      try {
+        if (fsImpl.existsSync(config.readyFile)) finish(null);
+      } catch {}
+    }, 100);
+    const timer = setTimeout(
+      () => finish(new Error("helper handoff timeout")),
+      timeoutMs,
+    );
+    child.once("error", onError);
+    child.once("exit", onExit);
+    try {
+      if (fsImpl.existsSync(config.readyFile)) finish(null);
+    } catch {}
+  });
+}
+
+// Start the helper, wait for readiness, then commit the handoff. Throws before
+// the app exits when the helper cannot be confirmed; the caller keeps running.
+async function startInstallHandoff({
+  app,
+  filePath,
+  manifest,
+  spawnImpl = spawn,
+  fsImpl = fs,
+  now = Date.now,
+  timeoutMs = 10000,
+  parentPid = process.pid,
+  extraArgs = process.argv.slice(1),
+} = {}) {
+  const tempDir = app.getPath("temp");
+  const appExe = app.getPath("exe");
+  const installDir = path.dirname(appExe);
+  const userDataDir = app.getPath("userData");
+  if (!manifest || typeof manifest.version !== "string" || !manifest.version)
+    throw new Error("manifest version missing");
+  // Every attempt owns a private directory: an old or parallel helper can only
+  // ever observe its own markers, and a new attempt never removes or reuses
+  // another attempt's files.
+  const attemptId = crypto.randomUUID();
+  const attemptDir = fsImpl.mkdtempSync(path.join(tempDir, "uuuclass-handoff-"));
+  const logFile = path.join(tempDir, "uuuclass-install.log");
+  pruneHandoffAttempts(tempDir, { fsImpl, keep: attemptDir });
+  const config = buildHandoffConfig({
+    attemptDir,
+    attemptId,
+    installerPath: filePath,
+    installDir,
+    expectedVersion: manifest.version,
+    appExe,
+    userDataDir,
+    extraArgs,
+    parentPid,
+    logFile,
+  });
+  const scriptPath = path.join(attemptDir, "handoff.ps1");
+  const configPath = path.join(attemptDir, "config.json");
+  fsImpl.writeFileSync(scriptPath, HANDOFF_SCRIPT, "utf8");
+  fsImpl.writeFileSync(configPath, JSON.stringify(config), "utf8");
+  let child;
+  try {
+    child = spawnImpl(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        scriptPath,
+        "-ConfigPath",
+        configPath,
+      ],
+      { detached: true, stdio: "ignore", windowsHide: true },
+    );
+  } catch (error) {
+    throw new Error("helper launch failed: " + (error.code || error.message));
+  }
+  try {
+    await waitForReady(child, config, { timeoutMs, fsImpl });
+  } catch (error) {
+    try {
+      fsImpl.writeFileSync(config.cancelFile, "cancel", "utf8");
+    } catch {}
+    throw error;
+  }
+  let committed = false;
+  let cancelled = false;
+  const commit = () => {
+    if (committed || cancelled) return false;
+    fsImpl.writeFileSync(config.goFile, "go", "utf8");
+    committed = true;
+    return true;
+  };
+  const cancel = () => {
+    if (committed) return false;
+    try {
+      fsImpl.writeFileSync(config.cancelFile, "cancel", "utf8");
+    } catch {}
+    cancelled = true;
+    return true;
+  };
+  try {
+    child.unref();
+  } catch {}
+  return { restart: true, handoffFiles: config, commit, cancel };
+}
+
+module.exports = {
+  HANDOFF_SCRIPT,
+  buildHandoffConfig,
+  pruneHandoffAttempts,
+  waitForReady,
+  startInstallHandoff,
+};

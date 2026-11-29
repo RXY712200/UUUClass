@@ -5,7 +5,7 @@ const fs = require("node:fs"),
   assert = require("node:assert/strict");
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-desktop-"));
-  let app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+  let app = await electron.launch({ args: [".", `--user-data-dir=${data}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: data} });
   try {
     const teacher = await app.firstWindow();
     await teacher.setViewportSize({ width: 1440, height: 900 });
@@ -91,11 +91,13 @@ const fs = require("node:fs"),
     const student = windows[1];
     await student.waitForLoadState();
     await student.setViewportSize({ width: 1440, height: 900 });
-    await student.locator("#studentId").fill("001");
-    await student.locator("#studentName").fill("示例学生甲");
     await student
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
+    await student.waitForSelector("#studentJoinDialog[open]");
+    await student.locator("#joinStudentId").fill("001");
+    await student.locator("#joinStudentName").fill("示例学生甲");
+    await student.locator("#joinNow").click();
     await student.waitForFunction(() => id === "001" && e);
     await student
       .getByRole("button", { name: "确认签到", exact: true })
@@ -104,11 +106,13 @@ const fs = require("node:fs"),
     await teacher.evaluate(() => classroom.student());
     const unmatched = await unknownWindow;
     await unmatched.waitForLoadState();
-    await unmatched.locator("#studentId").fill("999");
-    await unmatched.locator("#studentName").fill("未匹配示例");
     await unmatched
       .getByRole("button", { name: "加入课堂", exact: true })
       .click();
+    await unmatched.waitForSelector("#studentJoinDialog[open]");
+    await unmatched.locator("#joinStudentId").fill("999");
+    await unmatched.locator("#joinStudentName").fill("未匹配示例");
+    await unmatched.locator("#joinNow").click();
     await unmatched.waitForFunction(() => identityLabel === "未知1号");
     await unmatched
       .getByRole("button", { name: "确认签到", exact: true })
@@ -241,8 +245,8 @@ const fs = require("node:fs"),
         [...document.querySelectorAll("#gallery img")].filter(
           (img) =>
             img.complete &&
-            img.naturalWidth === 320 &&
-            img.naturalHeight === 180,
+            img.naturalWidth === 1280 &&
+            img.naturalHeight === 720,
         ).length === 120,
       {},
       { timeout: 180000 },
@@ -263,7 +267,7 @@ const fs = require("node:fs"),
     assert.equal(measurement.items, 120);
     await teacher.screenshot({ path: "gallery-120-evidence.png" });
     await app.close();
-    app = await electron.launch({ args: [".", `--user-data-dir=${data}`] });
+    app = await electron.launch({ args: [".", `--user-data-dir=${data}`, ...(process.env.UUUCLASS_NO_SANDBOX === "1" ? ["--no-sandbox", "--disable-gpu"] : [])], env: {...process.env, UUUCLASS_TEST_USER_DATA: data} });
     const restarted = await app.firstWindow();
     await restarted.waitForFunction(() => typeof classroom !== "undefined");
     const restored = await restarted.evaluate(() => classroom.act("state"));

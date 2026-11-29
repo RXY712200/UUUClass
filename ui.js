@@ -232,10 +232,20 @@ function loadStartMode(mode) {
   $("initialContent").value = mode;
   localDocument.load({ ...localSnapshot(), path: "" });
   syncLocalDirty();
+  preview();
 }
 
-function preview() {
-  if (!teacher && !previewExpanded) return;
+function replacePreviewFrame() {
+  const current = $("preview");
+  const frame = document.createElement("iframe");
+  frame.id = "preview";
+  frame.setAttribute("sandbox", "");
+  current.replaceWith(frame);
+  return frame;
+}
+function preview(force = false) {
+  if (!previewExpanded) return;
+  if (force) replacePreviewFrame();
   render(
     $("preview"),
     h.getValue(),
@@ -311,17 +321,14 @@ $("cssFilename").oninput = () => {
   markLocalChanged();
 };
 const togglePreview = $("togglePreview");
-$("previewSwitch").hidden = teacher;
+$("previewSwitch").hidden = false;
 togglePreview.checked = previewExpanded;
 document.body.classList.toggle("preview-collapsed", !previewExpanded);
 togglePreview.onchange = () => {
   previewExpanded = togglePreview.checked;
   document.body.classList.toggle("preview-collapsed", !previewExpanded);
   if (previewExpanded) {
-    const frame = document.createElement("iframe");
-    frame.id = "preview";
-    frame.setAttribute("sandbox", "");
-    $("preview").replaceWith(frame);
+    replacePreviewFrame();
     preview();
   } else $("preview").srcdoc = "";
   h.refresh();
@@ -341,7 +348,7 @@ s.on("change", () => {
   revision++;
   preview();
 });
-$("refresh").onclick = preview;
+$("refresh").onclick = () => preview(true);
 function syncLocalDirty() {
   const value = localDocument.isDirty(localSnapshot());
   if (value === localDirty) return;
@@ -408,6 +415,7 @@ async function openLocalFile() {
       localDocument.load({ ...localSnapshot(), path: opened.path });
     }
     applyCSSLayout();
+    preview();
     syncLocalDirty();
     $("error").textContent = "已打开本地文件：" + opened.path;
   } catch (error) {
@@ -544,7 +552,7 @@ async function openServerProfileDialog() {
     const frpc = document.createElement("input"); frpc.placeholder = "本机 frpc 可执行文件绝对路径（受保护）"; frpc.id = "profileFrpc";
     const tlsCert = document.createElement("input"); tlsCert.placeholder = "本机 TLS 证书绝对路径（受保护）"; tlsCert.id = "profileTlsCert";
     const tlsKey = document.createElement("input"); tlsKey.placeholder = "本机 TLS 私钥绝对路径（受保护）"; tlsKey.id = "profileTlsKey";
-    const note = document.createElement("p"); note.textContent = "实验性功能：未经真实服务器测试，不保证实际可用性。";
+    const note = document.createElement("p"); note.textContent = "受保护的本机路径留空表示保留已保存值；只有在勾选清除时才会删除。实验性功能：未经真实服务器测试，不保证实际可用性。";
     const list = document.createElement("pre"); list.id = "serverProfileList";
     const choice = document.createElement("select"); choice.id = "serverProfileChoice";
     const save = document.createElement("button"); save.textContent = "保存配置";
@@ -564,24 +572,48 @@ async function openServerProfileDialog() {
       } catch (error) { status.textContent = error.message; }
     };
     const trustCheck = document.createElement("input"); trustCheck.type = "checkbox"; trustCheck.id = "serverProfileTrust";
+    const replaceCheck = document.createElement("input"); replaceCheck.type = "checkbox"; replaceCheck.id = "serverProfileReplace";
+    const clearProtected = document.createElement("input"); clearProtected.type = "checkbox"; clearProtected.id = "serverProfileClearProtected";
+    const clearProtectedLabel = document.createElement("label"); clearProtectedLabel.className = "inline-check"; clearProtectedLabel.append(clearProtected, " 清除已保存的受保护本机路径");
     const importButton = document.createElement("button"); importButton.textContent = "确认导入已选文件";
     const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => serverProfileDialog.close();
     let current = null;
     async function refresh() {
       current = await classroom.serverProfilesStatus();
       list.textContent = current.profiles.map((p) => `${p.id === current.selectedId ? "● " : "  "}${p.name} · ${p.mode} · ${p.endpoint || "未填写"} · ${p.readiness?.ready ? "就绪" : "未就绪"}`).join("\n") || "暂无配置";
+      choice.replaceChildren();
+      for (const profile of current.profiles) {
+        const option = document.createElement("option");
+        option.value = profile.id;
+        option.textContent = profile.name + " · " + profile.mode;
+        option.selected = profile.id === current.selectedId;
+        choice.append(option);
+      }
       status.textContent = JSON.stringify(current.readiness, null, 2) + (current.restartRequired ? "\n修改需重启应用或结束当前课堂后生效。" : "");
     }
     save.onclick = async () => {
       try {
-        await classroom.saveServerProfile({
+        const payload = {
           id: current?.profiles.find((p) => p.name === name.value)?.id,
           name: name.value, mode: mode.value, endpoint: endpoint.value,
           port: port.value ? Number(port.value) : 0, route: route.value,
           appIdPool: appIds.value.split(",").map((s) => s.trim()).filter(Boolean),
-          trust: trust.value, relayConfigPath: relayConfig.value, frpcPath: frpc.value,
-          tlsCertPath: tlsCert.value, tlsKeyPath: tlsKey.value,
-        });
+          trust: trust.value,
+          clearProtected: clearProtected.checked
+            ? ["relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath"]
+            : [],
+        };
+        // Empty protected fields mean "keep the main-owned stored value", not
+        // "erase credentials" — explicit clearing is a separate checkbox.
+        for (const [key, value] of [
+          ["relayConfigPath", relayConfig.value],
+          ["frpcPath", frpc.value],
+          ["tlsCertPath", tlsCert.value],
+          ["tlsKeyPath", tlsKey.value],
+        ]) {
+          if (value.trim()) payload[key] = value.trim();
+        }
+        await classroom.saveServerProfile(payload);
         await refresh();
       } catch (error) { status.textContent = error.message; }
     };
@@ -603,33 +635,15 @@ async function openServerProfileDialog() {
       try {
         if (!pendingPreview) throw Error("请先选择教师配置文件");
         if (!trustCheck.checked) throw Error("请确认导入内容可信");
-        await classroom.confirmServerProfileFile();
+        await classroom.confirmServerProfileFile(replaceCheck.checked);
         pendingPreview = null; importBox.value = ""; await refresh();
       } catch (error) { status.textContent = error.message; }
     };
-    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, trust, relayConfig, frpc, tlsCert, tlsKey, save, select, remove, check, exportButton, chooseFile, importBox, trustCheck, "我确认导入内容可信", importButton, close);
+    serverProfileDialog.append(title, note, status, list, choice, name, mode, endpoint, port, route, appIds, trust, relayConfig, frpc, tlsCert, tlsKey, clearProtectedLabel, save, select, remove, check, exportButton, chooseFile, importBox, trustCheck, "我确认导入内容可信", replaceCheck, "替换现有配置（默认合并）", importButton, close);
     document.body.append(serverProfileDialog);
   }
   serverProfileDialog.showModal();
-  await refreshServerProfileDialog(serverProfileDialog);
-}
-async function refreshServerProfileDialog(dialog) {
-  const data = await classroom.serverProfilesStatus();
-  const list = dialog.querySelector("#serverProfileList");
-  if (list) list.textContent = data.profiles.map((p) => `${p.id === data.selectedId ? "● " : "  "}${p.name} · ${p.mode} · ${p.endpoint || "未填写"}`).join("\n") || "暂无配置";
-  const choice = dialog.querySelector("#serverProfileChoice");
-  if (choice) {
-    choice.replaceChildren();
-    for (const profile of data.profiles) {
-      const option = document.createElement("option");
-      option.value = profile.id;
-      option.textContent = profile.name + " · " + profile.mode;
-      option.selected = profile.id === data.selectedId;
-      choice.append(option);
-    }
-  }
-  const status = dialog.querySelector("#serverProfileStatus");
-  if (status) status.textContent = JSON.stringify(data.readiness, null, 2) + (data.restartRequired ? "\n修改需重启应用或结束当前课堂后生效。" : "");
+  await refresh();
 }
 function showTeachingPanel(name) {
   if (!teacher) return;
@@ -661,29 +675,110 @@ function checkCell(bucket) {
   if (!bucket.delivered && !bucket.unknown) return "未抽查";
   return `${bucket.delivered}/${bucket.confirmed}/${bucket.missed}/${bucket.declined}/${bucket.unknown}`;
 }
-function renderMembers() {
+let showMemberHistory = false;
+let memberInteractionAt = 0;
+function memberRowVisible(classroom, sid) {
+  if (showMemberHistory) return true;
+  // Current roster and currently admitted students are the ordinary list.
+  // Archived/previous unknown identities remain available under the explicit
+  // history view, never deleted or silently treated as current admissions.
+  if (classroom.sessions?.[sid]) return true;
+  if (classroom.students?.[sid]) return true;
+  // An unknown identity from a previous/ended classroom is history, not a
+  // current admission. It appears only with the explicit history toggle.
+  return Boolean(!classroom.ended && classroom.unmatched?.[sid]);
+}
+function renderMembers(force = false) {
   const content = $("memberContents");
   if (!content) return;
+  const focused = document.activeElement;
+  if (!force && membersDialog?.open && Date.now() - memberInteractionAt < 2500) return;
+  if (!force && membersDialog?.open && focused && membersDialog.contains(focused) &&
+      ["SELECT", "INPUT", "BUTTON", "TEXTAREA"].includes(focused.tagName)) return;
   content.replaceChildren();
-  if (!c) { content.textContent = "请先创建课堂"; return; }
-  const count = c.capacity, check = c.attendance.at(-1), summary = document.createElement("p");
-  summary.textContent = `名单共 ${count.roster} 人 · 当前在线 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮签到 ${Object.keys(check?.confirmations || {}).length}/${(check?.participants || c.roster).length} · 本次交卷 ${Object.keys(e?.submissions || {}).length}/${(e?.participants || c.roster).length}`;
+  if (!c) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "尚未创建课堂。创建课堂并导入名单后，这里才会显示学生状态；不会自动产生未知学生。";
+    content.append(empty);
+    return;
+  }
+  const count = c.capacity, check = c.attendance.at(-1);
+  const summary = document.createElement("p");
+  summary.id = "memberSummary";
+  const visible = studentKeys(c).filter((sid) => memberRowVisible(c, sid));
+  summary.textContent = `名单 ${count.roster} 人 · 当前在线 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 当前列表 ${visible.length} 条 · 本轮签到 ${Object.keys(check?.confirmations || {}).length}/${(check?.participants || c.roster).length} · 本次交卷 ${Object.keys(e?.submissions || {}).length}/${(e?.participants || c.roster).length}`;
   content.append(summary);
+  const bar = document.createElement("div");
+  bar.className = "member-toolbar";
+  const historyLabel = document.createElement("label");
+  historyLabel.className = "member-history";
+  const history = document.createElement("input");
+  history.type = "checkbox";
+  history.id = "showMemberHistory";
+  history.checked = showMemberHistory;
+  history.onchange = () => {
+    showMemberHistory = history.checked;
+    renderMembers(true);
+  };
+  historyLabel.append(history, " 显示历史身份与已离开记录");
+  bar.append(historyLabel);
   const policy = c.windowPolicy || { global: false, onTop: false, overrides: {} };
-  const policyRow = document.createElement("p");
-  const fullscreen = document.createElement("input"); fullscreen.type = "checkbox"; fullscreen.checked = policy.global === true;
-  const onTop = document.createElement("input"); onTop.type = "checkbox"; onTop.checked = policy.onTop === true;
+  const fullscreen = document.createElement("input");
+  fullscreen.type = "checkbox";
+  fullscreen.id = "policyFullscreen";
+  fullscreen.checked = policy.global === true;
+  const onTop = document.createElement("input");
+  onTop.type = "checkbox";
+  onTop.id = "policyOnTop";
+  onTop.checked = policy.onTop === true;
   fullscreen.onchange = () => act("windowPolicy", { global: fullscreen.checked });
   onTop.onchange = () => act("windowPolicy", { onTop: onTop.checked });
-  policyRow.append("全班全屏 ", fullscreen, " 全班置顶 ", onTop);
-  content.append(policyRow);
-  const table = document.createElement("table"), head = document.createElement("tr");
-  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "窗口策略", "学生端版本", "操作"]) {
-    const th = document.createElement("th"); th.textContent = label; head.append(th);
+  const policyRow = document.createElement("div");
+  policyRow.className = "member-policy";
+  const fullLabel = document.createElement("label");
+  fullLabel.append(fullscreen, " 全班全屏");
+  const topLabel = document.createElement("label");
+  topLabel.append(onTop, " 全班置顶");
+  policyRow.append(fullLabel, topLabel);
+  bar.append(policyRow);
+  content.append(bar);
+  if (!visible.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "当前课堂还没有学生加入。名单中的学生会显示在这里；这里不会生成演示或未知学生。";
+    content.append(empty);
+    return;
   }
+  const wrap = document.createElement("div");
+  wrap.className = "member-table-wrap";
+  const table = document.createElement("table");
+  table.className = "member-table";
+  const head = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  for (const [label, hint] of [
+    ["学生", "学号与姓名"],
+    ["状态", "当前/历史"],
+    ["签到", "已确认/应签到"],
+    ["作答", "已交/应作答"],
+    ["手动抽查", "送达/确认/未应/拒绝/未知"],
+    ["自动抽查", "送达/确认/未应/拒绝/未知"],
+    ["抽查合计", "送达/确认/未应/拒绝/未知"],
+    ["窗口策略", "个人覆盖"],
+    ["学生端版本", "上报版本"],
+    ["操作", "可用操作"],
+  ]) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    th.title = hint;
+    headerRow.append(th);
+  }
+  head.append(headerRow);
   table.append(head);
-  for (const sid of studentKeys(c)) {
+  const body = document.createElement("tbody");
+  for (const sid of visible) {
     const row = document.createElement("tr");
+    row.dataset.studentId = sid;
     const counts = checkCounts(c, sid);
     const total = { delivered: counts.manual.delivered + counts.automatic.delivered, confirmed: counts.manual.confirmed + counts.automatic.confirmed, missed: counts.manual.missed + counts.automatic.missed, declined: counts.manual.declined + counts.automatic.declined, unknown: counts.manual.unknown + counts.automatic.unknown };
     const presence = c.presence?.[sid];
@@ -699,28 +794,45 @@ function renderMembers() {
     const attendanceYes = attendanceRounds.filter((a) => a.confirmations?.[sid]).length;
     const workRounds = c.exercises.filter((x) => x.participants?.includes(sid));
     const workSubmitted = workRounds.filter((x) => x.submissions?.[sid]).length;
-    for (const text of [studentLabel(c, sid), state, `${attendanceYes}/${attendanceRounds.length}`, `${workSubmitted}/${workRounds.length}`, checkCell(counts.manual), checkCell(counts.automatic), checkCell(total)]) {
-      const td = document.createElement("td"); td.textContent = text; row.append(td);
+    for (const [text, cls] of [
+      [studentLabel(c, sid), "member-identity"],
+      [state, "member-state"],
+      [`${attendanceYes}/${attendanceRounds.length}`, ""],
+      [`${workSubmitted}/${workRounds.length}`, ""],
+      [checkCell(counts.manual), "check-cell"],
+      [checkCell(counts.automatic), "check-cell"],
+      [checkCell(total), "check-cell"],
+    ]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      if (cls) td.className = cls;
+      row.append(td);
     }
     const policyCell = document.createElement("td");
     const select = document.createElement("select");
+    select.className = "member-policy-select";
+    select.setAttribute("aria-label", "窗口策略：" + studentLabel(c, sid));
     for (const [value, label] of [["follow", "跟随全班"], ["enable", "强制启用"], ["exempt", "明确豁免"]]) {
       const option = document.createElement("option"); option.value = value; option.textContent = label;
       option.selected = (policy.overrides?.[sid] || "follow") === value; select.append(option);
     }
-    select.onchange = () => act("windowPolicy", { studentId: sid, mode: select.value }).then(() => renderMembers());
+    select.onchange = () => act("windowPolicy", { studentId: sid, mode: select.value }).then(() => renderMembers(true));
     policyCell.append(select); row.append(policyCell);
     const versionCell = document.createElement("td");
     versionCell.textContent = c.studentVersions?.[sid] || "未知";
+    versionCell.className = "member-version";
     row.append(versionCell);
     const actions = document.createElement("td");
+    actions.className = "member-actions";
     if (c.sessions[sid]) {
       const classroomId = c.id, sessionToken = c.sessions[sid];
       button(actions, "释放席位", async () => { await act("disconnect", { id: sid, classroom: classroomId, token: sessionToken }); renderMembers(); });
     }
-    row.append(actions); table.append(row);
+    row.append(actions); body.append(row);
   }
-  content.append(table);
+  table.append(body);
+  wrap.append(table);
+  content.append(wrap);
 }
 
 let maintenanceDialog = null;
@@ -777,6 +889,9 @@ if (teacher) {
   importDialog.id = "importDialog";
   membersDialog = teachingDialog("学生名单与状态");
   membersDialog.id = "membersDialog";
+  membersDialog.classList.add("members-dialog");
+  membersDialog.addEventListener("pointerdown", () => { memberInteractionAt = Date.now(); }, true);
+  membersDialog.addEventListener("change", () => { memberInteractionAt = Date.now(); }, true);
   const content = document.createElement("div");
   content.id = "memberContents";
   membersDialog.append(content);
@@ -942,62 +1057,405 @@ if (teacher) {
   button(ctl, "提前结束练习", () => act("stop", { exercise: e.id }));
   button(ctl, "结束课堂", () => act("end"));
 } else {
-  ctl.innerHTML =
-    '<input id="studentId" placeholder="学号"><input id="studentName" placeholder="姓名">';
-  button(ctl, "加入课堂", async () => {
-    const candidate = $("studentId").value;
-    try {
-      const joined = await classroom.act("join", {
-        id: candidate,
-        name: $("studentName").value.trim(),
-        token,
-      });
-      token = joined.sessionToken || token;
-      id = joined.identity?.id || candidate;
-      rememberResume(joined);
-      identityLabel = joined.identity?.label || "";
-      loaded = "";
-      $("error").textContent = joined.identity?.label
-        ? "未匹配名单，已作为" +
-          joined.identity.label +
-          "加入。作答和签到会保留。"
-        : "";
-      await update();
-    } catch (err) {
-      $("error").textContent =
-        Object.entries(errorMessages).find(([key]) =>
-          err.message.includes(key),
-        )?.[1] || "加入课堂失败";
+  ctl.innerHTML = '<span id="studentIdentitySummary" class="identity-summary">尚未加入课堂</span>';
+  const joinClassButton = button(ctl, "加入课堂", () => openJoinDialog());
+  joinClassButton.id = "joinClassButton";
+  const attendancePending = document.createElement("button");
+  attendancePending.id = "attendancePending";
+  attendancePending.textContent = "签到待确认";
+  attendancePending.hidden = true;
+  const checkPending = document.createElement("button");
+  checkPending.id = "checkPending";
+  checkPending.textContent = "课堂抽查待确认";
+  checkPending.hidden = true;
+  const presencePending = document.createElement("button");
+  presencePending.id = "presencePending";
+  presencePending.textContent = "席位确认待处理";
+  presencePending.hidden = true;
+  ctl.append(attendancePending, checkPending, presencePending);
+
+  let studentJoinDialog = null;
+  let attendanceDialog = null;
+  let checkDialog = null;
+  let presenceDialog = null;
+  let attendanceAutoSeen = "";
+  let attendanceDismissed = "";
+  let checkAutoSeen = "";
+  let checkDismissed = "";
+  let presenceAutoSeen = "";
+  let presenceDismissed = "";
+  let checkCountdown = null;
+
+  function studentModal(id, title) {
+    const dialog = document.createElement("dialog");
+    dialog.id = id;
+    dialog.className = "student-action-dialog";
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    dialog.append(heading);
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => {
+      if (checkCountdown) {
+        clearInterval(checkCountdown);
+        checkCountdown = null;
+      }
+    });
+    return dialog;
+  }
+
+  function updateJoinSummary() {
+    const joined = Boolean(id);
+    $("studentIdentitySummary").textContent = joined
+      ? "已加入：" + (identityLabel || id)
+      : currentJoinInfo?.phase && currentJoinInfo.phase !== "unconfigured"
+        ? "尚未加入：" + (currentJoinInfo.message || currentJoinInfo.phase)
+        : "尚未加入课堂";
+    joinClassButton.textContent = joined ? "查看加入信息" : "加入课堂";
+    joinClassButton.classList.toggle("subtle", joined);
+  }
+
+  async function openJoinDialog() {
+    if (!studentJoinDialog) {
+      studentJoinDialog = studentModal("studentJoinDialog", "加入课堂");
+      const intro = document.createElement("p");
+      intro.textContent =
+        "向教师索取课堂加入信息文件（.json）并在此导入；该文件只含课堂连接与限时加入凭据，不含教师服务器私密配置。";
+      const idLabel = document.createElement("label");
+      idLabel.htmlFor = "joinStudentId";
+      idLabel.textContent = "学号";
+      const studentId = document.createElement("input");
+      studentId.id = "joinStudentId";
+      studentId.autocomplete = "off";
+      studentId.placeholder = "按教师名单填写";
+      const nameLabel = document.createElement("label");
+      nameLabel.htmlFor = "joinStudentName";
+      nameLabel.textContent = "姓名";
+      const studentName = document.createElement("input");
+      studentName.id = "joinStudentName";
+      studentName.autocomplete = "off";
+      studentName.placeholder = "按教师名单填写";
+      const joinInfoFile = document.createElement("input");
+      joinInfoFile.type = "file";
+      joinInfoFile.accept = ".json,.txt";
+      joinInfoFile.id = "joinInfoFile";
+      joinInfoFile.hidden = true;
+      joinInfoFile.setAttribute("aria-label", "导入课堂加入信息");
+      const importJoin = document.createElement("button");
+      importJoin.id = "importJoinInfo";
+      importJoin.textContent = "导入课堂加入信息文件…";
+      importJoin.onclick = () => joinInfoFile.click();
+      const joinStatus = document.createElement("p");
+      joinStatus.id = "joinStatus";
+      joinStatus.setAttribute("role", "status");
+      const joinNow = document.createElement("button");
+      joinNow.id = "joinNow";
+      joinNow.className = "primary";
+      joinNow.textContent = "加入课堂";
+      const recover = document.createElement("button");
+      recover.id = "recoverIdentity";
+      recover.textContent = "恢复此设备上次身份";
+      recover.hidden = !localStorage.getItem("lastResume");
+      const close = document.createElement("button");
+      close.textContent = "关闭";
+      close.onclick = () => studentJoinDialog.close();
+      const actions = document.createElement("div");
+      actions.className = "dialog-actions";
+      actions.append(joinNow, recover, close);
+      joinInfoFile.onchange = async () => {
+        if (!joinInfoFile.files[0]) return;
+        try {
+          await classroom.importJoin(await joinInfoFile.files[0].text());
+          joinStatus.textContent = "已导入课堂加入信息。请核对学号与姓名后加入。";
+          await update();
+        } catch (error) {
+          joinStatus.textContent =
+            Object.entries(errorMessages).find(([key]) =>
+              error.message.includes(key),
+            )?.[1] || "课堂加入信息无效：" + error.message;
+        } finally {
+          joinInfoFile.value = "";
+        }
+      };
+      joinNow.onclick = async () => {
+        const candidate = studentId.value.trim();
+        if (!candidate) {
+          joinStatus.textContent = "请填写学号。";
+          return;
+        }
+        joinNow.disabled = true;
+        try {
+          const joined = await classroom.act("join", {
+            id: candidate,
+            name: studentName.value.trim(),
+            token,
+          });
+          token = joined.sessionToken || token;
+          id = joined.identity?.id || candidate;
+          rememberResume(joined);
+          identityLabel = joined.identity?.label || "";
+          loaded = "";
+          joinStatus.textContent = joined.identity?.label
+            ? "未匹配名单，已作为" + joined.identity.label + "加入。作答和签到会保留。"
+            : "已加入课堂。";
+          studentJoinDialog.close();
+          await update();
+        } catch (err) {
+          joinStatus.textContent =
+            Object.entries(errorMessages).find(([key]) =>
+              err.message.includes(key),
+            )?.[1] || "加入课堂失败";
+        } finally {
+          joinNow.disabled = false;
+        }
+      };
+      recover.onclick = async () => {
+        try {
+          const record = JSON.parse(localStorage.getItem("lastResume") || "null");
+          if (!record) throw Error("Invalid resume credential");
+          const result = await classroom.act("resume", {
+            credential: record.credential,
+            classroom: record.classroom,
+            token,
+          });
+          token = result.sessionToken || token;
+          id = result.identity.id;
+          identityLabel = result.identity.label || "";
+          loaded = "";
+          studentJoinDialog.close();
+          await update();
+        } catch (error) {
+          joinStatus.textContent =
+            Object.entries(errorMessages).find(([key]) =>
+              error.message.includes(key),
+            )?.[1] || "恢复失败，请重新加入";
+        }
+      };
+      studentJoinDialog.append(
+        intro,
+        idLabel,
+        studentId,
+        nameLabel,
+        studentName,
+        importJoin,
+        joinInfoFile,
+        joinStatus,
+        actions,
+      );
     }
-  });
-  button(ctl, "确认签到", () =>
-    act("confirm", { id, token, check: c?.attendance.at(-1)?.id }),
-  );
-  const joinInfoFile = document.createElement("input");
-  joinInfoFile.type = "file";
-  joinInfoFile.accept = ".json,.txt";
-  joinInfoFile.id = "joinInfoFile";
-  joinInfoFile.hidden = true;
-  joinInfoFile.setAttribute("aria-label", "导入课堂加入信息");
-  const importJoin = document.createElement("button");
-  importJoin.textContent = "导入课堂加入信息";
-  importJoin.onclick = () => joinInfoFile.click();
-  joinInfoFile.onchange = async () => {
-    if (!joinInfoFile.files[0]) return;
+    const studentId = studentJoinDialog.querySelector("#joinStudentId");
+    const studentName = studentJoinDialog.querySelector("#joinStudentName");
+    const joinStatus = studentJoinDialog.querySelector("#joinStatus");
+    const joinNow = studentJoinDialog.querySelector("#joinNow");
+    const recover = studentJoinDialog.querySelector("#recoverIdentity");
+    studentId.value = id || "";
+    studentId.disabled = Boolean(id);
+    studentName.disabled = Boolean(id);
+    joinNow.hidden = Boolean(id);
+    recover.hidden = Boolean(id) || !localStorage.getItem("lastResume");
     try {
-      await classroom.importJoin(await joinInfoFile.files[0].text());
-      $("error").textContent = "已导入课堂加入信息";
-      await update();
-    } catch (error) {
-      $("error").textContent =
-        Object.entries(errorMessages).find(([key]) =>
-          error.message.includes(key),
-        )?.[1] || "课堂加入信息无效：" + error.message;
+      const info = await classroom.joinStatus();
+      currentJoinInfo = info;
+      joinStatus.textContent = info.message || "";
+    } catch {
+      joinStatus.textContent = "";
     }
+    if (!studentJoinDialog.open) studentJoinDialog.showModal();
+    if (!id) studentId.focus();
+  }
+
+  function openAttendance(force = false) {
+    const round = c?.attendance?.at(-1);
+    if (!id || !round || round.closed || round.confirmed) return;
+    if (!force && attendanceDismissed === round.id) return;
+    if (attendanceDialog?.open) return;
+    if (!attendanceDialog) {
+      attendanceDialog = studentModal("studentAttendanceDialog", "课堂签到");
+      const body = document.createElement("p");
+      body.className = "dialog-note";
+      body.textContent =
+        "教师已发起签到。请在教师结束本轮签到前确认；确认结果会计入课堂记录。";
+      const confirm = document.createElement("button");
+      confirm.id = "confirmAttendance";
+      confirm.className = "primary";
+      confirm.textContent = "确认签到";
+      const later = document.createElement("button");
+      later.id = "attendanceLater";
+      later.textContent = "稍后";
+      const actions = document.createElement("div");
+      actions.className = "dialog-actions";
+      actions.append(confirm, later);
+      attendanceDialog.append(body, actions);
+      confirm.onclick = async () => {
+        attendanceDismissed = round?.id || attendanceDismissed;
+        if (await act("confirm", { id, token, check: round?.id })) {
+          if (attendanceDialog.open) attendanceDialog.close();
+        }
+      };
+      later.onclick = () => {
+        attendanceDismissed = round?.id || "";
+        attendanceDialog.close();
+      };
+    }
+    attendanceDialog.showModal();
+  }
+
+  function openCheck(force = false) {
+    const check = state?.check;
+    if (!id || !check || !(check.until > Date.now())) return;
+    if (!force && checkDismissed === check.id) return;
+    if (checkDialog?.open) return;
+    if (!checkDialog) {
+      checkDialog = studentModal("studentCheckDialog", "课堂抽查");
+      const body = document.createElement("p");
+      body.className = "dialog-note";
+      const countdown = document.createElement("strong");
+      countdown.id = "checkCountdown";
+      const actions = document.createElement("div");
+      actions.className = "dialog-actions";
+      const confirm = document.createElement("button");
+      confirm.id = "checkConfirm";
+      confirm.className = "primary";
+      confirm.textContent = "我在课堂";
+      const decline = document.createElement("button");
+      decline.id = "checkDecline";
+      decline.textContent = "无法确认";
+      const later = document.createElement("button");
+      later.id = "checkLater";
+      later.textContent = "稍后";
+      actions.append(confirm, decline, later);
+      checkDialog.append(body, countdown, actions);
+      const respond = async (decision) => {
+        const active = state?.check;
+        if (!active) return;
+        checkDismissed = active.id;
+        if (
+          await act("checkRespond", {
+            id,
+            token,
+            check: active.id,
+            decision,
+          })
+        ) {
+          if (checkDialog.open) checkDialog.close();
+        }
+      };
+      confirm.onclick = () => respond("confirm");
+      decline.onclick = () => respond("decline");
+      later.onclick = () => {
+        checkDismissed = state?.check?.id || "";
+        checkDialog.close();
+      };
+    }
+    const body = checkDialog.querySelector(".dialog-note");
+    body.textContent =
+      (check.trigger === "automatic" ? "随机课堂抽查：" : "教师课堂抽查：") +
+      "请确认你仍在课堂。超时未确认会按“未应”记录。";
+    const tick = () => {
+      const active = state?.check;
+      const remaining = active ? Math.max(0, Math.ceil((active.until - Date.now()) / 1000)) : 0;
+      const label = checkDialog.querySelector("#checkCountdown");
+      if (label) label.textContent = remaining ? "剩余 " + remaining + " 秒" : "已到期";
+      if (!remaining && checkDialog?.open) checkDialog.close();
+    };
+    if (checkCountdown) clearInterval(checkCountdown);
+    tick();
+    checkCountdown = setInterval(tick, 250);
+    if (!checkDialog.open) checkDialog.showModal();
+    if (!acknowledgedChecks.has(check.id)) {
+      classroom
+        .act("checkAck", { id, token, check: check.id })
+        .then(() => acknowledgedChecks.add(check.id))
+        .catch(() => {});
+    }
+  }
+
+  function openPresence(force = false) {
+    const challenge = state?.challenge;
+    if (!id || !challenge) return;
+    if (!force && presenceDismissed === challenge) return;
+    if (presenceDialog?.open) return;
+    if (!presenceDialog) {
+      presenceDialog = studentModal("studentPresenceDialog", "课堂席位确认");
+      const body = document.createElement("p");
+      body.className = "dialog-note";
+      body.textContent =
+        "课堂席位已满，教师端正在确认你是否仍在课堂。请及时确认以保留席位；未确认可能释放当前会话，但已有作答记录会保留。";
+      const confirm = document.createElement("button");
+      confirm.id = "confirmPresence";
+      confirm.className = "primary";
+      confirm.textContent = "我仍在课堂";
+      const later = document.createElement("button");
+      later.id = "presenceLater";
+      later.textContent = "稍后";
+      const actions = document.createElement("div");
+      actions.className = "dialog-actions";
+      actions.append(confirm, later);
+      presenceDialog.append(body, actions);
+      confirm.onclick = async () => {
+        const active = state?.challenge;
+        presenceDismissed = active || "";
+        if (await act("present", { id, token, challenge: active })) {
+          if (presenceDialog.open) presenceDialog.close();
+        }
+      };
+      later.onclick = () => {
+        presenceDismissed = state?.challenge || "";
+        presenceDialog.close();
+      };
+    }
+    presenceDialog.showModal();
+  }
+
+  function updateStudentActions(result) {
+    updateJoinSummary();
+    const round = result.classes?.at(-1)?.attendance?.at(-1);
+    const attendanceOpen = Boolean(
+      id && round && !round.closed && !round.confirmed,
+    );
+    if (round && attendanceAutoSeen !== round.id) {
+      attendanceAutoSeen = round.id;
+      attendanceDismissed = "";
+    }
+    attendancePending.hidden = !attendanceOpen;
+    if (attendanceOpen && attendanceAutoSeen === round.id && attendanceDismissed !== round.id)
+      openAttendance();
+    const activeCheck =
+      result.check && result.check.until > Date.now() ? result.check : null;
+    if (activeCheck && checkAutoSeen !== activeCheck.id) {
+      checkAutoSeen = activeCheck.id;
+      checkDismissed = "";
+    }
+    checkPending.hidden = !activeCheck;
+    if (activeCheck && checkAutoSeen === activeCheck.id && checkDismissed !== activeCheck.id)
+      openCheck();
+    if (!activeCheck && checkDialog?.open) checkDialog.close();
+    const challenge = result.challenge ? String(result.challenge) : "";
+    if (challenge && presenceAutoSeen !== challenge) {
+      presenceAutoSeen = challenge;
+      presenceDismissed = "";
+    }
+    presencePending.hidden = !challenge;
+    if (challenge && presenceAutoSeen === challenge && presenceDismissed !== challenge)
+      openPresence();
+    if (!challenge && presenceDialog?.open) presenceDialog.close();
+  }
+
+  attendancePending.onclick = () => openAttendance(true);
+  checkPending.onclick = () => openCheck(true);
+  presencePending.onclick = () => openPresence(true);
+  window.__studentActions = {update: updateStudentActions};
+
+  const materialsBox = document.createElement("div");
+  materialsBox.id = "materials";
+  const localImage = document.createElement("button");
+  localImage.id = "localImage";
+  localImage.textContent = "打开本地图片";
+  localImage.onclick = async () => {
+    try {
+      const picked = await classroom.readLocalImage();
+      if (picked) openImageViewer(picked.dataUrl, picked.name);
+    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; }
   };
-  const joinStatusText = document.createElement("p");
-  joinStatusText.id = "joinStatus";
-  joinStatusText.setAttribute("role", "status");
   const pendingArchive = document.createElement("button");
   pendingArchive.id = "pendingArchive";
   pendingArchive.textContent = "未确认内容";
@@ -1023,25 +1481,15 @@ if (teacher) {
     for (const item of items) {
       const heading = document.createElement("h3");
       heading.textContent =
-        "原因：" +
-        item.reason +
-        " · " +
-        new Date(item.at).toLocaleString() +
-        " · " +
+        "原因：" + item.reason + " · " + new Date(item.at).toLocaleString() + " · " +
         (item.entry?.envelope?.operation || "操作");
       const args = item.entry?.envelope?.args || {};
       const meta = document.createElement("p");
       meta.textContent =
-        "练习：" +
-        (args.exercise || "未知") +
-        " · 版本：" +
-        (args.version ?? "未知") +
+        "练习：" + (args.exercise || "未知") + " · 版本：" + (args.version ?? "未知") +
         (item.error ? " · " + item.error : "");
       dialog.append(heading, meta);
-      for (const [label, value] of [
-        ["HTML", args.html],
-        ["CSS", args.css],
-      ]) {
+      for (const [label, value] of [["HTML", args.html], ["CSS", args.css]]) {
         if (typeof value !== "string" || !value) continue;
         const title = document.createElement("p");
         title.textContent = label;
@@ -1060,20 +1508,7 @@ if (teacher) {
     dialog.addEventListener("close", () => dialog.remove(), { once: true });
     dialog.showModal();
   };
-  const checkPrompt = document.createElement("div");
-  checkPrompt.id = "checkPrompt";
-  checkPrompt.hidden = true;
-  const materialsBox = document.createElement("div");
-  materialsBox.id = "materials";
-  const localImage = document.createElement("button");
-  localImage.textContent = "打开本地图片";
-  localImage.onclick = async () => {
-    try {
-      const picked = await classroom.readLocalImage();
-      if (picked) openImageViewer(picked.dataUrl, picked.name);
-    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; }
-  };
-  ctl.append(importJoin, joinInfoFile, joinStatusText, checkPrompt, materialsBox, localImage, pendingArchive);
+  ctl.append(materialsBox, localImage, pendingArchive);
   const draftButton = button($("actions"), "保存草稿", () => save("draft"));
   draftButton.id = "draftAction";
   const submitButton = button($("actions"), "提交作答", () => save("submit"));
@@ -1185,6 +1620,26 @@ async function save(op, queued) {
       version: sentVersion,
     });
     const acknowledged = e?.submissions[id] || e?.drafts[id];
+    // Thumbnail generation is an optional companion after the canonical submit.
+    // It never blocks, retries or replaces the immutable source submission.
+    if (
+      op === "submit" &&
+      ok &&
+      acknowledged?.version &&
+      typeof classroom.uploadSubmissionThumbnail === "function" &&
+      typeof validateHtmlDocument === "function" &&
+      validateHtmlDocument(sentHTML).ok
+    )
+      classroom
+        .uploadSubmissionThumbnail({
+          exercise: sentExercise,
+          version: acknowledged.version,
+          html: sentHTML,
+          css: sentCSS,
+          cssMode: sentCSSMode,
+          cssFilename: sentCSSFilename,
+        })
+        .catch(() => {});
     if (
       ok &&
       id === sentIdentity &&
@@ -1265,6 +1720,7 @@ async function syncMaterials(materials = []) {
   }
   const box = document.getElementById("materials");
   if (!box) return;
+  box.hidden = materialCache.size === 0;
   box.replaceChildren();
   const title = document.createElement("p"); title.textContent = "课堂图片"; box.append(title);
   for (const item of materialCache.values()) {
@@ -1291,7 +1747,10 @@ async function update() {
   window.mediaCompositionView?.(result);
   const previousClass = c?.id,
     previousExerciseTitle = e?.title;
-  c = state.classes.at(-1);
+  const latestClass = state.classes.at(-1);
+  // An ended classroom is history, not the current work surface. Keeping it in
+  // the live status/notice path made old unknown participants look current.
+  c = teacher && latestClass?.ended ? null : latestClass;
   if (teacher && classroom.transport) {
     try {
       transportInfo = await classroom.transport();
@@ -1303,10 +1762,15 @@ async function update() {
     correctionSource = undefined;
     clearReview();
     if ($("excelResult")) $("excelResult").textContent = "";
+    if ($("records")) $("records").replaceChildren();
   }
   if (!teacher) {
     if (remoteStudentMode === null && classroom.isRemoteStudent) {
       try { remoteStudentMode = await classroom.isRemoteStudent(); } catch { remoteStudentMode = false; }
+      if ($("transportNote"))
+        $("transportNote").textContent = remoteStudentMode
+          ? "教师端课堂连接"
+          : "本地演示 · 不涉及跨设备通信";
     }
     if (result.sessionToken) {
       token = result.sessionToken;
@@ -1332,8 +1796,7 @@ async function update() {
       id = result.identity.id;
       identityLabel = result.identity.label || "";
     }
-    const present = document.getElementById("confirmPresence");
-    if (present) present.hidden = !result.challenge;
+    window.__studentActions?.update(result);
     if (classroom.joinStatus) {
       try {
         const info = await classroom.joinStatus();
@@ -1357,27 +1820,6 @@ async function update() {
     $("recoveryWarning").textContent = state.recoveryWarning
       ? "数据文件曾损坏，已从备份恢复，近期记录可能丢失。损坏原件已保留，请核对课堂历史。"
       : "";
-  if (!teacher && $("checkPrompt")) {
-    const prompt = $("checkPrompt");
-    prompt.replaceChildren();
-    if (result.check && result.check.until > Date.now()) {
-      prompt.hidden = false;
-      const line = document.createElement("p");
-      line.textContent = (result.check.trigger === "automatic" ? "随机抽查：" : "课堂抽查：") + Math.max(0, Math.ceil((result.check.until - Date.now()) / 1000)) + " 秒内确认";
-      const yes = document.createElement("button");
-      yes.textContent = "已确认";
-      yes.onclick = async () => { if (await act("checkRespond", { id, token, check: result.check.id, decision: "confirm" })) $("error").textContent = "抽查结果已记录"; };
-      const no = document.createElement("button");
-      no.textContent = "无法确认";
-      no.onclick = async () => { if (await act("checkRespond", { id, token, check: result.check.id, decision: "decline" })) $("error").textContent = "抽查结果已记录"; };
-      prompt.append(line, yes, no);
-      if (!acknowledgedChecks.has(result.check.id)) {
-        classroom.act("checkAck", { id, token, check: result.check.id })
-          .then(() => acknowledgedChecks.add(result.check.id))
-          .catch(() => {});
-      }
-    } else prompt.hidden = true;
-  }
   if (!teacher && classroom.applyWindowPolicy && windowPolicyFor) {
     if (request === appliedRequest) {
       const policy = windowPolicyFor({
@@ -1394,6 +1836,14 @@ async function update() {
   }
   if (!teacher && result.classes?.at(-1)?.materials) syncMaterials(result.classes.at(-1).materials);
   e = c?.exercises.at(-1);
+  if (!e)
+    $("exerciseTitle").textContent = teacher
+      ? c
+        ? "尚未发布练习"
+        : latestClass?.ended
+          ? "暂无进行中的课堂"
+          : "请先创建课堂"
+      : "暂无练习";
   const status = [];
   if (c) {
     status.push(c.title, c.ended ? "已结束" : "进行中");
@@ -1435,7 +1885,12 @@ async function update() {
         status.push("已提交 " + Object.keys(e.submissions).length + " 份");
       else if (e.submissions[id]) status.push("已提交");
     }
-  } else status.push("请先创建课堂");
+  } else
+    status.push(
+      teacher && latestClass?.ended
+        ? "上一课堂已结束；可在“浏览课堂历史”查看"
+        : "请先创建课堂",
+    );
   if (teacher && appVersion) status.push("本机版本 " + appVersion);
   if (!teacher) status.push("教师版本 " + (result.teacherVersion || "未知"), "本机版本 " + (appVersion || "未知"));
   if (teacher && transportInfo?.enabled)
@@ -1452,7 +1907,9 @@ async function update() {
       key.startsWith("pending:"),
     );
   if (teacher) {
-    $("participantNotices").textContent = (c?.events || [])
+    $("participantNotices").textContent = !c
+      ? ""
+      : (c.events || [])
       .slice(-5)
       .map(
         (event) =>
@@ -1484,10 +1941,6 @@ async function update() {
         b.disabled = !e || !!e.closed || !!c?.ended;
     }
   }
-  if (!teacher && $("presenceNotice"))
-    $("presenceNotice").textContent = result.challenge
-      ? "课堂满员，正在确认您是否仍在场。请及时点击“我仍在课堂”保留席位。"
-      : "";
   if (!teacher && id && e && loaded !== e.id) {
     if (dirty && loaded) {
       sessionStorage.setItem(
@@ -1528,6 +1981,7 @@ async function update() {
     localDocument.load({ ...localSnapshot(), path: "" });
     syncLocalDirty();
     applyCSSLayout();
+    preview();
     $("exerciseTitle").textContent = e.title;
   }
   if (!teacher) {
@@ -1602,6 +2056,7 @@ async function update() {
       c.roster,
       c.students,
       c.unmatched,
+      c.thumbnailRevision || 0,
     ]);
     gallery();
   }
@@ -1699,6 +2154,8 @@ function gallery() {
       const f = document.createElement("img");
       f.alt = "作品网页缩略图";
       f.style.width = "100%";
+      f.loading = "lazy";
+      f.decoding = "async";
       const rendering = document.createElement("p");
       rendering.textContent = "缩略图等待生成";
       card.append(rendering, f);
@@ -1706,7 +2163,10 @@ function gallery() {
         .thumbnail({ classroom: c.id, exercise: e.id, student: sid })
         .then((result) => {
           f.src = result.image;
-          rendering.textContent = "网页缩略图已渲染";
+          card.dataset.thumbnailSource = result.status || "rendered";
+          card.dataset.thumbnailWidth = String(result.width || f.naturalWidth || "");
+          card.dataset.thumbnailHeight = String(result.height || f.naturalHeight || "");
+          rendering.textContent = result.status === "uploaded" ? "学生端缩略图已接收" : "网页缩略图已渲染";
         })
         .catch(() => {
           rendering.textContent = "缩略图生成失败；仍可查看源码与网页";
@@ -1777,7 +2237,7 @@ if (teacher) {
   });
   const records = document.createElement("section");
   records.id = "records";
-  ctl.after(records);
+  ctl.append(records);
   button(tools, "签到与作答明细", () => {
     records.replaceChildren();
     for (const a of c?.attendance || []) {
@@ -1964,38 +2424,6 @@ if (teacher) {
   notices.setAttribute("role", "status");
   ctl.before(notices);
 } else {
-  button(ctl, "恢复此设备上次未知身份", async () => {
-    try {
-      const record = JSON.parse(localStorage.getItem("lastResume") || "null");
-      if (!record) throw Error("Invalid resume credential");
-      const result = await classroom.act("resume", {
-        credential: record.credential,
-        classroom: record.classroom,
-        token,
-      });
-      token = result.sessionToken || token;
-      id = result.identity.id;
-      identityLabel = result.identity.label || "";
-      loaded = "";
-      $("error").textContent = "已恢复原记录";
-      await update();
-    } catch (error) {
-      $("error").textContent =
-        Object.entries(errorMessages).find(([key]) =>
-          error.message.includes(key),
-        )?.[1] || "恢复失败，请重新加入";
-    }
-  });
-  button(ctl, "我仍在课堂", async () => {
-    await act("present", { id, token, challenge: state.challenge });
-  });
-  const present = ctl.lastElementChild;
-  present.id = "confirmPresence";
-  present.hidden = true;
-  const notice = document.createElement("p");
-  notice.id = "presenceNotice";
-  notice.setAttribute("role", "alert");
-  ctl.append(notice);
   for (const editor of [h, s])
     editor.on("change", () => {
       if (!loadingEditor && id && loaded && e && !e.closed)
