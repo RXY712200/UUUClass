@@ -32,6 +32,8 @@
 
 ## 3. 固定阶段大纲（阶段顺序不等于执行串行）
 
+**现行完整大纲见第92节：原33步编号不变，集中纳入全部后续所有者需求；第3–4节保留历史规划供追溯，冲突处以第92节及其后的最新所有者决策为准。**
+
 ### A — 教学业务功能（Codex）
 
 - A.1 开源教学项目搜索、源码/许可审查、选择性复用。
@@ -1494,3 +1496,58 @@ Coordinator design recommendation implementing owner's requirement (exact file f
 - Practical acceptance within D1/D3: student edits offline, saves locally, restarts/reopens and imports exact HTML/CSS, retains copy after submit and classroom end; teacher exports a populated classroom, restores on a separate local data directory and verifies roster (including leading zeros/unknown records), attendance/check statistics, exact submission source and history, without restoring live credentials; reject malformed import without damaging existing data. Verify ordinary crash/restart, interrupted save and failed disk write handling as applicable, preserve data on normal D2 updates. No broad benchmark, new cloud service, excessive backup framework or new stage.
 
 Current Codex S5, Harness1 PR12 and Harness2 D2 assignments remain unchanged. Apply at next safe integration/independent task boundary, coordinate with static image feature so teacher backup includes its retained material references/content consistently. No new implementation task, CI run, live RTC, expenditure, deployment, key-branch merge or release authorized by this planning record.
+
+
+## 92. 正式完整大纲与普通课堂验收范围（所有者要求，2026-11-29）
+
+所有者要求把原始交接与本路线图中已确定、此前散落在后续章节而未明确纳入阶段大纲的功能集中列入正式大纲，包括§91本地文件保存及恢复。此节为现行首版完整大纲，覆盖§3、§4、§16.4、§77中与之冲突的旧范围描述，但不覆盖相应固定历史证据和最近所有者决策。仍为33步骤，24首版相关、9延期；附加条款落实在原步骤，不增设阶段，不重启已验收的基础模块，不为列入新需求而虚报进度或撤销已通过的历史限定验收。未完成的增量功能在D1/S6等实际集成处收尾。保留§19优先合法复用成熟开源实现的原则。
+
+### 92.1 A — 教学业务（6步）
+- A.1：开源教学组件、许可、固定版本与选择性复用。
+- A.2：HTML/CSS编辑、离线资源、实际网页预览、基础隔离、普通桌面使用。
+- A.3：题库、现场出题、模板/空白/预置代码、下发练习、权威计时、自动保存、提前交卷、到期或手动收卷、可靠提交、版本、不可变作品、断线恢复；增量§91学生独立本地自动保存、Ctrl+S、另存为、HTML/CSS导入、离线恢复及已交卷后本地作品保留（在D1落实，不重开已验收A分支）。本地保存不等于交卷确认。
+- A.4：最多120项作品墙、真实渲染缩略图、完整预览/源码/错误信息、人工批阅、匿名纠错练习与来源保留；不要求自动评分。
+- A.5：无表头Excel(.xlsx)名单、学号文本/前导零、多段范围与文本导入、姓名+学号匹配、未知编号及缺失信息、名单/历史/实际在线区分、多轮签到、120活动席位及满员回收（先陈旧/不活跃未知记录，保护正常活跃及待保存学生，保留数据，不能自动踢匹配名单学生），单一教师统一学生统计视图（累计签到/交卷、自动随机抽查与教师课堂抽查的送达/确认/未应/拒绝/未知统计、未参加名单与已断线区别）；抽查与签到分离，不证明注意力或真实在场。增量§91教师本地完整记录、备份与恢复；统计导出格式尚未由所有者固定。新增抽查/备份在D1完成，保留既有A验收。
+- A.6：普通师生Windows x64桌面教学流程、本地持久化、离线和常见恢复；复用现有120逻辑业务会话/作品证据，视觉体验由实际用户检查。
+
+### 92.2 B — 原生屏幕媒体（4步）
+- B.1：教师选择屏幕/已支持来源，Windows原生采集、停止及清理资源，不采音频/摄像头；考虑普通老办公机。
+- B.2：教师一次H.264编码，1080p目标、理想15FPS/正常10–15FPS，文字清晰与低积压优先；硬件优先与可用回退；非绝对性能保证。
+- B.3：学生本地解码、显示、首帧/故障/恢复状态与资源清理。
+- B.4：在真实教学主程序内开启/停止广播、选择源、观看和答题界面配合；与S6共同实现明确开播授权、空闲30秒警告+10秒停播、明确手动恢复、不自动开播；停播不结束课堂，老师持续失联按§88结束整个课堂。复用PR7组件；不单独重做B研究。
+
+### 92.3 C — 课堂通信（6步）
+- C.1：教师本地唯一课堂权威、可靠业务消息/确认、普通身份授权、会话与版本、幂等、断线与历史恢复、保留未确认工作；正常结束、持续教师失联后的当前课堂作废/学生退出与下次显式开课；与S5/S6共享简单权威租约边界。媒体故障、停播不阻断仍可达的教学业务。
+- C.2：首版安全服务器路线加入（frp业务反向中继、可达地址/加入信息、证书校验、普通连接诊断，学生与教师不要求同一LAN），未知身份仍可参加；实际公网配置/部署及端到端集成在D1；局域网专用自动发现不是首版门禁。
+- C.3：校园网直接媒体分发，延期。
+- C.4：学生转发能力自主评估，延期。
+- C.5：P2P动态多级路由及恢复，延期。
+- C.6：服务器模式实际组合容量/普通故障/资源边界验证，保留120设计上限及既有120逻辑、3000草稿证据；小规模实用验证，不强制120台真机或重复所有负载矩阵。
+
+### 92.4 S — 服务器媒体（6步）
+- S.1：官方SDK/实际运行环境/外部编码媒体与分发许可研究。
+- S.2：单AppId真实发布与接收可行性。
+- S.3：Ubuntu x64 VPS安全入口、原编码复制转发、不解码再编码的真实可行性。
+- S.4：多AppId独立分流可行性，保留已完成三AppId实验，较大规模只在适当实际产品验证时评价，不重新跑独立实验。
+- S.5：实际单控制器/原生进程所有权，按实际观看需求启动/关闭Worker；仅MemTotal/MemAvailable作为动态资源压力信号，保留必要容量与额度限制（§28.3–28.4），内存预留、串行启动、压力回收、失败回滚、简单滞后避免反复启停；优先已有合格Worker，必要时选择剩余可用额度比例最大合格AppId，空闲/无观看者优先回收，最低影响必要回收。每AppId独立持久化保守用量、并发预留、月度结算/不确定负债、提前安全停播，任何无充分批准额度的AppId强制停用，全部不足停止全部媒体；不可自动产生付费或依赖提示延迟硬截止。中央安全配置、真实课堂与开播授权/代际、教师权威租约、正常关闭和异常教师失联清理。自动迁移必须先撤销并停止旧媒体，再抽查/重新准入，允许短暂中断（§84–88优先）；不要求平滑迁移、CPU/网络/PSI自动扩缩容、Kubernetes、全局OOM杀手或复杂监控平台。按当前合法授权/已核实资源配置运行，不承诺15应用都必须启动或长期免费。
+- S.6：实际Windows教师采集->一次编码->VPS->RTC->学生接收解码显示与业务身份授权组合；真实就绪、首帧、重连、错误、停播/关课/失联/费用硬停止、40秒空闲停播、10秒自动随机抽查、断开旧媒体后根据确认与安全余量重新分配、手动恢复；手动课堂抽查不默认停止视频；不把视频故障变成教学数据丢失。实际凭据短期/限定授权、尽早撤销与保守计费暴露；不能保证远端瞬时停止结算。服务器模式首版唯一必需媒体路线。
+
+### 92.5 D — 完整集成、安装、试用与交付（5步）
+- D.1：把A/C、B/S、frp、客户端检查与诊断、§89静态图片、§91本地文档和课堂备份组成真正师生应用；可独立创建/结束课堂，导出/导入加入信息，明确老师/学生角色，实际跨网络连接，中文可用的故障/连接状态，普通第二堂课、退出、重连、媒体停播互不破坏教学功能。静态图片由教师选择本地图片或粘贴剪贴板图片，学生通过业务通道接收查看，无需RTC；不是通用文件分享平台。统一教师学生统计与抽查；师生分别保存有界本地诊断日志，可打开/导出，记录实际重要事件，不自动上传，不含凭据或作品全文。学生本地源文件保存/导入/恢复和教师完整课堂数据备份/导入（具体格式、保留次数、自动保存周期由最简单可用方案决定，Excel统计导出为可选建议）；保持提交/身份归属，恢复历史不自动启动直播。保留组件已验收成果，新增功能有限实现，不回滚或并行修改冻结来源。
+- D.2：两个Windows x64角色安装包，简单中文向导、可选安装位置、快捷方式、无需手工配置编译器/证书/服务器，正确安装/启动/清理所需运行进程。每次启动尝试最新版本检查；检测/下载/验证失败提示后正常进入完整已安装版本，手动重试，不因更新服务离线禁用课堂，不课中强制重启。完整安装包原位升级（不做差分补丁），保留设置、身份、草稿、课堂、日志、用户保存的作品/备份；QUIVELD静态可信版本源、官方及一至两个国内镜像（具体地址由所有者决定），有界选源与失败回退、完整可信包验证后才运行，禁止降级或执行不可信程序；实际部署配置与许可核对。无需世界范围镜像或复杂更新系统。
+- D.3：真实组合普通功能/故障/恢复验证，使用现有组件和逻辑容量证据，聚焦日常断网、重连、保存/导入/恢复、误归属、签到/抽查统计、实际安装/升级、教学与媒体分离、资源/费用保护、教师失联清理、40秒停播与静态图片；有限代表性实际验证，复用现有测试，针对新增/修改处回归，不要求银行级安全/灾备、全组合故障矩阵、反复跑120/3000、攻击模拟、形式验证或极端长时间实验。
+- D.4：约3–8台真实Windows x64电脑在可用授权网络上进行一次普通课堂时长的试用，包含跨网络加入、看屏、静态图片、签到/抽查、练习/保存/交卷/批阅、普通掉线及第二堂课/清理、代表性安装/更新与恢复。实际课堂体验为关键；人数灵活，不强制120台物理设备，不外推未测媒体容量，不强制每种硬件/网络/操作系统都测。
+- D.5：简明使用/安装/部署/诊断/备份恢复文档，合法第三方许可、实际服务资源和长期运行/费用限制、发布文件和版本信息、已知限制；协调者最终独立审查，所有者明确授权合并、tag、Release及实际部署。不得将未验证功能宣称可用。
+
+### 92.6 P — 学生协助P2P（6步，全部延期）
+P.1 上游复用与构建；P.2 采集编码接收；P.3 转发能力与授权；P.4 多级转发与动态恢复；P.5 120目标容量与媒体故障验证；P.6 独立模块接口/演示/交付。保留PR2/4/6和实验证据；首版不暴露未可用的备用路线、不要求P验收、双模式切换或所有候选再研究。
+
+### 92.7 适度工程原则与当前状态
+所有者重申本软件服务普通课堂，不面向全球商业市场，也不是银行金库管理系统。验收以实际日常用途为准：能够安装、使用、保持数据、处理正常故障并守住已明确的费用限制。优先简单成熟实现、清楚状态和少量针对性真实测试；不要求极端可靠性、零bug、全平台、强身份认证/防作弊、企业HA、复杂分布式事务或外部数据备份平台。不因理论风险无限扩大任务；只修复对普通课堂实际功能、数据或费用有明确影响的具体缺陷，普通修复留在现有步骤。保留现有必要鉴权、可信安装、数据归属与明确费用硬截止，不因普通软件定位允许错误提交、静默丢数据或自动收费。协调者建议项（如具体备份格式、日志保留量、超时常数、Excel导出）与所有者硬性要求区分，选最小可用实现，不作为独立新研究或硬门槛。当前15 scoped PASS/4 PARTIAL/5 PENDING/9 DEFERRED计数不因大纲补全改变；C3–5/P1–6延期，首版24步。各执行者已有任务保持，新增项在下一安全边界按隔离分支有限施工。
+
+## 93. PR12 reported freeze review and final practical correction (2026-11-29)
+
+Harness1 reports §87.1 complete and branch frozen at7998d38e2b539805753839ce99a878685782e336. Fresh remote PR12 is draft/open at that exact head, base frozen PR11 22e0a56996ab2b82a6c5cd5bbd5fdeb4ee0356be. Independently checked actual domain.cjs, integration/authority.mjs, classroom-check.test.cjs, desktop-recovery-smoke.cjs, raw4/4 check log and exact-head CI46231687154. Retain authoritative persisted outcomes, explicit automatic target selection, overlap refusal, unified statistics, diagnostic rotation/export and successful local tests; CI106/106 unit tests previously verified. **PARTIAL, do not accept final freeze yet.** Concrete normal classroom defect remains: noteCheckPresence is defined but never called. Actual authority onTransportDisconnect marks its record disconnected but reserves the classroom session for default30s; 10s check deadline can pass while disconnected student still has a seat and delivered ACK. finalizeChecks reads lastDisconnectAt which is never populated by real disconnect. A delivered student disconnected before deadline may thus be counted missed. New two-student direct Gateway test disconnects only after outcome finalization; actual loopback test is single student confirm. Also desktop CI fails old four-menu equality because intended diagnostics menu is now present; not proof of a general recovery regression. No new local execution or live RTC.
+
+### 93.1 Harness1 — one minimal ordinary-use correction, then freeze
+Continue existing PR12 at exact7998d38e2b539805753839ce99a878685782e336 in the same isolated checkout, keep frozen PR11 untouched. Fix only the actual classroom-check connectivity boundary: wire existing authenticated authority connect/disconnect state transitions (including disconnect during reconnect grace, not seat release alone) into existing check outcome finalization; do not treat merely reserved c.sessions or unrelated operations as evidence of current connection. Preserve frozen historical totals, first terminal response, explicit valid automatic targets, and ordinary manual check for current students. Add one focused real loopback test with two students: both receive/ack, one disconnects before deadline and remains disconnected, one stays connected without response; disconnected unknown, connected missed; after reconnect historical results unchanged. No new presence system, tracking or elaborate race matrix. Update desktop-recovery-smoke.cjs menu expectation to include intended diagnostics menu without weakening unrelated assertions. Run focused relevant tests, preserve prior evidence; no repeated 120/3000 tests, no new manual CI trigger without authorization; note any automatically triggered CI and report result/link if available without continuous polling. Commit/push PR12, return English exact SHA and concise actual evidence, then stop for review. Once accepted, freeze PR12 and consider independent §89/91 practical client features in a separate bounded assignment; do not start them here. No PR5/9/11 edits, no VPS/RTC/payment/merge/release. Codex and Harness2 existing assignments unchanged.
