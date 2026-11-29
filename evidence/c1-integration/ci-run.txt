@@ -1,0 +1,37 @@
+C.1 product integration evidence (2026-11-29, Asia/Singapore)
+Branch integration/a-c1-transport, head 3cc2a2234cec3b6a6df2fac8da54557ba252ced9
+Stacked draft PR #8 (base phase-a/local-teaching), A donor 1442672, C.1 donor f1277e2.
+
+Windows validation CI: https://github.com/RXY712200/UUUClass/actions/runs/46216521344
+Job validate: success. A push-event run for the same head was cancelled by the workflow
+concurrency group in favour of the pull_request run; expected, not a failure.
+
+Steps:
+  npm ci                                   success
+  npm test                                 success
+     79 tests, 79 pass, 0 fail, 16.8 s wall in CI
+     (42 A unit tests + 26 classroom-transport module tests + 11 C.1 integration tests)
+     observed: 120 logical clients joined over loopback in 5434 ms
+  node --check ui.js / main.cjs / review.cjs / integration/*.mjs / desktop-transport-smoke.cjs
+                                           success
+  npm audit --audit-level=high             success (0 vulnerabilities)
+  Desktop teacher/student flow, 120 logical sessions and gallery   success
+  Desktop recovery, resume, session fencing and native dialogs     success
+  Historical review, correction copy and review diagnostics        success
+  Separate teacher/student processes over the C.1 transport        success
+     {"ok":true,"actualElectron":true,"separateTeacherStudentProcesses":true,
+      "loopbackTransportJoin":true,"authoritativeExercise":true,
+      "networkedSubmission":true,"studentHasNoLocalAuthority":true,
+      "teacherOnlyDeniedInStudentProcess":true,
+      "teacherRevocationFencesStudent":true,"endpoint":"http://127.0.0.1:58044"}
+  Editing functional checks (native-pixel visual capture deferred) success
+  Deferred native-pixel visual capture                             outcome failure UnknownVizError (deferred, non-gating)
+  Build portable Windows demonstration                            success
+  Portable demonstration smoke                                    success
+
+Local evidence (this window): node --test 79/79 in 9.4 s; npm audit 0 vulnerabilities
+(unit-and-integration.log, audit.log). Electron cannot start in this implementation window
+(minimal non-repository app crashes 0xc0000005 before app.whenReady), so the Electron flows
+ran in Windows CI only.
+
+Visual appearance remains deferred to the owner and is not claimed here.

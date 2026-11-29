@@ -121,6 +121,20 @@ npx electron . --user-data-dir=<teacher-profile> --transport-port=45871
 npx electron . --user-data-dir=<student-profile> --endpoint=http://127.0.0.1:45871 --classroom=<classroom-id>
 ```
 
+## Validation status
+
+- Local: `npm test` 79/79 (42 A unit + 26 classroom-transport module + 11 C.1
+  integration), `npm audit` 0 vulnerabilities; logs in
+  `evidence/c1-integration/`.
+- Windows CI on `3cc2a22`: run
+  [46216521344](https://github.com/RXY712200/UUUClass/actions/runs/46216521344) —
+  every functional step passed, including the two-process transport smoke and
+  packaging; the deferred native-pixel step still fails `UnknownVizError` and is
+  non-gating. The 120-client loopback test took 5.4 s in CI.
+- Desktop flows execute in Windows CI because Electron cannot start in this
+  implementation window (minimal non-repository app crashes `0xc0000005` before
+  `app.whenReady`).
+
 ## Known limitations and next questions
 
 - This is a functional C.1 integration, not a deployment. Production needs
