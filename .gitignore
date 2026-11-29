@@ -9,3 +9,11 @@ demo/
 /workbench-evidence.png
 
 /gallery-120-evidence.png
+dist/
+.builder-cache/
+.electron-cache/
+eb-cache/
+eb-temp/
+electron-dist/
+*.7z
+electron-v*.zip

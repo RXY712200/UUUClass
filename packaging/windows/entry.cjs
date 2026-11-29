@@ -2,13 +2,13 @@
 // Packaged entrypoint: mandatory bounded update attempt, then the intact app.
 const { app, dialog } = require("electron");
 const { runStartupGate } = require("./update-gate.cjs");
+const pkg = require("./package.json");
+const role = pkg.role || process.env.UUUCLASS_ROLE || "teacher";
 
 async function start() {
   let result = { action: "enter", notice: "更新服务未配置，已进入当前版本。" };
   const url = process.env.UUUCLASS_UPDATE_FEED;
   const key = process.env.UUUCLASS_UPDATE_PUBLIC_KEY;
-  const pkg = require("./package.json");
-  const role = pkg.role || process.env.UUUCLASS_ROLE || "teacher";
   if (url && key) {
     result = await runStartupGate({
       currentVersion: app.getVersion(),
