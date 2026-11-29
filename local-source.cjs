@@ -2,6 +2,11 @@
 // Explicit user actions only: no autosave, no recovery archive.
 const fs = require("node:fs");
 const path = require("node:path");
+const {
+  createLocalDocument,
+  editorLocked,
+  networkActionsEnabled,
+} = require("./local-document.cjs");
 
 const HTML_EXTENSIONS = [".html", ".htm"];
 const CSS_NAME = /^[A-Za-z0-9._-]{1,64}\.css$/;
@@ -69,37 +74,11 @@ function writeSourceFile(filePath, { html, css, cssMode, cssFilename } = {}) {
   return { path: target, cssPath };
 }
 
-// Simple VS Code-style dirty state: the document is dirty when the current
-// editor buffers differ from the last opened/saved local file.
-function createLocalDocument() {
-  let saved = null;
-  let filePath = "";
-  return {
-    get path() {
-      return filePath;
-    },
-    load({ html, css, path: loadedPath }) {
-      saved = { html: String(html ?? ""), css: String(css ?? "") };
-      filePath = loadedPath || "";
-    },
-    isDirty({ html, css }) {
-      if (!saved) return false;
-      return String(html ?? "") !== saved.html || String(css ?? "") !== saved.css;
-    },
-    markSaved({ html, css, path: savedPath }) {
-      saved = { html: String(html ?? ""), css: String(css ?? "") };
-      if (savedPath) filePath = savedPath;
-    },
-    reset() {
-      saved = null;
-      filePath = "";
-    },
-  };
-}
-
 module.exports = {
   ensureHtmlPath,
   readSourceFile,
   writeSourceFile,
   createLocalDocument,
+  editorLocked,
+  networkActionsEnabled,
 };

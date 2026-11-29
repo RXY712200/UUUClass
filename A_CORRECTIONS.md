@@ -266,6 +266,18 @@ that native-pixel rendering or the previous full CI gate passed.
   (real temporary files, deterministic 10-minute rotation, offline historical
   read, end-class rejection). GUI window behavior is source-evidenced only in
   this environment (host Electron cannot start).
+- §108.1 corrections: the shared `button` helper returns the created element (no
+  student startup TypeError); the pure dirty-state helper lives in
+  `local-document.cjs` and is used by the renderer, including never-saved
+  documents, CSS mode/name changes, a fresh baseline and cleared save target on
+  each genuine exercise, and standalone HTML/CSS opening without stale CSS; the
+  editor stays editable after class end or identity loss while network
+  draft/submit are recomputed every state update and a per-exercise optional
+  save bar is offered; the 10-minute snapshot scheduler is wired into the
+  existing 500 ms tick (retry bounded, no writes after end, errors throttled);
+  statistics counts only participant exercise rounds and the history viewer shows
+  Chinese status plus manual/automatic/total checks; the teacher close prompt
+  honors Cancel; the exact desktop menu expectation now includes "统计".
 
 ## Validation and reproducibility
 

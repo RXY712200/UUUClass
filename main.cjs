@@ -8,6 +8,7 @@ const {
   saveManualSnapshot,
   readStatisticsFile,
   renderStatisticsHtml,
+  createStatisticsScheduler,
 } = require("./statistics.cjs");
 const { readSourceFile, writeSourceFile } = require("./local-source.cjs");
 const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs");
@@ -92,7 +93,7 @@ async function openStatisticsDialog(win) {
 }
 async function promptStatisticsSave(win) {
   const current = currentClassroom();
-  if (!current || statsPrompted.has(current.id)) return;
+  if (!current || statsPrompted.has(current.id)) return "skipped";
   statsPrompted.add(current.id);
   const { response } = await dialog.showMessageBox(win || undefined, {
     type: "question",
@@ -103,10 +104,11 @@ async function promptStatisticsSave(win) {
     defaultId: 0,
     cancelId: 2,
   });
-  if (response === 2) return;
+  if (response === 2) return "cancel";
   if (response === 0) {
     try {
       await saveStatisticsDialog(win);
+      return "saved";
     } catch (error) {
       await dialog.showMessageBox(win || undefined, {
         type: "warning",
@@ -114,8 +116,10 @@ async function promptStatisticsSave(win) {
         message: "统计文件保存失败：" + error.message,
         buttons: ["确定"],
       });
+      return "error";
     }
   }
+  return "skipped";
 }
 function registerLocalSourceIpc() {
   const studentWindow = (event) => {
@@ -326,7 +330,8 @@ function open(role) {
       const current = currentClassroom();
       if (!current || current.ended || statsPrompted.has(current.id)) return;
       event.preventDefault();
-      await promptStatisticsSave(w);
+      const decision = await promptStatisticsSave(w);
+      if (decision === "cancel") return;
       w.__forceClose = true;
       w.close();
     });
@@ -662,11 +667,27 @@ app.whenReady().then(async () => {
       throw Error("Teacher only");
     open("student");
   });
+  const statisticsScheduler = createStatisticsScheduler({
+    save: (classroom) => saveTempSnapshot(statisticsTempDir(), classroom),
+  });
+  let lastSnapshotErrorAt = 0;
   setInterval(() => {
     try {
       service.tick();
     } catch (error) {
       console.error("Classroom persistence failed", error);
+    }
+    const snapshot = statisticsScheduler.tick(currentClassroom());
+    if (snapshot?.error && Date.now() - lastSnapshotErrorAt > 10 * 60 * 1000) {
+      lastSnapshotErrorAt = Date.now();
+      dialog
+        .showMessageBox({
+          type: "warning",
+          title: "统计快照失败",
+          message: "临时统计快照写入失败：" + snapshot.error.message,
+          buttons: ["确定"],
+        })
+        .catch(() => {});
     }
   }, 500);
   registerLocalSourceIpc();
