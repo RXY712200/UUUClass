@@ -131,10 +131,12 @@ npx electron . --user-data-dir=<student-profile> --endpoint=http://127.0.0.1:458
   `3cc2a2234cec3b6a6df2fac8da54557ba252ced9`: run
   [46216521344](https://github.com/RXY712200/UUUClass/actions/runs/46216521344) —
   every functional step passed, including the two-process transport smoke and
-  packaging; the deferred native-pixel step still fails `UnknownVizError` and is
-  non-gating. That run covered 79 tests; the presence-confirmation test was
-  added afterwards and is verified locally (80/80) and by the final-head run
-  recorded in `evidence/c1-integration/ci-run.txt`.
+  packaging. That run covered 79 tests; the presence-confirmation test was added
+  afterwards. Head `9fb4769fa01858f1d4e46527d28359f67865e528` ran 80 tests in
+  [46216973002](https://github.com/RXY712200/UUUClass/actions/runs/46216973002)
+  with the same functional steps passing. The deferred native-pixel step still
+  fails `UnknownVizError` and is non-gating. Exact per-head results are recorded
+  in `evidence/c1-integration/ci-run.txt`.
 - Desktop flows execute in Windows CI because Electron cannot start in this
   implementation window (minimal non-repository app crashes `0xc0000005` before
   `app.whenReady`).
