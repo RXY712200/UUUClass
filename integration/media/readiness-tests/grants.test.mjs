@@ -113,3 +113,52 @@ test('production main gate and staged import closure remain explicit; no preload
   const build=readFileSync(new URL('../../../build-demo.cjs',import.meta.url),'utf8');for(const f of ['live-receiver.mjs','live-grants.mjs'])assert.ok(build.includes(f));
   const preload=readFileSync(new URL('../../../preload.cjs',import.meta.url),'utf8');assert.doesNotMatch(preload,/privateLive|privateGrantPort|receiverGrant|LiveGrantAuthority/);
 });
+
+// Section 128.1: controlled promises expose the exact asynchronous boundaries.
+function deferred(){let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return {promise,resolve,reject};}
+test('128.1 rejects missing/non-integer coverage and mismatched reservation metadata before issue',async()=>{
+  const invalid=[undefined,NaN,Infinity,-Infinity,null,'200000',{},[],true,199999.5,Number.MAX_SAFE_INTEGER+1,199999];
+  const mutations=invalid.map(value=>r=>({...r,coverageUntilMs:value}));
+  mutations.push(r=>{delete r.coverageUntilMs;return r;});
+  for(const [key,value] of [['approved',1],['uncertain',undefined],['operationId','other'],['role','publisher'],['workerId','other'],['binding',{...binding,workerGeneration:4}],['id',''],['appId',''],['fromMs',NaN],['fromMs',100001],['participantSeconds','100'],['participantSeconds',99]])mutations.push(r=>({...r,[key]:value}));
+  for(const mutate of mutations){
+    const f=fixture();const reserve=f.authority.allowance.reserve;f.authority.allowance.reserve=async r=>mutate(await reserve(r));
+    await assert.rejects(f.port.acquire(binding));assert.equal(f.calls.some(c=>c[0]==='issue'),false);assert.equal(f.calls.some(c=>c[0]==='settle'),false);
+  }
+});
+test('128.1 deferred reservation rechecks authority, active flags, binding and deadline before issue',async()=>{
+  for(const change of [f=>f.setCurrent(false),(_f,c)=>{c.classroomActive=false;},(_f,c)=>{c.broadcastActive=false;},(_f,c)=>{c.teacherApproved=false;},(_f,c)=>{c.binding.subscriptionGeneration++;},(_f,c)=>{c.authorityUntilMs--;},f=>f.setTime(158000)]){
+    const f=fixture(),gate=deferred(),entered=deferred(),context=f.context();const reserve=f.authority.allowance.reserve;
+    f.authority.allowance.reserve=async r=>{const receipt=await reserve(r);entered.resolve();await gate.promise;return receipt;};
+    const issue=f.authority.issue(context);await entered.promise;change(f,context);gate.resolve();
+    await assert.rejects(issue);assert.equal(f.calls.some(c=>c[0]==='issue'),false);assert.equal(f.calls.some(c=>c[0]==='uncertain'),true);
+  }
+});
+test('128.1 retirement during reserve returns unconfirmed and prevents issuer invocation',async()=>{
+  const f=fixture(),gate=deferred(),entered=deferred();let id;const reserve=f.authority.allowance.reserve;
+  f.authority.allowance.reserve=async r=>{id=r.operationId;const receipt=await reserve(r);entered.resolve();await gate.promise;return receipt;};
+  const issue=f.authority.issue(f.context());await entered.promise;
+  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:false});
+  assert.equal(f.calls.some(c=>c[0]==='retire'||c[0]==='settle'),false);
+  gate.resolve();await assert.rejects(issue);assert.equal(f.calls.some(c=>c[0]==='issue'),false);assert.throws(()=>f.authority.delivery(id));
+  assert.equal(f.calls.some(c=>c[0]==='uncertain'),true);
+});
+test('128.1 affirmative retirement cannot settle ahead of an outstanding issuer response',async()=>{
+  const f=fixture(),gate=deferred(),entered=deferred();let id;const issueAdapter=f.authority.provider.issue;
+  f.authority.provider.issue=async r=>{id=r.operationId;const result=await issueAdapter(r);entered.resolve();await gate.promise;return {...result,privileges:['publish']};};
+  const issue=f.authority.issue(f.context());await entered.promise;
+  for(let n=0;n<2;n++)assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:false});
+  assert.equal(f.calls.some(c=>c[0]==='retire'||c[0]==='settle'),false);assert.notEqual(f.authority.info(id).state,'retired');
+  await assert.rejects(f.authority.issue(f.context()),/unconfirmed/);
+  gate.resolve();await assert.rejects(issue);assert.throws(()=>f.authority.delivery(id));assert.equal(f.calls.some(c=>c[0]==='settle'),false);
+  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:true});
+  const retirement=f.calls.find(c=>c[0]==='retire')[1];assert.deepEqual(retirement.providerIdentity,{appId:'synthetic-app',roomId:'synthetic-room',userId:'synthetic-user'});
+  assert.equal(JSON.stringify(retirement).includes('NOT-A-VALID'),false);assert.equal(f.authority.info(id).state,'retired');
+  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:true});assert.equal(f.calls.filter(c=>c[0]==='settle').length,1);
+  assert.throws(()=>f.authority.claim({id},binding,'viewer'));
+});
+test('128.1 unknown issuer outcome and uncertain local stop never settle',async()=>{
+  const f=fixture();let id;f.authority.provider.issue=async r=>{id=r.operationId;throw Error('Synthetic transport outcome unknown');};
+  await assert.rejects(f.authority.issue(f.context()));assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:false});assert.equal(f.calls.some(c=>c[0]==='retire'||c[0]==='settle'),false);
+  const x=fixture(),grant=await x.authority.issue(x.context());assert.deepEqual(await x.authority.retire(grant.id,binding,{localStopped:false}),{confirmed:false});assert.equal(x.calls.some(c=>c[0]==='settle'),false);
+});
