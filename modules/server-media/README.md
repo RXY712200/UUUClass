@@ -22,6 +22,8 @@ Finite research module for the server-first RTC route. It does not implement a p
 - `src/s4_engine_probe.cpp` — engine-only capacity probe (no room join).
 - `src/s4_controller.mjs` — memory-only admission, AppId selection/quota and presence state.
 - `src/s4_fanout.mjs`, `src/s4_supervisor.mjs` — immutable fanout and isolated fake worker processes.
+- `src/s4_native_supervisor.cpp`, `src/s4_worker.cpp` — native one-ingress/two-worker executable path.
+- `scripts/build-s4-native.sh` — native supervisor/worker build and loader checks.
 - `tests/s3_wire_test.cpp`, `tests/mock-s3-relay.mjs` — offline S.3 tests.
 - `scripts/fetch-sdk.ps1` — reproducible archive fetch and SHA256 verification.
 - `scripts/check-sdk.ps1` — header/API/DLL layout check.

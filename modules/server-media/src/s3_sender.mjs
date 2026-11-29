@@ -29,7 +29,7 @@ function usage() {
 }
 
 function parseArgs(argv) {
-  const out = { seconds: 60, fps: 15, dryRun: false };
+  const out = { seconds: 60, fps: 15, dryRun: false, corruptHashAt: 0 };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") out.dryRun = true;
@@ -42,6 +42,7 @@ function parseArgs(argv) {
     else if (arg === "--servername") out.servername = argv[++i];
     else if (arg === "--seconds") out.seconds = Number(argv[++i]);
     else if (arg === "--fps") out.fps = Number(argv[++i]);
+    else if (arg === "--corrupt-hash-at") out.corruptHashAt = Number(argv[++i]);
     else { usage(); process.exit(2); }
   }
   if (!out.fixture) { usage(); process.exit(2); }
@@ -114,8 +115,10 @@ function header(type, flags, sequence, timestampUs, payload, hash) {
   return buf;
 }
 
-function makeVideoFrame(unit, sequence) {
-  const hash = createHash("sha256").update(unit.bytes).digest();
+function makeVideoFrame(unit, sequence, corruptHashAt = 0) {
+  const hash = corruptHashAt === sequence
+    ? createHash("sha256").update("corrupt").digest()
+    : createHash("sha256").update(unit.bytes).digest();
   let flags = 0;
   if (unit.idr) flags |= FLAG.IDR;
   if (unit.sps) flags |= FLAG.SPS;
@@ -226,7 +229,7 @@ socket.on("secureConnect", async () => {
         idrCursor = found;
       }
       const unit = units[idrCursor % units.length];
-      await writeFrame(socket, { ...makeVideoFrame(unit, sequence), timestamp_us: Math.round(sent * 1_000_000 / args.fps) });
+      await writeFrame(socket, { ...makeVideoFrame(unit, sequence, args.corruptHashAt), timestamp_us: Math.round(sent * 1_000_000 / args.fps) });
       sequence += 1;
       sent += 1;
       idrCursor = (idrCursor + 1) % units.length;
