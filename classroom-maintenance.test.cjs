@@ -8,6 +8,7 @@ const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
 const { createMaintenance, configPath } = require("./maintenance.cjs");
 const { buildStatistics } = require("./statistics.cjs");
+const { maintenancePayload } = require("./maintenance-payload.js");
 
 function provision(dir, password, enabled = true) {
   const salt = crypto.randomBytes(16);
@@ -84,6 +85,37 @@ test("authorized corrections persist before/after audit on synthetic records", (
     maintenance.deactivate("owner-test-password");
     const reloaded = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
     assert.equal(reloaded.current().maintenanceAudit.length, 4);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("renderer payloads and authorized IPC result use one unambiguous path", () => {
+  const confirm = maintenancePayload("attendance", { studentId: "001", reason: "r", value: "round-1", decision: "confirm" });
+  const undo = maintenancePayload("attendance", { studentId: "001", reason: "r", value: "round-1", decision: "undo" });
+  assert.equal(confirm.check, "round-1");
+  assert.equal(confirm.value, true);
+  assert.equal(undo.check, "round-1");
+  assert.equal(undo.value, false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-maint-ipc-"));
+  try {
+    const domain = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    domain.act("create", { title: "ipc" });
+    domain.act("importRoster", { records: [{ id: "001", name: "alpha" }] });
+    const gateway = new Gateway(domain);
+    gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
+    gateway.command("teacher", 0, "attendance", {});
+    const round = domain.current().attendance.at(-1);
+    confirm.check = round.id;
+    provision(dir, "owner-test-password");
+    const maintenance = createMaintenance({ userData: dir });
+    maintenance.activate("owner-test-password", domain.current().id);
+    const result = maintenance.correct({ classroom: domain, classroomId: domain.current().id, action: "attendance", payload: confirm });
+    assert.equal(result.ok, true);
+    assert.equal(result.action, "attendance");
+    assert.equal(result.audit.after, true);
+    assert.ok(result.result.classes.at(-1).attendance.at(-1).confirmations["001"]);
+    assert.notEqual(result.audit, undefined);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -78,6 +78,11 @@ function createMaintenance({ userData }) {
     if (!operation) throw Error("Unsupported maintenance action");
     return classroom.act(operation, payload);
   }
-  return { status, activate, deactivate, clear, requireActive, applyCorrection };
+  function correct({ classroom, classroomId, action, payload }) {
+    const result = applyCorrection({ classroom, classroomId, action, payload });
+    const current = classroom.current();
+    return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
+  }
+  return { status, activate, deactivate, clear, requireActive, applyCorrection, correct };
 }
 module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };

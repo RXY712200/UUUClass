@@ -638,8 +638,8 @@ app.whenReady().then(async () => {
     const current = service.s.classes.at(-1);
     if (!current || current.ended) throw Error("请先创建课堂");
     maintenance.requireActive(current.id);
-    const result = maintenance.applyCorrection({ classroom: service, classroomId: current.id, action, payload });
-    diagnostics.log("info", "maintenance", "correction", { operation, ok: result?.ok !== false });
+    const result = maintenance.correct({ classroom: service, classroomId: current.id, action, payload });
+    diagnostics.log("info", "maintenance", "correction", { operation: action, ok: true });
     return result;
   });
   ipcMain.handle("command", async (event, op, a = {}) => {

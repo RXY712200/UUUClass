@@ -573,6 +573,10 @@ async function openMaintenanceDialog() {
     }
     const student = document.createElement("input"); student.id = "maintenanceStudent"; student.placeholder = "学号";
     const valueInput = document.createElement("input"); valueInput.id = "maintenanceValue"; valueInput.placeholder = "值/状态/抽查ID";
+    const decision = document.createElement("select"); decision.id = "maintenanceDecision";
+    for (const [value, label] of [["confirm", "签到：确认"], ["undo", "签到：撤销"]]) {
+      const option = document.createElement("option"); option.value = value; option.textContent = label; decision.append(option);
+    }
     const reason = document.createElement("input"); reason.id = "maintenanceReason"; reason.placeholder = "必填原因";
     const apply = document.createElement("button"); apply.textContent = "应用校正";
     const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => maintenanceDialog.close();
@@ -585,16 +589,15 @@ async function openMaintenanceDialog() {
     deactivate.onclick = async () => { try { await classroom.maintenanceToggle(password.value, false); password.value = ""; await refresh(); } catch (e) { status.textContent = e.message; } };
     apply.onclick = async () => {
       try {
-        const p = { studentId: student.value.trim(), reason: reason.value.trim() };
-        if (action.value === "window") p.mode = valueInput.value.trim();
-        if (action.value === "connection") p.status = valueInput.value.trim();
-        if (action.value === "attendance") { p.check = valueInput.value.trim(); p.value = valueInput.value.trim().toLowerCase() !== "false" && valueInput.value.trim().toLowerCase() !== "0"; }
-        if (action.value === "check") { const [check, outcome] = valueInput.value.trim().split(":"); p.check = check; p.outcome = outcome; }
+        const p = maintenancePayload(action.value, {
+          studentId: student.value, reason: reason.value, value: valueInput.value,
+          decision: decision.value,
+        });
         await classroom.maintenanceCorrect(action.value, p);
         await refresh();
       } catch (e) { status.textContent = e.message; }
     };
-    maintenanceDialog.append(title, status, password, activate, deactivate, audit, action, student, valueInput, reason, apply, close);
+    maintenanceDialog.append(title, status, password, activate, deactivate, audit, action, student, valueInput, decision, reason, apply, close);
     document.body.append(maintenanceDialog);
   }
   maintenanceDialog.showModal();
