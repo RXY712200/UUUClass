@@ -4,6 +4,28 @@ const { validateCSSPolicy, validateCSSFilename } = require("./css-policy.cjs");
 const MAX_STUDENTS = 120;
 const { BUILTIN_HTML } = require("./preview.js");
 const digest = (value) => createHash("sha256").update(value).digest("hex");
+function rasterSize(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 24) return null;
+  if (buffer.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) {
+    if (buffer.toString("ascii", 12, 16) !== "IHDR") return null;
+    return { type: "png", width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  }
+  if (buffer[0] === 0xff && buffer[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < buffer.length) {
+      if (buffer[offset] !== 0xff) return null;
+      const marker = buffer[offset + 1];
+      const length = buffer.readUInt16BE(offset + 2);
+      if (length < 2 || offset + 2 + length > buffer.length) return null;
+      if (marker >= 0xc0 && marker <= 0xc3) {
+        return { type: "jpeg", height: buffer.readUInt16BE(offset + 5), width: buffer.readUInt16BE(offset + 7) };
+      }
+      offset += 2 + length;
+    }
+    return null;
+  }
+  return null;
+}
 class Classroom {
   constructor(file, clock = Date.now, options = {}) {
     this.inactiveMs = options.inactiveMs ?? 300000;
@@ -307,6 +329,11 @@ class Classroom {
     if (changed) this.save();
     return changed;
   }
+  stateSnapshot() {
+    const snapshot = structuredClone(this.s);
+    for (const classroom of snapshot.classes || []) delete classroom.thumbnails;
+    return snapshot;
+  }
   save() {
     const receipt = this.receiptContext;
     if (receipt && !receipt.applied) {
@@ -456,7 +483,7 @@ class Classroom {
     // Outcome classification for the transport layer: a repeated submit of an
     // immutable snapshot is confirmed but not a new durable mutation.
     this.lastOutcome = null;
-    if (op === "state") return structuredClone(this.s);
+    if (op === "state") return this.stateSnapshot();
     const key = options.receiptKey;
     if (key) {
       const prior = this.s.receipts?.[key];
@@ -464,7 +491,7 @@ class Classroom {
         if (options.digest && prior.digest !== options.digest)
           throw Error("Operation conflict");
         this.replayed = true;
-        return structuredClone(this.s);
+        return this.stateSnapshot();
       }
     }
     const before = structuredClone(this.s);
@@ -528,7 +555,7 @@ class Classroom {
     ];
     if (!operations.includes(op)) throw Error("Unknown operation");
     this.tick();
-    if (op === "state") return structuredClone(this.s);
+    if (op === "state") return this.stateSnapshot();
     if (
       (op === "prepare" || op === "publish") &&
       a.cssPolicy !== undefined &&
@@ -772,7 +799,12 @@ class Classroom {
         if (typeof a.image !== "string" || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(a.image))
           throw Error("Invalid thumbnail image");
         const encoded = a.image.split(",")[1] || "";
-        if (Buffer.byteLength(encoded, "base64") > 180 * 1024) throw Error("Thumbnail image exceeds bound");
+        const bytes = Buffer.from(encoded, "base64");
+        if (!bytes.length || bytes.length > 180 * 1024) throw Error("Thumbnail image exceeds bound");
+        const raster = rasterSize(bytes);
+        const declared = a.image.startsWith("data:image/png;") ? "png" : a.image.startsWith("data:image/jpeg;") ? "jpeg" : "";
+        if (!raster || raster.type !== declared) throw Error("Invalid thumbnail raster");
+        if (raster.width !== a.width || raster.height !== a.height) throw Error("Thumbnail raster dimensions mismatch");
         if (!((a.width === 1280 && a.height === 720) || (a.width === 960 && a.height === 540))) throw Error("Invalid thumbnail dimensions");
         c.thumbnails ||= {};
         c.thumbnails[exercise.id] ||= {};
@@ -843,8 +875,8 @@ class Classroom {
       } else if (op === "setVersion") {
         const version = typeof a.version === "string" ? a.version.trim().slice(0, 40) : "";
         if (!version) return;
-        if (a.studentId && c.studentVersions?.[a.studentId] === version) return structuredClone(this.s);
-        if (!a.studentId && c.teacherVersion === version) return structuredClone(this.s);
+        if (a.studentId && c.studentVersions?.[a.studentId] === version) return this.stateSnapshot();
+        if (!a.studentId && c.teacherVersion === version) return this.stateSnapshot();
         c.teacherVersion ||= "";
         c.studentVersions ||= {};
         if (a.studentId) c.studentVersions[a.studentId] = version;
@@ -1019,7 +1051,7 @@ class Classroom {
       }
     }
     this.save();
-    return structuredClone(this.s);
+    return this.stateSnapshot();
   }
 }
 module.exports = { Classroom };

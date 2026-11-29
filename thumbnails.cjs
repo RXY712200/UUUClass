@@ -31,7 +31,9 @@ class Thumbnails {
       answer = e?.submissions[student];
     if (!answer) return Promise.reject(Error("Submission unavailable"));
     const revision = this.domain?.s?.classes?.find((item) => item.id === classroom)?.thumbnailRevision || 0;
-    const key = [classroom, exercise, student, answer.version, revision].join(":");
+    // Immutable submission version is the cache identity; a classroom-wide
+    // thumbnailRevision must not invalidate unrelated renders (and 120 cards).
+    const key = [classroom, exercise, student, answer.version].join(":");
     const uploaded = this.domain?.thumbnailFor?.(classroom, exercise, student);
     if (uploaded) return Promise.resolve({ image: uploaded.image, width: uploaded.width, height: uploaded.height, status: "uploaded" });
     if (this.cache.has(key)) return Promise.resolve(this.cache.get(key));

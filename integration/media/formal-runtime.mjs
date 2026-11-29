@@ -269,7 +269,7 @@ class FormalPoolRuntime {
       };
       this.broadcastDeadlineMs = Number.isSafeInteger(result.broadcastDeadlineMs)
         ? result.broadcastDeadlineMs
-        : this.now() + Math.min(body.leaseMs || this.leaseMs, 3600000);
+        : this.now() + Math.min(body.broadcastDurationMs || body.leaseMs || this.leaseMs, 3600000);
       this.scopeState = "active";
     } catch (error) {
       if (this.pendingStart === pending) {

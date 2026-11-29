@@ -1,0 +1,6 @@
+......s.s...................................
+----------------------------------------------------------------------
+Ran 44 tests in 3.462s
+
+OK (skipped=2)
+C6_CAPACITY {'viewers': 120, 'workers': 15, 'apps': 15, 'refused121': True, 'cleanupWorkers': 0, 'ledgerOps': 135}

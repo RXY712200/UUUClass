@@ -2139,9 +2139,25 @@ function copySubmission(classroom, exercise, sid, d) {
     "已创建独立代码副本。请修改要求，在当前练习结束后发布。";
   refreshReviewDiagnostics();
 }
+let galleryObserver = null;
 function gallery() {
   const g = $("gallery");
+  if (galleryObserver) galleryObserver.disconnect();
+  galleryObserver = null;
   g.replaceChildren();
+  const observer =
+    typeof IntersectionObserver === "function"
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries)
+              if (entry.isIntersecting) {
+                entry.target.__loadThumbnail?.();
+                observer.unobserve(entry.target);
+              }
+          },
+          { root: g, rootMargin: "300px" },
+        )
+      : null;
   g.className = "gallery";
   for (const sid of studentKeys(c)) {
     const card = document.createElement("article"),
@@ -2159,7 +2175,10 @@ function gallery() {
       const rendering = document.createElement("p");
       rendering.textContent = "缩略图等待生成";
       card.append(rendering, f);
-      classroom
+      card.__loadThumbnail = () => {
+        if (card.dataset.thumbnailRequested === "1") return;
+        card.dataset.thumbnailRequested = "1";
+        classroom
         .thumbnail({ classroom: c.id, exercise: e.id, student: sid })
         .then((result) => {
           f.src = result.image;
@@ -2171,6 +2190,9 @@ function gallery() {
         .catch(() => {
           rendering.textContent = "缩略图生成失败；仍可查看源码与网页";
         });
+      };
+      if (observer) observer.observe(card);
+      else card.__loadThumbnail();
 
       button(card, "查看源码与网页", () => {
         reviewSubmission(c, e, sid, d);
@@ -2181,6 +2203,7 @@ function gallery() {
     }
     g.append(card);
   }
+  galleryObserver = observer;
 }
 setInterval(async () => {
   if (!teacher && dirty && e && !e.closed && !e.submissions[id])
