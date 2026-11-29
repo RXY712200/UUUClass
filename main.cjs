@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
+const { createMaintenance } = require("./maintenance.cjs");
 const { saveMaterialFile, materialFile } = require("./material-cache.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -17,6 +18,7 @@ const { FrpLifecycle } = require("./deployment/business-relay/frp-lifecycle.cjs"
 let service, gateway, transportHost, authority, studentProxy, teacherCertificatePem, joinBundleModule;
 let relayController = null;
 let diagnostics = null;
+let maintenance = null;
 let relayQuitStarted = false;
 const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
 const roles = new Map();
@@ -447,6 +449,7 @@ app.whenReady().then(async () => {
     version: app.getVersion(),
   });
   diagnostics.log("info", "app", "startup", { phase: "ready" });
+  maintenance = createMaintenance({ userData: app.getPath("userData") });
   app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
     ipcMain.handle("retrieve-material", async (event, material) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
@@ -613,10 +616,38 @@ app.whenReady().then(async () => {
     }
   }
   await startOwnedRelay();
+  ipcMain.handle("maintenance-status", (event) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
+      throw Error("Teacher only");
+    const current = service.s.classes.at(-1);
+    return { ...maintenance.status(), audit: (current?.maintenanceAudit || []).slice(-50) };
+  });
+  ipcMain.handle("maintenance-toggle", async (event, password, enable) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
+      throw Error("Teacher only");
+    const current = service.s.classes.at(-1);
+    if (!current || current.ended) throw Error("请先创建课堂");
+    if (!enable) return maintenance.deactivate(password);
+    const status = maintenance.activate(password, current.id);
+    diagnostics.log("info", "maintenance", "activate", { ok: true });
+    return status;
+  });
+  ipcMain.handle("maintenance-correct", async (event, action, payload) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
+      throw Error("Teacher only");
+    const current = service.s.classes.at(-1);
+    if (!current || current.ended) throw Error("请先创建课堂");
+    maintenance.requireActive(current.id);
+    const result = maintenance.correct({ classroom: service, classroomId: current.id, action, payload });
+    diagnostics.log("info", "maintenance", "correction", { operation: action, ok: true });
+    return result;
+  });
   ipcMain.handle("command", async (event, op, a = {}) => {
     if (event.senderFrame !== event.sender.mainFrame)
       throw Error("Frame access denied");
     const started = Date.now();
+    if (String(op).startsWith("admin"))
+      throw Error("Maintenance operations require the owner-authorized boundary");
     const commandArgs = op === "create"
       ? { ...a, teacherVersion: app.getVersion() }
       : roles.get(event.sender.id) === "student" ? { ...a, appVersion: app.getVersion() } : a;
@@ -627,7 +658,10 @@ app.whenReady().then(async () => {
         correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
         classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
       });
-    if (op === "end") await stopOwnedRelay();
+    if (op === "end") {
+      maintenance?.clear();
+      await stopOwnedRelay();
+    }
     if (op === "end" && result?.ok !== false)
       promptStatisticsSave(BrowserWindow.fromWebContents(event.sender)).catch(() => {});
     if (op === "create" && result?.ok !== false) await startOwnedRelay();
@@ -670,6 +704,7 @@ app.whenReady().then(async () => {
     thumbnails.close();
     authority?.close();
     transportHost?.close();
+    maintenance?.clear();
     stopOwnedRelay();
   });
   ipcMain.handle("import-roster", async (event, bytes) => {

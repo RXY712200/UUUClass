@@ -31,6 +31,8 @@ for (const file of [
   "statistics.cjs",
   "local-source.cjs",
   "local-document.cjs",
+  "maintenance.cjs",
+  "maintenance-payload.js",
 ])
   fs.copyFileSync(file, path.join(application, file));
 fs.cpSync(

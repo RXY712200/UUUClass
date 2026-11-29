@@ -63,13 +63,19 @@ function checkCounts(c, sid) {
   return result;
 }
 
-function recordedStatus(c, sid, now) {
+function actualStatus(c, sid, now) {
   const presence = c.presence?.[sid];
   if (c.sessions?.[sid]) {
     const recentlySeen = presence?.lastSeen && now - presence.lastSeen < 30000;
     return recentlySeen ? "online" : "joined";
   }
   return c.identityArchive?.[sid] ? "offline-after-join" : "never-joined";
+}
+function recordedStatus(c, sid, now) {
+  const correction = c.adminConnection?.[sid]?.status;
+  if (correction === "connected") return "corrected-connected";
+  if (correction === "disconnected") return "corrected-disconnected";
+  return actualStatus(c, sid, now);
 }
 
 function buildStatistics(c, { now = Date.now() } = {}) {
@@ -102,6 +108,7 @@ function buildStatistics(c, { now = Date.now() } = {}) {
       claimedId: identity.claimedId || "",
       claimedName: identity.claimedName || "",
       recordedStatus: recordedStatus(c, sid, now),
+      actualStatus: actualStatus(c, sid, now),
       attendance: {
         confirmedRounds: attendanceConfirmed,
         totalRounds: attendanceRounds.length,
@@ -273,6 +280,8 @@ function escapeHtml(value) {
 }
 
 const STATUS_LABELS = {
+  "corrected-connected": "维护记录：在线",
+  "corrected-disconnected": "维护记录：离线",
   online: "在线",
   joined: "已加入（连接可能中断）",
   "offline-after-join": "曾加入，当前离线",
