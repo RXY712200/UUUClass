@@ -1,73 +1,77 @@
-# Formal media host contract (server side)
+# Formal media host contract (server side) — v2
 
-Version: `uuuclass.media-host/2`. This extends the existing authenticated
-teacher–server link; it does not add a public listener or a second scheduler.
+Version `uuuclass.media-host/2`. Existing unversioned frames are accepted as v2;
+an explicit different `v` is refused. This extends the authenticated
+teacher–server link; there is no public listener, second scheduler or hardcoded
+approval.
 
-## Request/response
-
-```json
-{ "v": "uuuclass.media-host/2", "request": "<bounded id>", "op": "start|demand|renew|retire|status|grantIssue|grantClaim|grantRetire|usage", "body": { } }
-```
+## Frames
 
 ```json
-{ "v": "uuuclass.media-host/2", "ok": true, "result": { } }
-{ "v": "uuuclass.media-host/2", "ok": false, "reason": "<bounded, non-secret>" }
+{ "v": "uuuclass.media-host/2", "request": "<bounded id>", "op": "...", "body": { } }
 ```
 
-- `start`: classroom/broadcast/generation/lease; forwards to the existing S5 host
-  with formal mode and never pre-starts workers.
-- `demand`/`renew`/`retire`/`status`: forwarded to the existing scheduler/agent;
-  the number of active workers remains demand-driven.
-- `grantIssue`: classroom/broadcast/binding (classroom, session, participant,
-  broadcast, generations) + worker/app + role + authority lease. Returns the
-  standard LiveGrantAuthority delivery; the provider token is bound to a unique
-  ephemeral receiver user ID for that session/generation.
-- `grantClaim`: one-shot claim of the delivered grant by the exact binding/role.
-- `grantRetire`: stops the local receiver and calls the documented provider
-  removal; settlement occurs only on a confirmed retirement, otherwise the
-  reservation remains uncertain.
-- `usage`: documented `ListUsages` query; the 8-hour provider delay means it is
-  reconciliation input, never real-time budget enforcement.
+Ops: `start`, `demand`, `renew`, `retire`, `stop`, `finishStop`, `command`,
+`status`, `grantIssue`, `grantClaim`, `grantRenew`, `grantRetire`, `usage`.
+
+Responses preserve the existing agent envelope so `TeacherServerLink.start`
+still reads `result.ingress`:
+
+- lifecycle/command/stop: `{ v, ok: true, ingress?, result?, workersStopped? }`
+- grant issue/claim/renew: `{ v, ok: true, result: <LiveGrantAuthority delivery> }`
+- refusal: `{ ok: false, reason: "<bounded, non-secret>" }` (legacy) or
+  `{ v, ok: false, reason }`.
+
+`demand` is forwarded as the existing `command` with `body.op="demand"`;
+`status` reports the server-owned active scope and observed workers. Worker
+ownership remains the S5 scheduler/agent.
+
+## Authorization and scope
+
+The server derives all authorization from its authenticated host session and
+active start lease. A `grantIssue` body contains only
+`{binding, workerId, appId, role, authorityUntilMs}`; it may not contain
+`isCurrent`, approval booleans or functions. The runtime requires:
+
+- an active `start` scope whose classroom/broadcast/generation match the binding;
+- a non-expired host lease;
+- a worker currently observed as added for that broadcast;
+- a provisioned 15-slot AppId and an explicit `authorityUntilMs` within the lease.
+
+Receiver identity is a collision-resistant hash of
+participant/session/generation/role (`u` + base64url SHA-256), never a shared
+subscriber UID. Claims are one-shot; retirement is confirmed only after the
+documented BanRoomUser call plus a status query showing the user out of the room
+and `localStopped === true`; otherwise the grant/reservation remains uncertain.
+Renewal retires the old grant only with a local-stop proof, then issues a new
+grant/token for the same binding; no silent extension. `usage` returns provider
+data marked `delayed:true, reconciled:false` (8-hour provider delay) and never
+auto-releases liability.
 
 ## Configuration
 
-The protected operator file (15 slots, `uuuclass.operator-provisioning/1`) is
-server-only. The teacher `.uuuconfig` never contains AppKeys, issuer keys or
-allowance data. `formal-config.mjs` converts the pool to the existing S5 15-app
-config; all provisioned slots require room, publisher ref, token issuer ref,
-publisher credential ref, capacity and budget. `subscriberUserRef` is optional
-because each authenticated session gets its own ephemeral receiver identity.
-
-Provider configuration (separate protected file):
+Server-only operator file (15 slots, `uuuclass.operator-provisioning/1`) with
+per-slot `tokenIssuerRef` and `publisherCredentialRef` secret references. The
+runtime materializes the existing S5 15-app config and a credential map into a
+protected directory, writes the host config (`mode:"formal"`, `allowLive:true`,
+`config`, `credentialMap`, `seconds`), and passes it to the existing Python
+controller/native supervisor. `createFormalRuntime` requires explicit approvals:
 
 ```json
-{
-  "schema": "uuuclass.provider-volcengine/1",
-  "tokenTool": "<official token generator executable>",
-  "tokenToolArgs": [],
-  "appKeyRef": "secret://provider/appkey",
-  "accessKeyRef": "secret://provider/ak",
-  "secretKeyRef": "secret://provider/sk"
-}
+{ "ownerApproved": true, "providerContractApproved": true,
+  "accountPolicyApproved": true, "assetRightsApproved": true, "approvalId": "..." }
 ```
 
-The token tool receives a JSON request on stdin containing the AppKey; it must
-return `{appId,roomId,userId,streamId,token,expiresAtMs,privileges}`. No AppKey
-appears in argv or logs. The V4 client signs `BanRoomUser` (2020-12-01),
-`GetRoomUsersProperty` (2020-12-01) and `ListUsages` (2024-03-01); tests use a
-mock transport.
+Provider config: `tokenTool`/`tokenToolArgs`, `appKeyRef`, `accessKeyRef`,
+`secretKeyRef`; per-slot `issuerRef` is resolved for each AppId, never a global
+key. The token tool receives AppKey over stdin only. Formal caps:
+`UUUCLASS_FORMAL_MAX_SECONDS` (≤3600) and `UUUCLASS_FORMAL_TOTAL_BUDGET`;
+non-formal 60 s/8 min experimental caps are unchanged.
 
-## Formal caps
+## Remaining gates
 
-- Non-formal/live experimental: unchanged 60-second session and 8-minute
-  aggregate caps.
-- Formal: 15 provisioned slots required; `--formal` with approved live gate and
-  credential map; session/aggregate caps from
-  `UUUCLASS_FORMAL_MAX_SECONDS` (≤3600) and `UUUCLASS_FORMAL_TOTAL_BUDGET`;
-  per-slot budgets from the protected pool; no cross-AppId transfer.
-
-## Remaining native/provider gates
-
-Linux supervisor build/run with the formal caps, real owner 15-slot values,
-fresh provider tokens/AppKeys, account/allowance confirmation, vendor rights and
-the final 3–5 computer acceptance. No live call is made by tests.
+Complete 15-slot owner values (rooms, refs, statuses, capacities, budgets),
+provider keys/token tool, account allowance, Linux native build/run with the
+formal cap changes, vendor rights, and the final 3–5 computer acceptance after
+D1 completes the product. Tests use synthetic provider/tool and a serialized
+host fixture; no live provider call is made.

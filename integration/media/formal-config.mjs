@@ -129,4 +129,24 @@ function toS5Config(pool, { memory = {} } = {}) {
   };
 }
 
-export { SCHEMA, SLOT_COUNT, missingFields, normalize, loadProtected, resolveSecret, toS5Config };
+function materializeControllerConfig(pool, { dir, references = {}, fsImpl = fs } = {}) {
+  const normalized = normalize(pool);
+  if (!dir) throw new Error("protected runtime directory required");
+  const resolved = new Map();
+  for (const app of normalized.apps.filter((item) => item.status === "provisioned")) {
+    const file = references[app.publisherCredentialRef];
+    if (!file) throw new Error("unresolved publisher credential " + app.slot);
+    const stat = fsImpl.statSync(file);
+    if (!stat.isFile()) throw new Error("publisher credential must be a regular file: " + app.slot);
+    if (process.platform !== "win32" && (stat.uid !== process.getuid() || (stat.mode & 0o077)))
+      throw new Error("publisher credential must be owner-only: " + app.slot);
+    resolved.set(app.publisherCredentialRef, path.resolve(file));
+  }
+  const s5Config = path.join(dir, "formal-s5-apps.json");
+  const credentialMap = path.join(dir, "formal-credentials.json");
+  fsImpl.writeFileSync(s5Config, JSON.stringify(toS5Config(normalized)), { mode: 0o600 });
+  fsImpl.writeFileSync(credentialMap, JSON.stringify(Object.fromEntries(resolved)), { mode: 0o600 });
+  return { s5Config, credentialMap };
+}
+
+export { SCHEMA, SLOT_COUNT, missingFields, normalize, loadProtected, resolveSecret, toS5Config, materializeControllerConfig };

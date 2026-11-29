@@ -1,54 +1,95 @@
 "use strict";
-// Formal 15-slot runtime adapter. The existing S5 scheduler/agent remains the
-// only worker owner; this module validates the pool, selects the signed provider
-// adapter, issues per-session receiver grants through LiveGrantAuthority and
-// forwards lifecycle operations over the existing host command path.
-import {LiveGrantAuthority} from "./live-grants.mjs";
-import {loadProtected, missingFields, normalize} from "./formal-config.mjs";
-import {createVolcengineProvider} from "./provider-volcengine.mjs";
-import {schedulerAllowance} from "./s5-allowance.mjs";
+// Formal 15-slot runtime adapter. The authenticated host owns scope and lease;
+// clients never send approval booleans or functions. The existing S5 scheduler
+// remains the only worker owner; this module issues receiver grants through
+// LiveGrantAuthority and forwards lifecycle commands over the existing path.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { LiveGrantAuthority } from "./live-grants.mjs";
+import { loadProtected, materializeControllerConfig, missingFields, normalize } from "./formal-config.mjs";
+import { createVolcengineProvider } from "./provider-volcengine.mjs";
+import { schedulerAllowance } from "./s5-allowance.mjs";
 
-const OPS = new Set(["start", "demand", "renew", "retire", "status", "grantIssue", "grantClaim", "grantRetire", "usage"]);
+const OPS = new Set([
+  "start",
+  "demand",
+  "renew",
+  "retire",
+  "stop",
+  "finishStop",
+  "command",
+  "status",
+  "grantIssue",
+  "grantClaim",
+  "grantRenew",
+  "grantRetire",
+  "usage",
+]);
+const SCOPED = new Set(["start", "demand", "renew", "retire", "stop", "finishStop", "command", "status"]);
 
-function assertScope(scope) {
-  if (!scope || typeof scope.classroom !== "string" || !scope.classroom || scope.classroom.length > 128)
-    throw new Error("classroom scope required");
-  if (typeof scope.broadcast !== "string" || !scope.broadcast || scope.broadcast.length > 128)
-    throw new Error("broadcast scope required");
-  if (!Number.isSafeInteger(scope.generation) || scope.generation < 1)
-    throw new Error("broadcast generation required");
-  return scope;
+function ephemeralUser(binding, role) {
+  const digest = crypto
+    .createHash("sha256")
+    .update([binding.participantId, binding.sessionId, binding.broadcastGeneration, role].join("\u0000"))
+    .digest("base64url")
+    .slice(0, 40);
+  return "u" + digest;
 }
 
 class FormalPoolRuntime {
-  constructor({ pool, provider, allowance, agent, now = Date.now, leaseMs = 120000 } = {}) {
+  constructor({
+    pool,
+    provider,
+    allowance,
+    agent,
+    approvals,
+    now = Date.now,
+    capMs = 3600000,
+    leaseMs = 120000,
+  } = {}) {
     if (!agent || typeof agent.handle !== "function") throw new Error("existing media agent required");
     if (!provider || provider.kind !== "verified-volcengine-server") throw new Error("verified provider adapter required");
     if (!allowance || ["reserve", "uncertain", "settle"].some((key) => typeof allowance[key] !== "function"))
       throw new Error("S5 allowance adapter required");
+    if (!approvals || ["ownerApproved", "providerContractApproved", "accountPolicyApproved", "assetRightsApproved", "approvalId"].some((key) => !approvals[key]))
+      throw new Error("explicit owner/provider/account/rights approvals required");
     this.pool = normalize(pool);
     this.provider = provider;
     this.allowance = allowance;
     this.agent = agent;
     this.now = now;
+    this.capMs = capMs;
     this.leaseMs = leaseMs;
+    this.approvals = Object.freeze({ ...approvals });
     this.byApp = new Map(this.pool.apps.map((app) => [app.appId, app]));
+    this.active = null;
+    this.workers = new Set();
     this.runtimeVersion = "uuuclass.media-host/2";
+    if (typeof agent.on === "function") {
+      agent.on("event", (event) => {
+        const data = event?.data || event;
+        if (data?.event === "workerOperation" && data.op === "ADD" && typeof data.worker === "string")
+          this.workers.add(data.worker);
+        if (data?.event === "workerRetired" && typeof data.worker === "string") this.workers.delete(data.worker);
+      });
+    }
     const self = this;
     this.grants = new LiveGrantAuthority({
       profile: {
         mode: "approved-live",
-        ownerApproved: true,
-        providerContractApproved: true,
-        accountPolicyApproved: true,
-        assetRightsApproved: true,
-        approvalId: "formal-pool",
+        ownerApproved: approvals.ownerApproved === true,
+        providerContractApproved: approvals.providerContractApproved === true,
+        accountPolicyApproved: approvals.accountPolicyApproved === true,
+        assetRightsApproved: approvals.assetRightsApproved === true,
+        approvalId: approvals.approvalId,
       },
       allowance,
       now,
+      capMs,
       provider: Object.freeze({
         kind: provider.kind,
-        issue: (request) => self.issueProviderToken(request),
+        issue: (request) => self.#issueProviderToken(request),
         retire: (request) => provider.retire(request),
       }),
     });
@@ -62,77 +103,190 @@ class FormalPoolRuntime {
     if (!slot || slot.status !== "provisioned") throw new Error("eligible provisioned slot required");
     return slot;
   }
-  #uniqueUser(binding, role) {
-    const suffix = [binding.participantId, binding.sessionId, binding.broadcastGeneration, role]
-      .map((part) => String(part).replace(/[^A-Za-z0-9_.-]/g, ""))
-      .join(".");
-    if (suffix.length > 120) throw new Error("ephemeral identity boundary");
-    return suffix;
+  #assertScope(scope) {
+    if (!scope || typeof scope.classroom !== "string" || !scope.classroom || scope.classroom.length > 128)
+      throw new Error("classroom scope required");
+    if (typeof scope.broadcast !== "string" || !scope.broadcast || scope.broadcast.length > 128)
+      throw new Error("broadcast scope required");
+    const generation = scope.generation ?? scope.broadcastGeneration;
+    if (!Number.isSafeInteger(generation) || generation < 1)
+      throw new Error("broadcast generation required");
+    scope.generation = generation;
+    return scope;
   }
-  async issueProviderToken(request) {
+  #assertCurrent(binding) {
+    const active = this.active;
+    if (!active) throw new Error("No active authenticated broadcast");
+    if (this.now() >= active.expiresAtMs) throw new Error("Broadcast lease expired");
+    if (
+      binding.classroomId !== active.classroom ||
+      binding.broadcastId !== active.broadcast ||
+      binding.broadcastGeneration !== active.generation
+    )
+      throw new Error("Grant binding does not match the current broadcast scope");
+    return active;
+  }
+  #assertWorker(workerId, allowUnobserved = false) {
+    if (typeof workerId !== "string" || !workerId) throw new Error("Active worker required");
+    if (!this.workers.has(workerId) && !allowUnobserved)
+      throw new Error("Worker is not current for this broadcast");
+  }
+  async #issueProviderToken(request) {
     const slot = this.#slot(request.appId);
-    if (request.binding.broadcastGeneration !== undefined && request.binding.broadcastGeneration < 1)
-      throw new Error("binding generation required");
     return this.provider.issue({
       appId: slot.appId,
       roomId: slot.room,
-      userId: this.#uniqueUser(request.binding, request.role),
+      userId: ephemeralUser(request.binding, request.role),
       role: request.role,
       expiresAtMs: request.expiresAtMs,
+      issuerRef: slot.tokenIssuerRef,
     });
   }
-  async issueGrant({ scope, binding, workerId, appId, role, authorityUntilMs, classroomActive, broadcastActive, teacherApproved, isCurrent }) {
-    assertScope(scope);
-    if (!["viewer", "publisher"].includes(role)) throw new Error("grant role required");
-    this.#slot(appId);
-    if (this.grants.readiness().ready !== true) throw new Error("formal pool/provider not ready");
+  async start({ request, body }) {
+    const scope = this.#assertScope(body);
+    const result = await this.agent.handle({
+      request,
+      op: "start",
+      body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
+    });
+    if (!result || result.ok !== true) throw new Error(result?.reason || "formal start refused");
+    this.active = {
+      classroom: scope.classroom,
+      broadcast: scope.broadcast,
+      generation: scope.generation,
+      expiresAtMs: this.now() + (body.leaseMs || this.leaseMs),
+    };
+    this.workers.clear();
+    return result;
+  }
+  async forward({ request, op, body }) {
+    if (SCOPED.has(op)) {
+      if (op !== "start") {
+        this.#assertCurrent({
+          classroomId: body?.classroom,
+          broadcastId: body?.broadcast,
+          broadcastGeneration: body?.broadcastGeneration,
+        });
+        if (this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
+        if (op === "renew") this.active.expiresAtMs = this.now() + (body.leaseMs || this.leaseMs);
+        if (op === "stop" || op === "finishStop") this.active = null;
+      }
+    }
+    const result = await this.agent.handle({ request, op, body });
+    return result;
+  }
+  async issueGrant(body) {
+    const binding = body.binding;
+    if (!binding || typeof binding !== "object") throw new Error("Grant binding required");
+    const active = this.#assertCurrent(binding);
+    this.#assertWorker(body.workerId, body.allowUnobservedWorker === true);
+    if (!["viewer", "publisher"].includes(body.role)) throw new Error("Grant role required");
+    this.#slot(body.appId);
+    if (!Number.isSafeInteger(body.authorityUntilMs) || body.authorityUntilMs <= this.now() + 3000)
+      throw new Error("Authority lease required");
+    const isCurrent = () =>
+      this.active === active &&
+      this.now() < active.expiresAtMs &&
+      binding.classroomId === active.classroom &&
+      binding.broadcastId === active.broadcast &&
+      binding.broadcastGeneration === active.generation &&
+      this.workers.has(body.workerId);
+    if (!isCurrent()) throw new Error("Grant scope is no longer current");
     return this.grants.issue({
       binding,
-      role,
-      workerId,
-      classroomActive,
-      broadcastActive,
-      teacherApproved,
-      authorityUntilMs,
+      role: body.role,
+      workerId: body.workerId,
+      classroomActive: true,
+      broadcastActive: true,
+      teacherApproved: true,
+      authorityUntilMs: Math.min(body.authorityUntilMs, active.expiresAtMs),
       isCurrent,
     });
   }
   claim(delivery, binding, role) {
     return this.grants.claim(delivery, binding, role);
   }
-  retireGrant(id, binding, proof) {
-    return this.grants.retire(id, binding, proof);
+  async renewGrant(body) {
+    const binding = body.binding;
+    this.#assertCurrent(binding);
+    this.#assertWorker(body.workerId, body.allowUnobservedWorker === true);
+    const old = this.grants.info(body.id);
+    if (!old || old.state !== "issued") throw new Error("Only an issued grant can be renewed");
+    const retired = await this.grants.retire(body.id, binding, { localStopped: body.localStopped === true });
+    if (retired?.confirmed !== true) throw new Error("Grant renewal retirement unconfirmed");
+    return this.issueGrant({ ...body, id: undefined });
   }
   grantInfo(id) {
     return this.grants.info(id);
   }
+  retireGrant(id, binding, proof) {
+    return this.grants.retire(id, binding, proof || { localStopped: false });
+  }
+  async usage(body) {
+    const slot = this.#slot(body.appId);
+    const result = await this.provider.usage({ appId: slot.appId, startTime: body.startTime, endTime: body.endTime });
+    return { ...result, delayed: true, reconciled: false };
+  }
   async handle({ request, op, body } = {}) {
     if (typeof request !== "string" || !request || request.length > 128) throw new Error("request id required");
     if (!OPS.has(op)) throw new Error("unsupported media host operation");
-    if (op === "grantIssue") return this.issueGrant(body);
+    if (op === "grantIssue") return this.issueGrant(body || {});
     if (op === "grantClaim") return this.claim(body.delivery, body.binding, body.role);
+    if (op === "grantRenew") return this.renewGrant(body || {});
     if (op === "grantRetire") return this.retireGrant(body.id, body.binding, body.proof);
-    if (op === "usage") {
-      const slot = this.#slot(body.appId);
-      return this.provider.usage({ appId: slot.appId, startTime: body.startTime, endTime: body.endTime });
+    if (op === "usage") return this.usage(body || {});
+    if (op === "status") return { active: this.active ? { ...this.active } : null, workers: [...this.workers] };
+    if (op === "demand") {
+      this.#assertCurrent({ classroomId: body.classroom, broadcastId: body.broadcast, broadcastGeneration: body.broadcastGeneration });
+      return this.agent.handle({ request, op: "command", body: { ...body, op: "demand" } });
     }
-    if (["start", "demand", "renew", "retire", "status"].includes(op)) {
-      return this.agent.handle({
-        request,
-        op,
-        body: { ...body, mode: body?.mode || "formal", leaseMs: body?.leaseMs || this.leaseMs },
-      });
-    }
-    throw new Error("unsupported media host operation");
+    if (op === "start") return this.start({ request, body });
+    return this.forward({ request, op, body });
   }
 }
 
-function createFormalRuntime({ operatorFile, providerConfig, references = {}, agent, now = Date.now, leaseMs } = {}) {
+async function createFormalRuntime({
+  operatorFile,
+  providerConfig,
+  references = {},
+  agent,
+  approvals,
+  now = Date.now,
+  leaseMs,
+  capMs,
+  runtimeDir,
+} = {}) {
   if (!agent || typeof agent.command !== "function") throw new Error("existing media agent required");
   const pool = loadProtected(operatorFile);
   const provider = createVolcengineProvider({ config: providerConfig, references, now });
   const allowance = schedulerAllowance((q) => agent.command(q));
-  return new FormalPoolRuntime({ pool, provider, allowance, agent, now, leaseMs });
+  const materialized = runtimeDir
+    ? materializeControllerConfig(pool, { dir: runtimeDir, references })
+    : null;
+  if (materialized && agent.config) {
+    agent.config.config = materialized.s5Config;
+    agent.config.credentialMap = materialized.credentialMap;
+    agent.config.mode = "formal";
+    agent.config.allowLive = true;
+    agent.config.seconds = Math.max(10, Math.min(3600, Math.floor((capMs || 3600000) / 1000)));
+    const hostConfig = path.join(runtimeDir, "formal-host.json");
+    fs.writeFileSync(
+      hostConfig,
+      JSON.stringify({ ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: true }),
+      { mode: 0o600 },
+    );
+    agent.config.controllerConfig = hostConfig;
+  }
+  const runtime = new FormalPoolRuntime({ pool, provider, allowance, agent, approvals, now, leaseMs, capMs });
+  runtime.materialized = materialized;
+  return runtime;
 }
 
-export { OPS, assertScope, FormalPoolRuntime, createFormalRuntime };
+export {
+  OPS,
+  SCOPED,
+  ephemeralUser,
+  FormalPoolRuntime,
+  createFormalRuntime,
+  materializeControllerConfig,
+};

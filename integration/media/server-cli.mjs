@@ -11,7 +11,7 @@ const native=new LinuxMediaAgent(config);
 let agent=native;
 if(config.mode==='formal'){
   if(!config.operatorFile||!config.provider||!config.secrets)throw Error('Formal operator/provider/secret references required');
-  const runtime=createFormalRuntime({operatorFile:config.operatorFile,providerConfig:config.provider,references:config.secrets,agent:native});
+  const runtime=createFormalRuntime({operatorFile:config.operatorFile,providerConfig:config.provider,references:config.secrets,approvals:config.approvals,agent:native,runtimeDir:config.runtimeDir,capMs:config.capMs,leaseMs:config.leaseMs});
   agent=new FormalMediaAgent({runtime,agent:native});
 }
 connectServerAgent({...config,ca:readFileSync(config.caFile,'utf8'),agent});

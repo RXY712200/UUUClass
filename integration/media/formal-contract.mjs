@@ -4,7 +4,7 @@
 import {EventEmitter} from "node:events";
 
 const VERSION = "uuuclass.media-host/2";
-const OPS = new Set(["start", "demand", "renew", "retire", "status", "grantIssue", "grantClaim", "grantRetire", "usage"]);
+const OPS = new Set(["start", "demand", "renew", "retire", "stop", "finishStop", "command", "status", "grantIssue", "grantClaim", "grantRenew", "grantRetire", "usage"]);
 
 function validateRequest(frame) {
   if (!frame || typeof frame !== "object" || Array.isArray(frame)) throw new Error("host frame object required");
@@ -40,7 +40,12 @@ class FormalMediaAgent extends EventEmitter {
   async handle(frame) {
     try {
       const request = validateRequest(frame);
-      return response(true, await this.runtime.handle(request));
+      const result = await this.runtime.handle(request);
+      // Existing TeacherServerLink.start/command consumers read the agent
+      // envelope directly; preserve it and only add the protocol version.
+      if (result && typeof result === "object" && result.ok === true)
+        return { ...result, v: VERSION };
+      return response(true, result);
     } catch (error) {
       return response(false, undefined, error.message);
     }

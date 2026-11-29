@@ -12,7 +12,7 @@ function pool() {
       appId: "app-" + slot,
       room: "room-" + slot,
       publisherUserRef: "pub-" + slot,
-      subscriberUserRef: "sub-" + slot,
+      subscriberUserRef: "",
       tokenIssuerRef: "secret://issuer/" + slot,
       publisherCredentialRef: "secret://publisher/" + slot,
       status: "provisioned",
@@ -27,20 +27,24 @@ function pool() {
     server: { endpoint: "https://relay.invalid", port: 443, route: "r", trustReference: "t", tokenIssuerEndpoint: "i" },
   };
 }
+const approvals = {
+  ownerApproved: true,
+  providerContractApproved: true,
+  accountPolicyApproved: true,
+  assetRightsApproved: true,
+  approvalId: "synthetic-test",
+};
+const binding = {
+  classroomId: "class",
+  sessionId: "session",
+  participantId: "participant",
+  broadcastId: "broadcast",
+  broadcastGeneration: 1,
+  subscriptionGeneration: 1,
+  workerGeneration: 1,
+};
 
-function binding(session) {
-  return {
-    classroomId: "class",
-    sessionId: session,
-    participantId: "participant-" + session,
-    broadcastId: "broadcast",
-    broadcastGeneration: 1,
-    subscriptionGeneration: 1,
-    workerGeneration: 1,
-  };
-}
-
-function fixture(t) {
+function fixture() {
   let time = 100000;
   const issued = [];
   const settled = [];
@@ -90,60 +94,106 @@ function fixture(t) {
   const agent = {
     async handle(frame) {
       forwarded.push(frame);
-      return frame.op === "start" ? { ok: true, ingress: { port: 1 } } : { ok: true };
+      if (frame.op === "start") return { ok: true, ingress: { port: 1 }, noRoom: false };
+      if (frame.op === "command") return { ok: true, result: { ok: true } };
+      return { ok: true };
     },
   };
-  const runtime = new FormalPoolRuntime({ pool: pool(), provider, allowance, agent, now: () => time });
-  t.after(() => {});
+  const runtime = new FormalPoolRuntime({ pool: pool(), provider, allowance, agent, approvals, now: () => time, capMs: 3600000 });
   return { runtime, issued, settled, forwarded, setTime: (v) => (time = v) };
 }
 
-test("the runtime requires all 15 slots and the verified provider", () => {
+async function started(t) {
+  const f = fixture();
+  await f.runtime.handle({
+    request: "start-1",
+    op: "start",
+    body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 100000 },
+  });
+  f.runtime.workers.add("worker-1");
+  return f;
+}
+
+test("formal runtime requires all 15 slots plus explicit approvals", () => {
   const broken = pool();
   broken.apps[5].appId = "";
-  assert.throws(() => new FormalPoolRuntime({ pool: broken, provider: {}, allowance: {}, agent: { handle() {} } }));
+  assert.throws(() => new FormalPoolRuntime({ pool: broken, provider: {}, allowance: {}, agent: { handle() {} }, approvals }));
+  assert.throws(
+    () => new FormalPoolRuntime({ pool: pool(), provider: { kind: "verified-volcengine-server" }, allowance: { reserve() {}, uncertain() {}, settle() {} }, agent: { handle() {} } }),
+  );
 });
 
-test("receiver grants use unique per-session user ids and retire with confirmation", async (t) => {
-  const f = fixture(t);
-  const context = (session) => ({
-    scope: { classroom: "class", broadcast: "broadcast", generation: 1 },
-    binding: binding(session),
-    workerId: "worker-1",
-    appId: "app-01",
-    role: "viewer",
-    authorityUntilMs: 160000,
-    classroomActive: true,
-    broadcastActive: true,
-    teacherApproved: true,
-    isCurrent: () => true,
+test("grants derive scope/worker from the server; clients cannot pass booleans or functions", async (t) => {
+  const f = await started(t);
+  const granted = await f.runtime.handle({
+    request: "g1",
+    op: "grantIssue",
+    body: { binding, workerId: "worker-1", appId: "app-01", role: "viewer", authorityUntilMs: 160000, classroomActive: false, teacherApproved: false },
   });
-  const first = await f.runtime.issueGrant(context("session-a"));
-  const second = await f.runtime.issueGrant(context("session-b"));
-  assert.equal(first.rtc.userId.includes("session-a"), true);
-  assert.equal(second.rtc.userId.includes("session-b"), true);
+  assert.equal(granted.rtc.appId, "app-01");
+  assert.equal(granted.rtc.roomId, "room-01");
+  assert.equal(granted.rtc.userId.startsWith("u"), true);
+  assert.notEqual(granted.rtc.userId, "participant.session");
+  assert.equal(f.issued[0].issuerRef, "secret://issuer/01");
+  await assert.rejects(
+    f.runtime.handle({ request: "g2", op: "grantIssue", body: { ...granted, binding: { ...binding, sessionId: "other" }, workerId: "worker-1", appId: "app-01", role: "viewer", authorityUntilMs: 160000 } }),
+  );
+});
+
+test("unique identities, claim, renewal and confirmed retirement", async (t) => {
+  const f = await started(t);
+  const base = { request: "g", op: "grantIssue", body: { binding, workerId: "worker-1", appId: "app-01", role: "viewer", authorityUntilMs: 160000 } };
+  const first = await f.runtime.handle({ ...base, request: "g-a", body: { ...base.body, binding: { ...binding, sessionId: "a" } } });
+  const second = await f.runtime.handle({ ...base, request: "g-b", body: { ...base.body, binding: { ...binding, sessionId: "b", participantId: "participant-b" } } });
   assert.notEqual(first.rtc.userId, second.rtc.userId);
-  assert.equal(first.rtc.roomId, "room-01");
-  assert.equal(first.rtc.privileges, undefined);
-  const claimed = f.runtime.claim(first, binding("session-a"), "viewer");
-  assert.equal(claimed.rtc.token, "synthetic-token");
-  const receipt = await f.runtime.retireGrant(claimed.id, binding("session-a"), { localStopped: true });
-  assert.equal(receipt.confirmed, true);
+  assert.equal(f.runtime.claim(first, { ...binding, sessionId: "a" }, "viewer").rtc.token, "synthetic-token");
+  const renewed = await f.runtime.handle({
+    request: "g-r",
+    op: "grantRenew",
+    body: { id: second.id, binding: { ...binding, sessionId: "b", participantId: "participant-b" }, workerId: "worker-1", appId: "app-01", role: "viewer", authorityUntilMs: 160000, localStopped: true },
+  });
+  assert.equal(renewed.rtc.userId, second.rtc.userId);
+  const retired = await f.runtime.handle({
+    request: "g-x",
+    op: "grantRetire",
+    body: { id: renewed.id, binding: { ...binding, sessionId: "b", participantId: "participant-b" }, proof: { localStopped: true } },
+  });
+  assert.equal(retired.confirmed, true);
   assert.ok(f.settled.length >= 1);
+  assert.equal(f.runtime.grantInfo(first.id).state, "claimed");
 });
 
-test("the versioned host contract forwards formal lifecycle and refuses bad frames", async (t) => {
-  const f = fixture(t);
+test("serialized host frames expose stop/command and preserve the existing agent envelope", async (t) => {
+  const f = await started(t);
   const agent = new FormalMediaAgent({ runtime: f.runtime, agent: f.runtime.agent });
-  const good = await agent.handle({
-    v: "uuuclass.media-host/2",
-    request: "r1",
-    op: "start",
-    body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, leaseMs: 5000 },
-  });
-  assert.equal(good.ok, true);
-  assert.equal(f.forwarded[0].body.mode, "formal");
-  const bad = await agent.handle({ v: "wrong", request: "r2", op: "start", body: {} });
-  assert.equal(bad.ok, false);
-  assert.match(bad.reason, /version/);
+  const start = await agent.handle({ request: "s2", op: "start", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1 } });
+  assert.equal(start.ok, true);
+  assert.equal(start.ingress.port, 1);
+  const command = await agent.handle({ request: "c2", op: "command", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1, op: "demand" } });
+  assert.equal(command.ok, true);
+  const stop = await agent.handle({ request: "x2", op: "stop", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1 } });
+  assert.equal(stop.ok, true);
+  const badVersion = await agent.handle({ v: "wrong", request: "b2", op: "start", body: {} });
+  assert.equal(badVersion.ok, false);
+  assert.match(badVersion.reason, /version/);
+});
+
+
+test("wire-serialized frames preserve scope and contain no client functions", async (t) => {
+  const f = await started(t);
+  const wire = JSON.parse(
+    JSON.stringify({
+      v: "uuuclass.media-host/2",
+      request: "wire-grant",
+      op: "grantIssue",
+      body: { binding, workerId: "worker-1", appId: "app-01", role: "viewer", authorityUntilMs: 160000 },
+    }),
+  );
+  const agent = new FormalMediaAgent({ runtime: f.runtime, agent: f.runtime.agent });
+  const granted = await agent.handle(wire);
+  assert.equal(granted.ok, true);
+  assert.equal(typeof granted.result.rtc.token, "string");
+  assert.equal(typeof wire.body.isCurrent, "undefined");
+  const stop = await agent.handle(JSON.parse(JSON.stringify({ request: "wire-stop", op: "stop", body: { classroom: "class", broadcast: "broadcast", broadcastGeneration: 1 } })));
+  assert.equal(stop.ok, true);
 });

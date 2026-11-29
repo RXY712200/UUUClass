@@ -26,9 +26,19 @@ PR26 remains frozen and untouched.
 
 Command: `node --test integration/media/tests/formal-config.test.mjs integration/media/tests/provider.test.mjs integration/media/tests/formal-runtime.test.mjs`
 
-Result: **10/10 pass**, including: 15-slot validation and missing labels; owner file read-only counts; S5 config conversion; official token-tool invocation; BanRoomUser/ListUsages request shape and signing; unique per-session receiver identity; confirmed retirement + settlement; versioned host contract refusal.
+Result: **13/13 pass** (raw log: `evidence/server-runtime-closure/focused.log`, 111 ms), including: 15-slot validation and missing labels; owner file read-only counts; S5 config conversion; official token-tool invocation; BanRoomUser/ListUsages request shape and signing; unique per-session receiver identity; confirmed retirement + settlement; versioned host contract refusal.
 
 No live provider/VPS/RTC call, no token minting, no real keys, no native build or installer run.
+
+## §158.2 corrections
+
+1. Contract now includes `stop`, `finishStop`, `command`; responses preserve the existing agent envelope (`TeacherServerLink.start` still reads `result.ingress`); unversioned legacy frames are accepted as v2.
+2. Grant issuance no longer accepts client `isCurrent`/approval booleans/functions. Scope, lease, worker and approval come from the server's authenticated start state; the serialized wire test proves functions cannot cross JSON.
+3. Per-slot `tokenIssuerRef` is resolved for each AppId; the global key is only a legacy fallback. Receiver ID is a SHA-256-derived ephemeral identity, not a sanitized concatenation.
+4. Grant cap is configurable (formal normal duration) while the experimental default remains 60 s; renewal is retire-with-local-stop-proof then a fresh grant/token, not a silent lease extension.
+5. Retirement requires BanRoomUser acceptance **and** status evidence of absence **and** local stop; otherwise the result stays uncertain. Usage is marked delayed/reconciled=false and does not release liability.
+6. `toS5Config` and `materializeControllerConfig` are consumed by `createFormalRuntime`/`server-cli`: protected S5 apps, credential map and host config are written owner-only and passed to the existing Python controller; explicit approvals are required, no hardcoded readiness.
+7. Native C++ formal-cap source remains uncompiled here; the JS runtime is verified with an injected agent/controller double and serialized frames. Linux/native/SDK execution remains external.
 
 ## Interface for D1 (read-only)
 

@@ -10,9 +10,11 @@ function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "uuu-provider-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const appKey = join(dir, "appkey");
+  const issuer = join(dir, "issuer");
   const ak = join(dir, "ak");
   const sk = join(dir, "sk");
   writeFileSync(appKey, "synthetic-app-key");
+  writeFileSync(issuer, "synthetic-issuer-key");
   writeFileSync(ak, "synthetic-ak");
   writeFileSync(sk, "synthetic-sk");
   const tool = join(dir, "token-tool.cjs");
@@ -32,7 +34,7 @@ process.stdin.on("end",()=>{
   }));
 });`,
   );
-  return { dir, appKey, ak, sk, tool };
+  return { dir, appKey, issuer, ak, sk, tool };
 }
 
 test("official token tool is invoked through stdin and returns a bound grant", async (t) => {
@@ -46,7 +48,7 @@ test("official token tool is invoked through stdin and returns a bound grant", a
       accessKeyRef: "secret://ak",
       secretKeyRef: "secret://sk",
     },
-    references: { "secret://appkey": f.appKey, "secret://ak": f.ak, "secret://sk": f.sk },
+    references: { "secret://appkey": f.appKey, "secret://issuer": f.issuer, "secret://ak": f.ak, "secret://sk": f.sk },
   });
   const grant = await provider.issue({
     appId: "app-01",
@@ -54,6 +56,7 @@ test("official token tool is invoked through stdin and returns a bound grant", a
     userId: "participant.session",
     role: "viewer",
     expiresAtMs: Date.now() + 60000,
+    issuerRef: "secret://issuer",
   });
   assert.equal(grant.appId, "app-01");
   assert.equal(grant.roomId, "room-01");
@@ -73,9 +76,10 @@ test("retirement uses the documented BanRoomUser action; usage keeps the delayed
       accessKeyRef: "secret://ak",
       secretKeyRef: "secret://sk",
     },
-    references: { "secret://appkey": f.appKey, "secret://ak": f.ak, "secret://sk": f.sk },
+    references: { "secret://appkey": f.appKey, "secret://issuer": f.issuer, "secret://ak": f.ak, "secret://sk": f.sk },
     fetchImpl: async (url, options) => {
       calls.push({ url, options });
+      if (url.includes("GetRoomUsersProperty")) return { status: 200, json: async () => ({ Result: { Users: [] } }) };
       return { status: 200, json: async () => ({ Result: true }) };
     },
     now: () => 1700000000000,
@@ -84,6 +88,7 @@ test("retirement uses the documented BanRoomUser action; usage keeps the delayed
     operationId: "op-1",
     providerIdentity: { appId: "app-01", roomId: "room-01", userId: "participant.session" },
     banUntilMs: 1700000060000,
+    localStopped: true,
   });
   assert.equal(receipt.confirmed, true);
   assert.equal(receipt.operationId, "op-1");
@@ -93,9 +98,10 @@ test("retirement uses the documented BanRoomUser action; usage keeps the delayed
   assert.deepEqual(body, { AppId: "app-01", RoomId: "room-01", UserId: "participant.session", ForbiddenInterval: 60 });
   assert.match(calls[0].options.headers.authorization, /^HMAC-SHA256 Credential=synthetic-ak\//);
 
+  assert.match(calls[1].url, /Action=GetRoomUsersProperty/);
   await provider.usage({ appId: "app-01", startTime: 1, endTime: 2 });
-  assert.match(calls[1].url, /Action=ListUsages/);
-  assert.match(calls[1].url, /Version=2024-03-01/);
+  assert.match(calls[2].url, /Action=ListUsages/);
+  assert.match(calls[2].url, /Version=2024-03-01/);
 });
 
 test("v4 signing is deterministic and exposes only the signed header set", () => {
@@ -120,4 +126,26 @@ test("v4 signing is deterministic and exposes only the signed header set", () =>
   assert.equal(a.headers.authorization, b.headers.authorization);
   assert.match(a.headers.authorization, /SignedHeaders=content-type;host;x-content-sha256;x-date/);
   assert.equal(a.headers["content-type"], "application/json");
+});
+
+
+test("retirement is unconfirmed without local stop/status evidence", async (t) => {
+  const f = fixture(t);
+  const provider = createVolcengineProvider({
+    config: { schema: "uuuclass.provider-volcengine/1", tokenTool: process.execPath, tokenToolArgs: [f.tool], appKeyRef: "secret://appkey", accessKeyRef: "secret://ak", secretKeyRef: "secret://sk" },
+    references: { "secret://appkey": f.appKey, "secret://issuer": f.issuer, "secret://ak": f.ak, "secret://sk": f.sk },
+    fetchImpl: async (url) => {
+      if (url.includes("GetRoomUsersProperty")) return { status: 200, json: async () => ({ Result: { Users: [{ UserId: "participant.session", InRoom: true }] } }) };
+      return { status: 200, json: async () => ({ Result: true }) };
+    },
+    now: () => 1700000000000,
+  });
+  const receipt = await provider.retire({
+    operationId: "op-uncertain",
+    providerIdentity: { appId: "app-01", roomId: "room-01", userId: "participant.session" },
+    banUntilMs: 1700000060000,
+    localStopped: false,
+  });
+  assert.equal(receipt.confirmed, false);
+  assert.equal(receipt.reentryBlockedUntilMs, undefined);
 });

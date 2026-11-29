@@ -130,11 +130,13 @@ function createVolcengineProvider({
 
   return Object.freeze({
     kind: "verified-volcengine-server",
-    async issue({ appId, roomId, userId, role, expiresAtMs }) {
+    async issue({ appId, roomId, userId, role, expiresAtMs, issuerRef }) {
       if (!appId || !roomId || !userId) throw new Error("issuer identity required");
       if (!["publisher", "viewer"].includes(role)) throw new Error("issuer role required");
       if (!Number.isSafeInteger(expiresAtMs) || expiresAtMs <= now()) throw new Error("issuer expiry required");
-      const appKey = resolve(config.appKeyRef);
+      // Per-slot issuer reference is mandatory in the formal pool; the global
+      // appKeyRef fallback is retained only for legacy single-app fixtures.
+      const appKey = issuerRef ? resolve(issuerRef) : resolve(config.appKeyRef);
       const result = await tokenToolInvoke({
         tool: config.tokenTool,
         args: Array.isArray(config.tokenToolArgs) ? config.tokenToolArgs : [],
@@ -165,7 +167,7 @@ function createVolcengineProvider({
         throw new Error("token tool returned mismatched grant");
       return Object.freeze({ ...result });
     },
-    async retire({ operationId, providerIdentity, banUntilMs }) {
+    async retire({ operationId, providerIdentity, banUntilMs, localStopped }) {
       if (!providerIdentity) return { confirmed: false };
       const seconds = Math.max(1, Math.ceil((banUntilMs - now()) / 1000));
       const result = await callOpenApi({
@@ -182,7 +184,30 @@ function createVolcengineProvider({
         fetchImpl,
         now: now(),
       });
-      const confirmed = result === true || result?.Result === true || result?.success === true;
+      const accepted = result === true || result?.Result === true || result?.success === true;
+      if (!accepted) return { operationId, confirmed: false };
+      // Acceptance of the ban call is not proof of removal. Query the room and
+      // require the user to be absent before settling; otherwise retain
+      // uncertainty (the provider may take time, and the lease still owns it).
+      let absent = false;
+      try {
+        const status = await callOpenApi({
+          action: "GetRoomUsersProperty",
+          version: "2020-12-01",
+          body: { AppId: providerIdentity.appId, RoomId: providerIdentity.roomId, UserIds: [providerIdentity.userId] },
+          ak: resolve(config.accessKeyRef),
+          sk: resolve(config.secretKeyRef),
+          fetchImpl,
+          now: now(),
+        });
+        const users = status?.Users || status?.UserList || status?.Result?.Users || [];
+        absent = Array.isArray(users)
+          ? !users.some((user) => (user?.UserId ?? user?.userId) === providerIdentity.userId && (user?.InRoom ?? user?.inRoom) !== false)
+          : status?.Absent === true;
+      } catch {
+        absent = false;
+      }
+      const confirmed = absent && localStopped === true;
       return {
         operationId,
         confirmed,
