@@ -2,8 +2,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const {
-  parseSemver, compareSemver, verifyManifest, runStartupGate, NOTICE,
+  parseSemver, compareSemver, verifyManifest, runStartupGate, NOTICE, NOTICE_CURRENT,
 } = require("./update-gate.cjs");
 
 const { publicKey, privateKey } = crypto.generateKeyPairSync("ed25519");
@@ -26,6 +29,20 @@ function metadata(overrides = {}) {
 }
 function response(text, bytes) {
   return { ok: true, status: 200, text: async () => text, arrayBuffer: async () => bytes };
+}
+function streamingResponse(text, bytes) {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(bytes));
+      controller.close();
+    },
+  });
+  return { ok: true, status: 200, text: async () => text, body };
+}
+function tmpDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-gate-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 function opts(overrides = {}) {
   const meta = metadata(overrides.meta || {});
@@ -58,11 +75,27 @@ test("equal and newer-local versions enter without downgrade", async () => {
   }
 });
 
-test("newer signed artifact verifies and requests restart", async () => {
+test("newer signed artifact verifies, streams to disk and requests restart", async (t) => {
   let installed = null;
-  const r = await runStartupGate(opts({ applyUpdate: async (bytes) => { installed = bytes; return { restart: true }; } }));
+  let appliedPath = "";
+  const dir = tmpDir(t);
+  const r = await runStartupGate(opts({
+    tempDir: dir,
+    fetchImpl: async (url) =>
+      url.includes("latest.json")
+        ? response(JSON.stringify(metadata()))
+        : streamingResponse("", artifact),
+    applyUpdate: async ({ filePath, manifest: m }) => {
+      appliedPath = filePath;
+      installed = fs.readFileSync(filePath);
+      assert.equal(m.version, "1.10.0");
+      return { restart: true };
+    },
+  }));
   assert.equal(r.action, "restart");
   assert.equal(installed.toString(), artifact.toString());
+  assert.ok(fs.existsSync(appliedPath), "the verified package is kept for the installer");
+  fs.rmSync(appliedPath, { force: true });
 });
 
 test("offline and malformed metadata show notice and enter", async () => {
@@ -99,6 +132,47 @@ test("first mirror failure falls back to second full package", async () => {
   const r = await runStartupGate(opts({ meta: { mirrors: ["https://assets.example/first.exe", "https://assets.example/second.exe"] }, fetchImpl, now: () => Date.parse(meta.publishedAt) }));
   assert.equal(r.action, "restart");
   assert.equal(second, true);
+});
+
+test("mirror probes are bounded", async () => {
+  const mirrors = [
+    "https://assets.example/a.exe",
+    "https://assets.example/b.exe",
+    "https://assets.example/c.exe",
+    "https://assets.example/d.exe",
+  ];
+  let probes = 0;
+  const meta = metadata({ mirrors });
+  const fetchImpl = async (url) => {
+    if (url.includes("latest.json")) return response(JSON.stringify(meta));
+    probes += 1;
+    throw new Error("down");
+  };
+  const r = await runStartupGate(opts({ meta: { mirrors }, fetchImpl, maxMirrors: 2, now: () => Date.parse(meta.publishedAt) }));
+  assert.equal(r.action, "enter");
+  assert.equal(r.notice, NOTICE);
+  assert.equal(probes, 2);
+});
+
+test("transfer deadline aborts a stalled mirror and fails open", async () => {
+  const fetchImpl = async (url, init) => {
+    if (url.includes("latest.json")) return response(JSON.stringify(metadata()));
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+    });
+  };
+  const started = Date.now();
+  const r = await runStartupGate(opts({ fetchImpl, transferTimeoutMs: 50 }));
+  assert.equal(r.action, "enter");
+  assert.equal(r.notice, NOTICE);
+  assert.ok(Date.now() - started < 450, "the transfer deadline is separate from the metadata deadline");
+});
+
+test("manual check reports the current version explicitly", async () => {
+  const r = await runStartupGate(opts({ currentVersion: "1.10.0", manual: true }));
+  assert.equal(r.action, "enter");
+  assert.equal(r.current, true);
+  assert.equal(r.notice, NOTICE_CURRENT);
 });
 
 test("failed apply preserves intact app and enters", async () => {

@@ -1,0 +1,82 @@
+"use strict";
+// Shared startup/manual update actions for the packaged UUUCLASS roles.
+// Configuration precedence: environment variables, then the embedded
+// update-config.json written at build time. No production host/key is baked in.
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawn } = require("node:child_process");
+const { runStartupGate, NOTICE_CURRENT } = require("./update-gate.cjs");
+
+const NOTICE_UNCONFIGURED = "未配置更新服务，已进入当前版本。";
+const NOTICE_ERROR = "更新检查异常，已进入当前版本。";
+
+function readConfig(dir) {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(dir, "update-config.json"), "utf8"));
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function createUpdateActions({ app, dialog, role, dir, applyUpdate }) {
+  const config = readConfig(dir);
+  const pick = (envName, configName) =>
+    process.env[envName] || (typeof config[configName] === "string" ? config[configName] : "");
+  const feedUrl = pick("UUUCLASS_UPDATE_FEED", "feedUrl");
+  const publicKeyPem = pick("UUUCLASS_UPDATE_PUBLIC_KEY", "publicKeyPem");
+  const allowedHosts = pick("UUUCLASS_UPDATE_HOSTS", "allowedHosts")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const install =
+    applyUpdate ||
+    (({ filePath }) => {
+      // The streamed file already matched the pinned signed manifest's size and
+      // SHA-512. The NSIS full package installs in place, keeps user data and
+      // relaunches after the app exits.
+      // NSIS requires /D to be the last argument and unquoted; the install
+      // directory must match the current one so this is an in-place upgrade.
+      const installDir = path.dirname(app.getPath("exe"));
+      const args = ["/S", "--updated", `/D=${installDir}`];
+      const child = spawn(filePath, args, {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      child.unref();
+      return { restart: true };
+    });
+
+  async function check({ manual = false } = {}) {
+    if (!feedUrl || !publicKeyPem)
+      return { action: "enter", notice: NOTICE_UNCONFIGURED, configured: false };
+    let result;
+    try {
+      result = await runStartupGate({
+        currentVersion: app.getVersion(),
+        role,
+        arch: process.arch === "arm64" ? "arm64" : "x64",
+        metadataUrl: feedUrl,
+        allowedHosts,
+        trustedPublicKeyPem: publicKeyPem,
+        manual,
+        tempDir: app.getPath("temp"),
+        applyUpdate: install,
+      });
+    } catch {
+      result = { action: "enter", notice: NOTICE_ERROR };
+    }
+    if (result.action === "restart") {
+      app.quit();
+      return result;
+    }
+    if (manual && !result.notice)
+      result.notice = result.current ? NOTICE_CURRENT : "没有可用更新。";
+    return result;
+  }
+
+  return { check, configured: Boolean(feedUrl && publicKeyPem), feedUrl, allowedHosts };
+}
+
+module.exports = { createUpdateActions, NOTICE_UNCONFIGURED, NOTICE_ERROR };

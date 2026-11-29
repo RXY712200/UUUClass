@@ -1,10 +1,18 @@
 "use strict";
 // Reusable startup update gate for packaged UUUCLASS roles.
-// Mandatory attempt, fail-open into the intact installed app on any failure.
+// Mandatory bounded attempt, fail-open into the intact installed app on any
+// failure. Full-package only: no delta/patch path.
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
-const NOTICE = "新版本检测失败，请稍后检查更新或手动更新。";
+const NOTICE = "更新检查失败，已进入当前版本。请稍后重试或手动检查更新。";
+const NOTICE_MANUAL = "检查更新失败，请保持当前版本或稍后重试。";
+const NOTICE_CURRENT = "当前已是最新版本。";
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+const MAX_ARTIFACT_BYTES = 512 * 1024 * 1024;
+const MAX_METADATA_BYTES = 256 * 1024;
 
 function parseSemver(value) {
   if (typeof value !== "string") return null;
@@ -51,6 +59,10 @@ function httpsAllowed(url, allowedHosts) {
   }
 }
 
+function safeNotice(reason, manual) {
+  return { action: "enter", notice: manual ? NOTICE_MANUAL : NOTICE, reason };
+}
+
 async function fetchText(fetchImpl, url, timeoutMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -62,7 +74,7 @@ async function fetchText(fetchImpl, url, timeoutMs) {
     });
     if (!res || !res.ok) throw new Error("metadata http failure");
     const text = await res.text();
-    if (typeof text !== "string" || text.length > 256 * 1024)
+    if (typeof text !== "string" || text.length > MAX_METADATA_BYTES)
       throw new Error("metadata size");
     return text;
   } finally {
@@ -70,15 +82,58 @@ async function fetchText(fetchImpl, url, timeoutMs) {
   }
 }
 
-function safeNotice(reason) {
-  return { action: "enter", notice: NOTICE, reason };
+// Stream one full artifact to disk while hashing it. Bounded by the manifest
+// size and a separate transfer deadline; never buffers the whole package.
+async function downloadToFile(fetchImpl, url, filePath, { size, sha512, timeoutMs }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const hash = crypto.createHash("sha512");
+  let written = 0;
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal, redirect: "follow" });
+    if (!res || !res.ok) throw new Error("artifact http failure");
+    if (typeof size !== "number" || size <= 0 || size > MAX_ARTIFACT_BYTES)
+      throw new Error("artifact size");
+    const out = fs.createWriteStream(filePath);
+    const consume = (chunk) => {
+      written += chunk.length;
+      if (written > size) throw new Error("artifact too large");
+      hash.update(chunk);
+      return new Promise((resolve, reject) =>
+        out.write(Buffer.from(chunk), (error) => (error ? reject(error) : resolve())),
+      );
+    };
+    if (res.body && typeof res.body.getReader === "function") {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        await consume(value);
+      }
+    } else {
+      const buffer = Buffer.from(await res.arrayBuffer());
+      await consume(buffer);
+    }
+    await new Promise((resolve, reject) => out.end((error) => (error ? reject(error) : resolve())));
+    if (written !== size) throw new Error("artifact size mismatch");
+    if (hash.digest("base64") !== sha512) throw new Error("artifact hash mismatch");
+    return filePath;
+  } catch (error) {
+    try {
+      fs.rmSync(filePath, { force: true });
+    } catch {}
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
  * Run one bounded startup attempt.
- * `applyUpdate(artifactBytes, manifest)` must verify Authenticode/publisher
- * signature, install in place and return a restart instruction. It is only
- * called after pinned-manifest and SHA-512 verification.
+ * `applyUpdate({ filePath, manifest })` receives the verified full package on
+ * disk and must install it in place (spawn the NSIS installer silently) and
+ * return `{ restart: true }`. It is only called after the pinned-manifest and
+ * SHA-512 checks pass.
  */
 async function runStartupGate(options) {
   const {
@@ -90,72 +145,97 @@ async function runStartupGate(options) {
     trustedPublicKeyPem,
     fetchImpl = globalThis.fetch,
     applyUpdate = async () => ({ restart: true }),
-    timeoutMs = 8000,
-    now = Date.now,
+    manual = false,
+    metadataTimeoutMs = 8000,
+    transferTimeoutMs = 120000,
+    maxMirrors = 3,
+    tempDir = os.tmpdir(),
   } = options || {};
   const local = parseSemver(currentVersion);
   if (!local || !["teacher", "student"].includes(role) || !["x64", "arm64"].includes(arch))
     throw new Error("invalid local gate input");
   if (typeof fetchImpl !== "function" || typeof trustedPublicKeyPem !== "string")
-    return safeNotice("missing update transport/trust");
+    return safeNotice("missing update transport/trust", manual);
   if (!httpsAllowed(metadataUrl, allowedHosts || []))
-    return safeNotice("metadata origin not allowed");
+    return safeNotice("metadata origin not allowed", manual);
 
   let metadata;
   try {
-    metadata = JSON.parse(await fetchText(fetchImpl, metadataUrl, timeoutMs));
+    metadata = JSON.parse(await fetchText(fetchImpl, metadataUrl, metadataTimeoutMs));
   } catch {
-    return safeNotice("metadata unavailable");
+    return safeNotice("metadata unavailable", manual);
   }
   try {
     const remote = parseSemver(metadata.version);
-    if (!remote) return safeNotice("malformed version");
+    if (!remote) return safeNotice("malformed version", manual);
     const manifest = metadata.manifest;
-    if (!manifest || manifest.version !== metadata.version ||
-        manifest.role !== role || manifest.arch !== arch)
-      return safeNotice("wrong role/arch/version manifest");
+    if (
+      !manifest ||
+      manifest.version !== metadata.version ||
+      manifest.role !== role ||
+      manifest.arch !== arch
+    )
+      return safeNotice("wrong role/arch/version manifest", manual);
     if (!verifyManifest(manifest, metadata.signature, trustedPublicKeyPem))
-      return safeNotice("untrusted manifest");
-    const mirrors = Array.isArray(manifest.mirrors) ? manifest.mirrors : [manifest.url];
-    if (!mirrors.length || mirrors.some((u) => !httpsAllowed(u, allowedHosts || [])))
-      return safeNotice("artifact origin not allowed");
+      return safeNotice("untrusted manifest", manual);
+    const candidates = (
+      Array.isArray(manifest.mirrors) && manifest.mirrors.length ? manifest.mirrors : [manifest.url]
+    ).slice(0, Math.max(1, maxMirrors));
+    if (!candidates.length || candidates.some((u) => !httpsAllowed(u, allowedHosts || [])))
+      return safeNotice("artifact origin not allowed", manual);
 
     const cmp = compareSemver(currentVersion, metadata.version);
     if (cmp > 0) return { action: "enter", warning: "local-newer" };
-    if (cmp === 0) return { action: "enter", current: true };
+    if (cmp === 0) return { action: "enter", current: true, ...(manual ? { notice: NOTICE_CURRENT } : {}) };
 
-    // Full-package sequential mirror fallback. No differential download.
-    let bytes = null;
-    for (const mirror of mirrors) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // Sequential full-package mirror fallback with one bounded probe per mirror.
+    let filePath = null;
+    for (const mirror of candidates) {
+      const target = path.join(
+        tempDir,
+        `uuuclass-update-${crypto.randomUUID()}.exe`,
+      );
       try {
-        const res = await fetchImpl(mirror, { signal: controller.signal, redirect: "follow" });
-        if (!res || !res.ok) throw new Error("artifact http failure");
-        const candidate = Buffer.from(await res.arrayBuffer());
-        if (candidate.length !== manifest.size || candidate.length > 512 * 1024 * 1024)
-          throw new Error("artifact size");
-        const digest = crypto.createHash("sha512").update(candidate).digest("base64");
-        if (digest !== manifest.sha512) throw new Error("artifact hash mismatch");
-        bytes = candidate;
+        filePath = await downloadToFile(fetchImpl, mirror, target, {
+          size: manifest.size,
+          sha512: manifest.sha512,
+          timeoutMs: transferTimeoutMs,
+        });
         break;
       } catch {
-        continue;
-      } finally {
-        clearTimeout(timer);
+        filePath = null;
       }
     }
-    if (!bytes) return safeNotice("all artifact mirrors failed");
-    const applied = await applyUpdate(bytes, manifest);
-    return applied && applied.restart === false
-      ? { action: "enter", updated: true }
-      : { action: "restart", updated: true, version: metadata.version };
+    if (!filePath) return safeNotice("all artifact mirrors failed", manual);
+    let applied;
+    try {
+      applied = await applyUpdate({ filePath, manifest });
+    } catch {
+      try {
+        fs.rmSync(filePath, { force: true });
+      } catch {}
+      return safeNotice("install failed", manual);
+    }
+    if (!applied || applied.restart === false) {
+      try {
+        fs.rmSync(filePath, { force: true });
+      } catch {}
+      return { action: "enter", updated: true };
+    }
+    return { action: "restart", updated: true, version: metadata.version };
   } catch {
-    return safeNotice("update verification/install failure");
+    return safeNotice("update verification/install failure", manual);
   }
 }
 
 module.exports = {
-  NOTICE, parseSemver, compareSemver, verifyManifest, httpsAllowed,
+  NOTICE,
+  NOTICE_MANUAL,
+  NOTICE_CURRENT,
+  parseSemver,
+  compareSemver,
+  verifyManifest,
+  httpsAllowed,
+  downloadToFile,
   runStartupGate,
 };
