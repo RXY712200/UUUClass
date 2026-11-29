@@ -54,15 +54,32 @@ async function stopFrps(x) { if(!x || x.p.exitCode!==null) return; x.p.kill("SIG
     assert.equal(setup.bundle.endpoint, `https://127.0.0.1:${routePort}`);
     joinFile = path.join(teacherData, "join.json");
     fs.writeFileSync(joinFile, JSON.stringify(setup.bundle));
-    studentApp = await electron.launch({ args: [".", `--user-data-dir=${studentData}`, `--join-file=${joinFile}`],
-      env: childEnv });
+    studentApp = await electron.launch({ args: [".", `--user-data-dir=${studentData}`], env: childEnv });
     const student = await studentApp.firstWindow();
     await student.waitForFunction(() => typeof classroom !== "undefined");
-    assert.ok(await waitFor(() => student.evaluate(() => typeof id !== "undefined" && id !== "")), "student joins via frp");
+    async function joinThroughForm(file) {
+      await student.locator("#joinInfoFile").setInputFiles(file);
+      await student.waitForFunction(() => document.querySelector("#error")?.textContent.includes("已导入课堂加入信息"));
+      await student.locator("#studentId").fill("001");
+      await student.locator("#studentName").fill("test");
+      await student.getByRole("button", { name: "加入课堂" }).click();
+      assert.ok(await waitFor(() => student.evaluate(() => typeof id !== "undefined" && id !== "")), "student joins via frp form");
+    }
+    await joinThroughForm(joinFile);
     await student.evaluate(async () => { h.setValue("<!doctype html><html><body><h1>frp submit</h1></body></html>"); await save("submit"); });
     assert.ok(await waitFor(() => teacher.evaluate(() => Object.keys(e?.submissions || {}).length === 1)), "teacher receives submit");
+    // Consecutive classroom in the same teacher and student processes; route
+    // is stopped on end and re-established on create without restarting apps.
+    await teacher.evaluate(async () => { await classroom.act("end"); await classroom.act("create", { title: "frp app 2" }); await classroom.act("importRoster", { records: [{ id: "001", name: "test" }] }); await classroom.act("publish", { title: "frp ex 2", minutes: 30, html: "<h1>frp2</h1>", css: "" }); });
+    assert.ok(await waitFor(async () => (await teacher.evaluate(() => classroom.transport())).relay?.ready === true, 20000), "route restored for second classroom");
+    const second = await teacher.evaluate(async () => { const state = await classroom.act("state"); return { classroomId: state.classes.at(-1).id, bundle: await classroom.joinBundle() }; });
+    const secondFile = path.join(teacherData, "join2.json");
+    fs.writeFileSync(secondFile, JSON.stringify(second.bundle));
+    await joinThroughForm(secondFile);
+    await student.evaluate(async () => { h.setValue("<!doctype html><html><body><h1>frp second submit</h1></body></html>"); await save("submit"); });
+    assert.ok(await waitFor(() => teacher.evaluate(() => Object.keys(e?.submissions || {}).length === 1)), "teacher receives second-class submit");
     console.log(JSON.stringify({ ok:true, actualElectron:true, actualFrp:true, teacherPort, routePort,
-      joinViaFrp:true, submitViaFrp:true, received:true }));
+      joinViaFrp:true, submitViaFrp:true, secondClassroom:true, routeRestored:true }));
   } finally {
     if (studentApp) await studentApp.close().catch(()=>{});
     if (teacherApp) await teacherApp.close().catch(()=>{});

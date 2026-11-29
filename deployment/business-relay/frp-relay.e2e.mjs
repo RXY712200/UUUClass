@@ -10,6 +10,7 @@ import { createClassroomAuthority } from "../../integration/authority.mjs";
 import { startTeacherTransport } from "../../integration/teacher-host.mjs";
 import { createJoinBundle } from "../../integration/join-bundle.mjs";
 import { createClassroomTransportClient } from "../../modules/classroom-transport/src/transport.mjs";
+const { FrpLifecycle } = createRequire(import.meta.url)("./frp-lifecycle.cjs");
 
 const require = createRequire(import.meta.url);
 const { Classroom } = require("../../domain.cjs");
@@ -109,10 +110,12 @@ test("actual frp loopback relay carries C2 join, draft and submit", async (t) =>
   const frps = start("frps", frpsExe, frpsCfg);
   t.after(() => stop(frps));
   assert.ok(await waitPort(controlPort), "frps control listener: " + frps.log());
-  const frpc = start("frpc", frpcExe, frpcCfg);
-  t.after(() => stop(frpc));
+  let frpc = null;
   let frpc2 = null;
-  assert.ok(await waitPort(remotePort, 10000), "frpc route listener: " + frpc.log());
+  frpc = new FrpLifecycle({ frpc: frpcExe, config: frpcCfg, remotePort, remoteHost: "127.0.0.1", localPort: host.port });
+  await frpc.start();
+  t.after(() => frpc.stop());
+  assert.ok(await waitPort(remotePort), "frpc route listener");
   const certificatePem = fs.readFileSync(path.join(TLS, "teacher-cert.pem"), "utf8");
   const bundle = createJoinBundle({
     endpoint: `https://127.0.0.1:${remotePort}`,
@@ -144,17 +147,17 @@ test("actual frp loopback relay carries C2 join, draft and submit", async (t) =>
     assert.equal(await waitPort(badRemote, 3000), false, "wrong token must not publish route");
     await stop(badFrpc);
     // Actual route process restart and legitimate resume.
-    await stop(frpc);
+    await frpc.stop();
     assert.ok(await waitUntil(() => client.getState().connected === false, 8000), "route loss observed");
-    frpc2 = start("frpc2", frpcExe, frpcCfg);
-    assert.ok(await waitPort(remotePort, 10000), "frpc route restored: " + frpc2.log());
+    frpc2 = new FrpLifecycle({ frpc: frpcExe, config: frpcCfg, remotePort, remoteHost: "127.0.0.1", localPort: host.port });
+    await frpc2.start();
     assert.ok(await waitUntil(() => client.getState().connected, 12000), "student reconnects");
     const rejoined = await client.join({ classroomId: bundle.classroomId, operationId: "join-2", admissionId: secret("frp"), studentId: "001", name: "test" });
     assert.equal(rejoined.ok, true, JSON.stringify(rejoined));
     assert.equal(classroom.s.classes.at(-1).exercises.at(-1).submissions["001"].html, "<h1>submit</h1>");
-    await stop(frpc2);
+    await frpc2.stop();
   } finally {
-    client.close(); badClient.close(); await stop(frpc); if (frpc2) await stop(frpc2); await stop(frps); await host.close(); authority.close();
+    client.close(); badClient.close(); if (frpc) await frpc.stop(); if (frpc2) await frpc2.stop(); await stop(frps); await host.close(); authority.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

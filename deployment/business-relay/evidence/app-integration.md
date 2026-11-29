@@ -14,21 +14,22 @@ execution remains blocked on this host.
 - Route config `remotePort` must match the endpoint port.
 - Relay failure leaves local teaching available; `currentJoinBundle()` reports a
   clear route-not-ready error.
-- Classroom `end` and application quit stop only the owned frpc child; quit waits
-  for cleanup before exiting.
+- Classroom `end` stops only the owned frpc child; creating the next classroom
+  restarts the route and a new join capability without restarting the apps.
+- Application quit waits for owned cleanup before exiting.
 - Teacher `transport` IPC now reports relay requested/ready/error/endpoint/route.
 - No relay args means the ordinary local teacher app remains unchanged.
 
 ## Evidence
 
 - Focused C2 suite: 34 passed / 0 failed; raw log `evidence/c2-unit.txt`.
-- Actual standalone frp C2 test (PR10 preserved): 1 passed, ~30.3 s; raw log
-  `evidence/frp-relay-e2e.log`.
+- Actual local frp C2 test through the lifecycle adapter: 1 passed, ~11.8 s; raw
+  log `evidence/frp-relay-e2e.log`.
 - `desktop-frp-smoke.cjs` now drives the teacher app-owned relay: it does not
   start frpc itself. Actual Electron launch on this host fails before a window
   (`Process failed to launch!`); no desktop join/submit result is claimed.
 
-## Remaining
+## Portable staging\n\n`build-demo.cjs` copies only `deployment/business-relay/frp-lifecycle.cjs` into\nthe portable application; no test fixtures, frp binaries or private keys are\nbundled.\n\n## Remaining
 
 - A normal Windows desktop session or authorized free Windows CI runner is
   required to execute the app-owned two-process smoke.

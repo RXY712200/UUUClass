@@ -124,6 +124,8 @@ function verifyRouteTls(hostname, port) {
 async function startOwnedRelay() {
   if (!relayConfigPath && !frpcPath) return;
   relayState.requested = true;
+  if (relayState.ready && relayController) return;
+  relayState.error = "";
   relayState.endpoint = publicEndpoint;
   relayState.route = transportRoute;
   if (!relayConfigPath || !frpcPath || !publicEndpoint || !teacherCertificatePem) {
@@ -141,6 +143,7 @@ async function startOwnedRelay() {
       frpc: frpcPath,
       config: relayConfigPath,
       remotePort,
+      remoteHost: url.hostname,
       localPort: transportHost.port,
       onExit: () => {
         relayState.ready = false;
@@ -286,6 +289,7 @@ app.whenReady().then(async () => {
       throw Error("Frame access denied");
     const result = await gateway.command(roles.get(event.sender.id), event.sender.id, op, a);
     if (op === "end") await stopOwnedRelay();
+    if (op === "create" && result?.ok !== false) await startOwnedRelay();
     return result;
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
