@@ -29,7 +29,10 @@ class Gateway {
   teacherState(result) {
     if (result?.classes) {
       result.recoveryWarning = !!this.domain.recovered;
-      for (const c of result.classes) c.capacity = this.domain.counts(c);
+      for (const c of result.classes) {
+        c.capacity = this.domain.counts(c);
+        c.materials = (c.materials || []).map(({ data, ...meta }) => meta);
+      }
     }
     return result;
   }
@@ -56,6 +59,7 @@ class Gateway {
           }
         : null,
       classes: state.classes.slice(-1).map((c) => ({
+        materials: (c.materials || []).map(({ data, ...meta }) => meta),
         id: c.id,
         title: c.title,
         ended: c.ended,
@@ -123,7 +127,7 @@ class Gateway {
       if (op === "create") this.bindings.clear();
       return this.teacherState(result);
     }
-    if (!allowed.has(op)) throw Error("Teacher operation");
+    if (!allowed.has(op) && op !== "getMaterial") throw Error("Teacher operation");
     let identity = this.bindings.get(client),
       notice;
     if (identity && !this.valid(identity)) {
@@ -187,6 +191,10 @@ class Gateway {
         (!identity || identity.id !== args.id || identity.token !== args.token)
       )
         throw Error("Session mismatch");
+      if (op === "getMaterial") {
+        const material = this.domain.act("getMaterial", { ...args, id: identity.id, token: identity.token });
+        return { ok: true, material };
+      }
       if (identity && op === "state") this.domain.act("heartbeat", identity);
       else {
         if ((op === "draft" || op === "submit") && args.cssMode === undefined) {

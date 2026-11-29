@@ -488,7 +488,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond"].includes(operation))
+      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
       // already committed operation must return its durable outcome or a
@@ -530,6 +530,13 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         (!Number.isSafeInteger(expectedRevision) || expectedRevision !== revision())
       )
         return { ok: false, error: { code: "STALE_REVISION", message: "Stale draft version" }, revision: revision() };
+      if (operation === "getMaterial") {
+        try {
+          return { ok: true, durableCommit: true, result: { material: classroom.act("getMaterial", bound) }, revision: revision() };
+        } catch (error) {
+          return { ok: false, error: { code: errorCodeFor(error.message), message: error.message }, revision: revision() };
+        }
+      }
       try {
         classroom.act(operation, bound, {
           receiptKey,

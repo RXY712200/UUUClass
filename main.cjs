@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
 const path = require("node:path");
 const fs = require("node:fs");
@@ -284,6 +284,36 @@ app.whenReady().then(async () => {
     ipcMain.handle("student", teacherOnly);
     ipcMain.handle("join-bundle", teacherOnly);
     ipcMain.handle("export-join", teacherOnly);
+    ipcMain.handle("retrieve-material", async (event, material) => {
+      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      if (!material || typeof material.id !== "string" || typeof material.type !== "string") throw Error("Invalid material");
+      const dir = path.join(app.getPath("userData"), "materials");
+      fs.mkdirSync(dir, { recursive: true });
+      const ext = ({ "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/bmp": ".bmp", "image/gif": ".gif" })[material.type] || ".bin";
+      const file = path.join(dir, material.id.replace(/[^A-Za-z0-9_-]/g, "") + ext);
+      if (fs.existsSync(file)) return { ok: true, path: file, cached: true, dataUrl: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
+      const result = await studentProxy.command("student", event.sender.id, "getMaterial", { id: "", token: "", material: material.id });
+      if (!result?.ok || !result.result?.material?.data) throw Error("Image retrieval failed");
+      const bytes = Buffer.from(result.result.material.data, "base64");
+      if (!bytes.length || bytes.length > 700000) throw Error("Image too large");
+      const image = nativeImage.createFromBuffer(bytes);
+      if (image.isEmpty()) throw Error("Invalid image");
+      const png = image.toPNG();
+      fs.writeFileSync(file, png);
+      diagnostics.log("info", "student", "material", { operation: "retrieve", ok: true });
+      return { ok: true, path: file, dataUrl: "data:image/png;base64," + png.toString("base64") };
+    });
+    ipcMain.handle("read-local-image", async (event) => {
+      if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
+      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
+      if (picked.canceled || !picked.filePaths[0]) return null;
+      const file = picked.filePaths[0];
+      const image = nativeImage.createFromPath(file);
+      if (image.isEmpty()) throw Error("Unsupported or corrupted image");
+      const size = fs.statSync(file).size;
+      if (size > 700000) throw Error("Image too large");
+      return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
+    });
     app.on("before-quit", () => studentProxy?.close());
     open("student");
     return;
@@ -344,6 +374,26 @@ app.whenReady().then(async () => {
     return result;
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
+  ipcMain.handle("send-image", async (event, payload) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
+      throw Error("Teacher only");
+    if (!payload || typeof payload.dataUrl !== "string" || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(payload.dataUrl))
+      throw Error("Unsupported image");
+    const bytes = Buffer.from(payload.dataUrl.split(",")[1] || "", "base64");
+    if (!bytes.length || bytes.length > 700000) throw Error("Image too large");
+    let image = nativeImage.createFromBuffer(bytes);
+    if (image.isEmpty()) throw Error("Invalid image");
+    if (image.getSize().width > 1600 || image.getSize().height > 1200)
+      image = image.resize({ width: Math.min(1600, image.getSize().width), height: Math.min(1200, image.getSize().height), quality: "good" });
+    const png = image.toPNG();
+    const data = png.toString("base64");
+    if (data.length > 900000) throw Error("Image too large after packaging");
+    const result = await gateway.command("teacher", event.sender.id, "addMaterial", {
+      name: String(payload.name || "课堂图片").slice(0, 120), type: "image/png", size: png.length, data,
+    });
+    diagnostics.log("info", "teacher", "material", { operation: "send", ok: result?.ok !== false });
+    return result;
+  });
   app.on("before-quit", (event) => {
     if (relayController && !relayQuitStarted) {
       event.preventDefault();
