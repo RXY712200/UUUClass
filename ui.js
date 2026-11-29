@@ -318,20 +318,22 @@ function showTeachingPanel(name) {
   if (dialog && !dialog.open) dialog.showModal();
 }
 function checkCounts(c, sid) {
-  const result = { manual: { delivered: 0, confirmed: 0, missed: 0, declined: 0 }, automatic: { delivered: 0, confirmed: 0, missed: 0, declined: 0 } };
+  const result = { manual: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 }, automatic: { delivered: 0, confirmed: 0, missed: 0, declined: 0, unknown: 0 } };
   for (const check of c.checks || []) {
     if (!check.participants?.includes(sid)) continue;
     const bucket = result[check.trigger === "automatic" ? "automatic" : "manual"];
     if (check.delivered?.[sid]) bucket.delivered += 1;
-    if (check.confirmed?.[sid]) bucket.confirmed += 1;
-    if (check.declined?.[sid]) bucket.declined += 1;
-    if (check.delivered?.[sid] && check.until <= Date.now() && c.sessions?.[sid] && !check.confirmed?.[sid] && !check.declined?.[sid]) bucket.missed += 1;
+    const final = check.outcomes?.[sid];
+    if (final === "confirmed") bucket.confirmed += 1;
+    else if (final === "declined") bucket.declined += 1;
+    else if (final === "missed") bucket.missed += 1;
+    else if (final === "unknown") bucket.unknown += 1;
   }
   return result;
 }
 function checkCell(bucket) {
-  if (!bucket.delivered) return "未抽查";
-  return `${bucket.delivered}/${bucket.confirmed}/${bucket.missed}/${bucket.declined}`;
+  if (!bucket.delivered && !bucket.unknown) return "未抽查";
+  return `${bucket.delivered}/${bucket.confirmed}/${bucket.missed}/${bucket.declined}/${bucket.unknown}`;
 }
 function renderMembers() {
   const content = $("memberContents");
@@ -342,14 +344,14 @@ function renderMembers() {
   summary.textContent = `名单共 ${count.roster} 人 · 当前在线 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮签到 ${Object.keys(check?.confirmations || {}).length}/${(check?.participants || c.roster).length} · 本次交卷 ${Object.keys(e?.submissions || {}).length}/${(e?.participants || c.roster).length}`;
   content.append(summary);
   const table = document.createElement("table"), head = document.createElement("tr");
-  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝）", "自动抽查（送达/确认/未应/拒绝）", "抽查合计", "操作"]) {
+  for (const label of ["学号与姓名", "状态", "签到（累计）", "作答（累计）", "手动抽查（送达/确认/未应/拒绝/未知）", "自动抽查（送达/确认/未应/拒绝/未知）", "抽查合计", "操作"]) {
     const th = document.createElement("th"); th.textContent = label; head.append(th);
   }
   table.append(head);
   for (const sid of studentKeys(c)) {
     const row = document.createElement("tr");
     const counts = checkCounts(c, sid);
-    const total = { delivered: counts.manual.delivered + counts.automatic.delivered, confirmed: counts.manual.confirmed + counts.automatic.confirmed, missed: counts.manual.missed + counts.automatic.missed, declined: counts.manual.declined + counts.automatic.declined };
+    const total = { delivered: counts.manual.delivered + counts.automatic.delivered, confirmed: counts.manual.confirmed + counts.automatic.confirmed, missed: counts.manual.missed + counts.automatic.missed, declined: counts.manual.declined + counts.automatic.declined, unknown: counts.manual.unknown + counts.automatic.unknown };
     const presence = c.presence?.[sid];
     const recentlySeen = presence?.lastSeen && Date.now() - presence.lastSeen < 30000;
     const state = c.sessions[sid]

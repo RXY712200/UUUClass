@@ -373,7 +373,40 @@ class Classroom {
     if (!c || c.ended) throw Error("No active classroom");
     return c;
   }
+  noteCheckPresence(c, id, event) {
+    for (const check of c.checks || []) {
+      if (!check.participants?.includes(id)) continue;
+      if (event === "leave") check.lastDisconnectAt ||= {};
+      else check.lastJoinAt ||= {};
+      check[event === "leave" ? "lastDisconnectAt" : "lastJoinAt"][id] = this.clock();
+    }
+  }
+  finalizeChecks(c) {
+    let changed = false;
+    for (const check of c.checks || []) {
+      if (check.finalized || this.clock() < check.until) continue;
+      check.outcomes = {};
+      for (const id of check.participants) {
+        if (check.confirmed[id]) check.outcomes[id] = "confirmed";
+        else if (check.declined[id]) check.outcomes[id] = "declined";
+        else {
+          const lastJoin = check.lastJoinAt?.[id] || 0;
+          const lastLeave = check.lastDisconnectAt?.[id] || 0;
+          const disconnectedAtDeadline = lastLeave > 0 && lastLeave <= check.until &&
+            !(lastJoin > lastLeave && lastJoin <= check.until);
+          if (check.delivered[id] && !disconnectedAtDeadline) check.outcomes[id] = "missed";
+          else check.outcomes[id] = "unknown";
+        }
+      }
+      check.finalized = this.clock();
+      changed = true;
+    }
+    return changed;
+  }
   tick() {
+    let checksChanged = false;
+    for (const c of this.s.classes) if (this.finalizeChecks(c)) checksChanged = true;
+    if (checksChanged) this.save();
     if (
       !this.s.classes.some((c) =>
         c.exercises.some((e) => !e.closed && this.clock() >= e.deadline),
@@ -705,7 +738,14 @@ class Classroom {
       } else if (op === "check") {
         const now = this.clock();
         c.checks ||= [];
-        const current = [...new Set([...c.roster, ...Object.keys(c.sessions)])];
+        if ((c.checks || []).some((item) => !item.finalized && item.until > now))
+          throw Error("Classroom check already active");
+        const trigger = a.trigger === "automatic" ? "automatic" : "manual";
+        const current = trigger === "automatic"
+          ? [...Object.keys(c.sessions)]
+          : [...new Set([...c.roster, ...Object.keys(c.sessions)])];
+        if (trigger === "automatic" && !Array.isArray(a.participants))
+          throw Error("Automatic classroom check requires explicit targets");
         const participants = Array.isArray(a.participants)
           ? current.filter((id) => a.participants.includes(id))
           : current;
@@ -714,11 +754,13 @@ class Classroom {
           id: crypto.randomUUID(),
           started: now,
           until: now + 10000,
-          trigger: a.trigger === "automatic" ? "automatic" : "manual",
+          trigger,
           participants,
           delivered: {},
           confirmed: {},
           declined: {},
+          lastJoinAt: Object.fromEntries(Object.keys(c.sessions).map((id) => [id, now])),
+          lastDisconnectAt: {},
         };
         c.checks.push(record);
       } else if (op === "checkAck" || op === "checkRespond") {
@@ -828,6 +870,18 @@ class Classroom {
               automatic: false,
             };
           else if (op !== "draft") throw Error("Unknown operation");
+        }
+      }
+    }
+    const active = this.s.classes.at(-1);
+    if (active) {
+      for (const check of active.checks || []) {
+        if (check.finalized || check.until <= this.clock()) continue;
+        for (const id of check.participants) {
+          if (active.sessions[id]) {
+            check.lastJoinAt ||= {};
+            check.lastJoinAt[id] = this.clock();
+          }
         }
       }
     }

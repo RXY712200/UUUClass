@@ -65,6 +65,34 @@ test("diagnostics persist metadata, redact unknown fields and rotate", () => {
   }
 });
 
+test("check outcomes freeze at deadline and survive disconnect", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-check-freeze-"));
+  try {
+    const domain = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    domain.act("create", { title: "freeze" });
+    domain.act("importRoster", { records: [{ id: "001", name: "a" }, { id: "002", name: "b" }] });
+    const gateway = new Gateway(domain);
+    gateway.command("student", 1, "join", { id: "001", name: "a", token: "t1" });
+    gateway.command("student", 2, "join", { id: "002", name: "b", token: "t2" });
+    gateway.command("teacher", 0, "check", { trigger: "manual" });
+    const check = domain.current().checks.at(-1);
+    gateway.command("student", 1, "checkAck", { id: "001", token: "t1", check: check.id });
+    check.until = Date.now() - 1;
+    domain.tick();
+    assert.equal(check.outcomes["001"], "missed");
+    assert.equal(check.outcomes["002"], "unknown");
+    const frozen = structuredClone(check.outcomes);
+    gateway.command("teacher", 0, "disconnect", { id: "001", token: domain.current().sessions["001"] });
+    gateway.command("teacher", 0, "disconnect", { id: "002", token: domain.current().sessions["002"] });
+    domain.tick();
+    assert.deepEqual(domain.current().checks.at(-1).outcomes, frozen);
+    const reloaded = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
+    assert.deepEqual(reloaded.current().checks.at(-1).outcomes, frozen);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("manual check crosses the local transport", { timeout: 15000 }, async () => {
   const { createClassroomAuthority } = await import("./integration/authority.mjs");
   const { startTeacherTransport } = await import("./integration/teacher-host.mjs");
