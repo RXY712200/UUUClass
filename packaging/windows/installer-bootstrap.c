@@ -12,6 +12,31 @@
  * retain the wizard, arguments, update protocol and exit code. No global edits. */
 static WCHAR workspace[MAX_PATH],payload[MAX_PATH];
 static DWORD failure;
+typedef struct {uint64_t bytes;char magic[8];} PayloadFooter;
+static BOOL payload_footer(HANDLE input,LONGLONG file_size,PayloadFooter *footer,LARGE_INTEGER *start){
+  IMAGE_DOS_HEADER dos;IMAGE_NT_HEADERS64 nt;DWORD got;LARGE_INTEGER pos;LONGLONG end=file_size;
+  pos.QuadPart=0;
+  if(!SetFilePointerEx(input,pos,NULL,FILE_BEGIN)||!ReadFile(input,&dos,sizeof(dos),&got,NULL)||got!=sizeof(dos)||dos.e_magic!=IMAGE_DOS_SIGNATURE||dos.e_lfanew<0)return FALSE;
+  pos.QuadPart=dos.e_lfanew;
+  if(pos.QuadPart>file_size-(LONGLONG)sizeof(nt)||!SetFilePointerEx(input,pos,NULL,FILE_BEGIN)||!ReadFile(input,&nt,sizeof(nt),&got,NULL)||got!=sizeof(nt)||nt.Signature!=IMAGE_NT_SIGNATURE||nt.OptionalHeader.Magic!=IMAGE_NT_OPTIONAL_HDR64_MAGIC)return FALSE;
+  /* Unlike other directories, SECURITY.VirtualAddress is an on-disk offset.
+   * Authenticode appends its aligned certificate table after our overlay. */
+  IMAGE_DATA_DIRECTORY cert=nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_SECURITY];
+  if(cert.VirtualAddress||cert.Size){
+    if(!cert.VirtualAddress||cert.Size<8||(cert.VirtualAddress&7)||(uint64_t)cert.VirtualAddress+cert.Size!=(uint64_t)file_size)return FALSE;
+    end=cert.VirtualAddress;
+  }
+  for(unsigned padding=0;padding<8;padding++){
+    pos.QuadPart=end-padding-sizeof(*footer);
+    if(pos.QuadPart<(LONGLONG)sizeof(nt))continue;
+    if(!SetFilePointerEx(input,pos,NULL,FILE_BEGIN)||!ReadFile(input,footer,sizeof(*footer),&got,NULL)||got!=sizeof(*footer))return FALSE;
+    if(!memcmp(footer->magic,"UUUNSIS1",8)&&footer->bytes>=4096&&footer->bytes<=512ULL*1024*1024&&footer->bytes<(uint64_t)pos.QuadPart){
+      start->QuadPart=pos.QuadPart-footer->bytes;return TRUE;
+    }
+    if(!cert.Size)break; // No arbitrary trailing overlay accepted on unsigned EXEs.
+  }
+  return FALSE;
+}
 static BOOL private_dir(void){
   HANDLE token;TOKEN_USER *user=NULL;DWORD n=0;LPWSTR sid=NULL;
   PSECURITY_DESCRIPTOR sd=NULL;SECURITY_ATTRIBUTES sa={sizeof(sa),NULL,FALSE};
@@ -61,7 +86,7 @@ static void cleanup(const WCHAR *dir){
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE prior,LPWSTR arguments,int show){
   WCHAR self[MAX_PATH],command[32768];HANDLE input=INVALID_HANDLE_VALUE,output=INVALID_HANDLE_VALUE;
-  LARGE_INTEGER size,offset;struct {uint64_t bytes;char magic[8];} footer;DWORD got,code=2;BYTE buffer[65536];
+  LARGE_INTEGER size,offset;PayloadFooter footer;DWORD got,code=2;BYTE buffer[65536];
   STARTUPINFOW startup={sizeof(startup)};PROCESS_INFORMATION child={0};
   SetDllDirectoryW(L"");
   if(!GetModuleFileNameW(NULL,self,MAX_PATH))goto error;
@@ -78,9 +103,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE prior,LPWSTR arguments,int show
   if(!private_dir())goto error;
   input=CreateFileW(self,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
   if(input==INVALID_HANDLE_VALUE||!GetFileSizeEx(input,&size))goto error;
-  offset.QuadPart=size.QuadPart-sizeof(footer);
-  if(offset.QuadPart<0||!SetFilePointerEx(input,offset,NULL,FILE_BEGIN)||!ReadFile(input,&footer,sizeof(footer),&got,NULL)||got!=sizeof(footer)||memcmp(footer.magic,"UUUNSIS1",8)||footer.bytes<4096||footer.bytes>512ULL*1024*1024||footer.bytes>(uint64_t)offset.QuadPart)goto error;
-  offset.QuadPart-=footer.bytes;if(!SetFilePointerEx(input,offset,NULL,FILE_BEGIN))goto error;
+  if(!payload_footer(input,size.QuadPart,&footer,&offset)||!SetFilePointerEx(input,offset,NULL,FILE_BEGIN))goto error;
   swprintf_s(payload,MAX_PATH,L"%ls\\setup.exe",workspace);
   output=CreateFileW(payload,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);if(output==INVALID_HANDLE_VALUE)goto error;
   while(footer.bytes){DWORD chunk=(DWORD)(footer.bytes>sizeof(buffer)?sizeof(buffer):footer.bytes),written;
