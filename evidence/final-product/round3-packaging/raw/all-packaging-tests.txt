@@ -1,0 +1,192 @@
+﻿===== all packaging/windows/*.test.cjs (in-process, includes atomgit-resolver + integration) =====
+----- atomgit-resolver.test.cjs
+✔ release naming and stable URLs are exact and role/version derived (0.7161ms)
+✔ redirects are followed only to the exact trusted hosts (1.6739ms)
+✔ download verifies size/hash, retries the stable endpoint, and bounds progress (3.3231ms)
+✔ stalled bodies and oversize streams are aborted within the deadline (154.0586ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 162.1128
+----- entry-fallback.test.cjs
+✔ entry loads the intact app once when startup update is cancelled (102.6967ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 105.48
+----- entry-update.test.cjs
+✔ a verified package installs automatically instead of entering the old app (296.1925ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 298.4568
+----- entry-window.test.cjs
+✔ the startup update window exists before the check and a clean result enters once (99.905ms)
+✔ a bounded failure notice enters the intact app and shows the update window (218.9676ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 322.0874
+----- entry.test.cjs
+✔ the packaged role cannot be overridden by conflicting argv or env (126.5758ms)
+✔ the default user data directory is role-scoped before bootstrap (120.2407ms)
+✔ an explicit --user-data-dir test override is preserved (118.8629ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 369.3756
+----- integration.test.cjs
+✔ real gate/actions/lifecycle produces a commit only at will-quit (203.454ms)
+✔ a refused prepareQuit cancels the helper and releases the reservation (124.4333ms)
+✔ a reservation whose underlying state is active refuses before handoff (44.9745ms)
+✔ a prevented quit cancels the real signed-chain attempt and removes the listener (112.065ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 488.9321
+----- pointer-mode.test.cjs
+✔ 0.0.0 and current pointers enter without a manifest (3.9414ms)
+✔ the pointer selects the stable signed manifest and installer (4.868ms)
+✔ a signed manifest with a non-contract installer URL never installs (1.1206ms)
+✔ untrusted manifests and pre-handoff refusal never install (2.3649ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15.5719
+----- staging-files.test.cjs
+✔ every module required by the packaged entry is staged and verified (2.7335ms)
+✔ the startup window assets ship with the installer (0.0949ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5.7056
+----- update-actions.test.cjs
+✔ the installed-app gate reaches and verifies a loopback feed (172.3592ms)
+✔ a failed metadata request is classified honestly in the gate result (2.3463ms)
+✔ no helper file is accidentally discovered as a test (0.5909ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 180.5782
+----- update-gate.test.cjs
+✔ semver is numeric and 1.10.0 is above 1.9.0 (0.6434ms)
+✔ equal and newer-local versions enter without downgrade (2.639ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (9.4562ms)
+✔ offline and malformed metadata show notice and enter (0.9006ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (1.5427ms)
+✔ first mirror failure falls back to second full package (1.2106ms)
+✔ mirror probes are bounded (0.637ms)
+✔ transfer deadline aborts a stalled mirror and fails open (57.5904ms)
+✔ manual check reports the current version explicitly (0.5243ms)
+✔ failed apply preserves intact app and enters (1.1643ms)
+✔ a package recorded as previously failed is not downloaded again (0.8998ms)
+✔ a newer version than the failed one is still downloaded and installed (1.9847ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 82.9378
+----- update-handoff.test.cjs
+✔ the handoff config keeps native paths, filtered arguments and attempt markers (0.8722ms)
+✔ a post-handoff failure records the package and relaunches the installed app (0.1884ms)
+✔ the helper script implements the bounded, shell-free, attempt-labeled protocol (0.1116ms)
+✔ an attempt commits its own private directory only (107.6152ms)
+✔ simultaneous attempts keep separate markers and cannot consume each other (109.8686ms)
+✔ a cancelled attempt cannot be recommitted and a retry is independent (239.3305ms)
+✔ pruning removes only abandoned old attempts and keeps committed ones (3.4304ms)
+✔ readiness waiting handles early exits and does not resolve after failure (56.1347ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 521.0553
+----- update-lifecycle.test.cjs
+✔ startup uses the controller without requiring classroom state (1.4741ms)
+✔ manual checks fail closed when classroom state is unknown or active (0.263ms)
+✔ manual checks run once when the product reports an idle classroom (0.172ms)
+✔ startup and manual share one in-flight attempt (1.0574ms)
+✔ the menu item delegates to the same manual controller (24.2377ms)
+✔ a failing check returns an honest error result (0.3507ms)
+✔ manual restart fails closed before any update work without a reservation (0.1913ms)
+✔ a reservation prepares shutdown, commits only on will-quit, and refuses otherwise (65.5467ms)
+✔ prevented quit, watchdog and failed commit return a cancelled outcome (149.8256ms)
+✔ early manual refusals display one notice and missing callbacks release (1.4541ms)
+ℹ tests 10
+ℹ suites 0
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 248.812
+----- update-window.test.cjs
+✔ the window is a hidden packaging-owned surface with an isolated preload (0.823ms)
+✔ download progress is forwarded as determinate and fallback states (0.5104ms)
+✔ the window cannot be closed while an update is still in flight (0.938ms)
+✔ the real quit sequence may close the window (0.1434ms)
+✔ the failure notice is bounded and closing it enters the current version (0.2346ms)
+✔ the enter action and the timeout both release the notice (22.4819ms)
+✔ a missing Electron BrowserWindow degrades to a headless bounded flow (15.1204ms)
+✔ the window document has no remote resource and the required states (0.6019ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 44.665
+----- version-pointer.test.cjs
+✔ the pointer grammar is exact and conservative (0.6575ms)
+✔ pointer fetch rejects redirects, wrong types, errors and oversize bodies (0.9586ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5.2546
+===== TOTAL pass=64 fail=0 =====
