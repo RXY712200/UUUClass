@@ -23,3 +23,17 @@
 - Actual ledger: `/opt/uuuclass/private/runtime/usage.sqlite`.
 - Controller config still requires approved session `seconds`, explicit
   approvals/`allowLive`; host endpoint/route/TLS/frpc are prepared. No RTC.
+## Monthly rollover completion
+
+- `UsageLedger._liability` now scopes provider seconds to the current provider
+  month; old month usage cannot consume the new month allowance.
+- `server_agent.py` passes the current UTC month to the S5 controller; startup
+  `start-server.sh` refreshes usage before accepting traffic.
+- `sync-usage.mjs`/`s5_usage_sync.py` use the same month period. VPS run after
+  deployment applied 3 observed apps to the current month and a repeat run was
+  idempotent (`applied: 0`).
+- Systemd service/timer templates prepared for ordinary 3×/day refresh (not
+  enabled/started by this assignment).
+- Python formal/S5/C6 regression: 44 tests, 42 pass, 2 platform skips.
+- Formal controllerConfig remains intentionally ungenerated until approved
+  session seconds and all approvals/allowLive are supplied.
