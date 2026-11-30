@@ -3387,3 +3387,24 @@ English implementation contract, for the existing D2 owner only:
 **带宽控制的取舍：** 首版继续允许授课/视频正在播放时下发图片（这是图片独立于视频的重要产品功能）；出现真实 VPS 带宽/CPU 突增或播放明显卡顿时，优先在**现有业务 `getMaterial` 处理链路**添加极小、可有界的**并行下载上限初始5、必要时最多10**，现有授权/数据完整性/课堂交卷优先级不得改变，保留重试；限制同时发送人数只是**平滑峰值**，不会降低全班每张图总传输量和按 GB 出向计费成本。只有真实测试证明视频无法与图片并行时，才把教师 UI 的“建议先暂停广播再发送”作为可选提示/手工操作，**不做永久禁止发送或自动不受控停播**。现有单图限制已经约束成本，必要时可等有真实数据再调整默认压缩尺寸或另建 VPS 缓存，此刻不增加复杂度。
 
 **对 D2 已派 §254 任务的接口约束/实施指令：** 继续此前 PR #33 的同一项完整交付：图片输入/下载微修复、图片实际存储/打开、练习提交/批阅/关课、§253 教师复制加入文本与学生默认粘贴加入。**不迁移图片到媒体 RTC/AppId，不实现新的 VPS 文件服务器、分批推送器或缓存分发层，不强制暂停/禁止屏幕广播时传图。** 继续使用已有业务 frp/TLS 预期路径；当前主机本机 relay 测试仅能证实功能代码，真实 VPS 只在合法授权已部署条件下实测，无法满足的列外部 BLOCKED。仅在真实 VPS 规模证据表明确实有带宽高峰才另行考虑 5/10 并行限制。避免 D2 因开放式“大刀阔斧更改 vs 修 bug”自己作架构判断，以上决定由协调者已经给出。无新增付费使用、擅自发布/合并、弱化正式沙箱或挤占真实 RTC 验收。
+
+## 256. 第一版软件自动更新为必验收主功能：Quiveld 指针 + AtomGit 完整 NSIS 安装包 + 原地升级/重启（2026-11-30）
+
+**所有者明确新优先级：** UUUCLASS 首个可交给所有者实测的 Windows 正式候选**必须能在启动时自动检测新版、下载完整安装包，下载并校验成功后直接安装升级并自动重启**；不能只模拟检测/下载或报告源码已实现，亦不能因真 RTC 或不重要的角落情形拖延一次真实更新验收。所有者已经自行设置 `https://quiveld.com/assets/updates/uuuclass/version.txt` 的版本号文字，并提前在 AtomGit 发布过测试附件；**此为所有者部署声明，不等于目前已证实公网接口符合最终客户端签名分发契约。** 不擅自改站点版本指针、不覆盖他此前放置的测试包、不泄露或创建实际生产签名私钥、不对外推送正式更新，除非所有者另授权发布。
+
+**源码独立核验事实（D2 PR #33 HEAD `668b8f5eb5b7390f55b646373a78c63f99674c57`、D3 PR #41 HEAD `6d92d2aee30a56b7c56899f9c09b24fa967f14e4`）：**
+- `packaging/windows/stage-app.cjs` 已把 `entry.cjs`、update lifecycle/gate/handoff/window 等打入两个角色安装包；`entry.cjs` 在教师/学生 UI 创建之前启动更新窗口并调用 `checkStartup()`。更新检测模块 `version-pointer.cjs` 检查固定 QUIVELD 端点内容，仅接受 HTTP 200、无重定向、UTF-8 text/plain; charset=utf-8、标准三段版本号（`0.0.0`=不发布）、短正文；注意实际服务器 MIME 不合规会导致客户端安全进入旧版而**不会自动更新**，需要 GET 实测才能确认。
+- `atomgit-resolver.cjs` 采用 `https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/v{version}/attach_files/{filename}/download` 稳定附件地址；两个角色每版本各需一个 `.manifest.json` 和一个 `.exe`（共 4 个），manifest 为内含 Ed25519 签名的版本/角色/架构/installer URL/大小/SHA512 元数据封套；构建时需嵌入与 manifest 私钥匹配的 Ed25519 **公钥** `UUUCLASS_UPDATE_PUBLIC_KEY`。没有这个有效公钥、清单或签名，即使 AtomGit 已上传测试 EXE，客户端也会拒绝升级；不能删签名检查让测试包通过。
+- `update-gate.cjs` 在发现高版本后验证签名/角色/版本/哈希，真正流式下载安装包，校验成功才交给 `update-handoff.cjs`；`update-lifecycle.cjs` 用 Electron 正常 quit/PowerShell helper 在旧进程完全退出后执行现有标准 NSIS 静默 **原地安装**（`/S --updated /D=<原安装目录>`），检查目标 `resources/version.txt`，并重启同一角色的 app。产品数据在独立的 `%APPDATA%\uuuclass-teacher/student`，`electron-builder.yml` `deleteAppDataOnUninstall:false`，预计升级保留课堂记录/服务器设置；无须用户自行卸载重装，但**实际原地覆盖、快捷方式、启动、课堂数据保留尚未在已安装候选上完成实测**。
+- D3 报告 `evidence/final-product/round3-packaging/REPORT.md` 为 57/57 updater unit tests、Windows PowerShell helper failure-path 实测；**未证明真实 NSIS 安装、更新版本 1→2、真实重启和运行后持久数据保留**。PR #41 在同一 Windows 主机标准 sandbox Electron 运行报 0x80000003 pre-JS，不能把 `--no-sandbox` 成功冒充正常发行；PR33 新提交时常规 CI 仍在执行，PR41 已有 workflow failure/cancelled，不能称所有门禁 PASS。D2 `668b8f5` 的同机实际课堂测试可接受为**普通业务局部可用**，但剪贴板 `copied:false`、真实 VPS/跨设备/RTC 未 PASS，不能声称 D3 更新已通过。
+- 本轮尝试从公共网络直接读取 Quiveld/AtomGit 网站失败，**没有 HTTP 响应证据**可确认其现有在线部署内容、Content-Type、访问地区限制、AtomGit 实际附件和签名契约；不能覆盖所有者的已部署事实，也不能凭猜测说公开通道已经联调。
+
+**下一次 D3/Codex 统一阶段级实施与验收（首版安装更新优先；不拆微任务、不开发替代更新器）：**
+1. 只读检测现有 Quiveld TXT 与 AtomGit Release/test attachments（含准确 HTTP 状态、MIME、正文版本、匿名下载、重定向、文件名称、manifest 结构、实际哈希；失败如实报告）。生产部署不修改，不从日志泄露证书/Key；用户现有**测试包不等于最终可更新包**，签名私钥由所有者控制。
+2. 对**已固定 D2 HEAD `668b8f5` 和现有 D3 PR #41 打包代码**形成独立可审查的统一 Windows 教师/学生候选来源。允许在 D3 独立 draft 集成分支吸收已固定 D2 源变更，但**不合并到 main、不改变 PR33 原分支、不触及所有者现有真实安装或课堂记录**；发现冲突时最小化修已有源码/打包配置，禁止构造新的 Electron 包装器、全局禁沙箱、并行安装器或无限时序测试。
+3. 用一次性隔离版本对（如私有 `0.9.0`→`0.9.1`，不得公开标 Stable）+ 本地**真实签名**的可复现 feed，在经授权的正常 Windows 11 环境下实际构建两角色标准 NSIS 完整安装包、分别安装 v1、种入模拟但真实磁盘上的课堂/学生标记，在启动时自动触发 v2 检查/下载/验证、**关闭旧 app→PowerShell helper→静默原地安装→重启 v2**，检查 teacher/student 双角色不串、原安装目录、`%APPDATA%` 数据持续存在及正常桌面可运行。用现有独立更新测试工具和标准 Electron/electron-builder；能减少重新运行的无关旧测试即减少。至少一次“损坏包拒绝安装且旧版可进入”的重点安全检查，不扩展故障组合矩阵。
+4. 若测试主机依然在官方标准 Electron 未执行 JS 前因 sandbox 崩溃，勿在核心路径禁用 sandbox 或发明安装包 hack；可尝试**另一台合法授权的普通 Windows 11 机器/隔离 VM**完成一次安装更新联测；如果客观无法获得该环境，冻结清晰的 EXTERNAL BLOCKED 状态与可在 owner 正常机直接执行的一条准确测试操作，而不是继续空转。不能因为缺 RTC 把全量更新首验推后。
+5. 验收 Quiveld↔AtomGit 对接可先用**只读生产 endpoints**检查，不要把私有临时包/版本号发布到所有者当前公开通道；需要证明真实 CDN 通道的下载可达性时，对现有已公开测试附件进行只读匿名获取并独立计算大小/Hash，实际客户端的高版本升级首先用隔离签名的测试源；若最终正式 manifest/key 还没发布，明确标注“在线发布配套待所有者授权”。
+6. 完成后将源码/交付物证据放入现有 D3 evidence，交付精确 SHA、实际两个角色 installer 文件名+大小+哈希、触发前后版本、原地路径/数据证据、Windows 运行截图或日志、每项 PASS/FAIL/EXTERNAL BLOCKED 与必须由 owner 补充的确切操作。保持 draft PR，无任何真实发布、公开 pointer 推进、意外付费或授权外的系统安装。
+
+**优先级/职责：** D2 §254/§255 已达到业务同机课堂闭环时，将下一轮重点转到独立 D3/Codex 的**正常 Windows 安装 + 自动更新 + 候选交付**，再处理 RTC 真实平台与多机课堂；保留简约可用产品理念。出厂更新遵循用户“下载且校验完整即自动安装”的要求，在程序启动之前安装；课堂进行时手动更新不强杀正在授课的用户/未保存文件。全量 NSIS 原地升级而非卸载应用数据。最终 Stable/公开发布依旧需独立 owner 授权。
