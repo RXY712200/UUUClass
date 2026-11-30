@@ -5,7 +5,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>UUUClass.Native</AssemblyName>
+    <AssemblyName>UUUClass.Native</AssemblyName><ApplicationIcon>app.ico</ApplicationIcon>
     <RootNamespace>UUUClass.Native</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>

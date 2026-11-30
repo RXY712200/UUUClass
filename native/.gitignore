@@ -2,3 +2,6 @@
 dist/
 bin/
 obj/
+core/node.exe
+core/node_modules/
+.testdata-core/

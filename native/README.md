@@ -1,35 +1,33 @@
-﻿# Native Windows client migration (early Preview)
+﻿# Native Windows client migration (early Preview, in progress)
 
-Branch `integration/native-windows-client`, created from PR #42 baseline
-`662991e2936cb4585a90e464f2ae5a39db7f39b3` per roadmap §266.
+Branch `integration/native-windows-client` from PR #42 baseline `662991e`.
 
-## Implemented in this increment
+## Implemented
 
-- Official toolchain installed locally: .NET SDK 10.0.404 (`D:\dotnet10`), WiX 5.0.2 (`D:\dotnet10\tools`),
-  official Node LTS v22.23.5 (`D:\node-lts`) for the upcoming headless core bundling.
-- `native/UUUClass.Native`: WPF `net10.0-windows` application, self-contained `win-x64`
-  single-file publish (~140 MB exe), native main menu, native toolbar, native About dialog,
-  native clipboard action, role argument (`teacher`/`student`), and a WebView2 preview area
-  isolated via `SetVirtualHostNameToFolderMapping` (`uuuclass.local` -> `web/`).
-- Launch verified on this host: window title `UUU课堂 · 原生教师端`, process stays alive,
-  WebView2 child processes spawn. This is the first client that starts normally on this
-  machine without sandbox workarounds.
-- WiX 5 per-machine MSI sources for both roles with separate ProductName/UpgradeCode,
-  ProgramFiles64Folder install, Start-menu shortcut with role argument, MajorUpgrade.
+- WPF `net10.0-windows` self-contained app (native menu, toolbar, About dialog, clipboard,
+  role argument) + isolated WebView2 preview host; window launches and stays alive on this host.
+- Owner sketch converted to multi-size `app.ico` and applied as EXE icon.
+- WiX 5 per-machine MSI for teacher/student, separate product identities, Start-menu shortcut,
+  MajorUpgrade.
+- Headless classroom core extracted (`native/core`): existing `domain.cjs`/`gateway.cjs`
+  (plus `css-policy.cjs`, `preview.js`, bundled `parse5`/`entities`) behind a framed stdio
+  protocol. Verified by piped requests: create classroom, set duration, attendance
+  (authoritative `until`), state, end; `classroom.json` persisted. Roster text format needs
+  `ID Name` lines (the `ID,Name` fixture is rejected by the existing validator).
+- Bundled official Node LTS v22.23.5 staged at `native/core/node.exe` (untracked; packaging input).
 
-## Built artifacts
+## Current MSI artifacts (with icon)
 
-| Role | Path | Bytes | SHA-256 |
-|---|---|---|---|
-| teacher | `native/dist/UUUCLASS-Native-teacher-x64.msi` | 51,048,448 | `2e77d349790e3e259377b66bf5642e2fb5507107bd9d8c7f498932e040c23fcd` |
-| student | `native/dist/UUUCLASS-Native-student-x64.msi` | 51,048,448 | `613700b2afd96e90b3e7c504e6299260365f23b7b78f0fe1aeea0225d226ebe4` |
+- `native/dist/UUUCLASS-Native-teacher-x64.msi` — 51,097,600 B — sha256
+  `f7bc48a8f9d9551b4bf5cc7ecdb48be5973d3a59d0bcd21c64c1a0f617f6ff6c`
+- `native/dist/UUUCLASS-Native-student-x64.msi` — 51,097,600 B — sha256
+  `dacd743a0387e999f476b2bd3e79de9c4386584adf752a0ef5257bd59b1171bb`
 
-## Known state / continuation
+## Exact continuation point
 
-- MSI install self-test returned 1603 in this non-elevated session (per-machine Program Files
-  requires UAC); the MSI was not verified installed here. Needs an elevated normal-user
-  install and Program Files path verification.
-- WebView2 preview currently renders a migration placeholder page; the existing classroom
-  authority/transport has not yet been bundled as the headless Node core, and the full parity
-  matrix (all menus/operations/shortcuts/media/maintenance/update) is not implemented yet.
-- Not parity-complete, not Stable. No Electron runtime in the new app.
+1. Wire WPF to the core (spawn `core/node.exe core/main.cjs --data <userData> --role <role>`,
+   frame requests, bind state to native controls; add the roster/exercise/editor panels and
+   all remaining operations from the parity inventory).
+2. Include `core` + Node in MSI components; add WebView2/VC++ prerequisite bootstrap per §267.
+3. Verify elevated MSI install/launch/shortcuts; produce old-vs-new screenshot parity evidence;
+   continue parity matrix (media, maintenance, update, statistics/ZIP).
