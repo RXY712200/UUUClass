@@ -74,21 +74,28 @@ SHA-256/size, distribution mode) and `RTC-RUNTIME-NOTICE.txt`.
   SHA-256/size, notice + source closure, exclusions) and the cross-check against
   D2's `modules/server-media/runtime-assets.json` when that donor file is present.
 
-## Media claim
+## Readiness claims
 
-Claims are derived from the payload and the build mode, never asserted:
+Generic software and the operational runtime are separate scopes; claims are
+derived from the payload and build mode, never asserted:
 
-- `local-encode-decode` — owned codecs + presenter/capturer only (candidate build).
-- `complete-rtc-operator` — private operator pack with a recorded entitlement.
-- `complete-rtc` — public build with a recorded public approval.
-- A `candidate` build is not complete RTC readiness, and a public final build
-  without the receiver/DLLs or without approval is rejected by the gate.
+- `local-encode-decode` — owned codecs + presenter/capturer. This is the complete
+  **generic** software claim: a public final build passes with this payload and
+  does **not** require vendor RTC or public SDK redistribution approval.
+- `complete-rtc-operator` — private operator pack with a matching recorded
+  entitlement (operational runtime).
+- `complete-rtc` — only if a later explicit owner decision bundles the vendor
+  binaries under a recorded `public-approved` agreement; it is optional and not a
+  release gate.
+- The generic installer alone is never labelled ready for real RTC: RTC receive
+  needs the separate operator-provisioned runtime. A `candidate` build can never
+  be marked final.
 
 ## Remaining external gates
 
-1. Written vendor permission for public RTC runtime distribution (or the agreed
-   private-operator deployment for the owner's own machines); the prepared
-   inquiry is in `runtime-notices/RIGHTS-RTC.md` and has not been sent.
+1. The operator's own Volcengine agreement and provider entitlement for the
+   private runtime pack (conditional, not a generic-release gate). Written
+   permission is needed only if a later owner decision chooses public bundling.
 2. Project-wide licence/EULA decision and codec patent review.
 3. Authenticode/code-signing decision and the production update trust key.
 4. Final teacher/student x64 build from the coordinator's unified fixed head,

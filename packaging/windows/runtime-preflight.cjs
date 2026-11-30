@@ -59,8 +59,8 @@ function isVendorRuntimePath(relative, layout) {
 }
 
 // A recorded approval/entitlement is the only thing that unlocks vendor assets.
-// v2 records distinguish the two lawful scopes; the v1 key is accepted as a
-// public approval for compatibility.
+// The record must name the actual agreement/scope it relies on: a bare flag is
+// refused. Optional vendor runtime only — never a public-release requirement.
 function readApproval(dir = __dirname, layout = loadLayout(dir)) {
   const file = path.join(dir, layout.approval.record);
   let value;
@@ -71,28 +71,31 @@ function readApproval(dir = __dirname, layout = loadLayout(dir)) {
   }
   if (!value || typeof value !== "object") return null;
   const rtc = value.volcengineRtc;
-  if (rtc && typeof rtc === "object") {
-    const mode = rtc.mode === "public-approved" || rtc.mode === "operator-private" ? rtc.mode : "";
-    if (!mode || typeof rtc.approvedBy !== "string" || !rtc.approvedBy) return null;
-    return {
-      mode,
-      operator: typeof rtc.operator === "string" ? rtc.operator : "",
-      agreementReference: typeof rtc.agreementReference === "string" ? rtc.agreementReference : "",
-      scope: typeof rtc.scope === "string" ? rtc.scope : "",
-      approvedBy: rtc.approvedBy,
-      at: typeof rtc.at === "string" ? rtc.at : "",
-    };
-  }
-  if (value.volcengineRtcRedistribution === "approved" && typeof value.approvedBy === "string" && value.approvedBy)
-    return {
-      mode: "public-approved",
-      operator: "",
-      agreementReference: "",
-      scope: "",
-      approvedBy: value.approvedBy,
-      at: typeof value.at === "string" ? value.at : "",
-    };
-  return null;
+  if (!rtc || typeof rtc !== "object") return null;
+  const mode = rtc.mode === "public-approved" || rtc.mode === "operator-private" ? rtc.mode : "";
+  const text = (field) => (typeof rtc[field] === "string" ? rtc[field].trim() : "");
+  const approvedBy = text("approvedBy");
+  const agreementReference = text("agreementReference");
+  const scope = text("scope");
+  const operator = text("operator");
+  if (!mode || !approvedBy || !agreementReference || !scope) return null;
+  if (mode === "operator-private" && !operator) return null;
+  return {
+    mode,
+    operator,
+    agreementReference,
+    scope,
+    approvedBy,
+    at: text("at"),
+  };
+}
+
+// stage-app writes a README-only placeholder when no runtime source is given;
+// that is an intentional "no payload" state, not a broken payload.
+function isPlaceholderPayload(dir) {
+  if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return false;
+  const entries = fs.readdirSync(dir);
+  return entries.length > 0 && entries.every((name) => name === "README.txt");
 }
 
 function checkLocalMedia(payloadDir, layout) {
@@ -198,51 +201,72 @@ function checkRtcRuntime(payloadDir, layout, { approval = null, mode = "candidat
   }
 
   const manifestPath = path.join(payloadDir, profile.manifest);
+  let manifest = null;
   if (!fs.existsSync(manifestPath)) {
     problems.push(profile.manifest + " missing");
   } else {
-    let manifest = null;
     try {
       manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     } catch {
       problems.push(profile.manifest + " is not valid JSON");
+      manifest = null;
     }
-    if (manifest) {
-      const listed = new Set();
-      for (const entry of manifest.files || []) {
-        listed.add(entry.path);
-        const file = path.join(payloadDir, entry.path);
-        if (!fs.existsSync(file)) {
-          problems.push("rtc manifest file missing: " + entry.path);
-          continue;
-        }
-        if (fs.statSync(file).size !== entry.bytes) {
-          problems.push("rtc size mismatch: " + entry.path);
-          continue;
-        }
-        if (sha256(file) !== entry.sha256) problems.push("rtc sha256 mismatch: " + entry.path);
+  }
+  if (manifest) {
+    const listed = new Set();
+    for (const entry of manifest.files || []) {
+      listed.add(entry.path);
+      const file = path.join(payloadDir, entry.path);
+      if (!fs.existsSync(file)) {
+        problems.push("rtc manifest file missing: " + entry.path);
+        continue;
       }
-      for (const relative of [receiverRelative, ...(profile.vendorRequired || [])])
-        if (!listed.has(relative)) problems.push("rtc manifest does not cover: " + relative);
-      if (manifest.distribution === "public" && !approval) problems.push("public RTC pack without approval");
+      if (fs.statSync(file).size !== entry.bytes) {
+        problems.push("rtc size mismatch: " + entry.path);
+        continue;
+      }
+      if (sha256(file) !== entry.sha256) problems.push("rtc sha256 mismatch: " + entry.path);
     }
+    for (const relative of [receiverRelative, ...(profile.vendorRequired || [])])
+      if (!listed.has(relative)) problems.push("rtc manifest does not cover: " + relative);
   }
 
+  // The record and the pack must describe the same distribution scope: a private
+  // pack cannot be presented as public by attaching an unrelated record.
+  let distribution = "none";
   if (!approval) {
     problems.push("vendor approval/entitlement record missing: " + layout.approval.record);
-  } else if (mode === "public") {
-    if (approval.mode !== "public-approved")
-      problems.push(
-        "public build requires a public-approved record, found " + approval.mode,
-      );
-  } else if (mode === "operator") {
-    if (!["operator-private", "public-approved"].includes(approval.mode))
-      problems.push("operator pack requires an operator-private record");
-    if (approval.mode === "operator-private" && (!approval.operator || !approval.agreementReference))
-      problems.push("operator-private record needs operator and agreementReference");
   } else {
-    problems.push("candidate build must not include vendor RTC runtime assets");
+    distribution = approval.mode === "public-approved" ? "public" : "operator-private";
+    if (manifest) {
+      if (manifest.approvalMode && manifest.approvalMode !== approval.mode)
+        problems.push(
+          "rtc pack approval mode mismatch: manifest " + manifest.approvalMode + " != record " + approval.mode,
+        );
+      if (manifest.distribution && manifest.distribution !== distribution)
+        problems.push(
+          "rtc pack distribution mismatch: manifest " + manifest.distribution + " != record " + distribution,
+        );
+      if (typeof manifest.operator === "string" && manifest.operator !== (approval.operator || ""))
+        problems.push("rtc pack operator does not match the record");
+      if (
+        typeof manifest.agreementReference === "string" &&
+        manifest.agreementReference !== approval.agreementReference
+      )
+        problems.push("rtc pack agreement reference does not match the record");
+    }
+    if (mode === "public" && approval.mode !== "public-approved")
+      problems.push("public build with vendor assets requires a public-approved record, found " + approval.mode);
+    if (mode === "candidate")
+      problems.push("candidate build must not include vendor RTC runtime assets");
+    if (mode === "operator" && !["operator-private", "public-approved"].includes(approval.mode))
+      problems.push("operator pack requires a recorded operator entitlement");
   }
+  const claim = problems.length
+    ? "none"
+    : distribution === "public"
+      ? "complete-rtc"
+      : "complete-rtc-operator";
 
   return {
     present: true,
@@ -250,7 +274,8 @@ function checkRtcRuntime(payloadDir, layout, { approval = null, mode = "candidat
     problems,
     warnings,
     receiver: receiverPe,
-    claim: problems.length ? "none" : "rtc-receive",
+    distribution,
+    claim,
   };
 }
 
@@ -266,12 +291,36 @@ function checkPayload(sourceDir, layout, { approval = null, mode = "candidate" }
     return {
       ok: false,
       present: false,
+      placeholder: false,
       problems: ["runtime payload directory missing"],
       warnings: [],
       media: { claim: "none", encodeDecode: false },
       rtc: { claim: "none", present: false },
+      genericReady: false,
+      operationalReady: false,
+      claim: "none",
       files: 0,
       bytes: 0,
+    };
+  }
+  // README-only placeholder written by stage-app when no runtime is staged: an
+  // intentional "no payload" state, not a defect.
+  if (isPlaceholderPayload(root)) {
+    return {
+      ok: true,
+      present: false,
+      placeholder: true,
+      root,
+      problems: [],
+      warnings: [],
+      media: { claim: "none", encodeDecode: false },
+      rtc: { claim: "none", present: false },
+      genericReady: false,
+      operationalReady: false,
+      claim: "none",
+      files: 0,
+      bytes: 0,
+      approval: null,
     };
   }
   const local = checkLocalMedia(root, layout);
@@ -284,20 +333,67 @@ function checkPayload(sourceDir, layout, { approval = null, mode = "candidate" }
   }
   const files = walk(root);
   const bytes = files.reduce((total, relative) => total + fs.statSync(path.join(root, relative)).size, 0);
-  const claim = local.present && rtc.present && !problems.length ? "complete-rtc" : local.present ? "local-encode-decode" : "none";
+  // Claims stay distinct: generic software with lawful local media vs a private
+  // operational runtime vs a publicly approved bundle.
+  const claim = problems.length
+    ? "none"
+    : rtc.present
+      ? rtc.claim
+      : local.present
+        ? "local-encode-decode"
+        : "none";
   return {
     ok: problems.length === 0,
     present: local.present || rtc.present,
+    placeholder: false,
     root,
     problems,
     warnings,
     media: { claim: local.present ? "local-encode-decode" : "none", encodeDecode: local.present },
-    rtc: { claim: rtc.claim, present: rtc.present, receiver: rtc.receiver },
+    rtc: {
+      claim: rtc.claim,
+      present: rtc.present,
+      receiver: rtc.receiver,
+      distribution: rtc.distribution || "none",
+    },
+    genericReady: local.present && problems.length === 0,
+    operationalReady: local.present && rtc.present && problems.length === 0,
     claim,
     files: files.length,
     bytes,
-    approval: approval ? { mode: approval.mode } : null,
+    approval: approval ? { mode: approval.mode, distribution: rtc.distribution || "none" } : null,
   };
+}
+
+// Generic final software must document the operator provision/discovery contract
+// instead of pretending the vendor runtime is bundled.
+function checkDiscoveryContract(appDir, layout) {
+  const problems = [];
+  if (!fs.existsSync(appDir)) return { problems: [], warnings: [] };
+  const noticePath = path.join(appDir, "MEDIA-RUNTIME.txt");
+  if (!fs.existsSync(noticePath)) {
+    problems.push("MEDIA-RUNTIME.txt missing from the staged app");
+  } else {
+    const text = fs.readFileSync(noticePath, "utf8");
+    if (!text.includes(layout.resourcesRelative))
+      problems.push("MEDIA-RUNTIME.txt does not document " + layout.resourcesRelative);
+    if (!/RTC|operator/i.test(text))
+      problems.push("MEDIA-RUNTIME.txt does not document the operator RTC provision path");
+  }
+  const productModule = path.join(appDir, layout.discovery.productModule);
+  if (!fs.existsSync(productModule))
+    problems.push("product runtime adapter is not staged: " + layout.discovery.productModule);
+  else if (!readFileSyncSafe(productModule).includes(layout.installedRoot))
+    problems.push("product runtime adapter does not reference " + layout.installedRoot);
+  return { problems, warnings: [] };
+}
+
+function readFileSyncSafe(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
 }
 
 function scanRequires(appDir, entryFiles) {
@@ -508,7 +604,19 @@ function run(argv) {
     add(checked);
   }
 
-  const staged = checkPayload(runtimeDir, layout, { approval, mode });
+  // A missing staged payload directory simply means "no payload staged"; the
+  // final/operator gates below decide whether that is acceptable.
+  const staged = fs.existsSync(runtimeDir)
+    ? checkPayload(runtimeDir, layout, { approval, mode })
+    : {
+        present: false,
+        placeholder: false,
+        problems: [],
+        warnings: [],
+        media: { claim: "none", encodeDecode: false },
+        rtc: { claim: "none", present: false },
+        claim: "none",
+      };
   report.stagedRuntime = {
     root: runtimeDir,
     present: staged.present,
@@ -536,36 +644,41 @@ function run(argv) {
   report.frp = frp.present ? { file: frp.file, version: frp.version, sha256: frp.sha256, machine: frp.pe, license: frp.license } : null;
   add(frp);
 
+  // Final-gate semantics (owner §§215–216): a public final build is the generic
+  // software product and must NOT require vendor RTC bundling or approval; a
+  // private operator build is the operational runtime and does require it.
   if (mode === "candidate" && args.final)
     report.problems.push("candidate build cannot be a final complete product");
   if (args.final && mode === "public") {
-    if (!report.rtc.present)
-      report.problems.push(
-        "final public build requires the complete RTC runtime (receiver + vendor DLLs)",
-      );
-    else if (!approval || approval.mode !== "public-approved")
-      report.problems.push("final public build requires a public-approved vendor record");
     if (!report.media.encodeDecode)
-      report.problems.push("final public build requires the local media profile");
+      report.problems.push(
+        "final public build requires the lawful local media payload (" + layout.sourceEnv + ")",
+      );
+    const discovery = checkDiscoveryContract(appDir, layout);
+    report.problems.push(...discovery.problems);
   }
   if (args.final && mode === "operator") {
     if (!report.rtc.present)
-      report.problems.push("operator pack requires the complete RTC runtime");
-    if (!approval || !["operator-private", "public-approved"].includes(approval.mode))
-      report.problems.push("operator pack requires a recorded operator entitlement");
+      report.problems.push("operator pack requires the complete RTC runtime (receiver + vendor DLLs)");
+    if (!approval)
+      report.problems.push("operator pack requires a recorded operator entitlement (" + layout.approval.record + ")");
+    const discovery = checkDiscoveryContract(appDir, layout);
+    report.problems.push(...discovery.problems);
   }
   if (!args.final && mode === "candidate" && report.rtc.present)
     report.problems.push("candidate build must not contain vendor RTC runtime assets");
 
-  report.claim = report.problems.length
-    ? "none"
-    : report.rtc.present
-      ? approval && approval.mode === "public-approved" && mode === "public"
-        ? "complete-rtc"
-        : "complete-rtc-operator"
-      : report.media.encodeDecode
-        ? "local-encode-decode"
-        : "none";
+  report.generic = {
+    ready: report.media.encodeDecode && report.problems.length === 0,
+    media: report.media.claim,
+    vendorBundled: Boolean(report.rtc.present),
+  };
+  report.operational = {
+    ready: Boolean(report.rtc.present) && report.problems.length === 0,
+    rtc: report.rtc.claim,
+    distribution: report.rtc.distribution || "none",
+  };
+  report.claim = report.problems.length ? "none" : report.rtc.present ? report.rtc.claim : report.media.encodeDecode ? "local-encode-decode" : "none";
   report.ok = report.problems.length === 0;
   return report;
 }
@@ -580,6 +693,8 @@ function printReport(report, { json = false } = {}) {
   console.log("  approval record  : " + (report.approval ? report.approval.mode : "none"));
   console.log("  media claim      : " + report.media.claim);
   console.log("  rtc claim        : " + report.rtc.claim + (report.rtc.present ? " (payload present)" : ""));
+  console.log("  generic ready    : " + (report.generic ? report.generic.ready : false));
+  console.log("  operational ready: " + (report.operational ? report.operational.ready : false));
   console.log("  overall claim    : " + report.claim);
   for (const warning of report.warnings) console.log("  warning: " + warning);
   for (const problem of report.problems) console.log("  problem: " + problem);
@@ -605,6 +720,7 @@ module.exports = {
   loadLayout,
   loadContract,
   readApproval,
+  isPlaceholderPayload,
   excludedName,
   isVendorRuntimePath,
   walk,
@@ -612,6 +728,7 @@ module.exports = {
   checkLocalMedia,
   checkRtcRuntime,
   checkPayload,
+  checkDiscoveryContract,
   checkStagedApp,
   checkContract,
   checkServerRuntimeContract,

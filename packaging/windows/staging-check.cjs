@@ -10,6 +10,7 @@ const {
   scanRequires,
   checkContract,
   checkPayload,
+  checkDiscoveryContract,
   excludedName,
   isVendorRuntimePath,
 } = require("./runtime-preflight.cjs");
@@ -130,33 +131,33 @@ for (const item of closure.missing)
 const contract = checkContract(repoRoot, app, loadContract(), { final });
 problems.push(...contract.problems);
 
-// Native media payload: candidate builds must stay LGPL-only; a public final
-// build needs a public-approved vendor record; an operator build needs the
-// operator entitlement and the complete RTC runtime.
-const payload = checkPayload(
-  path.join(__dirname, layout.stagedDir),
-  layout,
-  { approval, mode: mode === "candidate" ? "candidate" : mode },
-);
+// Native media payload. A README-only placeholder (no runtime source staged) is
+// an intentional development state and must not fail ordinary staging. A public
+// final build is the generic software product: it needs the lawful local media
+// payload, not vendor RTC. An operator build is the operational runtime: it
+// needs the complete RTC pack under a matching recorded entitlement.
+const payloadDir = path.join(__dirname, layout.stagedDir);
+const payload = fs.existsSync(payloadDir)
+  ? checkPayload(payloadDir, layout, { approval, mode })
+  : {
+      present: false,
+      problems: [],
+      media: { claim: "none" },
+      rtc: { claim: "none" },
+    };
 problems.push(...(payload.problems || []));
 const mediaStaged = payload.present && payload.media.encodeDecode;
 const rtcStaged = payload.present && payload.rtc.present;
 if (mode === "operator" && !rtcStaged)
   problems.push("operator build requires the complete RTC runtime payload");
-if (final && mode === "public") {
-  if (!mediaStaged) problems.push("final public build requires the local media payload");
-  if (!rtcStaged) problems.push("final public build requires the complete RTC runtime");
-  if (!approval || approval.mode !== "public-approved")
-    problems.push("final public build requires a public-approved vendor record");
-}
-if (final && mode === "candidate")
-  problems.push("candidate build cannot be marked final");
+if (final && mode === "public" && !mediaStaged)
+  problems.push("final public build requires the lawful local media payload");
+if (final && mode === "candidate") problems.push("candidate build cannot be marked final");
+if (final) problems.push(...checkDiscoveryContract(app, layout).problems);
 const claim = problems.length
   ? "none"
   : rtcStaged
-    ? mode === "public" && approval && approval.mode === "public-approved"
-      ? "complete-rtc"
-      : "complete-rtc-operator"
+    ? payload.rtc.claim
     : mediaStaged
       ? "local-encode-decode"
       : "none";
@@ -181,5 +182,7 @@ console.log(
     },
     media: { staged: mediaStaged, claim: payload.media.claim },
     rtc: { staged: rtcStaged, claim: payload.rtc.claim, approval: approval ? approval.mode : null },
+    generic: { ready: mediaStaged && !problems.length, media: payload.media.claim },
+    operational: { ready: rtcStaged && !problems.length, rtc: payload.rtc.claim },
   }),
 );

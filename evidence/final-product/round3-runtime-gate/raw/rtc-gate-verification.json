@@ -1,5 +1,5 @@
 ﻿{
-  "schema": "uuuclass.windows-rtc-runtime-gate-verification/1",
+  "schema": "uuuclass.windows-rtc-runtime-gate-verification/2",
   "repo": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-d3f",
   "assets": {
     "sdkBin": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Windows_3.60.107.2100_x64\\VolcEngineRTC_Windows_3.60.107.2100\\VolcEngineRTC\\bin\\x64",
@@ -11,62 +11,62 @@
     {
       "name": "real receiver and SDK DLL are x64 and SDK-linked",
       "ok": true,
-      "detail": "2 imports, 1 delay-load: volcenginertc.dll"
+      "detail": "imports bcrypt.dll,kernel32.dll / delay volcenginertc.dll"
     },
     {
-      "name": "candidate payload claims local-encode-decode only",
+      "name": "generic payload claims local-encode-decode only",
       "ok": true,
-      "detail": "local-encode-decode, 23 files, 27139870 bytes"
+      "detail": "local-encode-decode, 23 files"
     },
     {
-      "name": "missing payload directory is rejected",
+      "name": "README-only placeholder payload does not fail staging",
       "ok": true,
-      "detail": "rejected"
+      "detail": "ok, present=false, no errors"
     },
     {
       "name": "operator pack builds from the operator SDK and the real receiver",
       "ok": true,
-      "detail": "13 files recorded, operator-private"
+      "detail": "13 RTC files + base payload, operator-private"
     },
     {
-      "name": "operator pack passes operator gate, fails public gate",
+      "name": "operator pack matches its record and rejects an unrelated public record",
       "ok": true,
-      "detail": "operator ok / public refused"
+      "detail": "identity enforced (mode, distribution, agreement)"
     },
     {
-      "name": "operator pack is refused in candidate mode",
-      "ok": true,
-      "detail": "refused"
-    },
-    {
-      "name": "public-approved record unlocks the public gate",
-      "ok": true,
-      "detail": "complete-rtc with recorded public approval"
-    },
-    {
-      "name": "incomplete pack is rejected",
-      "ok": true,
-      "detail": "missing pthreadVC2.dll detected"
-    },
-    {
-      "name": "tampered vendor DLL is rejected by hash",
-      "ok": true,
-      "detail": "hash mismatch detected"
-    },
-    {
-      "name": "receiver without the vendor import is refused",
+      "name": "vendor pack is refused in candidate and unapproved public modes",
       "ok": true,
       "detail": "refused"
     },
     {
-      "name": "missing approval record blocks the pack",
+      "name": "incomplete and tampered packs are rejected",
+      "ok": true,
+      "detail": "missing DLL and hash mismatch detected"
+    },
+    {
+      "name": "wrong helper, missing record and flag-only record are refused",
       "ok": true,
       "detail": "refused"
     },
     {
-      "name": "preflight CLI honours mode and the record file",
+      "name": "generic public final build passes without vendor RTC",
       "ok": true,
-      "detail": "operator exit 0 (complete-rtc-operator), public final exit 1"
+      "detail": "final generic ok, claim local-encode-decode, no vendor assets"
+    },
+    {
+      "name": "operator final build requires the complete RTC runtime",
+      "ok": true,
+      "detail": "refused"
+    },
+    {
+      "name": "final generic build refuses missing media payload and missing module",
+      "ok": true,
+      "detail": "missing media and missing module refused"
+    },
+    {
+      "name": "operator final passes with the pack and a matching record",
+      "ok": true,
+      "detail": "operational ready, claim complete-rtc-operator"
     },
     {
       "name": "operator frpc is validated with its Apache-2.0 licence",

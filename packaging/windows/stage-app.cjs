@@ -79,12 +79,12 @@ if (runtimeSource) {
       report.claim +
       ". " +
       (report.rtc.present
-        ? "Vendor RTC runtime included under " +
-          (approval ? approval.mode : "missing") +
-          " record; distribution mode " +
-          mode +
-          "."
-        : "RTC receiver and vendor SDK are not included.") +
+        ? "Vendor RTC runtime included for a recorded distribution scope (" +
+          (approval && approval.mode === "public-approved"
+            ? "approved public bundle"
+            : "private operator deployment") +
+          "); this build is an operational runtime package."
+        : "RTC receiver and vendor SDK are not included. Generic teaching and local screen mode work without them; RTC receive requires an operator-provisioned runtime at resources/media-runtime, documented in packaging/windows/RUNTIME.md.") +
       " Notices and corresponding FFmpeg source are inside resources/media-runtime/{notices,source} when present.\n",
   );
   fs.writeFileSync(

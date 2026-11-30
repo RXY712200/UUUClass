@@ -37,11 +37,22 @@
   "rtc": {
     "claim": "none",
     "present": false,
-    "receiver": null
+    "receiver": null,
+    "distribution": "none"
   },
   "claim": "local-encode-decode",
   "problems": [],
   "warnings": [],
+  "generic": {
+    "ready": true,
+    "media": "local-encode-decode",
+    "vendorBundled": false
+  },
+  "operational": {
+    "ready": false,
+    "rtc": "none",
+    "distribution": "none"
+  },
   "ok": true
 }
 

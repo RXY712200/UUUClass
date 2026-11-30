@@ -1,136 +1,108 @@
-# Round 3 — lawful Windows RTC runtime and final packaging gate (D3, §211)
+# Round 3 — Windows packaging corrections: generic software vs operational runtime (D3, §215/§216)
 
 | Item | Value |
 |---|---|
-| Branch | `round3/windows-final-runtime-gate` |
-| Base (frozen PR37) | `3d1b7c6ffde574c9eccbdc5f5b7e07da5c2f5bd8` (`round3/windows-runtime-closure`) |
-| Frozen ancestors | PR35 `1d3e8c0…` → PR37 `3d1b7c6…` (untouched) |
-| Draft PR target | `round3/windows-runtime-closure` (stacked, not merge) |
-| Report commit | this commit (branch head; `git log -1` / draft PR) |
+| Branch | `round3/windows-final-runtime-gate` (PR #39, same branch, no new branch) |
+| Base | frozen PR37 `3d1b7c6ffde574c9eccbdc5f5b7e07da5c2f5bd8`; PR35 `1d3e8c0…` |
+| Previous head | `85bcfd7` (accepted in scope by §215) |
+| Report commit | this commit (corrected head; `git log -1` / PR #39) |
 
-Resolves the §210 blocker "the final gate only proves local-encode-decode and the
-vendor branch would admit a receiver without the DLLs": the packaging now models
-the **complete** RTC receive runtime, validates it offline, and refuses every
-build that cannot lawfully and technically ship it.
+This pass applies the §215 corrections and the binding owner decision §216:
+**public generic software and the operator-specific operational runtime are
+separate scopes**. Public SDK bundling is not mandatory and public redistribution
+approval is not a generic-release gate.
 
-## 1. Rights conclusion (primary sources)
+## 1. Corrected gate semantics
 
-Read in full: [视频云服务专用条款 — 实时音视频](https://docs.volcengine.com/docs/real-time-communication/video-cloud-service-terms?lang=zh)
-(Volcengine, updated 2025-10-23) and the local SDK provenance
-(`modules/local-screen-media/evidence/b47/sdk-provenance.json`,
-`modules/server-media/docs/RIGHTS.md`, `evidence/windows-bin-layout.txt`).
+| Build | Scope | Payload | Record | Result |
+|---|---|---|---|---|
+| `candidate` | generic dev | LGPL only (vendor assets rejected) | none | `local-encode-decode` |
+| `public` + `UUUCLASS_FINAL_BUILD=1` | **generic product** | lawful LGPL payload required | **none** | `local-encode-decode` — passes without vendor RTC/approval |
+| `public` final, vendor assets present | generic + optional bundle | LGPL + RTC pack | `public-approved` **matching the pack** | `complete-rtc` |
+| `operator` | **operational runtime** | LGPL + RTC pack | `operator-private` matching the pack | `complete-rtc-operator` |
+| operator final without the pack | — | — | — | refused |
+| candidate marked final | — | — | — | refused |
 
-- §3.2 grants a non-exclusive, **不可转让或再许可 (non-transferable/non-sublicensable)**,
-  time-limited, revocable licence limited to installing and using the SDK
-  **within the scope and quantity agreed with Volcengine** while holding a key for
-  developing/building/deploying your product; §3.1 restricts use to products
-  authorised by Volcengine.
-- The Windows SDK archive 3.60.107.2100 ships **no LICENSE/COPYING/NOTICE or
-  redistribution statement** (verified in the extracted archive).
-- Conclusion: **no verified permission to redistribute the Volcengine runtime in
-  a public installer.** The supported lawful path is a private operator
-  deployment under the operator's own agreement; public bundling needs written
-  permission. We do not invent approval. The exact clauses, the reasoning and a
-  concise **prepared but unsent** Chinese vendor inquiry are in
-  `packaging/windows/runtime-notices/RIGHTS-RTC.md`.
-- Codec split: our FFmpeg remains the owned LGPL build (source shipped); H.264
-  patent questions stay unresolved; the vendor's codec DLLs are never
-  redistributed by us.
+The final gate now reports `generic.ready` and `operational.ready` separately. A
+public final build is checked for application/donor closure, private exclusions,
+the lawful local media payload, and the documented operator-provision/discovery
+contract (`MEDIA-RUNTIME.txt` + the staged product adapter) — **not** for vendor
+DLLs or vendor approval.
 
-## 2. Two lawful delivery paths, one record
+## 2. Concrete defects corrected
 
-`packaging/windows/vendor-approval.json` (never committed) is the only switch:
+1. **Staging (README-only development payload).** `stage-app.cjs` intentionally
+   writes a README-only `runtime/media-runtime` when no source is supplied, but
+   `staging-check.cjs` ran the full payload check and reported 23 missing
+   local-media files. `checkPayload()` now recognises the README-only placeholder
+   (`present:false, placeholder:true, ok:true`), so ordinary candidate staging
+   succeeds again. Real payloads and final builds are not relaxed.
+2. **Approval record.** `vendor-approval.json` is now git-ignored, and
+   `readApproval()` refuses the obsolete v1 flag-only shape: a record must carry
+   `approvedBy`, `agreementReference` and `scope` (plus `operator` for
+   `operator-private`).
+3. **Record/pack identity.** `runtime-rtc-manifest.json` records distribution,
+   operator and agreement reference; the preflight cross-checks them against the
+   active record, so a private pack cannot be presented as public by attaching an
+   unrelated record (tested: mode, distribution and agreement mismatch each
+   rejected).
+4. **Claim separation.** `checkPayload()` now returns `complete-rtc-operator` for
+   a private pack and `complete-rtc` only for a matching public record; the staged
+   `MEDIA-RUNTIME.txt` describes "an operator-provisioned runtime" without
+   embedding private agreement identifiers.
+5. **Rights/notice wording.** `RIGHTS-RTC.md`/`EXCLUDED-VENDOR.md` now state the
+   honest status: private deployment is **conditional on the operator's own
+   agreement**, public bundling is **unconfirmed and optional**, neither is legal
+   clearance, and the vendor inquiry is withdrawn as an owner action (optional
+   draft only, never sent).
+6. **Docs corrected**: `RUNTIME.md` (rewritten, also fixing mojibake),
+   `RUNTIME-MANIFEST.md` readiness section, `README.md` build modes — generic
+   final no longer claims to require RTC.
 
-| Mode | Vendor runtime | Record | Claim |
-|---|---|---|---|
-| `candidate` (default) | rejected if present | — | `local-encode-decode` |
-| `public` + `UUUCLASS_FINAL_BUILD=1` | required | `public-approved` | `complete-rtc` |
-| `operator` | required | `operator-private` (operator + agreement reference) | `complete-rtc-operator` |
-| any final build missing RTC/approval | — | — | **gate fails** |
+## 3. Verification (raw in `raw/`)
 
-Path A (public) only exists after written permission. Path B (operator) is the
-supported path today: the operator holds the Volcengine account, builds the
-helper once from project source, runs `runtime-pack.cjs` once, and installs that
-pack on its own machines — no per-student SDK setup, no teacher secret, no
-downloader.
+`node --check` clean on all modules. Harness
+(`verify-runtime-gate.cjs`, 13/13 PASS, real SDK DLLs + real receiver build, all
+vendor copies confined to an OS temp directory, nothing executed):
 
-## 3. Implemented packaging mechanics
+1. receiver/SDK x64 + delay-load `volcenginertc.dll`;
+2. generic payload → `local-encode-decode`, 23 files;
+3. README-only placeholder → ok, `present:false`, no errors (defect 1);
+4. operator pack build from the real SDK + helper over the LGPL base (13 RTC files);
+5. pack passes under its own record; unrelated public record, distribution
+   mismatch and agreement mismatch rejected (defect 3);
+6. vendor pack refused in candidate and unapproved public modes;
+7. missing vendor DLL and tampered hash rejected;
+8. wrong helper refused, missing record refused, flag-only v1 record refused (defect 2);
+9. **generic public final build passes without vendor RTC** (§216 correction);
+10. operator final refuses a missing pack;
+11. generic final refuses a missing media payload and a missing staged module;
+12. operator final passes with the pack and a matching record
+    (`complete-rtc-operator`, operational ready);
+13. frp x64 + Apache-2.0 licence recorded; missing licence rejected.
 
-- `packaging/windows/pe-check.cjs` — offline PE reader: COFF machine type, normal
-  import table and delay-load import table (used for the real
-  `/DELAYLOAD:VolcEngineRTC.dll` helper), plus a Windows system-DLL set.
-- `runtime-layout.json` v2 — modes, `local-media` and `rtc-runtime` profiles,
-  the 12 required vendor DLLs under `sdk/`, approval record schema, frp block,
-  role definitions and the vendor/private exclusion list.
-- `runtime-preflight.cjs` v2 — profile-aware, mode-aware gate: LGPL manifest
-  profile/flags/encoders/hashes; RTC receiver + every vendor DLL must be x64 PE
-  files, the receiver must import `VolcEngineRTC.dll` (normal or delay-load), no
-  non-system import may be missing from `sdk/`, every file must match
-  `runtime-rtc-manifest.json` (sha256+size), the record must match the build mode
-  (`public`→`public-approved`, `operator`→`operator-private`), vendor files are
-  rejected in candidate builds, plus `--frpc` validation (x64, adjacent
-  Apache-2.0 LICENSE, recorded hash) and the donor/integration contract checks.
-- `runtime-pack.cjs` — builds the private operator pack from
-  `--base <reviewed LGPL payload>`, `--sdk-dir`, `--receiver`; verifies the
-  helper's imports against the SDK, copies the base payload + receiver + 12
-  DLLs, writes `runtime-rtc-manifest.json` and `RTC-RUNTIME-NOTICE.txt`, then
-  re-validates the result with the installer preflight.
-- `stage-app.cjs` — `UUUCLASS_BUILD_MODE`/`UUUCLASS_FINAL_BUILD` aware; refuses
-  an operator/final build without the payload and a payload with a mode/record
-  mismatch; writes an honest `MEDIA-RUNTIME.txt` claim.
-- `staging-check.cjs` — emits `claim`, `media` and `rtc` state; candidate builds
-  cannot contain vendor assets; operator builds require the RTC payload; public
-  final builds require RTC + `public-approved`.
-- Notices: `runtime-notices/RIGHTS-RTC.md` (sources, conclusion, decision
-  matrix, unsent vendor inquiry), rewritten `runtime-notices/EXCLUDED-VENDOR.md`
-  (two lawful paths, record schema, pack commands), `RUNTIME.md` §4–§5 and
-  `RUNTIME-MANIFEST.md` (claims/gates). frp stays operator-supplied.
+Not executed: full `stage-app`/electron-builder staging (needs `npm ci` +
+Electron), installer build/run, real SDK activation, room join, playback. No
+vendor binary is committed; no `.uuuconfig`, AppKey or credential is read or
+written.
 
-## 4. Verification (raw logs in `raw/`)
+## 4. Remaining genuine blockers
 
-`node --check` on all five modules: 0 failures. Harness
-(`verify-runtime-gate.cjs`, 12/12 PASS, real local binaries, no execution,
-vendors only in a temp dir):
+1. **Operational runtime only:** the operator's own Volcengine agreement and
+   sdkDirectory provisioning for the private pack; provider privacy
+   disclosure/consent before SDK initialisation (product/owner integration).
+2. Project-wide licence/EULA, codec patent review, code signing.
+3. The unified fixed head and authorization for the final generic installer build
+   and installed-runtime verification. The generic release itself is no longer
+   blocked by vendor RTC approval.
 
-| Check | Result |
-|---|---|
-| Real receiver / `VolcEngineRTC.dll` architecture + delay-load evidence | x64; imports `bcrypt/kernel32`, delay-load `volcenginertc.dll` |
-| Candidate LGPL payload | ok, `local-encode-decode`, 23 files / 27,139,870 B |
-| Missing payload | rejected |
-| Operator pack built from real SDK + real receiver | 13 files, `operator-private`, base 23 files |
-| Operator gate / public gate | operator passes (`complete-rtc`), public refused (`public-approved` required) |
-| Operator pack in candidate mode | refused (`candidate build must not contain vendor RTC runtime assets`) |
-| Recorded `public-approved` record | public gate passes, `complete-rtc` |
-| Missing vendor DLL | rejected (`incomplete RTC runtime`) |
-| Tampered vendor DLL | rejected (`rtc sha256 mismatch`) |
-| Helper without the vendor import | pack refused (`does not reference VolcEngineRTC.dll`) |
-| No approval record | pack refused |
-| Preflight CLI | operator exit 0 (`complete-rtc-operator`), public final exit 1 |
-| frp | x64 + Apache-2.0 recorded; missing LICENSE rejected |
+## 5. Handoff unchanged (no D1/D2 edits)
 
-Not executed: real SDK activation, room join, RTC playback, installer build/run,
-electron-builder staging (needs `npm ci` + Electron). No vendor binary is
-committed; the pack exists only in an OS temp directory.
-
-## 5. Remaining external blockers
-
-1. **Written vendor permission** for public RTC runtime distribution (inquiry
-   prepared in `RIGHTS-RTC.md`, not sent). Until then only the private operator
-   path is lawful.
-2. Operator agreement reference/identity for the owner's own private pack.
-3. Project licence/EULA decision, codec patent review, Authenticode/signing.
-4. Unified fixed head + build/install authorization for the final artifacts and
-   the real installed-runtime verification.
-
-## 6. Integration handoff (unchanged owners, now precise)
-
-- D1/D2 media host: `UUUB_RUNTIME_MODE=shipping` in packaged runs; leave
-  `UUUB_FFMPEG` / `UUUB_MEDIA_RUNTIME_ROOT` unset.
-- D2 adapter root: `discoverWindowsRuntime({ root: path.join(process.resourcesPath, "media-runtime") })`.
-- D2 receiver path (needed native change, not edited here): `runtime.mjs` must
-  check `native/rtc-receiver.exe` existence and report `media: unavailable`
-  instead of returning a path; RTC start must fail visibly when the operator SDK
-  directory is absent.
-- D2 SDK input: pass `sdkDirectory` (operator configuration / `UUUB_RTC_SDK_DIR`)
-  into `createFormalReceiver`; never a command-line secret.
-- frp and the SDK directory remain outside the installer.
+- `UUUB_RUNTIME_MODE=shipping` in packaged runs; `media-runtime` root from
+  `process.resourcesPath` for the D2 adapter.
+- D2-owned `runtime.mjs` still needs the receiver existence check and must report
+  `media: unavailable` instead of returning a missing helper path.
+- `sdkDirectory` (`UUUB_RTC_SDK_DIR`) stays an operator runtime input; frp stays
+  operator-supplied.
+- Teacher `.uuuconfig` carries server/join configuration only; it never supplies
+  client DLLs and is never bundled.

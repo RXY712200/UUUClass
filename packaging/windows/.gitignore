@@ -1,3 +1,4 @@
-app/
+﻿app/
 dist/
 runtime/
+vendor-approval.json

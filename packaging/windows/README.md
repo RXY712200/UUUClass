@@ -62,11 +62,11 @@ node packaging/windows/runtime-preflight.cjs --source $env:UUUCLASS_MEDIA_RUNTIM
 `--publish never`; artifacts land in `dist/windows`.
 
 Build modes drive both staging and the preflight gate: `candidate` (default,
-LGPL payload only, claim `local-encode-decode`), `public` (needs a recorded
-`public-approved` vendor entry for `complete-rtc`), `operator` (private
-deployment pack with a recorded `operator-private` entitlement). A public final
-build without the RTC runtime or approval is rejected; a candidate build cannot
-be marked final.
+LGPL payload only, claim `local-encode-decode`), `public` (generic teacher/student
+software; final builds need the lawful local media payload but **not** vendor RTC
+or SDK approval), `operator` (private operational runtime pack with a matching
+recorded `operator-private` entitlement). A candidate build cannot be marked
+final. Public SDK bundling is optional and never a release gate.
 
 For a private operator RTC deployment, build the pack once with
 `packaging/windows/runtime-pack.cjs` (see `RUNTIME.md` §5 and
