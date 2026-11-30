@@ -156,7 +156,7 @@ class Scheduler:
         elif role=='publisher':charge=w['reservation']
         now=int(self.wall()*1000)
         coverage_max = int(__import__('os').environ.get('UUUCLASS_FORMAL_GRANT_COVERAGE_MS','3600000')) if self.formal else 100000
-        if type(q.get('fromMs')) is not int or not now-2000<=q['fromMs']<=now or type(q.get('coverageUntilMs')) is not int or not now+40000<q['coverageUntilMs']<=now+coverage_max:return False
+        if type(q.get('fromMs')) is not int or not now-10000<=q['fromMs']<=now or type(q.get('coverageUntilMs')) is not int or not now+40000<q['coverageUntilMs']<=now+coverage_max:return False
         if type(q.get('participantSeconds')) is not int or q['participantSeconds']<(q['coverageUntilMs']-q['fromMs']+999)//1000:return False
         existing_charge=self.ledger.grant_charge(q.get('operationId'))
         if existing_charge:
