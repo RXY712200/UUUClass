@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="UUUCLASS Student" Manufacturer="UUUCLASS" Version="0.1.0"
+           UpgradeCode="{9E5C4E49-7A4D-4E61-9EAF-9D3E3A4A0B02}" Scope="perMachine" Language="2052" Codepage="936">
+    <MajorUpgrade DowngradeErrorMessage="已安装较新的 UUUCLASS 版本。" />
+    <MediaTemplate EmbedCab="yes" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="UUUCLASS-Student" />
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppShortcutFolder" Name="UUUCLASS" />
+    </StandardDirectory>
+    <Feature Id="Main" Title="UUUCLASS Student" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="ShortcutComponent" />
+    </Feature>
+  </Package>
+  <Fragment>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Component Id="AppExe" Guid="*">
+        <File Id="AppExeFile" Source="$(var.PublishDir)\UUUClass.Native.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="WebAsset" Guid="*">
+        <File Id="WebIndex" Source="$(var.PublishDir)\web\index.html" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+    <DirectoryRef Id="AppShortcutFolder">
+      <Component Id="ShortcutComponent" Guid="*">
+        <Shortcut Id="AppShortcut" Name="UUUCLASS Student" Target="[INSTALLFOLDER]UUUClass.Native.exe" Arguments="student" WorkingDirectory="INSTALLFOLDER" />
+        <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Student" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>

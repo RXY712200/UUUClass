@@ -1,0 +1,30 @@
+﻿<Window x:Class="UUUClass.Native.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="UUU课堂 · 原生教师端" Height="900" Width="1400" WindowStartupLocation="CenterScreen">
+  <DockPanel>
+    <Menu DockPanel.Dock="Top">
+      <MenuItem Header="文件(_F)">
+        <MenuItem Header="退出(_X)" Click="OnExit"/>
+      </MenuItem>
+      <MenuItem Header="课堂(_C)">
+        <MenuItem Header="创建课堂(_N)" Click="OnCreateClassroom"/>
+      </MenuItem>
+      <MenuItem Header="帮助(_H)">
+        <MenuItem Header="关于(_A)" Click="OnAbout"/>
+      </MenuItem>
+    </Menu>
+    <Border DockPanel.Dock="Top" Background="#F3F5F4" Padding="10">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock x:Name="RoleText" FontWeight="Bold" Foreground="#2F6D4F" FontSize="14" VerticalAlignment="Center"/>
+        <Button Content="创建课堂" Margin="16,0,0,0" Padding="12,4" Click="OnCreateClassroom"/>
+        <Button Content="发起签到" Margin="8,0,0,0" Padding="12,4" Click="OnAttendance"/>
+        <Button Content="课堂抽查" Margin="8,0,0,0" Padding="12,4" Click="OnCheck"/>
+        <Button Content="复制课堂加入文本" Margin="8,0,0,0" Padding="12,4" Click="OnCopyJoin"/>
+        <TextBlock x:Name="StatusText" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="#444"/>
+      </StackPanel>
+    </Border>
+    <wv2:WebView2 x:Name="Preview" />
+  </DockPanel>
+</Window>
