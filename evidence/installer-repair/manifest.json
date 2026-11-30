@@ -1,0 +1,58 @@
+{
+  "roadmap": "4af20bbadaa1ce97b70f7010f2aad56cf008c69f",
+  "ownerDataModified": false,
+  "interactive": {
+    "teacherInstalledWindow": "UUU课堂 · 教师端",
+    "shellOpenNoArgumentsBothRoles": true,
+    "crossMachineTested": false,
+    "isolatedProfiles": true,
+    "studentWizardCompleted": true,
+    "teacherWizardCompleted": true,
+    "studentInstalledWindow": "UUU课堂 · 学生端"
+  },
+  "artifacts": [
+    {
+      "path": "D:\\CLASS-Delivery\\UUUCLASS-Installer-Fix-20261130\\UUUCLASS-0.1.0-teacher-x64.exe",
+      "role": "teacher",
+      "bytes": 127137275,
+      "sha256": "a2297a3ab94d8756926db4a5198d80b355ad91692783e093e203226bcef01fef"
+    },
+    {
+      "path": "D:\\CLASS-Delivery\\UUUCLASS-Installer-Fix-20261130\\UUUCLASS-0.1.0-student-x64.exe",
+      "role": "student",
+      "bytes": 127136727,
+      "sha256": "63f0dcc0ffe13179fdc4d8074d575b990d8a7b917401c110ce8aa77f8bac577b"
+    }
+  ],
+  "bootstrapEnvironmentProbesPassed": 3,
+  "publicArtifactsPublished": false,
+  "productionRTCUsed": false,
+  "base": "eeb82f62322c125a1fee4662e2256dc322ea7eb1",
+  "originalFailure": {
+    "returnValue": 0,
+    "directory": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\",
+    "lastError": 5,
+    "operation": "GetTempFileNameW",
+    "debuggeePid": 26472,
+    "point": "pre-script NSIS ValidateTempDir"
+  },
+  "originalPayloadSource": "a3a427d1030e72043ef83e263821e6fa87764bae",
+  "focusedStartupTestsPassed": 6,
+  "toolchain": {
+    "electron": "45.5.0",
+    "target": "Windows x64 GUI, asInvoker",
+    "nsis": "3.04 (electron-builder nsis-3.0.4.1)",
+    "electronBuilder": "26.0.12",
+    "compiler": "MSYS2 UCRT64 gcc 16.2.0"
+  },
+  "sourceSha256LF": {
+    "packaging/windows/entry-window.test.cjs": "b1b2345e8c76c124755ee82c6f66b12a78053f56974238711be6ab3db62e8715",
+    "packaging/windows/installer-bootstrap.manifest": "de59bcc892726e94cd6f6103979d04458f64a312a33d972785c24a0f56cbb251",
+    "packaging/windows/entry.cjs": "150f4df6dcc0b4652040b18e8d06b66dfedb46f5b2d19f828f528ca1d239fb21",
+    "packaging/windows/build-installer.ps1": "8bf2c49e6cbace337c1a25da48c3c2db11cb0d7de4c7b5cb429ebef1008fe7a5",
+    "packaging/windows/entry.test.cjs": "491876a6d89320b8bc0dabb813483de2996c2bc69b294987c3a195928b629cb4",
+    "packaging/windows/installer-bootstrap.c": "b14d6bce6a44563297d6f2e8b86a6fdd08f124a1feac34a4cf4531eb817fdbc7",
+    "packaging/windows/entry-fallback.test.cjs": "b2cee959a37a728dbce8c8ec7971179a44654b19640a3aa16e6920b869d2cc0b",
+    "packaging/windows/wrap-installer.cjs": "9cb40a543541de98e6dc483d4c47aab63461550d575f64914ca64fab70be2bff"
+  }
+}

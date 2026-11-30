@@ -1,0 +1,16 @@
+[New Thread 30168.0x8c0c (id 2)]
+[New Thread 30168.0xa20 (id 3)]
+[New Thread 30168.0x804c (id 4)]
+warning: BFD: reopening //?/GLOBALROOT/Device/HarddiskVolume3/Program Files (x86)/Common Files/Kaspersky Lab/K4W-21-26/klhk/klhk_x64/klhkum.{113.0.16.0}.{BB65DE1E-0A93-42E9-9CED-1441F5D71140}.dll: No such file or directory
+
+[New Thread 30168.0x5130 (id 5)]
+
+Thread 1 received signal SIGTRAP, Trace/breakpoint trap.
+0x00007ff7d3301ceb in electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ ()
+0x7ff7dd941768 <electron!?kEfficiencyTaskPriority@OptimizingCompileTaskExecutor@internal@v8@@0W4TaskPriority@3@B+10923110>:	"no-sandbox"
+0x198000055a40:	0x00007ff7dba66130	0x000000000000025c
+0x198000055a50:	0x0000000000000260	0x000019800015f700
+0x198000055a60:	0x0000000000000000	0x0000000000000000
+0x198000055a70:	0x0000000000000000	0x0000000000000000
+   0x7ff83b61c040:	movabs $0x7df566050000,%r11
+   0x7ff83b61c04a:	mov    %rax,%r10

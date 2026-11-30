@@ -1,0 +1,28 @@
+✔ bootstrap locates unsigned and certificate-table payloads without physical-EOF assumptions (1432.3433ms)
+✔ actual NSIS cleanup keeps data and other roles; upgrade keeps the active updater (307.6666ms)
+✔ actual Windows helper restores provisioned runtime, keeps new package files, cleans its download and attempt (2171.2488ms)
+✔ the startup update window exists before the check and a clean result enters once (104.0463ms)
+✔ a bounded failure notice enters the intact app and shows the update window (116.9246ms)
+✔ the packaged role cannot be overridden by conflicting argv or env (108.2695ms)
+✔ the default user data directory is role-scoped before bootstrap (119.4467ms)
+✔ an explicit --user-data-dir test override is preserved (108.404ms)
+✔ the installed-app gate reaches and verifies a loopback feed (131.7031ms)
+✔ a failed metadata request is classified honestly in the gate result (2.2882ms)
+✔ no helper file is accidentally discovered as a test (0.2041ms)
+✔ the handoff config keeps native paths, filtered arguments and attempt markers (1.1154ms)
+✔ a post-handoff failure records the package and relaunches the installed app (0.1834ms)
+✔ the helper script implements the bounded, shell-free, attempt-labeled protocol (0.1552ms)
+✔ an attempt commits its own private directory only (114.4997ms)
+✔ simultaneous attempts keep separate markers and cannot consume each other (111.4109ms)
+✔ a cancelled attempt cannot be recommitted and a retry is independent (189.6936ms)
+✔ pruning removes only abandoned old attempts and keeps committed ones (3.8453ms)
+✔ the helper script is valid Windows PowerShell (2199.2695ms)
+✔ readiness waiting handles early exits and does not resolve after failure (47.5222ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2798.1404

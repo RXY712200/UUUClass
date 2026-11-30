@@ -126,8 +126,16 @@ function createUpdateActions({
 
   function log(entry) {
     try {
+      const logFile = path.join(app.getPath("temp"), "uuuclass-update.log");
+      if (fs.existsSync(logFile) && fs.statSync(logFile).size > 524288) {
+        fs.rmSync(logFile + ".3", { force: true });
+        for (const index of [2, 1]) {
+          if (fs.existsSync(logFile + "." + index)) fs.renameSync(logFile + "." + index, logFile + "." + (index + 1));
+        }
+        fs.renameSync(logFile, logFile + ".1");
+      }
       fs.appendFileSync(
-        path.join(app.getPath("temp"), "uuuclass-update.log"),
+        logFile,
         JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n",
       );
     } catch {}

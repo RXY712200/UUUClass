@@ -24,7 +24,7 @@ test("entry loads the intact app once when startup update is cancelled", (t) => 
   fs.writeFileSync(path.join(appDir, "update-config.json"), "{}");
   fs.writeFileSync(
     path.join(appDir, "node_modules", "electron", "index.js"),
-    '"use strict"; const path=require("node:path"); let userData=""; const base=process.env.ENTRY_TEST_BASE; const app={getPath(n){if(n==="appData")return base; if(n==="userData")return userData||base; return base;},setPath(n,v){if(n==="userData")userData=v;},getVersion(){return "0.1.0";},requestSingleInstanceLock(){return true;},quit(){},on(){},whenReady(){return Promise.resolve();}}; module.exports={app,dialog:{showMessageBox:async()=>({})},BrowserWindow:{getAllWindows:()=>[]}};',
+    '"use strict"; const path=require("node:path"); let userData=""; const base=process.env.ENTRY_TEST_BASE; const app={getPath(n){if(n==="appData")return base; if(n==="userData")return userData||base; return base;},setPath(n,v){if(n==="userData")userData=v;},getVersion(){return "0.1.0";},requestSingleInstanceLock(){return true;},quit(){},on(){},once(){},whenReady(){return Promise.resolve();}}; module.exports={app,dialog:{showMessageBox:async()=>({})},BrowserWindow:{getAllWindows:()=>[]}};',
   );
   fs.writeFileSync(
     path.join(appDir, "main.original.cjs"),

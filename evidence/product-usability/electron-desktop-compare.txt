@@ -1,0 +1,2 @@
+﻿officialMinimal wait=0 exit=0x80000003 pid=3704
+teacherCopy wait=0 exit=0x80000003 pid=27368

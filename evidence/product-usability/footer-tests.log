@@ -1,0 +1,9 @@
+✔ bootstrap locates unsigned and certificate-table payloads without physical-EOF assumptions (1297.1929ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1367.7698

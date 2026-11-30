@@ -1,0 +1,62 @@
+[
+  {
+    "role": "teacher",
+    "launch": "Windows Shell open; no command arguments; default TEMP/TMP",
+    "controls": [
+      "< 上一步(P)",
+      "安装(I)",
+      "取消(C)",
+      "",
+      "",
+      "UUUCLASS-Teacher 0.1.0 ",
+      "UUUCLASS-Teacher 0.1.0",
+      "UUUCLASS-Teacher 0.1.0",
+      "选定安装位置",
+      "选定 UUUCLASS-Teacher 要安装的文件夹。",
+      "选定 UUUCLASS-Teacher 要安装的文件夹。",
+      "C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-Installer-Verification-20261130\\teacher\\UUUCLASS-Teacher",
+      "浏览(B)...",
+      "可用空间: 13.4 GB",
+      "所需空间: 421.9 MB",
+      "Setup 将安装 UUUCLASS-Teacher 在下列文件夹。要安装到不同文件夹，单击 [浏览(B)...] 并选择其他的文件夹。 单击 [安装(I)] 开始安装进程。",
+      "目标文件夹",
+      "UUUCLASS-Teacher 安装 ",
+      "System Menu Bar",
+      "System",
+      "Minimize",
+      "Maximize",
+      "Close"
+    ],
+    "title": "UUUCLASS-Teacher 安装 "
+  },
+  {
+    "role": "student",
+    "launch": "Windows Shell open; no command arguments; default TEMP/TMP",
+    "controls": [
+      "< 上一步(P)",
+      "安装(I)",
+      "取消(C)",
+      "",
+      "",
+      "UUUCLASS-Student 0.1.0 ",
+      "UUUCLASS-Student 0.1.0",
+      "UUUCLASS-Student 0.1.0",
+      "选定安装位置",
+      "选定 UUUCLASS-Student 要安装的文件夹。",
+      "选定 UUUCLASS-Student 要安装的文件夹。",
+      "C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-Installer-Verification-20261130\\student\\UUUCLASS-Student",
+      "浏览(B)...",
+      "可用空间: 13.4 GB",
+      "所需空间: 421.9 MB",
+      "Setup 将安装 UUUCLASS-Student 在下列文件夹。要安装到不同文件夹，单击 [浏览(B)...] 并选择其他的文件夹。 单击 [安装(I)] 开始安装进程。",
+      "目标文件夹",
+      "UUUCLASS-Student 安装 ",
+      "System Menu Bar",
+      "System",
+      "Minimize",
+      "Maximize",
+      "Close"
+    ],
+    "title": "UUUCLASS-Student 安装 "
+  }
+]
