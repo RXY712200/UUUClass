@@ -227,6 +227,31 @@ test("pruning removes only abandoned old attempts and keeps committed ones", (t)
   assert.equal(fs.existsSync(fresh), true);
 });
 
+test("the helper script is valid Windows PowerShell", (t) => {
+  const { spawnSync } = require("node:child_process");
+  const probe = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"], {
+    stdio: "ignore",
+  });
+  if (probe.error || probe.status !== 0) return t.skip("Windows PowerShell is not available");
+  const file = path.join(os.tmpdir(), `uuu-handoff-parse-${process.pid}.ps1`);
+  fs.writeFileSync(file, HANDOFF_SCRIPT, "utf8");
+  try {
+    const check = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$e=$null;$t=$null;[System.Management.Automation.Language.Parser]::ParseFile('${file.replace(/'/g, "''")}',[ref]$t,[ref]$e)|Out-Null;if($e.Count -gt 0){$e|ForEach-Object{Write-Output $_.Message};exit 1}`,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+});
+
 test("readiness waiting handles early exits and does not resolve after failure", async (t) => {
   const temp = tempDir(t);
   const config = { readyFile: path.join(temp, "ready") };

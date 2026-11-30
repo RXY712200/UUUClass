@@ -78,15 +78,34 @@ provider secret files (`*.uuuconfig`, `appkey-*`,
 `token-issuer-references.json`, `operator.uuuconfig`, existing entries). No owner
 configuration, secret, SDK binary or native asset was bundled.
 
+### 1.7 Baseline updater defect found and fixed
+
+The inherited handoff helper used `(Get-Date()).ToString("o")` in
+`Write-HandoffLog`. `Get-Date()` is not valid Windows PowerShell, so the whole
+helper script failed to parse, the helper could never reach its ready state, and
+**no verified update could ever be installed** — the gate would fail open on
+every attempt. This was latent in the baseline because the packaged-install
+workflow was never executed. Fixed to `(Get-Date)`, and the failure path was
+verified by real execution (see §2): the script now parses with zero errors and
+its post-handoff failure path actually records `update-state.json` and attempts
+the relaunch.
+
 ## 2. Verification (raw logs in `raw/`)
 
 - `raw/updater-unit-tests.txt` — exact `node --test` command from
   `.github/workflows/windows-packaging-verify.yml` ("Updater unit tests"):
-  **56 pass / 0 fail** (12 files).
+  **57 pass / 0 fail** (12 files).
 - `raw/all-packaging-tests.txt` — every `packaging/windows/*.test.cjs` file run
   individually, additionally covering `atomgit-resolver` and `integration`:
-  **64 pass / 0 fail** (14 files).
-- Environment: Windows, `node v24.21.0`.
+  **65 pass / 0 fail** (14 files).
+- `raw/handoff-real-failure-run.txt` — real execution of the handoff helper under
+  Windows PowerShell 5.1.26100.9818 with a harmless stand-in installer (`where.exe`,
+  exit 2) and a deliberately missing app executable: helper reached `ready`,
+  installer exit was observed, `update-state.json` was written as valid UTF-8
+  without BOM (`failedVersion 9.9.9`, `failures 1`, `lastError "installer-exit 2"`),
+  the failure was logged, the relaunch was attempted and its error was logged,
+  exit code 21.
+- Environment: Windows, `node v24.21.0`, Windows PowerShell 5.1.26100.9818.
 
 New/changed coverage relevant to this assignment:
 
@@ -106,8 +125,9 @@ New/changed coverage relevant to this assignment:
   stubbed and labelled as such.
 - `update-gate.test.cjs` (+2): a previously failed package is not downloaded
   again; a newer version than the failed one still installs.
-- `update-handoff.test.cjs` (+1): failure recording, relaunch on every failure
-  path, no silent failure exit, `stateFile` in the attempt config.
+- `update-handoff.test.cjs` (+2): failure recording, relaunch on every failure
+  path, no silent failure exit, `stateFile` in the attempt config; the generated
+  script must parse under real Windows PowerShell (skipped on non-Windows hosts).
 - `staging-files.test.cjs` (2): every module required by the packaged entry is
   staged and verified; the window assets ship.
 

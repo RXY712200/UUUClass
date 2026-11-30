@@ -16,7 +16,7 @@ param([string]$ConfigPath)
 $ErrorActionPreference = "Stop"
 $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 function Write-HandoffLog([string]$text) {
-  Add-Content -Path $config.logFile -Value ((Get-Date()).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
+  Add-Content -Path $config.logFile -Value ((Get-Date).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
 }
 function Quote-WindowsArgument([string]$value) {
   if ($value -eq "") { return '""' }
