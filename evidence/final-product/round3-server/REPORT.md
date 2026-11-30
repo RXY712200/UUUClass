@@ -52,3 +52,41 @@ token generation, VPS/deployment action, installer or private commit occurred.
 - D3: do not package operator/provider/host/AppKey/publisher files. Vendor
   SDK/FFmpeg binaries remain unbundled; native media asset inventory/rights
   remain external.
+## Round 3 D2 runtime/deployment corrections (post-checkpoint)
+
+- `server-profiles.cjs` readiness no longer always false: it reports configured
+  completeness (`15 AppIds`, endpoint, route, hostCapability, liveIngress),
+  missing labels, and an explicit `live` field. `server-profile-ipc.cjs` accepts
+  an optional `runtimeStatus(profile)` callback so D1 main can make readiness
+  reflect actual media-host connection without static stale text.
+- `modules/server-media/runtime-assets.json` and
+  `integration/media/runtime-assets.mjs` provide exact Linux/Windows native asset
+  discovery and rights handoff. Linux requires `SDK` headers+lib, built
+  supervisor/worker, optional frp; Windows requires media-runtime manifest,
+  FFmpeg, surface and SDK-linked receiver. No SDK/FFmpeg/frp binary is bundled.
+- `deployment/server/` adds install/start/stop/token-tool scripts and a private
+  bundle workflow. `install-server.sh` installs all 15 AppKeys and protected
+  files, builds native supervisor/worker, and does not print secrets; owner does
+  not manually copy 15 keys.
+- Provider template now uses `/opt/uuuclass/private/bin/token-tool` and an
+  explicit blank `accountScope`; account-scope confirmation is an owner input.
+- Private bundle created at
+  `C:\Users\rxy71\.uuuclass\deployment\private-bundle.tar` (owner-only), containing
+  operator, owner profile, 15 AppKeys, publisher refs, provider/host templates
+  and the owner handoff. It is not committed.
+
+### Remaining owner inputs (unchanged external boundary)
+
+- Operator: `allowance.approvedAppIds`, `mediaUnitConversion`, `expiryPolicy`,
+  slot `status`/`capacity`/`budgetMinutes`, server endpoint/port/route/trust/
+  tokenIssuerEndpoint.
+- Provider: official token tool executable, AK/SK files, confirmed all-15 same
+  account/credential scope.
+- Host: controllerConfig, TLS CA/cert/key, hostCapability, endpoint/port/route,
+  and explicit approvals.
+- Teacher profile endpoint/port/route/trust.
+- External: VPS/Linux authorization, vendor SDK redistribution, provider
+  entitlement/allowance/rights, bounded trial.
+
+No real provider/VPS/RTC/token, deployment, installer, manual CI, donor merge or
+publication was performed.

@@ -41,7 +41,7 @@ function mergeProfiles(base, incoming, selectedId) {
   };
 }
 
-function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog }) {
+function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog, runtimeStatus = null }) {
   let store = loadStore(storeFile);
   let pendingFile = null;
   let dirty = false;
@@ -62,7 +62,7 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       selected: selected ? publicProfile(selected) : null,
       startupSelectedId,
       restartRequired: dirty || (store.selectedId || "") !== (startupSelectedId || ""),
-      readiness: readiness(selected),
+      readiness: readiness(selected, typeof runtimeStatus === "function" ? runtimeStatus(selected) : null),
     };
   }
   const handlers = {

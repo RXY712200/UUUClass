@@ -124,14 +124,26 @@ function saveStore(file, store) {
   fs.renameSync(temporary, file);
   return value;
 }
-function readiness(profile) {
-  if (!profile) return { ready: false, mode: "", reason: "未选择服务器配置" };
+function readiness(profile, runtime = null) {
+  if (!profile) return { ready: false, configured: false, live: false, mode: "", missing: [], reason: "No server profile selected" };
   if (profile.mode === "self-hosted-experimental")
-    return { ready: false, mode: profile.mode, experimental: true, reason: EXPERIMENTAL };
-  return {
-    ready: false, mode: profile.mode,
-    reason: "正式 Volcengine + 自有 VPS 模式尚未接入实际媒体后端；本候选仅保存配置并保持本地教学。",
-  };
+    return { ready: false, configured: false, live: false, experimental: true, mode: profile.mode, missing: [], reason: EXPERIMENTAL };
+  const missing = [];
+  if (!Array.isArray(profile.appIdPool) || profile.appIdPool.length !== 15) missing.push("15 AppIds");
+  if (!profile.endpoint) missing.push("endpoint");
+  if (!profile.route) missing.push("route");
+  if (!profile.hostCapability) missing.push("hostCapability");
+  if (!profile.liveIngress || typeof profile.liveIngress !== "object") missing.push("liveIngress");
+  const configured = missing.length === 0;
+  if (!configured)
+    return { ready: false, configured: false, live: false, mode: profile.mode, missing,
+      reason: "Server profile incomplete: " + missing.join(", ") };
+  if (!runtime)
+    return { ready: true, configured: true, live: false, mode: profile.mode, missing: [],
+      reason: "Configuration complete; live media host connection is checked separately" };
+  const live = runtime.ready === true && runtime.connected !== false;
+  return { ready: live, configured: true, live, mode: profile.mode, missing: [],
+    reason: live ? "Media host connected" : (runtime.reason || "Media host is not connected or not ready") };
 }
 function publicExport(store) {
   return JSON.stringify({ schema: SCHEMA, selectedId: store.selectedId, profiles: store.profiles.map(publicProfile) }, null, 2);
