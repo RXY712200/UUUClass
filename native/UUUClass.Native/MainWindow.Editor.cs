@@ -129,7 +129,7 @@ public partial class MainWindow
     {
         if (!IsLoaded && _cssPolicySelect == null) return;
         string policy;
-        if (IsTeacher) policy = SelectedTag(_cssPolicySelect);
+        if (IsTeacher) policy = _cssPolicySelect.SelectedTag;
         else
         {
             var exercise = CurrentExercise();

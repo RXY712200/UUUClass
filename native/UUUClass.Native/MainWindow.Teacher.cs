@@ -12,9 +12,9 @@ public partial class MainWindow
 {
     private TextBox _titleInput = null!;
     private TextBox _minutesInput = null!;
-    private ComboBox _initialContent = null!;
-    private ComboBox _cssPolicySelect = null!;
-    private ComboBox _librarySelect = null!;
+    private ChoicePicker _initialContent = null!;
+    private ChoicePicker _cssPolicySelect = null!;
+    private ChoicePicker _librarySelect = null!;
     private TextBox _checkDurationInput = null!;
     private TextBlock _countdowns = null!;
     private Button _publishButton = null!;
@@ -36,7 +36,8 @@ public partial class MainWindow
         group1.Children.Add(_titleInput);
         group1.Children.Add(Caption("练习时长（分钟）"));
         _minutesInput = Field("3", "练习时长（分钟）");
-        _minutesInput.Width = 76;
+        _minutesInput.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _minutesInput.TextAlignment = TextAlignment.Right;
         group1.Children.Add(_minutesInput);
         group1.Children.Add(Button2("创建课堂", async () => await CreateClassroomAsync()));
         group1.Children.Add(Button2("打开学生端", async () => await OpenStudentWindowAsync()));
@@ -45,20 +46,24 @@ public partial class MainWindow
         // Group 2: 练习与模板
         var group2 = Group("练习与模板", "题库、起始代码、CSS 要求、发布与结束");
         group2.Children.Add(Caption("学生起始代码"));
-        _initialContent = new ComboBox();
-        _initialContent.Items.Add(new ComboBoxItem { Content = "教师当前模板（可保存到题库）", Tag = "custom" });
-        _initialContent.Items.Add(new ComboBoxItem { Content = "空白，由学生完整编写", Tag = "blank" });
-        _initialContent.Items.Add(new ComboBoxItem { Content = "内置完整 HTML 结构", Tag = "builtin" });
-        _initialContent.SelectedIndex = 0;
-        _initialContent.SelectionChanged += (_, _) => LoadStartMode(SelectedTag(_initialContent));
+        _initialContent = new ChoicePicker();
+        _initialContent.SetItems(new (string Text, string Tag)[]
+        {
+            ("教师当前模板（可保存到题库）", "custom"),
+            ("空白，由学生完整编写", "blank"),
+            ("内置完整 HTML 结构", "builtin"),
+        }, "custom");
+        _initialContent.Changed += tag => LoadStartMode(tag);
         group2.Children.Add(_initialContent);
         group2.Children.Add(Caption("CSS 写法要求"));
-        _cssPolicySelect = new ComboBox();
-        _cssPolicySelect.Items.Add(new ComboBoxItem { Content = "学生自选（默认内部 CSS）", Tag = "choice" });
-        _cssPolicySelect.Items.Add(new ComboBoxItem { Content = "仅内部 CSS（HTML 中的 style）", Tag = "internal" });
-        _cssPolicySelect.Items.Add(new ComboBoxItem { Content = "仅独立 CSS 文件（自行命名）", Tag = "external" });
-        _cssPolicySelect.SelectedIndex = 0;
-        _cssPolicySelect.SelectionChanged += (_, _) => ApplyCssLayout();
+        _cssPolicySelect = new ChoicePicker();
+        _cssPolicySelect.SetItems(new (string Text, string Tag)[]
+        {
+            ("学生自选（默认内部 CSS）", "choice"),
+            ("仅内部 CSS（HTML 中的 style）", "internal"),
+            ("仅独立 CSS 文件（自行命名）", "external"),
+        }, "choice");
+        _cssPolicySelect.Changed += _ => ApplyCssLayout();
         group2.Children.Add(_cssPolicySelect);
         group2.Children.Add(Button2("保存到题库", async () => await SaveDefinitionAsync()));
         group2.Children.Add(Button2("空白模板", () =>
@@ -82,7 +87,8 @@ public partial class MainWindow
         _stopExerciseButton.Style = (Style)FindResource("DangerButton");
         group2.Children.Add(_stopExerciseButton);
         group2.Children.Add(Caption("题库练习"));
-        _librarySelect = new ComboBox();
+        _librarySelect = new ChoicePicker();
+        _librarySelect.SetItems(Array.Empty<(string Text, string Tag)>());
         group2.Children.Add(_librarySelect);
         group2.Children.Add(Button2("载入选中练习", () =>
         {
@@ -127,7 +133,8 @@ public partial class MainWindow
         var group4 = Group("课堂历史与其他", "课堂历史、加入信息与结束课堂");
         group4.Children.Add(new TextBlock { Text = "课堂与练习", Style = (Style)FindResource("SectionTitle") });
         _checkDurationInput = Field("10", "签到/抽查倒计时秒数");
-        _checkDurationInput.Width = 80;
+        _checkDurationInput.HorizontalAlignment = HorizontalAlignment.Stretch;
+        _checkDurationInput.TextAlignment = TextAlignment.Right;
         _checkDurationInput.LostFocus += async (_, _) => await ApplyCheckDurationAsync();
         group4.Children.Add(_checkDurationInput);
         _countdowns = new TextBlock { FontSize = 12, Foreground = (Brush)FindResource("Muted"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
@@ -198,9 +205,6 @@ public partial class MainWindow
         return button;
     }
 
-    private static string SelectedTag(ComboBox combo) =>
-        (combo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "custom";
-
     private string TitleValue() => _titleInput.Text == "课堂名称 / 练习要求" ? "" : _titleInput.Text.Trim();
 
     private int MinutesValue() => int.TryParse(_minutesInput.Text, out var value) ? Math.Clamp(value, 1, 240) : 3;
@@ -213,9 +217,9 @@ public partial class MainWindow
             ["minutes"] = MinutesValue(),
             ["html"] = HtmlEditor.Text,
             ["css"] = CssEditor.Text,
-            ["cssPolicy"] = SelectedTag(_cssPolicySelect),
+            ["cssPolicy"] = _cssPolicySelect.SelectedTag,
             ["cssFilename"] = CssFilename.Text.Trim(),
-            ["startMode"] = SelectedTag(_initialContent),
+            ["startMode"] = _initialContent.SelectedTag,
         };
         if (_correctionSource != null) definition["source"] = _correctionSource.DeepClone();
         return definition;
@@ -298,22 +302,12 @@ public partial class MainWindow
         HtmlEditor.Text = definition.Str("html");
         CssEditor.Text = definition.Str("css");
         CssFilename.Text = definition.Str("cssFilename");
-        SelectTag(_initialContent, definition.Str("startMode", "custom"));
-        SelectTag(_cssPolicySelect, definition.Str("cssPolicy", "choice"));
+        _initialContent.Select(definition.Str("startMode", "custom"));
+        _cssPolicySelect.Select(definition.Str("cssPolicy", "choice"));
         _correctionSource = null;
         ClearReview();
         ApplyCssLayout();
         RenderPreview(true);
-    }
-
-    private static void SelectTag(ComboBox combo, string tag)
-    {
-        for (var index = 0; index < combo.Items.Count; index++)
-            if ((combo.Items[index] as ComboBoxItem)?.Tag?.ToString() == tag)
-            {
-                combo.SelectedIndex = index;
-                return;
-            }
     }
 
     private async Task ExportJoinAsync()
@@ -430,9 +424,8 @@ public partial class MainWindow
         _libraryTitles.Clear();
         _libraryTitles.AddRange(titles);
         var selected = _librarySelect.SelectedIndex;
-        _librarySelect.Items.Clear();
-        foreach (var title in titles) _librarySelect.Items.Add(title);
-        if (selected >= 0 && selected < titles.Count) _librarySelect.SelectedIndex = selected;
+        _librarySelect.SetItems(titles.Select((title, index) => (title, index.ToString())));
+        if (selected >= 0 && selected < titles.Count) _librarySelect.SelectIndex(selected);
     }
 
     private void RefreshCountdowns()
@@ -669,7 +662,7 @@ public partial class MainWindow
         CssEditor.Text = submission.Str("css");
         CssFilename.Text = submission.Str("cssFilename");
         if (submission.Str("cssMode") is "external" or "internal") SelectCssMode(submission.Str("cssMode") == "external");
-        SelectTag(_initialContent, "custom");
+        _initialContent.Select("custom");
         ApplyCssLayout();
     }
 
