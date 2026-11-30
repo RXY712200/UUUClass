@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic UUUCLASS RTC usage refresh
+
+[Timer]
+OnCalendar=*-*-* 00,08,16:00
+Persistent=true
+RandomizedDelaySec=600
+
+[Install]
+WantedBy=timers.target

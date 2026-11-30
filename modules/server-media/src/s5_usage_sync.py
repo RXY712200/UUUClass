@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "modules" / "server-media" / "src"))
 from s5_runtime import UsageLedger  # noqa: E402
 
 ledger_path, observations_path = sys.argv[1], sys.argv[2]
+period = sys.argv[3] if len(sys.argv) > 3 else time.strftime("%Y-%m", time.gmtime())
 ledger = UsageLedger(ledger_path)
 applied = 0
 try:
@@ -30,7 +31,7 @@ try:
                 "SELECT op FROM s5_ops WHERE app=? AND state IN ('committed','uncertain') AND deadline<=?",
                 (app_id, watermark),
             ))
-        if ledger.reconcile(app_id, watermark, seconds, "owner-allocation", time.time(), covered):
+        if ledger.reconcile(app_id, watermark, seconds, period, time.time(), covered):
             applied += 1
     print(json.dumps({"applied": applied, "total": len(observations)}))
 finally:

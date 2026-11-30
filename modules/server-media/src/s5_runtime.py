@@ -195,7 +195,7 @@ class UsageLedger:
             except BaseException: self.db.execute('ROLLBACK'); raise
     def _liability(self, app, period):
         local = self.db.execute("SELECT COALESCE(SUM(amount),0) FROM s5_ops WHERE app=? AND state!='rejected' AND op NOT IN (SELECT op FROM s5_covered)",(app,)).fetchone()[0]
-        row = self.db.execute('SELECT COALESCE(SUM(seconds),0) FROM s5_provider WHERE app=?',(app,)).fetchone()
+        row = self.db.execute('SELECT COALESCE(SUM(seconds),0) FROM s5_provider WHERE app=? AND period=?',(app,period)).fetchone()
         # Only explicitly covered full operation intervals are replaced by provider usage.
         # Unattributed/uncertain intervals remain additive; stale observations never free them.
         old = 0

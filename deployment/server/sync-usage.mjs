@@ -28,13 +28,14 @@ for (const app of operator.apps) {
   observations.push({ appId: app.appId, seconds: minutes * 60, watermarkMs: watermark });
   await new Promise((resolve) => setTimeout(resolve, 650));
 }
+const period = new Date().toISOString().slice(0,7);
 const runtime = host.runtimeDir || "/opt/uuuclass/private/runtime";
 const file = `${runtime}/usage-observations.json`;
 const ledger = host.ledger || `${runtime}/usage.sqlite`;
 fs.mkdirSync(runtime, { recursive: true, mode: 0o700 });
 fs.writeFileSync(file, JSON.stringify(observations), { mode: 0o600 });
 const script = new URL("../../modules/server-media/src/s5_usage_sync.py", import.meta.url).pathname;
-const run = spawnSync(process.env.PYTHON || "python3", [script, ledger, file], { encoding: "utf8" });
+const run = spawnSync(process.env.PYTHON || "python3", [script, ledger, file, period], { encoding: "utf8" });
 if (run.status !== 0) throw new Error("usage ledger sync failed: " + String(run.stderr || run.error || "").slice(0, 500));
 console.log(JSON.stringify({ refreshedApps: observations.length, ledger, output: run.stdout.trim() }));
 
