@@ -32,16 +32,17 @@ function createMaintenance({ userData }) {
   let active = false;
   let classroomId = "";
   let localActive = false;
-  let localUntil = 0;
+  let localClassroomId = "";
   let attempts = [];
   let unsubscribe = null;
   function inspectClassroom(classroom) {
-    if (!active) return;
     const current = classroom?.s?.classes?.at(-1);
-    if (!current || current.ended || current.id !== classroomId) {
+    if (active && (!current || current.ended || current.id !== classroomId)) {
       active = false;
       classroomId = "";
     }
+    if (localActive && localClassroomId && (!current || current.ended || current.id !== localClassroomId))
+      clearLocal();
   }
   function bindClassroom(classroom) {
     if (unsubscribe) unsubscribe();
@@ -52,16 +53,15 @@ function createMaintenance({ userData }) {
     return () => { unsubscribe?.(); unsubscribe = null; };
   }
   function status() {
-    if (localActive && Date.now() >= localUntil) localActive = false;
     return {
       provisioned: !!loadProvisioning(userData),
       active,
       classroomId,
       localActive,
-      localUntil: localActive ? localUntil : 0,
+      localClassroomId,
     };
   }
-  function activateLocal(password) {
+  function activateLocal(password, currentClassroomId = "") {
     const config = loadProvisioning(userData);
     if (!config) throw Error("Maintenance is not provisioned by the host owner");
     const now = Date.now();
@@ -70,7 +70,7 @@ function createMaintenance({ userData }) {
     attempts.push(now);
     if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
     localActive = true;
-    localUntil = now + 15 * 60_000;
+    localClassroomId = typeof currentClassroomId === "string" ? currentClassroomId : "";
     attempts = [];
     return status();
   }
@@ -79,21 +79,21 @@ function createMaintenance({ userData }) {
     const config = loadProvisioning(userData);
     if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
     localActive = false;
-    localUntil = 0;
+    localClassroomId = "";
+    return status();
+  }
+  function clearLocal() {
+    localActive = false;
+    localClassroomId = "";
     return status();
   }
   function requireLocalActive() {
     const config = loadProvisioning(userData);
     if (!config) {
-      localActive = false;
-      localUntil = 0;
+      clearLocal();
       throw Error("Maintenance provisioning was removed or disabled");
     }
-    if (!localActive || Date.now() >= localUntil) {
-      localActive = false;
-      localUntil = 0;
-      throw Error("Local maintenance session is not active");
-    }
+    if (!localActive) throw Error("Local maintenance session is not active");
   }
   function activate(password, currentClassroomId) {
     if (!currentClassroomId) throw Error("No active classroom");
@@ -117,7 +117,7 @@ function createMaintenance({ userData }) {
     classroomId = "";
     return status();
   }
-  function clear() { active = false; classroomId = ""; localActive = false; localUntil = 0; return status(); }
+  function clear() { active = false; classroomId = ""; localActive = false; localClassroomId = ""; return status(); }
   function requireActive(currentClassroomId) {
     const config = loadProvisioning(userData);
     if (!config) {
@@ -139,6 +139,6 @@ function createMaintenance({ userData }) {
     const current = classroom.current();
     return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
   }
-  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, requireLocalActive, applyCorrection, correct, bindClassroom };
+  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, requireLocalActive, applyCorrection, correct, bindClassroom };
 }
 module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };

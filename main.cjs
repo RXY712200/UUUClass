@@ -224,6 +224,7 @@ function registerLocalSourceIpc() {
       if (picked.canceled || !picked.filePaths[0]) return null;
       file = picked.filePaths[0];
     }
+    if (fs.statSync(file).size > 40 * 1024 * 1024) throw Error("Local image too large");
     const image = nativeImage.createFromPath(file);
     if (image.isEmpty()) throw Error("Unsupported or corrupted image");
     return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
@@ -581,7 +582,7 @@ app.whenReady().then(async () => {
     } catch {}
   });
   maintenance = createMaintenance({ userData: app.getPath("userData") });
-  app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
+  app.on("before-quit", () => { maintenance?.clear(); diagnostics.log("info", "app", "exit", { phase: "quit" }); });
     ipcMain.handle("retrieve-material", async (event, material) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
         throw Error("Student only");
@@ -702,7 +703,9 @@ app.whenReady().then(async () => {
     registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
-      return studentProxy.status();
+      const status = studentProxy.status();
+      if (["revoked", "unconfigured"].includes(status.phase)) maintenance.clearLocal();
+      return status;
     });
     ipcMain.handle("import-join", async (event, value) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
@@ -754,7 +757,7 @@ app.whenReady().then(async () => {
   }
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
   maintenance.bindClassroom(service);
-  registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog });
+  registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom: service });
   gateway = new (require("./gateway.cjs").Gateway)(service);
   serverProfileStoreFile = storePath(app.getPath("userData"));
   const profileStore = loadStore(serverProfileStoreFile);

@@ -67,7 +67,7 @@ const errorMessages = {
     "不能删除已有签到或作答记录的学号",
 };
 const $ = (id) => document.getElementById(id);
-function acceptDroppedFile(target, accept, handler) {
+function acceptDroppedFile(target, accept, handler, onError = null) {
   if (!target) return;
   const over = (event) => {
     event.preventDefault();
@@ -85,19 +85,60 @@ function acceptDroppedFile(target, accept, handler) {
     const file = event.dataTransfer?.files?.[0];
     if (!file) return;
     if (!accept(file)) {
-      $("error").textContent = "不支持的文件类型：" + (file.name || "未知文件");
+      const error = Error("不支持的文件类型：" + (file.name || "未知文件"));
+      if (onError) onError(error);
+      else $("error").textContent = error.message;
       return;
     }
     Promise.resolve(handler(file)).catch((error) => {
-      $("error").textContent = "读取拖放文件失败：" + error.message;
+      if (onError) onError(error);
+      else $("error").textContent = "读取拖放文件失败：" + error.message;
     });
   });
+}
+function fileDropZone({title, hint, accept, browse, onFile, onError}) {
+  const zone = document.createElement("div");
+  zone.className = "file-drop-zone";
+  zone.tabIndex = 0;
+  zone.setAttribute("role", "button");
+  zone.setAttribute("aria-label", title);
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  const hintNode = document.createElement("span");
+  hintNode.textContent = hint;
+  const feedback = document.createElement("p");
+  feedback.className = "drop-feedback";
+  const fail = (error) => {
+    feedback.textContent = error.message;
+    feedback.classList.add("drop-error");
+    if (onError) onError(error);
+  };
+  zone.onclick = () => browse?.();
+  zone.onkeydown = (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      browse?.();
+    }
+  };
+  acceptDroppedFile(zone, accept, async (file) => {
+    feedback.classList.remove("drop-error");
+    feedback.textContent = "正在读取：" + file.name;
+    try {
+      const result = await onFile(file);
+      if (result !== false) feedback.textContent = "已选择：" + file.name;
+    } catch (error) {
+      fail(error);
+      throw error;
+    }
+  }, fail);
+  zone.append(strong, hintNode, feedback);
+  return zone;
 }
 window.addEventListener("dragover", (event) => event.preventDefault());
 window.addEventListener("drop", (event) => {
   if (event.dataTransfer?.files?.length) event.preventDefault();
 });
-  teacher = new URLSearchParams(location.search).get("role") !== "student";
+const teacher = new URLSearchParams(location.search).get("role") !== "student";
 $("role").textContent = teacher ? "教师端" : "学生端";
 document.title = teacher ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端";
 
@@ -458,9 +499,37 @@ async function openLocalFile(file = null) {
     preview();
     syncLocalDirty();
     $("error").textContent = "已打开本地文件：" + opened.path;
+    return true;
   } catch (error) {
     $("error").textContent = "打开本地文件失败：" + error.message;
+    return false;
   }
+}
+function createFileEntryDialog({title, hint, accept, onFile, browse}) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "file-entry-dialog";
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const zone = fileDropZone({
+    title: "点击选择文件或将文件拖到这里",
+    hint,
+    accept,
+    browse,
+    onFile: async (file) => {
+      const ok = await onFile(file);
+      if (ok) dialog.close();
+      return ok;
+    },
+  });
+  const browseButton = document.createElement("button");
+  browseButton.textContent = "浏览本地文件";
+  browseButton.onclick = async () => { if (await browse()) dialog.close(); };
+  const close = document.createElement("button");
+  close.textContent = "关闭";
+  close.onclick = () => dialog.close();
+  dialog.append(heading, zone, browseButton, close);
+  document.body.append(dialog);
+  return dialog;
 }
 async function confirmLocalDiscard() {
   if (!localDocument.isDirty(localSnapshot())) return true;
@@ -498,9 +567,33 @@ async function act(op, a) {
       )?.[1] || "操作失败：" + err.message;
   }
 }
+const CONTROL_GROUPS = new Map([
+  ["创建课堂", "classroom"],
+  ["保存名单", "classroom"],
+  ["打开学生端", "classroom"],
+  ["生成学号范围（追加）", "classroom"],
+  ["新建普通练习", "exercise"],
+  ["保存到题库", "exercise"],
+  ["空白模板", "exercise"],
+  ["完整 HTML 模板", "exercise"],
+  ["发布练习", "exercise"],
+  ["提前结束练习", "exercise"],
+  ["载入选中练习", "exercise"],
+  ["删除选中练习", "exercise"],
+  ["发起签到", "attendance"],
+  ["课堂抽查", "attendance"],
+  ["发送课堂图片", "attendance"],
+  ["签到与作答明细", "attendance"],
+  ["查看学生名单与状态", "attendance"],
+  ["结束签到", "attendance"],
+  ["结束课堂", "other"],
+  ["导出课堂加入信息", "other"],
+  ["浏览课堂历史", "other"],
+]);
 function button(parent, label, fn) {
   const b = document.createElement("button");
   b.textContent = label;
+  b.dataset.group = CONTROL_GROUPS.get(label) || "";
   b.onclick = fn;
   parent.append(b);
   return b;
@@ -575,7 +668,7 @@ async function showStudentMaintenanceDialog() {
     try {
       await classroom.authenticateStudentMaintenance(password.value);
       password.value = "";
-      result.textContent = "本机维护已启用（15 分钟）。";
+      result.textContent = "本机维护已启用，直到您退出或课堂结束。";
       await refresh();
     } catch (error) { result.textContent = error.message; password.value = ""; }
   };
@@ -1250,8 +1343,14 @@ if (teacher) {
             )?.[1] || "课堂加入信息无效：" + error.message;
         }
       };
-      acceptDroppedFile(importJoin, (file) => /\.(json|txt)$/i.test(file.name), importJoinFile);
-      acceptDroppedFile(studentJoinDialog, (file) => /\.(json|txt)$/i.test(file.name), importJoinFile);
+      const joinDrop = fileDropZone({
+        title: "点击选择文件或将文件拖到这里",
+        hint: "支持教师提供的课堂加入信息 .json/.txt，最大 64KB",
+        accept: (file) => /\.(json|txt)$/i.test(file.name) && file.size <= 64 * 1024,
+        browse: () => joinInfoFile.click(),
+        onFile: importJoinFile,
+        onError: (error) => { joinStatus.textContent = error.message; },
+      });
       joinNow.onclick = async () => {
         const candidate = studentId.value.trim();
         if (!candidate) {
@@ -1308,6 +1407,7 @@ if (teacher) {
       };
       studentJoinDialog.append(
         intro,
+        joinDrop,
         idLabel,
         studentId,
         nameLabel,
@@ -1543,10 +1643,17 @@ if (teacher) {
         }
       } else picked = await classroom.readLocalImage();
       if (picked) openImageViewer(picked.dataUrl, picked.name);
-    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; }
+      return Boolean(picked);
+    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; return false; }
   };
-  localImage.onclick = () => openLocalImage();
-  acceptDroppedFile(localImage, (file) => /^image\//.test(file.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name), openLocalImage);
+  const imageEntry = createFileEntryDialog({
+    title: "打开本地图片",
+    hint: "支持 PNG/JPEG/WebP/BMP/GIF，最大 40MB",
+    accept: (file) => /^image\//.test(file.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name),
+    onFile: openLocalImage,
+    browse: () => openLocalImage(),
+  });
+  localImage.onclick = () => imageEntry.showModal();
   const pendingArchive = document.createElement("button");
   pendingArchive.id = "pendingArchive";
   pendingArchive.textContent = "未确认内容";
@@ -1607,10 +1714,16 @@ if (teacher) {
   const localOpen = document.createElement("button");
   localOpen.id = "localOpen";
   localOpen.textContent = "打开本地文件";
-  localOpen.onclick = () => openLocalFile();
+  const sourceEntry = createFileEntryDialog({
+    title: "打开本地文件",
+    hint: "支持完整 HTML/CSS 文件，最大 5MB；原文件路径用于保存",
+    accept: (file) => /\.(html?|css)$/i.test(file.name),
+    onFile: openLocalFile,
+    browse: () => openLocalFile(),
+  });
+  localOpen.onclick = () => sourceEntry.showModal();
   const sourceDrop = (file) => /\.(html?|css)$/i.test(file.name),
     handleSourceDrop = (file) => openLocalFile(file);
-  acceptDroppedFile(localOpen, sourceDrop, handleSourceDrop);
   acceptDroppedFile($("answer"), sourceDrop, handleSourceDrop);
   const localSave = document.createElement("button");
   localSave.id = "localSave";
@@ -2536,33 +2649,36 @@ if (teacher) {
 
 function groupTeacherControls() {
   const definitions = [
-    ["classroom", "课堂与名单"],
-    ["exercise", "练习与模板"],
-    ["attendance", "签到、抽查与图片"],
-    ["other", "课堂历史与其他"],
+    ["classroom", "课堂与名单", "名称、时长、名单、创建与打开学生端"],
+    ["exercise", "练习与模板", "题库、起始代码、CSS 要求、发布与结束"],
+    ["attendance", "签到、抽查与图片", "签到、课堂抽查、图片和成员状态"],
+    ["other", "课堂历史与其他", "课堂历史、加入信息与结束课堂"],
   ];
   const groups = {};
-  for (const [key, label] of definitions) {
+  for (const [key, label, hint] of definitions) {
     const details = document.createElement("details");
     details.className = "control-group";
     details.dataset.group = key;
     details.open = true;
     const summary = document.createElement("summary");
-    summary.textContent = label;
+    const strong = document.createElement("strong");
+    strong.textContent = label;
+    const note = document.createElement("span");
+    note.className = "group-hint";
+    note.textContent = hint;
+    summary.append(strong, note);
     details.append(summary);
     groups[key] = details;
     $("controls").append(details);
   }
   const groupFor = (node) => {
+    if (node.dataset?.group) return node.dataset.group;
     const id = node.id || "";
-    const text = (node.textContent || "").trim();
     if (["title", "minutes", "roster", "file", "first", "last"].includes(id)) return "classroom";
+    const text = (node.textContent || "").trim();
     if (/练习时长|起始学号|结束学号/.test(text)) return "classroom";
-    if (/创建课堂|保存名单|打开学生端|生成学号范围/.test(text)) return "classroom";
-    if (/新建普通练习|保存到题库|空白模板|完整 HTML 模板|发布练习|提前结束练习|载入选中练习|删除选中练习|题库练习|学生起始代码|CSS 写法要求/.test(text)) return "exercise";
-    if (/发起签到|课堂抽查|发送课堂图片|学生名单与状态|签到与作答明细|结束签到|签到状态/.test(text)) return "attendance";
-    if (/结束课堂|课堂加入信息|课堂历史|浏览课堂历史/.test(text)) return "other";
-    return "other";
+    if (/题库练习|学生起始代码|CSS 写法要求/.test(text)) return "exercise";
+    return CONTROL_GROUPS.get(text) || "other";
   };
   const move = (node) => groups[groupFor(node)].append(node);
   for (const child of [...$("controls").children]) {
