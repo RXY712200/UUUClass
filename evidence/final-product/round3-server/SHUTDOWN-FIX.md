@@ -67,3 +67,30 @@ completed successfully twice.
 
 Remaining blocker: none for this fixture defect. Full Windows packaging/installer
 acceptance remains the separate D.2/D.3 host-gated item.
+
+## Coordinator-review note: CI discrepancy after the docs-only head `d42eef0`
+
+The stop-handshake fix passed in every run where `npm test` completed at head
+`fb2cc0a` (push 46390486931 and PR 46390500570: 317 pass / 0 fail / 1 skip).
+
+At the docs-only head `d42eef0d7dbe95911fc55a25ec614611084c432e` (same code):
+- PR run <https://github.com/RXY712200/UUUClass/actions/runs/46393214407>: `npm test` success.
+- push run <https://github.com/RXY712200/UUUClass/actions/runs/46393204328>: `npm test` FAIL.
+
+That failure is **not** the stop race fixed here; the test progressed past
+`media.stop()` and failed earlier at the **grant renewal**:
+`GRANT_REFUSED … renewal:true … lastRefusal:"time" … charge:[328,"committed",…]
+… grants:[["e6ebd13b…","retired","e06d96ec…"]] … newCharge:null`.
+
+`lastRefusal="time"` is set only by `s5_scheduler.grant_request`:
+`now = int(self.wall()*1000); if type(fromMs) is not int or not now-10000 <= fromMs <= now or not now+40000 < coverageUntilMs <= now+coverage_max`.
+The request was `fromMs=1796031870830, coverageUntilMs=1796032090822` (220 s
+coverage, inside the 3600 s formal cap), so the only failing branch is the
+wall-clock comparison `fromMs <= now` for a renewal. The same head passed the same
+test in the PR run, so this is an intermittent wall-clock/grant-renewal condition,
+outside the bounded stop-handshake scope.
+
+Per the §249 contract this correction scope stops here: the prescribed async
+shutdown race is fixed and validated; the remaining intermittent renewal refusal
+(`lastRefusal:"time"`) is reported for coordinator decision rather than redesigned
+locally.
