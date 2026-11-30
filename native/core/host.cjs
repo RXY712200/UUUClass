@@ -16,6 +16,10 @@ class RpcError extends Error {
   }
 }
 
+// Upper bound for one native dialog round-trip. Ordinary dialogs answer in
+// seconds; a lost answer must fail the operation rather than stall the queue.
+const UI_TIMEOUT_MS = 10 * 60 * 1000;
+
 // One registry shaped like Electron's ipcMain so the original registration
 // modules (maintenance-ipc, server-profile-ipc, student-maintenance-ipc) can be
 // reused unchanged.
@@ -55,11 +59,19 @@ function createHost({ role, dataDir, version, send }) {
   function request(kind, options) {
     const id = nextDialogId++;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject, kind });
+      // A native window that never answers (closed window, crashed UI) must not
+      // pin the business queue forever; the pending entry expires explicitly.
+      const timer = setTimeout(() => {
+        if (!pending.delete(id)) return;
+        reject(new RpcError("原生界面未能在限定时间内响应请求", "UI_TIMEOUT"));
+      }, UI_TIMEOUT_MS);
+      if (timer.unref) timer.unref();
+      pending.set(id, { resolve, reject, kind, timer });
       try {
         send({ event: "ui.request", data: { id, kind, options: options || {} } });
       } catch (error) {
         pending.delete(id);
+        clearTimeout(timer);
         reject(error);
       }
     });
@@ -69,6 +81,7 @@ function createHost({ role, dataDir, version, send }) {
     const entry = pending.get(Number(id));
     if (!entry) return false;
     pending.delete(Number(id));
+    clearTimeout(entry.timer);
     if (error) entry.reject(new RpcError(error, "UI_REJECTED"));
     else entry.resolve(result);
     return true;
@@ -172,7 +185,10 @@ function createHost({ role, dataDir, version, send }) {
     isClosed: () => closed,
     close() {
       closed = true;
-      for (const [, entry] of pending) entry.reject(new RpcError("core shutting down", "CLOSED"));
+      for (const [, entry] of pending) {
+        clearTimeout(entry.timer);
+        entry.reject(new RpcError("core shutting down", "CLOSED"));
+      }
       pending.clear();
     },
     // Event-shaped sender used where the original code calls webContents.send.

@@ -1,0 +1,32 @@
+{
+  "at": "2026-11-30T14:50:19.978Z",
+  "core": "native/core/tests/host-roundtrip.mjs",
+  "checks": [
+    {
+      "name": "save dialog reached the host",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "state stays responsive during a dialog",
+      "ok": true,
+      "detail": "1ms"
+    },
+    {
+      "name": "state carries the classroom",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "statistics-save resolves after the dialog",
+      "ok": true,
+      "detail": "{\"saved\":false}"
+    },
+    {
+      "name": "end classroom succeeds after dialog work",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": true
+}

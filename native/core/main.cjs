@@ -8,7 +8,35 @@ const readline = require("node:readline");
 const path = require("node:path");
 const fs = require("node:fs");
 
-const MAX_LINE_BYTES = 32 * 1024 * 1024;
+// Bounded framed transport. The largest legitimate request is a roster import
+// (an XLSX file read by the teacher UI) or a packaged classroom image; both stay
+// far below this, and every operation still enforces its own product limit.
+const MAX_LINE_BYTES = 64 * 1024 * 1024;
+
+// Snapshot and diagnostic operations never mutate classroom state, so they run
+// alongside a pending dialog instead of waiting for it. Everything else stays
+// serialized in arrival order.
+const READ_ONLY_OPS = new Set([
+  "hello",
+  "app-version",
+  "is-remote-student",
+  "state",
+  "join-bundle",
+  "join-status",
+  "pending-archive",
+  "transport",
+  "transport-ready",
+  "classroom-status",
+  "diagnostics-folder",
+  "diagnostics-log",
+  "builtin-html",
+  "validate-html",
+  "preview-build",
+  "review",
+  "thumbnail",
+  "local-open",
+  "read-local-image",
+]);
 
 function parseArgs(argv) {
   const values = {};
@@ -105,6 +133,16 @@ async function main() {
       message = JSON.parse(line);
     } catch {
       void send({ id: 0, ok: false, error: { message: "malformed request", code: "BAD_REQUEST" } });
+      return;
+    }
+    // Host round-trips must bypass the ordered business queue. An operation that
+    // awaits a native dialog (copy join text, statistics save, profile check) is
+    // already occupying the queue; queueing its `ui.respond` behind that same
+    // operation deadlocks the process, so answers are applied immediately.
+    // Read-only snapshots bypass it too: the window keeps polling state while a
+    // dialog is open, and that snapshot must not stack up behind the dialog.
+    if (message.op === "ui.respond" || READ_ONLY_OPS.has(String(message.op || ""))) {
+      void handle(message);
       return;
     }
     queue = queue.then(() => handle(message));

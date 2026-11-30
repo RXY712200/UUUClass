@@ -46,11 +46,25 @@ function serializeDoctype(document) {
   return `<!DOCTYPE ${name}>\n`;
 }
 
+// parse5 decides whether text inside <style> is raw by looking at the text
+// node's parentNode, so synthesized nodes have to be linked to their parent.
+function attach(parent, node) {
+  node.parentNode = parent;
+  for (const child of node.childNodes || []) child.parentNode = node;
+  return node;
+}
+
+function styleElement(css, parent) {
+  return attach(parent, element("style", [], [text(styleText(css))]));
+}
+
 /**
  * Builds exactly the document the original preview produced: strict structure
- * validation first, a restrictive CSP meta as the first head child, the named
- * external stylesheet inlined (the renderer cannot load external styles), and a
- * legacy stylesheet appended for pre-mode answers.
+ * validation first, a restrictive CSP meta as the first head child, every
+ * stylesheet link that names the exercise's CSS file inlined (the renderer cannot
+ * load external files), and — only in legacy mode — a fallback stylesheet when the
+ * author referenced nothing. External mode never invents a reference: teaching
+ * content must link the CSS file explicitly, exactly as in preview.js.
  */
 function buildPreviewDocument(html, css, cssMode, cssFilename) {
   const validation = validateHtmlDocument(html);
@@ -69,36 +83,45 @@ function buildPreviewDocument(html, css, cssMode, cssFilename) {
   if (!head) return html;
 
   // CSP meta must be the first head child so it also governs later nodes.
-  head.childNodes.unshift(element("meta", [
-    { name: "http-equiv", value: "Content-Security-Policy" },
-    { name: "content", value: CSP },
-  ]));
+  head.childNodes.unshift(
+    attach(head, element("meta", [
+      { name: "http-equiv", value: "Content-Security-Policy" },
+      { name: "content", value: CSP },
+    ])),
+  );
 
-  if (cssMode === "external") {
-    const links = find(
-      document,
-      (node) => node.tagName === "link" && /\bstylesheet\b/.test(attr(node, "rel")),
-    );
-    const href = String(cssFilename || "").trim();
-    let inlined = false;
-    if (href) {
-      for (const link of links) {
-        if (attr(link, "href") !== href) continue;
-        link.tagName = "style";
-        link.nodeName = "style";
-        link.attrs = [];
-        link.childNodes = [text(css || "")];
-        inlined = true;
+  const target = String(cssFilename || "").trim().replace(/^\.\//, "");
+  let inlined = false;
+  if (target) {
+    for (const link of find(document, (node) => node.tagName === "link")) {
+      if (!/\bstylesheet\b/.test(attr(link, "rel"))) continue;
+      let href = attr(link, "href").trim();
+      try {
+        href = decodeURIComponent(href);
+      } catch {
+        continue;
       }
+      if (href.replace(/^\.\//, "") !== target) continue;
+      link.tagName = "style";
+      link.nodeName = "style";
+      link.attrs = [];
+      link.childNodes = [attach(link, text(styleText(css || "")))];
+      inlined = true;
     }
-    if (!inlined && (css || "").trim()) {
-      head.childNodes.push(element("style", [], [text(css)]));
-    }
-  } else if (cssMode === "legacy" && (css || "").trim()) {
-    head.childNodes.push(element("style", [], [text(css)]));
+  }
+
+  if (cssMode === "legacy" && !inlined && (css || "").trim()) {
+    head.childNodes.push(styleElement(css, head));
   }
 
   return ensureDoctype(parse5.serialize(document));
+}
+
+// Authored CSS is HTML raw text once it is inside <style>. A literal `</style`
+// would end the element and inject markup, so it is re-escaped with the CSS
+// escape for `<`; the stylesheet means the same thing and the CSP is preserved.
+function styleText(css) {
+  return String(css).replace(/<\/(style)/gi, "\\3c /$1");
 }
 
 // parse5 keeps the source doctype when the author wrote one; otherwise the
