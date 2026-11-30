@@ -11,7 +11,8 @@ test('actual staged product main/preload imports and role handlers coexist',t=>{
  const app=path.join(dir,'app');stageApplication(app);
  for(const file of ['media-ui.js','local-document.cjs','statistics.cjs','integration/media/app-main.mjs','integration/media/embedded-surface.mjs','modules/local-screen-media/src/rtc-bridge.mjs','modules/local-screen-media/src/runtime.mjs'])assert.ok(fs.existsSync(path.join(app,file)),file);
  assert.ok(!fs.existsSync(path.join(app,'modules/local-screen-media/.local')));
- assert.ok(!fs.existsSync(path.join(app,'modules/server-media')));
+ assert.deepEqual(fs.readdirSync(path.join(app,'modules/server-media')).sort(), ['runtime-assets.json']);
+ assert.ok(!fs.existsSync(path.join(app,'modules/server-media/src')));
  for(const role of ['teacher','student']){
    const data=path.join(dir,role);fs.mkdirSync(data);
    const run=spawnSync(process.execPath,[path.resolve('integration/product/tests/staged-main-fixture.cjs'),app,role,data],{encoding:'utf8',timeout:10000,windowsHide:true});

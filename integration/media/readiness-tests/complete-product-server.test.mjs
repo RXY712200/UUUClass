@@ -25,7 +25,7 @@ test("production serialized FormalMediaAgent/FormalPoolRuntime/TeacherServerLink
  const dir=mkdtempSync(join(tmpdir(),"uuu-prod-"));
  const child=spawn(process.env.UUU_TEST_PYTHON||"python",["-u",fileURLToPath(new URL("../../../modules/server-media/tests/s5_formal_fixture.py",import.meta.url)),join(dir,"ledger"),"--deferred"],{stdio:["pipe","pipe","pipe"]});
  let buf="",readyResolve,client,httpServer,io;const readyP=new Promise(r=>readyResolve=r);const pending=new Map();let ready,native;
- child.stdout.on("data",b=>{buf+=b;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);const e=JSON.parse(line);if(e.event==="fixtureReady"){ready=e;readyResolve(e);}else if(e.event==="grantRefused"){console.error("GRANT_REFUSED",JSON.stringify(e));}else if(e.event==="grantRefused"){console.error("GRANT_REFUSED",JSON.stringify(e));}else if(e.event==="authorityReceipt"){const r=pending.get(e.request);if(r){pending.delete(e.request.request);r(e);}}else if(e.event==="schedulerEvent"){native?.emit("event",{...e.data,data:e.data});}}});
+ child.stdout.on("data",b=>{buf+=b;let i;while((i=buf.indexOf("\n"))>=0){const line=buf.slice(0,i);buf=buf.slice(i+1);const e=JSON.parse(line);if(e.event==="fixtureReady"){ready=e;readyResolve(e);}else if(e.event==="grantRefused"){console.error("GRANT_REFUSED",JSON.stringify(e));}else if(e.event==="authorityReceipt"){const r=pending.get(e.request);if(r){pending.delete(e.request.request);r(e);}}else if(e.event==="schedulerEvent"){native?.emit("event",{...e.data,data:e.data});}}});
  t.after(async()=>{
    try{client?.close();}catch{}
    try{io?.close();}catch{}

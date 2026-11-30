@@ -70,7 +70,8 @@ export class LiveGrantAuthority {
       return this.delivery(id);
     }catch(error){
       entry.state='uncertain';if(entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
-      throw Error('Grant refused: ' + String(error?.message || error) + '; any outstanding reservation remains charged');
+      const safe = String(error?.message || error).replace(/[^\x20-\x7e]/g, ' ').replace(/\b(token|appkey|secret|password|authorization)\b[^,;]*/ig, '[redacted]').slice(0, 180);
+      throw Error('Grant refused: ' + safe + '; any outstanding reservation remains charged');
     }finally{entry.inFlight=false;}
   }
   delivery(id){

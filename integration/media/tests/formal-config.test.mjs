@@ -87,9 +87,9 @@ test("the owner's protected operator file is read-only and reports missing label
   try {
     const pool = loadProtected(file, { allowIncomplete: true });
     assert.equal(pool.apps.length, 15);
-    assert.equal(pool.apps.filter((app) => app.appId).length, 3);
-    assert.ok(pool.missing.some((item) => item.startsWith("slot:04")));
-    assert.ok(pool.missing.some((item) => item.endsWith(".status")));
+    assert.equal(pool.apps.filter((app) => app.appId).length, 15);
+    assert.ok(pool.missing.some((item) => item.startsWith("allowance.")));
+    assert.ok(pool.missing.some((item) => item.startsWith("server.")));
     assert.doesNotMatch(JSON.stringify(pool.missing), /app-[0-9]/);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;

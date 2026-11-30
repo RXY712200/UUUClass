@@ -61,9 +61,10 @@ let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 let transportRoute = argValue("route", "UUUCLASS_ROUTE");
 let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
-const mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
-const mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
+let mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
+let mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
 let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
+const packagedRuntimeRoot = app.isPackaged ? path.join(process.resourcesPath, "media-runtime") : "";
 let statsPrompted = createPromptBookkeeper();
 const statisticsEligible = new Set();
 function statisticsTempDir() {
@@ -649,7 +650,7 @@ app.whenReady().then(async () => {
       }
     }
     let privateLive = null;
-    if (mediaSdkDirectory && mediaHelperPath) {
+    if (mediaSdkDirectory && mediaHelperPath && fs.existsSync(mediaSdkDirectory) && fs.existsSync(mediaHelperPath)) {
       privateLive = {
         sdkDirectory: mediaSdkDirectory,
         approved: true,
@@ -767,6 +768,10 @@ app.whenReady().then(async () => {
     publicEndpoint = routed.endpoint;
     transportRoute = routed.route;
     if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
+if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
+if (!mediaSdkDirectory && packagedRuntimeRoot) mediaSdkDirectory = path.join(packagedRuntimeRoot, "sdk");
+if (!mediaHelperPath && packagedRuntimeRoot) mediaHelperPath = path.join(packagedRuntimeRoot, "native", "rtc-receiver.exe");
+if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-manifest.json"))) process.env.UUUB_RUNTIME_MODE = "shipping";
     if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
     if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
   }
