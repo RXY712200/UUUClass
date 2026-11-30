@@ -99,9 +99,14 @@ let entered = false;
 function enterApp() {
   if (entered) return;
   entered = true;
-  try {
-    if (updateWindow) updateWindow.close();
-  } catch {}
+  // Closing the only window before async product initialization completes
+  // triggers Electron's default window-all-closed quit. Retain it until the
+  // installed application's first window exists, then finish the handoff.
+  app.once("browser-window-created", (_event, window) => {
+    setImmediate(() => {
+      try { if (!window.isDestroyed() && updateWindow) updateWindow.close(); } catch {}
+    });
+  });
   require("./main.original.cjs");
 }
 

@@ -1,0 +1,6 @@
+  • electron-builder  version=26.0.12 os=10.0.26300
+  • loaded configuration  file=C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass-installer-fix\packaging\windows\electron-builder.yml
+  • building        target=nsis file=D:\Ddoc\deepseek-harness\default-workspace\Codex-installer-repair-build\dist\UUUCLASS-0.1.0-teacher-x64.exe archs=x64 oneClick=false perMachine=false
+  • default Electron icon is used  reason=application icon is not set
+  • signing with signtool.exe  path=D:\Ddoc\deepseek-harness\default-workspace\Codex-installer-repair-build\dist\__uninstaller-nsis-uuuclass-teacher.exe
+  • signing with signtool.exe  path=D:\Ddoc\deepseek-harness\default-workspace\Codex-installer-repair-build\dist\UUUCLASS-0.1.0-teacher-x64.exe
