@@ -234,11 +234,11 @@ function buildHandoffConfig({
 }
 
 // Cleanup of this helper's own abandoned artifacts. The helper removes its own
-// attempt directory on a safe terminal path; this sweeps anything left by a
-// killed process or an older version, including attempts that had already
-// written the go/cancel marker, once it is clearly old. The live attempt is
-// always kept, installer processes are never touched, and only directories with
-// the exact own prefix are considered.
+// attempt directory on a safe terminal path; this sweeps only attempts that are
+// positively safe: no go marker (never handed off, or explicitly cancelled)
+// and clearly old. A go-marked attempt may represent an uncertain recovery and
+// is always retained; the live attempt and installer processes are never
+// touched, and only directories with the exact own prefix are considered.
 function pruneHandoffAttempts(tempDir, { fsImpl = fs, now = Date.now, maxAgeMs = 24 * 60 * 60 * 1000, keep = "" } = {}) {
   const removed = [];
   const current = typeof now === "function" ? now() : now;
@@ -253,6 +253,7 @@ function pruneHandoffAttempts(tempDir, { fsImpl = fs, now = Date.now, maxAgeMs =
     const full = path.join(tempDir, entry.name);
     if (keep && path.resolve(full) === path.resolve(keep)) continue;
     try {
+      if (fsImpl.existsSync(path.join(full, "handoff.go"))) continue;
       const stat = fsImpl.statSync(full);
       if (current - stat.mtimeMs <= maxAgeMs) continue;
       fsImpl.rmSync(full, { recursive: true, force: true });

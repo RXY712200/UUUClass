@@ -211,7 +211,7 @@ test("a cancelled attempt cannot be recommitted and a retry is independent", asy
   );
 });
 
-test("pruning removes old own attempts including completed ones and keeps the live one", (t) => {
+test("pruning removes safe old own attempts and keeps go-marked recovery and the live one", (t) => {
   const temp = tempDir(t);
   const oldAbandoned = path.join(temp, "uuuclass-handoff-old");
   const oldCommitted = path.join(temp, "uuuclass-handoff-committed");
@@ -223,8 +223,8 @@ test("pruning removes old own attempts including completed ones and keeps the li
   fs.utimesSync(oldAbandoned, oldTime, oldTime);
   fs.utimesSync(oldCommitted, oldTime, oldTime);
   const removed = pruneHandoffAttempts(temp, { keep: fresh });
-  assert.deepEqual(removed.sort(), [path.basename(oldAbandoned), path.basename(oldCommitted)].sort());
-  assert.equal(fs.existsSync(oldCommitted), false, "an old completed attempt is removed");
+  assert.deepEqual(removed, [path.basename(oldAbandoned)]);
+  assert.equal(fs.existsSync(oldCommitted), true, "a go-marked attempt may be an uncertain recovery and is kept");
   assert.equal(fs.existsSync(fresh), true, "the live attempt is kept");
 });
 
