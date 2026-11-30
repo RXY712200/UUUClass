@@ -98,6 +98,7 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         App.Trace("window loaded");
+        var selfTest = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST");
         _bridge = new UiBridge(this);
         try
         {
@@ -141,6 +142,9 @@ public partial class MainWindow : Window
         if (IsTeacher) BuildTeacherSidebar();
         else BuildStudentBar();
         BuildAnswerActions();
+        // The teaching default is the shipped, indented complete HTML document; it
+        // is loaded before the change handlers attach so it never looks unsaved.
+        if (IsTeacher && string.IsNullOrWhiteSpace(selfTest)) LoadStartMode("builtin");
         WireEditorEvents();
         await InitializePreviewAsync();
         UpdatePreviewLayout();
@@ -151,6 +155,21 @@ public partial class MainWindow : Window
             if (_state == null && _core != null)
                 ShowError("课堂核心未能启动：" + (_core.LastError.Length > 0 ? _core.LastError : "未知原因"));
         }));
+
+        var selfTestPath = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST");
+        if (!string.IsNullOrWhiteSpace(selfTestPath))
+        {
+            var ok = await RunPreviewSelfTestAsync(selfTestPath);
+            App.Trace("preview self-test: " + ok);
+            _ = _core?.CommandAsync("diagnostics-log", new JsonObject
+            {
+                ["level"] = ok ? "info" : "error",
+                ["area"] = "preview",
+                ["message"] = "preview-selftest",
+                ["data"] = new JsonObject { ["ok"] = ok, ["path"] = selfTestPath },
+            });
+            if (Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST_EXIT") == "1") Close();
+        }
     }
 
     // ---------------------------------------------------------------- menu

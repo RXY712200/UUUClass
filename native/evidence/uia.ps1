@@ -1,4 +1,4 @@
-﻿param([string]$Action = "capture", [int]$ProcId = 0, [string]$Out = "")
+param([string]$Action = "capture", [int]$ProcId = 0, [string]$Out = "", [int]$X = 0, [int]$Y = 0)
 Add-Type @"
 using System;
 using System.Text;
@@ -74,6 +74,7 @@ switch ($Action) {
     [UIA]::Capture($h, $Out); Write-Output "created"
   }
   'check-preview' { [UIA]::Click($h, 497, 449); Start-Sleep -Seconds 2; [UIA]::Click($h, 620, 820); Start-Sleep -Seconds 2; [UIA]::Capture($h, $Out); Write-Output 'checked' }
+  'clickxy' { [UIA]::Click($h, $X, $Y); Start-Sleep -Seconds 3; [UIA]::Capture($h, $Out); Write-Output 'clicked' }
   'click' { [UIA]::Click($h, 225, 489); Start-Sleep -Seconds 1; [UIA]::Capture($h, $Out); Write-Output "clicked" }
 }
 

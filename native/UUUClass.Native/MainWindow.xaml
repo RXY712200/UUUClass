@@ -237,7 +237,7 @@
                        Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
 
             <StackPanel x:Name="EditorStack" Grid.Row="4" Grid.Column="0" Margin="0,4,0,0">
-              <TextBlock Text="HTML 完整文档" FontSize="12" Foreground="{StaticResource Muted}" />
+              <TextBlock Text="HTML 完整文档（Ctrl+滚轮滚动代码）" FontSize="12" Foreground="{StaticResource Muted}" />
               <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Margin="0,4,0,8" Height="480">
                 <avalon:TextEditor x:Name="HtmlEditor" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13"
                                    ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"

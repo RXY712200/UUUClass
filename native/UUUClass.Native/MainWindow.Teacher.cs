@@ -66,16 +66,6 @@ public partial class MainWindow
         _cssPolicySelect.Changed += _ => ApplyCssLayout();
         group2.Children.Add(_cssPolicySelect);
         group2.Children.Add(Button2("保存到题库", async () => await SaveDefinitionAsync()));
-        group2.Children.Add(Button2("空白模板", () =>
-        {
-            LoadStartMode("blank");
-            return Task.CompletedTask;
-        }));
-        group2.Children.Add(Button2("完整 HTML 模板", () =>
-        {
-            LoadStartMode("builtin");
-            return Task.CompletedTask;
-        }));
         _publishButton = Button2("发布练习", async () => await PublishAsync());
         _publishButton.Style = (Style)FindResource("PrimaryButton");
         group2.Children.Add(_publishButton);

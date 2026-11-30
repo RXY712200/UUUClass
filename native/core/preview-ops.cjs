@@ -149,10 +149,18 @@ function previewOps() {
       const safeHtml = typeof html === "string" ? html : "";
       const safeCss = typeof css === "string" ? css : "";
       if (safeHtml.length + safeCss.length > 200000)
-        return { ok: false, message: "内容超过大小限制" };
+        return { ok: false, code: "TOO_LARGE", message: "内容超过大小限制" };
+      const validation = validateHtmlDocument(safeHtml);
+      if (!validation.ok)
+        return {
+          ok: false,
+          code: validation.code || "invalid",
+          message: validation.message || "HTML 文档结构不完整",
+        };
       const mode = cssMode === "external" || cssMode === "internal" ? cssMode : "legacy";
       return {
         ok: true,
+        mode,
         document: buildPreviewDocument(safeHtml, safeCss, mode, typeof cssFilename === "string" ? cssFilename : ""),
       };
     },

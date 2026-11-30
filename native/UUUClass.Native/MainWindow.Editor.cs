@@ -30,6 +30,10 @@ public partial class MainWindow
         HtmlEditor.TextChanged += (_, _) => OnEditorChanged();
         CssEditor.TextChanged += (_, _) => OnEditorChanged();
         CssFilename.TextChanged += (_, _) => OnEditorChanged();
+        // The editor boxes are tall, so a wheel over them used to trap the page.
+        // Plain wheel now scrolls the whole page; Ctrl+wheel scrolls the code.
+        HtmlEditor.PreviewMouseWheel += PageWheel;
+        CssEditor.PreviewMouseWheel += PageWheel;
         _previewDebounce.Tick += (_, _) =>
         {
             _previewDebounce.Stop();
@@ -51,7 +55,13 @@ public partial class MainWindow
         {
             var userData = Path.Combine(_core?.DataDirectory ?? Path.GetTempPath(), "webview2");
             Directory.CreateDirectory(userData);
-            var environment = await CoreWebView2Environment.CreateAsync(null, userData);
+            // Ordinary runs use the default (hardware accelerated) runtime. The
+            // software flag exists as a supported fallback for hosts whose display
+            // driver cannot composite the WebView2 surface, and for evidence runs.
+            var software = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SOFTWARE") == "1";
+            var options = new CoreWebView2EnvironmentOptions(
+                software ? "--disable-gpu --disable-gpu-compositing --disable-features=msWebOOUI" : null);
+            var environment = await CoreWebView2Environment.CreateAsync(null, userData, options);
             await Preview.EnsureCoreWebView2Async(environment);
             var settings = Preview.CoreWebView2.Settings;
             settings.IsScriptEnabled = false;
@@ -115,6 +125,19 @@ public partial class MainWindow
 
     private readonly DispatcherTimer _previewDebounce = new() { Interval = TimeSpan.FromMilliseconds(320) };
     private int _previewVersion;
+
+    private void PageWheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
+        {
+            var editor = (ICSharpCode.AvalonEdit.TextEditor)sender;
+            editor.ScrollToVerticalOffset(editor.VerticalOffset - e.Delta / 3.0);
+            e.Handled = true;
+            return;
+        }
+        PageScroll.ScrollToVerticalOffset(PageScroll.VerticalOffset - e.Delta / 2.0);
+        e.Handled = true;
+    }
 
     private void PreviewToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -239,6 +262,8 @@ public partial class MainWindow
         else if (mode == "builtin")
         {
             var builtin = await _core!.CallAsync("builtin-html");
+            // A classroom exercise loaded from state wins over the startup template.
+            if (IsTeacher && !string.IsNullOrEmpty(_loadedExerciseId)) return;
             HtmlEditor.Text = builtin.Str("html");
             CssEditor.Text = "";
             _legacyPreviewCss = false;
@@ -270,6 +295,73 @@ public partial class MainWindow
 
     private async void RenderPreview(bool force) => await RenderPreviewAsync(force);
 
+    /// <summary>
+    /// Environment-gated evidence check: authors a known document, renders it
+    /// through the ordinary preview pipeline and captures the pixels the renderer
+    /// actually painted. Packaging/acceptance scripts use it; ordinary runs never
+    /// call it.
+    /// </summary>
+    internal async Task<bool> RunPreviewSelfTestAsync(string outputPath)
+    {
+        try
+        {
+            PreviewToggle.IsChecked = true;
+            UpdatePreviewLayout();
+            _suppressCssEvents = true;
+            HtmlEditor.Text =
+                "<!doctype html>\n<html>\n  <head>\n    <meta charset=\"utf-8\">\n    <title>预览自检</title>\n" +
+                "    <link rel=\"stylesheet\" href=\"lesson.css\">\n  </head>\n  <body>\n" +
+                "    <h1>预览渲染自检</h1>\n    <p class=\"note\">这是 WebView2 实际渲染的教师网页内容。</p>\n" +
+                "    <ul>\n      <li>外部 CSS 已按引用内联</li>\n      <li>脚本与外部资源保持禁用</li>\n    </ul>\n  </body>\n</html>";
+            CssEditor.Text =
+                "body{font-family:'Microsoft YaHei UI';padding:28px;color:#1d2b27}" +
+                "h1{color:#1d4b3a;border-bottom:3px solid #a9d8b8;padding-bottom:8px}" +
+                ".note{color:#3b5a4d;font-size:18px}li{font-size:15px;line-height:1.9}";
+            CssFilename.Text = "lesson.css";
+            SelectCssMode(true);
+            _suppressCssEvents = false;
+            await Task.Delay(200);
+            await InitializePreviewAsync();
+            if (!_previewReady || Preview.CoreWebView2 == null) return false;
+
+            var navigation = new TaskCompletionSource<bool>();
+            void Completed(object? sender, CoreWebView2NavigationCompletedEventArgs args)
+            {
+                Preview.CoreWebView2!.NavigationCompleted -= Completed;
+                navigation.TrySetResult(args.IsSuccess);
+            }
+            Preview.CoreWebView2.NavigationCompleted += Completed;
+            await RenderPreviewAsync(true);
+            var finished = await Task.WhenAny(navigation.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+            if (finished != navigation.Task || !await navigation.Task) return false;
+            Preview.UpdateLayout();
+            await Task.Delay(900);
+
+            // The renderer's own screenshot proves what the authored document paints;
+            // the device metrics make it independent of window occlusion.
+            var evaluated = await Preview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+                "Runtime.evaluate",
+                "{\"expression\":\"document.title + '|' + document.body.innerText + '|' + document.documentElement.outerHTML.length\",\"returnByValue\":true}");
+            App.Trace("preview self-test dom=" + evaluated);
+            await Preview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+                "Emulation.setDeviceMetricsOverride",
+                "{\"width\":900,\"height\":620,\"deviceScaleFactor\":1,\"mobile\":false}");
+            var cdp = await Preview.CoreWebView2.CallDevToolsProtocolMethodAsync(
+                "Page.captureScreenshot",
+                "{\"format\":\"png\",\"captureBeyondViewport\":true}");
+            var base64 = JsonNode.Parse(cdp)?.Get("data")?.GetValue<string>() ?? "";
+            if (base64.Length == 0) return false;
+            Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+            await File.WriteAllBytesAsync(outputPath, Convert.FromBase64String(base64));
+            return true;
+        }
+        catch (Exception error)
+        {
+            App.Trace("preview self-test failed: " + error);
+            return false;
+        }
+    }
+
     private async Task RenderPreviewAsync(bool force)
     {
         if (PreviewToggle.IsChecked != true) return;
@@ -294,8 +386,20 @@ public partial class MainWindow
             });
             if (!result.Bool("ok"))
             {
-                PreviewUnavailable.Text = "预览不可用：" + result.Str("message");
+                if (version != _previewVersion) return;
+                PreviewUnavailable.Text = "预览不可用：" + result.Str("message") + "（编辑与保存不受影响）";
                 PreviewUnavailable.Visibility = Visibility.Visible;
+                _ = _core!.CommandAsync("diagnostics-log", new JsonObject
+                {
+                    ["level"] = "warn",
+                    ["area"] = "preview",
+                    ["message"] = "preview-build-rejected",
+                    ["data"] = new JsonObject
+                    {
+                        ["code"] = result.Str("code"),
+                        ["htmlChars"] = HtmlEditor.Text.Length,
+                    },
+                });
                 return;
             }
             if (version != _previewVersion) return;
