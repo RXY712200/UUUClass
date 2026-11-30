@@ -15,6 +15,7 @@ const ELECTRON_STUB = `"use strict";
 const path = require("node:path");
 let userData = "";
 const windows = [];
+let prematureQuit = false;
 class BrowserWindow {
   constructor(options) {
     this.options = options;
@@ -31,6 +32,7 @@ class BrowserWindow {
       once(event, handler) { if (event === "did-finish-load") this.loadHandler = handler; },
     };
     windows.push(this);
+    app.emit("browser-window-created", {}, this);
   }
   on(event, handler) { (this.handlers[event] = this.handlers[event] || []).push(handler); }
   once(event, handler) { (this.handlers[event] = this.handlers[event] || []).push(handler); }
@@ -38,10 +40,10 @@ class BrowserWindow {
   show() { this.visible = true; }
   isVisible() { return this.visible; }
   isDestroyed() { return this.destroyed; }
-  destroy() { this.destroyed = true; for (const handler of this.handlers.closed || []) handler(); }
+  destroy() { this.destroyed = true; if (!BrowserWindow.getAllWindows().length) prematureQuit = true; for (const handler of this.handlers.closed || []) handler(); }
   static getAllWindows() { return windows.filter((item) => !item.destroyed); }
 }
-const app = {
+const app = Object.assign(new (require("node:events").EventEmitter)(), {
   getPath(name) {
     if (name === "appData") return process.env.ENTRY_TEST_BASE;
     if (name === "userData") return userData || process.env.ENTRY_TEST_BASE;
@@ -51,15 +53,15 @@ const app = {
   getVersion() { return "0.1.0"; },
   requestSingleInstanceLock() { return true; },
   quit() {},
-  on() {},
   whenReady() { return Promise.resolve(); },
-};
+});
 module.exports = {
   app,
   dialog: { showMessageBox: async () => ({ response: 0 }) },
   BrowserWindow,
   ipcMain: { on() {}, removeListener() {} },
   __windows: windows,
+  __prematureQuit: () => prematureQuit,
 };`;
 
 function buildApp(t, { lifecycle, noticeMs = 10 }) {
@@ -97,8 +99,13 @@ fs.writeFileSync(path.join(process.env.ENTRY_TEST_BASE, "entered.json"), JSON.st
   count: 1,
   windows: electron.__windows.length,
   visibleAtEntry: electron.__windows.filter((item) => item.visible && !item.destroyed).length,
+  aliveAtEntry: electron.BrowserWindow.getAllWindows().length,
   sent: electron.__windows.map((item) => item.webContents.sent),
-}));`,
+}));
+setTimeout(() => {
+  new electron.BrowserWindow({});
+  setImmediate(() => setImmediate(() => fs.writeFileSync(path.join(process.env.ENTRY_TEST_BASE, "handoff.json"), JSON.stringify({ prematureQuit: electron.__prematureQuit(), alive: electron.BrowserWindow.getAllWindows().length, updateDestroyed: electron.__windows[0].destroyed }))));
+}, 10);`,
   );
   return { dir, appDir, noticeMs };
 }
@@ -135,7 +142,9 @@ module.exports = { createUpdateLifecycle() {
   const entered = JSON.parse(fs.readFileSync(path.join(dir, "entered.json"), "utf8"));
   assert.equal(entered.count, 1);
   assert.equal(entered.windows, 1, "exactly one startup update window is created");
-  assert.equal(entered.visibleAtEntry, 0, "the window is gone before the product loads");
+  assert.equal(entered.aliveAtEntry, 1, "startup window remains alive during async product initialization");
+  const handoff = JSON.parse(fs.readFileSync(path.join(dir, "handoff.json"), "utf8"));
+  assert.deepEqual(handoff, { prematureQuit: false, alive: 1, updateDestroyed: true });
 });
 
 test("a bounded failure notice enters the intact app and shows the update window", (t) => {

@@ -1,0 +1,32 @@
+[
+  {
+    "sha256": "8a2a996e7d97d3faf5c2af4481ccdb3c00cf6b4f291c3832b1b035bfa39821f8",
+    "path": "D:/Ddoc/deepseek-harness/default-workspace/Codex-product-usability/teacher-runtime/UUUCLASS-Teacher.exe",
+    "status": "NotSigned"
+  },
+  {
+    "sha256": "6a5ce53c54d15f6045a43e5abacfdf502c39770102fa69e53aa7f6322245639f",
+    "path": "D:/Ddoc/deepseek-harness/default-workspace/Codex-installer-repair-build/student/UUUCLASS-Student.exe",
+    "status": "NotSigned"
+  },
+  {
+    "sha256": "a2297a3ab94d8756926db4a5198d80b355ad91692783e093e203226bcef01fef",
+    "path": "D:/CLASS-Delivery/UUUCLASS-Installer-Fix-20261130/UUUCLASS-0.1.0-teacher-x64.exe",
+    "status": "NotSigned"
+  },
+  {
+    "sha256": "63f0dcc0ffe13179fdc4d8074d575b990d8a7b917401c110ce8aa77f8bac577b",
+    "path": "D:/CLASS-Delivery/UUUCLASS-Installer-Fix-20261130/UUUCLASS-0.1.0-student-x64.exe",
+    "status": "NotSigned"
+  },
+  {
+    "sha256": "68e7a239f5b03ad00a6255e2256914728dbe46055db229b417cb626e5ac8bb18",
+    "path": "D:/Ddoc/deepseek-harness/default-workspace/Codex-installer-repair-build/dist/UUUCLASS-0.1.0-teacher-x64.exe",
+    "status": "NotSigned"
+  },
+  {
+    "sha256": "41a60e55950b396e8f21e452e9f5360e0940236eb65a89ccde4a3ac1e133be87",
+    "path": "D:/Ddoc/deepseek-harness/default-workspace/Codex-installer-repair-build/dist/UUUCLASS-0.1.0-student-x64.exe",
+    "status": "NotSigned"
+  }
+]

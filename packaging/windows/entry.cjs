@@ -33,6 +33,14 @@ const USER_DATA = resolveUserData();
 app.setPath("userData", USER_DATA);
 try {
   fs.mkdirSync(USER_DATA, { recursive: true });
+  // Finish/run-after-install must not keep using the bootstrap directory that
+  // is removed when the installer exits. Future child processes use role-owned
+  // runtime temp; this never changes the user's system environment.
+  const runtimeTemp = path.join(USER_DATA, "temp");
+  fs.mkdirSync(runtimeTemp, { recursive: true });
+  app.setPath("temp", runtimeTemp);
+  process.env.TEMP = runtimeTemp;
+  process.env.TMP = runtimeTemp;
 } catch {}
 
 const NOTICE_MS = (() => {
@@ -99,9 +107,14 @@ let entered = false;
 function enterApp() {
   if (entered) return;
   entered = true;
-  try {
-    if (updateWindow) updateWindow.close();
-  } catch {}
+  // Closing the only window before async product initialization completes
+  // triggers Electron's default window-all-closed quit. Retain it until the
+  // installed application's first window exists, then finish the handoff.
+  app.once("browser-window-created", (_event, window) => {
+    setImmediate(() => {
+      try { if (!window.isDestroyed() && updateWindow) updateWindow.close(); } catch {}
+    });
+  });
   require("./main.original.cjs");
 }
 

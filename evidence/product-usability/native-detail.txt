@@ -1,0 +1,67 @@
+[New Thread 35100.0x85c8 (id 2)]
+[New Thread 35100.0x7ca8 (id 3)]
+[New Thread 35100.0x68f4 (id 4)]
+warning: BFD: reopening //?/GLOBALROOT/Device/HarddiskVolume3/Program Files (x86)/Common Files/Kaspersky Lab/K4W-21-26/klhk/klhk_x64/klhkum.{113.0.16.0}.{BB65DE1E-0A93-42E9-9CED-1441F5D71140}.dll: No such file or directory
+
+[New Thread 35100.0x11c0 (id 5)]
+
+Thread 1 received signal SIGTRAP, Trace/breakpoint trap.
+0x00007ff7d3301ceb in electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ ()
+   0x7ff7d3301c60 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ>:	mov    0x8ccae0a(%rip),%al        # 0x7ff7dbfcca70 <electron!?kHiddenName@NameProvider@cppgc@@2QBDB+3263128>
+   0x7ff7d3301c66 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+6>:	cmp    $0x31,%al
+   0x7ff7d3301c68 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+8>:	sete   %al
+   0x7ff7d3301c6b <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+11>:	ret
+   0x7ff7d3301c6c <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+12>:	int3
+   0x7ff7d3301c6d <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+13>:	int3
+   0x7ff7d3301c6e <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+14>:	int3
+   0x7ff7d3301c6f <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+15>:	int3
+   0x7ff7d3301c70 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+16>:	push   %rsi
+   0x7ff7d3301c71 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+17>:	push   %rdi
+   0x7ff7d3301c72 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+18>:	sub    $0x28,%rsp
+   0x7ff7d3301c76 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+22>:	mov    (%rdx),%rsi
+   0x7ff7d3301c79 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+25>:	test   %rsi,%rsi
+   0x7ff7d3301c7c <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+28>:	jne    0x7ff7d3301c99 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+57>
+   0x7ff7d3301c7e <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+30>:	mov    %rdx,%rdi
+   0x7ff7d3301c81 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+33>:	call   0x7ff7d05c0e70 <electron!?New@FunctionTemplate@v8@@SA?AV?$Local@VFunctionTemplate@v8@@@2@PEAVIsolate@2@P6AXAEBV?$FunctionCallbackInfo@VValue@v8@@@2@@ZV?$Local@VValue@v8@@@2@V?$Local@VSignature@v8@@@2@HW4ConstructorBehavior@2@W4SideEffectType@2@PEBVCFunction@2@GGG@Z+42752>
+   0x7ff7d3301c86 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+38>:	test   %al,%al
+   0x7ff7d3301c88 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+40>:	jne    0x7ff7d3301cde <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+126>
+   0x7ff7d3301c8a <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+42>:	mov    0x8(%rdi),%rcx
+   0x7ff7d3301c8e <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+46>:	add    $0x28,%rsp
+   0x7ff7d3301c92 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+50>:	pop    %rdi
+   0x7ff7d3301c93 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+51>:	pop    %rsi
+   0x7ff7d3301c94 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+52>:	jmp    0x7ff7d3301d00 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+160>
+   0x7ff7d3301c99 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+57>:	call   0x7ff7d2811010 <electron!?LookupJitPage@ThreadIsolation@internal@v8@@CA?AVJitPageReference@123@_K0@Z+148384>
+   0x7ff7d3301c9e <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+62>:	mov    %rax,%rdi
+   0x7ff7d3301ca1 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+65>:	mov    %rsi,%rcx
+   0x7ff7d3301ca4 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+68>:	call   0x7ff7d3304480 <electron!?SetUnhandledExceptionCallback@V8@v8@@SAXP6AHPEAU_EXCEPTION_POINTERS@@@Z@Z+8320>
+   0x7ff7d3301ca9 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+73>:	test   %al,%al
+   0x7ff7d3301cab <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+75>:	je     0x7ff7d3301ced <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+141>
+   0x7ff7d3301cad <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+77>:	lea    0xa63fab4(%rip),%rdx        # 0x7ff7dd941768 <electron!?kEfficiencyTaskPriority@OptimizingCompileTaskExecutor@internal@v8@@0W4TaskPriority@3@B+10923110>
+   0x7ff7d3301cb4 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+84>:	mov    %rdi,%rcx
+   0x7ff7d3301cb7 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+87>:	call   0x7ff7d26f7170 <electron!??0PrefinalizerRegistration@internal@cppgc@@QEAA@PEAXP6A_NAEBVLivenessBroker@2@0@Z@Z+383280>
+   0x7ff7d3301cbc <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+92>:	mov    $0x1,%dil
+   0x7ff7d3301cbf <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+95>:	test   %al,%al
+   0x7ff7d3301cc1 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+97>:	jne    0x7ff7d3301ce1 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+129>
+   0x7ff7d3301cc3 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+99>:	mov    (%rsi),%rax
+   0x7ff7d3301cc6 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+102>:	mov    0x10(%rax),%rax
+   0x7ff7d3301cca <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+106>:	mov    %rsi,%rcx
+   0x7ff7d3301ccd <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+109>:	mov    $0x2,%edx
+   0x7ff7d3301cd2 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+114>:	call   *0xb1b39c8(%rip)        # 0x7ff7de4b56a0 <electron!?kEfficiencyTaskPriority@OptimizingCompileTaskExecutor@internal@v8@@0W4TaskPriority@3@B+22932382>
+   0x7ff7d3301cd8 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+120>:	test   %eax,%eax
+   0x7ff7d3301cda <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+122>:	je     0x7ff7d3301ce1 <electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ+129>
+No symbol matches *(void**)0x7ff7de4b56a0.
+Thread Information Block Thread 35100.0x8f3c at 0x2c6000
+ current_seh                  is 0x0000000000000000
+ current_top_of_stack         is 0x0000000000c00000
+ current_bottom_of_stack      is 0x0000000000bf1000
+ sub_system_tib               is 0x0000000000000000
+ fiber_data                   is 0x0000000000001e00
+ arbitrary_data_slot          is 0x0000000000000000
+ linear_address_tib           is 0x00000000002c6000
+ environment_pointer          is 0x0000000000000000
+ process_id                   is 0x000000000000891c
+ current_thread_id            is 0x0000000000008f3c
+ active_rpc_handle            is 0x0000000000000000
+ thread_local_storage         is 0x0000000000d2b1e0
+ process_environment_block    is 0x00000000002c5000
+ last_error_number            is 0x0000000000000005
