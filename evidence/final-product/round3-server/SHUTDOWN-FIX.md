@@ -50,3 +50,20 @@ here. Authoritative validation is therefore the Windows CI run for the new head.
 ## CI
 
 (new head and run URLs recorded after push; see project roadmap/evidence update)
+
+## CI result (Windows validation, exact new head)
+
+Head: `fb2cc0affaf770a5a8ed0e670ba17757819e50e1` (base `dda23b2`).
+
+- push run <https://github.com/RXY712200/UUUClass/actions/runs/46390486931>: step `Run npm test` **success** — `ℹ tests 318 / pass 317 / fail 0 / skipped 1`.
+- pull_request run <https://github.com/RXY712200/UUUClass/actions/runs/46390500570>: step `Run npm test` **success** — `ℹ tests 318 / pass 317 / fail 0 / skipped 1`.
+
+The previously failing case `integration/media/readiness-tests/complete-product-server.test.mjs`
+(the serialized Scheduler/SQLite shutdown assertion `ledger.workers=0`) passed in both
+runs; no other test failed. Both runs were later stopped as `cancelled` during the
+subsequent desktop-flow step 16, so the workflow did not reach its packaging steps;
+that cancellation is unrelated to this fixture change and the test gate itself
+completed successfully twice.
+
+Remaining blocker: none for this fixture defect. Full Windows packaging/installer
+acceptance remains the separate D.2/D.3 host-gated item.
