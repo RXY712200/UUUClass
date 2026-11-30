@@ -22,6 +22,11 @@ function sha256(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
+function declaredSize(entry) {
+  const size = entry?._data?.uncompressedSize;
+  return Number.isFinite(size) && size >= 0 ? size : 0;
+}
+
 function archiveError(code, message) {
   const error = new Error(message);
   error.code = code;
@@ -102,7 +107,7 @@ async function exportClassroomZip({ classroom, statistics = null, version = "0.0
           exportedAt,
           authorityCheck: "sha256",
           summary,
-          entries: [...entries, { name: "manifest.json", bytes: 0, sha256: "" }],
+          entries,
         },
         null,
         2,
@@ -146,6 +151,16 @@ async function readClassroomZip(file) {
   const required = ["manifest.json", "classroom.json"];
   for (const name of required) if (!names.includes(name)) throw archiveError("ENTRY", "归档缺少 " + name);
 
+  // Bound the declared uncompressed sizes before allocating anything, so a
+  // compression bomb is rejected without inflating it.
+  let declared = 0;
+  for (const name of names) {
+    const size = declaredSize(zip.files[name]);
+    if (size > MAX_ENTRY_BYTES) throw archiveError("TOO_LARGE", "归档条目超过大小限制：" + name);
+    declared += size;
+    if (declared > MAX_TOTAL_BYTES) throw archiveError("TOO_LARGE", "归档解压后超过大小限制");
+  }
+
   let total = 0;
   const buffers = {};
   for (const name of names) {
@@ -166,12 +181,40 @@ async function readClassroomZip(file) {
   if (manifest?.format !== FORMAT) throw archiveError("MANIFEST", "不是 UUUCLASS 课堂归档");
   if (manifest?.schema !== SCHEMA) throw archiveError("MANIFEST", "归档版本不受支持");
   if (manifest?.role !== "teacher") throw archiveError("MANIFEST", "归档角色不是教师端");
+
+  // Exact set equality: every file in the archive must be registered exactly once,
+  // and every registered file must exist. A deleted manifest line cannot silently
+  // exempt an entry from verification.
   const listed = Array.isArray(manifest.entries) ? manifest.entries : [];
+  const registered = new Map();
   for (const entry of listed) {
-    if (!entry || !ALLOWED_ENTRIES.has(entry.name) || entry.name === "manifest.json") continue;
-    const buffer = buffers[entry.name];
-    if (!buffer) throw archiveError("MANIFEST", "归档缺少清单登记的文件：" + entry.name);
-    if (sha256(buffer) !== entry.sha256) throw archiveError("CHECKSUM", "归档文件校验失败：" + entry.name);
+    if (!entry || typeof entry.name !== "string")
+      throw archiveError("MANIFEST", "归档清单条目无效");
+    if (!ALLOWED_ENTRIES.has(entry.name))
+      throw archiveError("MANIFEST", "归档清单登记了未知文件：" + entry.name);
+    if (registered.has(entry.name))
+      throw archiveError("MANIFEST", "归档清单重复登记：" + entry.name);
+    registered.set(entry.name, entry);
+  }
+  // manifest.json cannot hash itself; it is the only entry allowed to be absent
+  // from its own list, and it must be present in the archive.
+  const expected = new Set(names);
+  expected.delete("manifest.json");
+  for (const name of Object.keys(buffers)) {
+    if (name === "manifest.json") continue;
+    if (!registered.has(name)) throw archiveError("MANIFEST", "归档清单未登记文件：" + name);
+  }
+  for (const name of registered.keys()) {
+    if (!expected.has(name)) throw archiveError("MANIFEST", "归档缺少清单登记的文件：" + name);
+  }
+  for (const [name, entry] of registered) {
+    const buffer = buffers[name];
+    if (typeof entry.bytes === "number" && entry.bytes !== buffer.length)
+      throw archiveError("CHECKSUM", "归档文件长度不符：" + name);
+    if (typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(entry.sha256))
+      throw archiveError("MANIFEST", "归档清单缺少有效校验值：" + name);
+    if (sha256(buffer) !== entry.sha256.toLowerCase())
+      throw archiveError("CHECKSUM", "归档文件校验失败：" + name);
   }
   try {
     classroom = JSON.parse(buffers["classroom.json"].toString("utf8"));

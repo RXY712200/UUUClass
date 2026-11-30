@@ -81,7 +81,7 @@ test("a tampered classroom.json fails the manifest checksum", async () => {
   const zip = await JSZip.loadAsync(fs.readFileSync(file));
   zip.file("classroom.json", JSON.stringify(sampleClassroom({ title: "被篡改" })));
   fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
-  await assert.rejects(() => readClassroomZip(file), /校验失败/);
+  await assert.rejects(() => readClassroomZip(file), /长度不符|校验失败/);
 });
 
 test("an unexpected entry is rejected instead of being extracted", async () => {
@@ -105,7 +105,7 @@ test("an unfinished classroom cannot be exported or imported", async () => {
   const zip = await JSZip.loadAsync(fs.readFileSync(file));
   zip.file("classroom.json", JSON.stringify(sampleClassroom({ ended: 0 })));
   fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
-  await assert.rejects(() => readClassroomZip(file), /校验失败|尚未结束/);
+  await assert.rejects(() => readClassroomZip(file), /长度不符|校验失败|尚未结束/);
 });
 
 test("import keeps the live classroom last and never duplicates an identity", () => {
@@ -121,4 +121,75 @@ test("import keeps the live classroom last and never duplicates an identity", ()
   assert.ok(classroom.s.classes.some((item) => item.id === imported.id && item.importedAt));
 
   assert.throws(() => classroom.importHistory(imported), /already exists/);
+});
+
+test("deleting a file from the manifest cannot exempt it from verification", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "classroom.zip");
+  await exportClassroomZip({ classroom: sampleClassroom(), statistics: { students: [] }, version: "0.2.0", file });
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const manifest = JSON.parse(await zip.file("manifest.json").async("string"));
+  manifest.entries = manifest.entries.filter((entry) => entry.name !== "classroom.json");
+  zip.file("manifest.json", JSON.stringify(manifest));
+  zip.file("classroom.json", JSON.stringify(sampleClassroom({ title: "被改写" })));
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
+  await assert.rejects(() => readClassroomZip(file), /未登记文件/);
+});
+
+test("duplicate manifest entries are rejected", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "classroom.zip");
+  await exportClassroomZip({ classroom: sampleClassroom(), version: "0.2.0", file });
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const manifest = JSON.parse(await zip.file("manifest.json").async("string"));
+  manifest.entries.push({ ...manifest.entries[0] });
+  zip.file("manifest.json", JSON.stringify(manifest));
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
+  await assert.rejects(() => readClassroomZip(file), /重复登记/);
+});
+
+test("a registered file that is missing from the archive is rejected", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "classroom.zip");
+  await exportClassroomZip({ classroom: sampleClassroom(), statistics: { students: [] }, version: "0.2.0", file });
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  zip.remove("statistics.json");
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
+  await assert.rejects(() => readClassroomZip(file), /缺少清单登记的文件/);
+});
+
+test("a declared length that does not match the file is rejected", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "classroom.zip");
+  await exportClassroomZip({ classroom: sampleClassroom(), version: "0.2.0", file });
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const manifest = JSON.parse(await zip.file("manifest.json").async("string"));
+  const entry = manifest.entries.find((item) => item.name === "classroom.json");
+  entry.bytes += 7;
+  zip.file("manifest.json", JSON.stringify(manifest));
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
+  await assert.rejects(() => readClassroomZip(file), /长度不符/);
+});
+
+test("a manifest that registers an unknown file name is rejected", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "classroom.zip");
+  await exportClassroomZip({ classroom: sampleClassroom(), version: "0.2.0", file });
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const manifest = JSON.parse(await zip.file("manifest.json").async("string"));
+  manifest.entries.push({ name: "payload.cmd", bytes: 3, sha256: "0".repeat(64) });
+  zip.file("manifest.json", JSON.stringify(manifest));
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
+  await assert.rejects(() => readClassroomZip(file), /未知文件/);
+});
+test("a same-length payload change is caught by the checksum", async () => {
+  const dir = tempDir();
+  const file = path.join(dir, "classroom.zip");
+  await exportClassroomZip({ classroom: sampleClassroom(), version: "0.2.0", file });
+  const zip = await JSZip.loadAsync(fs.readFileSync(file));
+  const record = JSON.parse(await zip.file("classroom.json").async("string"));
+  record.exercises[0].submissions["001"].html = record.exercises[0].submissions["001"].html.replace("甲", "乙");
+  zip.file("classroom.json", JSON.stringify(record));
+  fs.writeFileSync(file, await zip.generateAsync({ type: "nodebuffer" }));
+  await assert.rejects(() => readClassroomZip(file), /校验失败/);
 });
