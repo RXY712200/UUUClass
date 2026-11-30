@@ -45,6 +45,13 @@ public partial class MainWindow
         dialog.ShowDialog();
     }
 
+    private async Task ShowTeacherMaintenanceAsync()
+    {
+        var status = await MaintenanceStatusAsync();
+        var dialog = new TeacherMaintenanceWindow(this, status) { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void ShowImportRosterDialog()
     {
         if (Classroom == null)
@@ -113,9 +120,65 @@ public partial class MainWindow
         await ActAsync("windowPolicy", arguments);
     }
 
+    /// <summary>
+    /// One class-wide action for fullscreen and topmost together. Both wire fields
+    /// are always written, so a legacy mixed state is resolved by the next action.
+    /// </summary>
+    internal async Task SetMemberFullscreenTopmostAsync(bool enabled)
+    {
+        await ActAsync("windowPolicy", new JsonObject
+        {
+            ["global"] = enabled,
+            ["onTop"] = enabled,
+        });
+    }
+
     internal async Task SetMemberOnTopAsync(bool onTop)
     {
         await ActAsync("windowPolicy", new JsonObject { ["onTop"] = onTop });
+    }
+
+    /// <summary>Owner-authorized maintenance correction through the gated boundary.</summary>
+    internal async Task<JsonNode?> CorrectRecordAsync(string action, JsonObject payload)
+    {
+        if (_core == null) return null;
+        try
+        {
+            return await _core.CallAsync("maintenance-correct", new JsonArray(action, payload));
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync("记录更正失败", MapError(error.Message));
+            return null;
+        }
+    }
+
+    /// <summary>Owner-authorized maintenance gate; returns the current status.</summary>
+    internal async Task<JsonNode?> ToggleMaintenanceAsync(string password, bool enable)
+    {
+        if (_core == null) return null;
+        try
+        {
+            return await _core.CallAsync("maintenance-toggle", new JsonArray(password, enable));
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync(enable ? "维护模式未能启用" : "维护模式未能退出", MapError(error.Message));
+            return null;
+        }
+    }
+
+    internal async Task<JsonNode?> MaintenanceStatusAsync()
+    {
+        if (_core == null) return null;
+        try
+        {
+            return await _core.CallAsync("maintenance-status");
+        }
+        catch (CoreException)
+        {
+            return null;
+        }
     }
 
     internal Task RefreshMembersAsync() => RefreshAsync();
@@ -314,263 +377,6 @@ public sealed class ImportRosterWindow : Window
     }
 }
 
-public sealed class MembersWindow : Window
-{
-    private readonly MainWindow _owner;
-    private readonly StackPanel _body = new();
-    private readonly TextBlock _summary = new() { FontSize = 12, Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap };
-    private readonly CheckBox _history = new() { Content = "显示历史身份与已离开记录", FontSize = 13 };
-    private readonly CheckBox _fullscreen = new() { Content = "全班全屏", FontSize = 13 };
-    private readonly CheckBox _onTop = new() { Content = "全班置顶", FontSize = 13 };
-    private readonly System.Windows.Threading.DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-
-    public MembersWindow(MainWindow owner)
-    {
-        _owner = owner;
-        Title = "学生名单与状态";
-        Width = 1320;
-        Height = 820;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brushes.White;
-        var root = new Grid { Margin = new Thickness(20, 18, 20, 18) };
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-
-        var heading = Ui.Heading("学生名单与状态");
-        root.Children.Add(heading);
-        Grid.SetRow(heading, 0);
-
-        _summary.Margin = new Thickness(0, 0, 0, 8);
-        root.Children.Add(_summary);
-        Grid.SetRow(_summary, 1);
-
-        var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        toolbar.Children.Add(_history);
-        var policy = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(20, 0, 0, 0) };
-        policy.Children.Add(_fullscreen);
-        policy.Children.Add(_onTop);
-        toolbar.Children.Add(policy);
-        root.Children.Add(toolbar);
-        Grid.SetRow(toolbar, 2);
-
-        _body.Margin = new Thickness(0);
-        var scroll = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        root.Children.Add(scroll);
-        Grid.SetRow(scroll, 4);
-
-        var actions = Ui.Actions();
-        actions.Children.Add(Ui.Button("关闭", () => Close()));
-        root.Children.Add(actions);
-        Grid.SetRow(actions, 5);
-
-        _history.Checked += (_, _) => Render();
-        _history.Unchecked += (_, _) => Render();
-        var classroom = _owner.MembersClassroom();
-        if (classroom != null)
-        {
-            var windowPolicy = classroom.Get("windowPolicy");
-            _fullscreen.IsChecked = windowPolicy.Bool("global");
-            _onTop.IsChecked = windowPolicy.Bool("onTop");
-        }
-        _fullscreen.Click += async (_, _) => await _owner.SetMemberWindowPolicyAsync(null, _fullscreen.IsChecked == true ? "enable" : "follow");
-        _onTop.Click += async (_, _) => await _owner.SetMemberOnTopAsync(_onTop.IsChecked == true);
-        Content = root;
-        Loaded += async (_, _) =>
-        {
-            await _owner.RefreshMembersAsync();
-            Render();
-            _timer.Tick += async (_, _) =>
-            {
-                if (IsActive) await _owner.RefreshMembersAsync();
-                Render();
-            };
-            _timer.Start();
-        };
-        Closed += (_, _) => _timer.Stop();
-    }
-
-    private void Render()
-    {
-        var classroom = _owner.MembersClassroom();
-        var state = _owner.MembersSnapshot();
-        _body.Children.Clear();
-        if (classroom == null)
-        {
-            _body.Children.Add(new TextBlock
-            {
-                Text = "尚未创建课堂。创建课堂并导入名单后，这里才会显示学生状态；不会自动产生未知学生。",
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 18, 0, 0),
-                Foreground = Ui.Muted,
-            });
-            return;
-        }
-        var capacity = classroom.Get("capacity");
-        var attendance = classroom.Get("attendance").At(-1);
-        var exercise = _owner.CurrentExercise();
-        var exerciseSubmissions = exercise?.Get("submissions").Count() ?? 0;
-        var exerciseParticipants = exercise?.Get("participants").Count() ?? classroom.Get("roster").Count();
-        _summary.Text = $"名单 {capacity.Long("roster")} 人 · 当前在线 {capacity.Long("total")} 人（已知 {capacity.Long("activeKnown")}，未知 {capacity.Long("activeUnknown")}）"
-            + $" · 本轮签到 {attendance?.Get("confirmations").Count() ?? 0}/{attendance?.Get("participants").Count() ?? classroom.Get("roster").Count()}"
-            + $" · 本次交卷 {exerciseSubmissions}/{exerciseParticipants}";
-
-        var rows = new List<(string Id, JsonNode? Record, bool Live)>();
-        var sessions = classroom.Get("sessions");
-        var roster = classroom.Get("roster").Arr().Select(item => item?.GetValue<string>() ?? "").Where(item => item.Length > 0).ToHashSet();
-        foreach (var (id, record) in _owner.StudentKeys(classroom))
-        {
-            var live = sessions.Get(id) is not null;
-            var known = roster.Contains(id) || classroom.Get("students").Get(id) is not null;
-            var unknownLive = !classroom.Bool("ended") && classroom.Get("unmatched").Get(id) is not null;
-            if (!_history.IsChecked == true && !live && !known && !unknownLive) continue;
-            rows.Add((id, record, live));
-        }
-        if (rows.Count == 0)
-        {
-            _body.Children.Add(new TextBlock
-            {
-                Text = "当前课堂还没有学生加入。名单中的学生会显示在这里；这里不会生成演示或未知学生。",
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 18, 0, 0),
-                Foreground = Ui.Muted,
-            });
-            return;
-        }
-
-        var grid = new Grid();
-        var headers = new[] { "学生", "状态", "签到", "作答", "手动抽查", "自动抽查", "抽查合计", "窗口策略", "学生端版本", "操作" };
-        foreach (var _ in headers) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        for (var column = 0; column < headers.Length; column++)
-        {
-            var header = new Border
-            {
-                Background = new SolidColorBrush(Color.FromRgb(0xEE, 0xF2, 0xEF)),
-                Padding = new Thickness(10, 9, 10, 9),
-                BorderBrush = Ui.Line,
-                BorderThickness = new Thickness(0, 0, 1, 1),
-                Child = new TextBlock { Text = headers[column], FontSize = 12, FontWeight = FontWeights.SemiBold },
-            };
-            Grid.SetColumn(header, column);
-            grid.Children.Add(header);
-        }
-        var rowIndex = 1;
-        foreach (var (id, record, live) in rows)
-        {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            string Cell(int column, UIElement content)
-            {
-                var border = new Border
-                {
-                    Padding = new Thickness(10, 9, 10, 9),
-                    BorderBrush = Ui.Line,
-                    BorderThickness = new Thickness(0, 0, 1, 1),
-                    Child = content,
-                };
-                Grid.SetColumn(border, column);
-                Grid.SetRow(border, rowIndex);
-                grid.Children.Add(border);
-                return "";
-            }
-            var status = live
-                ? "在线"
-                : classroom.Get("identityArchive").Get(id) != null
-                    ? "曾加入，当前离线"
-                    : "从未加入";
-            var admin = classroom.Get("adminConnection").Get(id);
-            if (admin != null) status += admin.Str("status") == "connected" ? "（维护记录：在线）" : "（维护记录：离线）";
-            var manual = CheckCell(classroom, id, "manual");
-            var automatic = CheckCell(classroom, id, "automatic");
-            Cell(0, new TextBlock { Text = _owner.StudentLabel(classroom, id), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 220 });
-            Cell(1, new TextBlock { Text = status, FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 170 });
-            Cell(2, new TextBlock { Text = AttendanceCell(classroom, id), FontSize = 12 });
-            Cell(3, new TextBlock { Text = SubmissionCell(classroom, id), FontSize = 12 });
-            Cell(4, new TextBlock { Text = manual, FontSize = 12 });
-            Cell(5, new TextBlock { Text = automatic, FontSize = 12 });
-            Cell(6, new TextBlock { Text = manual == "未抽查" && automatic == "未抽查" ? "未抽查" : manual + " / " + automatic, FontSize = 12 });
-            var policyCombo = new ComboBox { Width = 128 };
-            policyCombo.Items.Add(new ComboBoxItem { Content = "跟随全班", Tag = "follow" });
-            policyCombo.Items.Add(new ComboBoxItem { Content = "强制启用", Tag = "enable" });
-            policyCombo.Items.Add(new ComboBoxItem { Content = "明确豁免", Tag = "exempt" });
-            var mode = classroom.Get("windowPolicy").Get("overrides").Str(id, "follow");
-            policyCombo.SelectedIndex = mode switch { "enable" => 1, "exempt" => 2, _ => 0 };
-            var capturedId = id;
-            policyCombo.SelectionChanged += async (_, _) =>
-            {
-                if (policyCombo.SelectedItem is ComboBoxItem item)
-                    await _owner.SetMemberWindowPolicyAsync(capturedId, item.Tag?.ToString() ?? "follow");
-            };
-            Cell(7, policyCombo);
-            Cell(8, new TextBlock { Text = classroom.Get("studentVersions").Str(id, "未知"), FontSize = 12 });
-            if (live)
-            {
-                var release = Ui.Button("释放席位", async () =>
-                {
-                    await _owner.DisconnectStudentAsync(capturedId);
-                    Render();
-                });
-                release.Margin = new Thickness(0);
-                release.Padding = new Thickness(8, 4, 8, 4);
-                Cell(9, release);
-            }
-            else Cell(9, new TextBlock { Text = "", FontSize = 12 });
-            rowIndex++;
-        }
-        _body.Children.Add(grid);
-    }
-
-    private static string AttendanceCell(JsonNode classroom, string id)
-    {
-        var total = 0;
-        var confirmed = 0;
-        foreach (var round in classroom.Get("attendance").Arr())
-        {
-            if (round.Get("participants").Arr().All(item => item?.GetValue<string>() != id)) continue;
-            total++;
-            if (round.Get("confirmations").Get(id) != null) confirmed++;
-        }
-        return total == 0 ? "0/0" : $"{confirmed}/{total}";
-    }
-
-    private static string SubmissionCell(JsonNode classroom, string id)
-    {
-        var total = 0;
-        var submitted = 0;
-        foreach (var exercise in classroom.Get("exercises").Arr())
-        {
-            if (exercise.Get("participants").Arr().All(item => item?.GetValue<string>() != id)) continue;
-            total++;
-            if (exercise.Get("submissions").Get(id) != null) submitted++;
-        }
-        return total == 0 ? "0/0" : $"{submitted}/{total}";
-    }
-
-    private static string CheckCell(JsonNode classroom, string id, string trigger)
-    {
-        var delivered = 0;
-        var confirmed = 0;
-        var missed = 0;
-        var declined = 0;
-        var unknown = 0;
-        foreach (var check in classroom.Get("checks").Arr())
-        {
-            if (check.Str("trigger") != trigger) continue;
-            if (check.Get("participants").Arr().All(item => item?.GetValue<string>() != id)) continue;
-            if (check.Get("delivered").Get(id) != null) delivered++;
-            if (check.Get("confirmed").Get(id) != null) confirmed++;
-            if (check.Get("declined").Get(id) != null) declined++;
-            else if (check.Get("confirmed").Get(id) == null && check.Long("until") < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) missed++;
-            if (check.Get("delivered").Get(id) == null && check.Long("until") < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) unknown++;
-        }
-        if (delivered + confirmed + missed + declined == 0) return "未抽查";
-        return $"{delivered}/{confirmed}/{missed}/{declined}/{unknown}";
-    }
-}
-
 public sealed class ServerProfileWindow : Window
 {
     private readonly CoreClient _core;
@@ -733,5 +539,71 @@ public sealed class ServerProfileWindow : Window
         {
             _status.Text = MainWindow.MapError(error.Message);
         }
+    }
+}
+
+public sealed class TeacherMaintenanceWindow : Window
+{
+    private readonly MainWindow _owner;
+    private readonly TextBlock _status = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink };
+    private readonly TextBlock _detail = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly PasswordBox _password = new() { Width = 240 };
+    private readonly Button _toggle;
+    private bool _active;
+
+    public TeacherMaintenanceWindow(MainWindow owner, JsonNode? status)
+    {
+        _owner = owner;
+        Title = "测试维护模式";
+        Width = 560;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+        _toggle = Ui.Button("启用维护模式", async () => await ToggleAsync());
+
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
+        root.Children.Add(Ui.Heading("测试维护模式"));
+        root.Children.Add(Ui.Note("维护模式用于按校本要求更正签到、抽查、作答与连接记录，可随时退出；生产环境可整项关闭。更正只改课堂记录本身，原始提交与缩略图保持可查，并且每次更正都会写入审核记录。"));
+        root.Children.Add(_status);
+        root.Children.Add(Ui.Label("维护密码（由本机维护负责人配置）"));
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(_password);
+        row.Children.Add(_toggle);
+        root.Children.Add(row);
+        root.Children.Add(_detail);
+        var actions = Ui.Actions();
+        actions.Children.Add(Ui.Button("关闭", () => Close()));
+        root.Children.Add(actions);
+        Content = root;
+        Apply(status);
+    }
+
+    private void Apply(JsonNode? status)
+    {
+        var provisioned = status.Bool("provisioned");
+        _active = status.Bool("active");
+        _status.Text = !provisioned
+            ? "本机未配置维护密码：维护功能不可用。"
+            : _active
+                ? "维护模式已启用（当前课堂）。"
+                : "维护模式未启用。";
+        _toggle.Content = _active ? "退出维护模式" : "启用维护模式";
+        _detail.Text = provisioned
+            ? "维护状态与本课堂绑定；课堂结束后自动失效。学生端无法使用教师维护权限。"
+            : "未配置维护密码时，任何更正操作都会被核心拒绝；这不是界面上的隐藏开关。";
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (string.IsNullOrEmpty(_password.Password))
+        {
+            await _owner.ShowOperationErrorAsync("需要维护密码", "请输入维护密码后再启用或退出维护模式。");
+            return;
+        }
+        var status = await _owner.ToggleMaintenanceAsync(_password.Password, !_active);
+        if (status == null) return;
+        _password.Clear();
+        Apply(status);
     }
 }

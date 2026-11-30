@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 using UUUClass.Native.Core;
 
@@ -16,14 +17,36 @@ public partial class MainWindow
     private string _localPath = "";
     private string _localBaseline = "";
     private string? _reviewOverride;
+    private Task? _previewInit;
+    private bool _previewRecovered;
 
     public bool IsLocalDirty { get; private set; }
 
-    private async Task InitializePreviewAsync()
+    /// <summary>Attaches the editor handlers exactly once, independent of WebView2.</summary>
+    private void WireEditorEvents()
     {
+        if (_editorWired) return;
+        _editorWired = true;
         HtmlEditor.TextChanged += (_, _) => OnEditorChanged();
         CssEditor.TextChanged += (_, _) => OnEditorChanged();
         CssFilename.TextChanged += (_, _) => OnEditorChanged();
+        _previewDebounce.Tick += (_, _) =>
+        {
+            _previewDebounce.Stop();
+            RenderPreview(false);
+        };
+    }
+
+    private bool _editorWired;
+
+    private Task InitializePreviewAsync()
+    {
+        if (_previewReady) return Task.CompletedTask;
+        return _previewInit ??= CreatePreviewAsync();
+    }
+
+    private async Task CreatePreviewAsync()
+    {
         try
         {
             var userData = Path.Combine(_core?.DataDirectory ?? Path.GetTempPath(), "webview2");
@@ -43,11 +66,37 @@ public partial class MainWindow
             {
                 if (!args.Uri.StartsWith("about:") && !args.Uri.StartsWith("data:")) args.Cancel = true;
             };
+            Preview.CoreWebView2.NavigationCompleted += (_, args) =>
+            {
+                if (args.IsSuccess)
+                {
+                    PreviewUnavailable.Visibility = Visibility.Collapsed;
+                    return;
+                }
+                PreviewUnavailable.Text = "预览载入失败：浏览器未完成渲染（" + args.WebErrorStatus + "）。编辑与保存仍然可用。";
+                PreviewUnavailable.Visibility = Visibility.Visible;
+            };
+            // A crashed preview process must not take the classroom window with it:
+            // recreate the control once and render again, otherwise keep the editor.
+            Preview.CoreWebView2.ProcessFailed += (_, args) =>
+            {
+                App.Trace("preview process failed: " + args.ProcessFailedKind);
+                _previewReady = false;
+                _previewInit = null;
+                if (_previewRecovered) return;
+                _previewRecovered = true;
+                Dispatcher.InvokeAsync(async () =>
+                {
+                    PreviewUnavailable.Text = "预览组件已重启，正在重新载入。";
+                    PreviewUnavailable.Visibility = Visibility.Visible;
+                    await RenderPreviewAsync(true);
+                });
+            };
             _previewReady = true;
         }
         catch (Exception error)
         {
-            ShowError("预览组件不可用：" + error.Message);
+            PreviewUnavailable.Text = "预览组件不可用：" + error.Message + "（编辑、保存与课堂功能不受影响）";
             PreviewUnavailable.Visibility = Visibility.Visible;
         }
     }
@@ -57,8 +106,15 @@ public partial class MainWindow
         if (_suppressCssEvents) return;
         UpdateLocalDirty();
         if (!IsTeacher) MarkNetworkDirty();
-        if (PreviewToggle.IsChecked == true) RenderPreview(false);
+        if (PreviewToggle.IsChecked != true) return;
+        // Typing must not queue a preview build per keystroke, and a later edit must
+        // never be overwritten by an older build result.
+        _previewDebounce.Stop();
+        _previewDebounce.Start();
     }
+
+    private readonly DispatcherTimer _previewDebounce = new() { Interval = TimeSpan.FromMilliseconds(320) };
+    private int _previewVersion;
 
     private void PreviewToggle_Click(object sender, RoutedEventArgs e)
     {
@@ -111,6 +167,13 @@ public partial class MainWindow
         _suppressCssEvents = false;
     }
 
+    /// <summary>
+    /// Legacy records predate the cssMode field: their saved stylesheet belongs to
+    /// the exercise even when the HTML has no link, exactly as the original preview
+    /// handled it. Choosing a mode in the editor ends that fallback.
+    /// </summary>
+    private bool _legacyPreviewCss;
+
     private void CssMode_Checked(object sender, RoutedEventArgs e)
     {
         if (_suppressCssEvents || !IsLoaded) return;
@@ -120,6 +183,7 @@ public partial class MainWindow
             ShowError("独立 CSS 中还有内容，不能收起该框。请先备份并清空内容，或继续使用独立 CSS。");
             return;
         }
+        _legacyPreviewCss = false;
         ApplyCssLayout();
         RenderPreview(false);
     }
@@ -177,6 +241,21 @@ public partial class MainWindow
             var builtin = await _core!.CallAsync("builtin-html");
             HtmlEditor.Text = builtin.Str("html");
             CssEditor.Text = "";
+            _legacyPreviewCss = false;
+            // The shipped template is a multiline document; record the real editor
+            // line count so a line-break regression is visible in the diagnostic log.
+            _ = _core.CommandAsync("diagnostics-log", new JsonObject
+            {
+                ["level"] = "info",
+                ["area"] = "editor",
+                ["message"] = "builtin-template-loaded",
+                ["data"] = new JsonObject
+                {
+                    ["lines"] = HtmlEditor.Document.LineCount,
+                    ["chars"] = HtmlEditor.Text.Length,
+                    ["transportLines"] = builtin.Str("html").Split('\n').Length,
+                },
+            });
         }
         RenderPreview(true);
     }
@@ -200,13 +279,16 @@ public partial class MainWindow
             await InitializePreviewAsync();
             if (!_previewReady) return;
         }
+        var version = ++_previewVersion;
         try
         {
             var result = await _core!.CallAsync("preview-build", new JsonObject
             {
                 ["html"] = HtmlEditor.Text,
                 ["css"] = CssEditor.Text,
-                ["cssMode"] = ExternalCssRadio.IsChecked == true ? "external" : "internal",
+                ["cssMode"] = _legacyPreviewCss
+                    ? "legacy"
+                    : ExternalCssRadio.IsChecked == true ? "external" : "internal",
                 ["cssFilename"] = CssFilename.Text.Trim(),
                 ["legacyPreviewCSS"] = false,
             });
@@ -216,6 +298,7 @@ public partial class MainWindow
                 PreviewUnavailable.Visibility = Visibility.Visible;
                 return;
             }
+            if (version != _previewVersion) return;
             var view = Preview.CoreWebView2;
             if (view == null)
             {

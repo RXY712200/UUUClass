@@ -340,44 +340,149 @@ public partial class MainWindow
         }
     }
 
-    private async Task PickAndSendImageAsync()
+    /// <summary>
+    /// Sends one classroom image. The bitmap is read natively (clipboard first when
+    /// present), scaled to the original 1600x1200 bound and reduced until the
+    /// packaged PNG fits the existing 900 000 character classroom limit, shown for
+    /// confirmation and only then handed to the authoritative material command.
+    /// </summary>
+    private async Task PickAndSendImageAsync(bool clipboardOnly = false)
     {
-        if (_bridge == null) return;
-        var chosen = await _bridge.HandleAsync("open", new JsonObject
+        System.Windows.Media.Imaging.BitmapSource? bitmap = null;
+        var name = "剪贴板图片";
+        if (Clipboard.ContainsImage())
         {
-            ["title"] = "选择课堂图片",
-            ["filters"] = new JsonArray(new JsonObject
+            bitmap = Clipboard.GetImage();
+            if (bitmap != null && !clipboardOnly)
             {
-                ["name"] = "图片",
-                ["extensions"] = new JsonArray("png", "jpg", "jpeg", "webp", "bmp", "gif"),
-            }),
-        });
-        var path = chosen.Get("filePaths").At(0)?.GetValue<string>();
-        if (chosen.Bool("canceled") || string.IsNullOrWhiteSpace(path)) return;
-        var info = new FileInfo(path);
-        if (info.Length > 25 * 1024 * 1024)
+                var decision = await AskImageSourceAsync();
+                if (decision == 2) return;
+                if (decision == 1) bitmap = null;
+                else name = "剪贴板图片";
+            }
+        }
+        else if (clipboardOnly)
         {
-            ShowError("图片过大");
+            await ShowOperationErrorAsync("剪贴板里没有图片", "请先复制一张图片，或使用“发送课堂图片”选择图片文件。");
             return;
         }
-        var dataUrl = await _bridge.HandleAsync("image.readPng", new JsonObject { ["path"] = path });
-        var url = dataUrl?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(url))
+
+        if (bitmap == null)
         {
-            ShowError("无法读取该图片");
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "选择课堂图片",
+                Filter = "图片|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|所有文件|*.*",
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            var info = new FileInfo(dialog.FileName);
+            if (info.Length > 25 * 1024 * 1024)
+            {
+                await ShowOperationErrorAsync("图片过大", "课堂图片最大 25 MB，请先压缩后再发送。");
+                return;
+            }
+            try
+            {
+                bitmap = LoadBitmap(dialog.FileName);
+            }
+            catch (Exception error)
+            {
+                await ShowOperationErrorAsync("无法读取该图片", "该文件不是可识别的图片：" + error.Message);
+                return;
+            }
+            name = Path.GetFileName(dialog.FileName);
+        }
+
+        if (bitmap == null)
+        {
+            await ShowOperationErrorAsync("无法读取该图片", "剪贴板中的图片无法转换为 PNG。");
             return;
         }
-        var preview = new ImagePreviewWindow(url, Path.GetFileName(path)) { Owner = this };
+
+        string dataUrl;
+        try
+        {
+            dataUrl = EncodeMaterialPng(bitmap);
+        }
+        catch (Exception error)
+        {
+            await ShowOperationErrorAsync("图片打包失败", "图片缩放后仍超过课堂图片上限：" + error.Message);
+            return;
+        }
+
+        var preview = new ImagePreviewWindow(dataUrl, name) { Owner = this };
         if (preview.ShowDialog() != true) return;
         try
         {
-            await _core!.CallAsync("send-image", new JsonObject { ["name"] = Path.GetFileName(path), ["dataUrl"] = url });
+            await _core!.CallAsync("send-image", new JsonObject { ["name"] = name, ["dataUrl"] = dataUrl });
             ShowInfo("课堂图片已发送");
         }
         catch (CoreException error)
         {
-            ShowError("发送失败：" + MapError(error.Message));
+            await ShowOperationErrorAsync("发送失败", MapError(error.Message));
         }
+    }
+
+    private async Task<long> AskImageSourceAsync()
+    {
+        if (_bridge == null) return 0;        var result = await _bridge.HandleAsync("message", new JsonObject
+        {
+            ["title"] = "发送课堂图片",
+            ["type"] = "question",
+            ["message"] = "剪贴板中已有图片，要发送剪贴板图片还是选择图片文件？",
+            ["buttons"] = new JsonArray("发送剪贴板图片", "选择图片文件…", "取消"),
+            ["defaultId"] = 0,
+            ["cancelId"] = 2,
+        });
+        return result.Long("response");
+    }
+
+    private static System.Windows.Media.Imaging.BitmapSource LoadBitmap(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(
+            stream,
+            System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat,
+            System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+        var frame = decoder.Frames[0];
+        frame.Freeze();
+        return frame;
+    }
+
+    /// <summary>Mirrors the original packaging: fit 1600x1200, then shrink by 0.85 until the base64 PNG fits.</summary>
+    private static string EncodeMaterialPng(System.Windows.Media.Imaging.BitmapSource source)
+    {
+        const int limit = 900000;
+        var width = source.PixelWidth;
+        var height = source.PixelHeight;
+        var scale = Math.Min(1d, Math.Min(1600d / width, 1200d / height));
+        var image = scale < 1 ? Resize(source, (int)Math.Round(width * scale), (int)Math.Round(height * scale)) : source;
+        var encoded = EncodePng(image);
+        while (encoded.Length > limit && image.PixelWidth > 400)
+        {
+            image = Resize(image, Math.Max(1, (int)Math.Round(image.PixelWidth * 0.85)), Math.Max(1, (int)Math.Round(image.PixelHeight * 0.85)));
+            encoded = EncodePng(image);
+        }
+        if (encoded.Length > limit) throw new InvalidOperationException("打包后仍超过 900000 字符上限");
+        return "data:image/png;base64," + encoded;
+    }
+
+    private static System.Windows.Media.Imaging.BitmapSource Resize(System.Windows.Media.Imaging.BitmapSource source, int width, int height)
+    {
+        var transformed = new System.Windows.Media.Imaging.TransformedBitmap(source, new ScaleTransform(
+            (double)width / source.PixelWidth,
+            (double)height / source.PixelHeight));
+        transformed.Freeze();
+        return transformed;
+    }
+
+    private static string EncodePng(System.Windows.Media.Imaging.BitmapSource source)
+    {
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(source));
+        using var buffer = new MemoryStream();
+        encoder.Save(buffer);
+        return Convert.ToBase64String(buffer.ToArray());
     }
 
     /// <summary>Renders the teacher-only panels after each authoritative state update.</summary>

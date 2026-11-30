@@ -90,14 +90,20 @@ function buildStatistics(c, { now = Date.now() } = {}) {
     ).length;
     const exercises = (c.exercises || [])
       .filter((exercise) => exercise.participants?.includes(sid))
-      .map((exercise) => ({
-      exerciseId: exercise.id,
-      title: exercise.title || "",
-      closed: Boolean(exercise.closed),
-      submitted: Boolean(exercise.submissions?.[sid]),
-      draft: Boolean(exercise.drafts?.[sid]),
-      draftVersion: exercise.drafts?.[sid]?.version ?? null,
-    }));
+      .map((exercise) => {
+        const actual = exercise.submissions?.[sid] ? "submitted" : "none";
+        const correction = exercise.submissionCorrections?.[sid];
+        return {
+          exerciseId: exercise.id,
+          title: exercise.title || "",
+          closed: Boolean(exercise.closed),
+          submitted: (correction?.status || actual) === "submitted",
+          corrected: Boolean(correction),
+          actualSubmitted: actual === "submitted",
+          draft: Boolean(exercise.drafts?.[sid]),
+          draftVersion: exercise.drafts?.[sid]?.version ?? null,
+        };
+      });
     const checks = checkCounts(c, sid);
     return {
       identityId: sid,
@@ -328,7 +334,8 @@ function renderStatisticsHtml(statistics) {
           student.label,
           statusText(student),
           `${student.attendance.confirmedRounds}/${student.attendance.totalRounds}`,
-          `${student.exerciseSummary.submitted}/${student.exerciseSummary.total}`,
+          `${student.exerciseSummary.submitted}/${student.exerciseSummary.total}` +
+            ((student.exercises || []).some((item) => item.corrected) ? "（含维护更正）" : ""),
           checkCell(student.checks.manual),
           checkCell(student.checks.automatic),
           checkCell(student.checks.total),

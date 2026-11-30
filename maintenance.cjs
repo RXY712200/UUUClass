@@ -130,7 +130,13 @@ function createMaintenance({ userData }) {
   }
   function applyCorrection({ classroom, classroomId, action, payload }) {
     requireActive(classroomId);
-    const operation = { connection: "adminConnection", attendance: "adminAttendance", check: "adminCheck", window: "adminWindow" }[action];
+    const operation = {
+      connection: "adminConnection",
+      attendance: "adminAttendance",
+      check: "adminCheck",
+      window: "adminWindow",
+      submission: "adminSubmission",
+    }[action];
     if (!operation) throw Error("Unsupported maintenance action");
     return classroom.act(operation, payload);
   }

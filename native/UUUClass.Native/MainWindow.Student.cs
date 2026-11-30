@@ -99,6 +99,8 @@ public partial class MainWindow
                 CssEditor.Text = source.Str("css");
                 CssFilename.Text = source.Str("cssFilename");
                 SelectCssMode(source.Str("cssMode") == "external");
+                // Work saved before cssMode existed keeps its saved stylesheet visible.
+                _legacyPreviewCss = source.Get("cssMode") == null && !string.IsNullOrWhiteSpace(source.Str("css"));
             }
             else
             {
@@ -107,6 +109,7 @@ public partial class MainWindow
                 CssFilename.Text = exercise.Str("cssFilename");
                 var policy = exercise.Str("cssPolicy", "choice");
                 SelectCssMode(policy == "external");
+                _legacyPreviewCss = false;
             }
             _suppressCssEvents = false;
             _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
@@ -338,6 +341,14 @@ public partial class MainWindow
 
     // ----------------------------------------------------------- materials
 
+    private readonly Dictionary<string, string> _materialState = new();
+    private readonly HashSet<string> _materialPending = new();
+
+    /// <summary>
+    /// Classroom images download automatically as soon as they arrive (join,
+    /// rejoin or a late reconnect), are cached by the core in the student materials
+    /// directory and are only opened in the viewer when the student clicks them.
+    /// </summary>
     private void RenderMaterials()
     {
         if (_materialsPanel == null) return;
@@ -349,38 +360,65 @@ public partial class MainWindow
         {
             var id = material.Str("id");
             var name = material.Str("name", "课堂图片");
-            var cached = _materialCache.ContainsKey(id);
-            var button = Button2(name, async () => await ViewMaterialAsync(material));
+            var state = _materialCache.ContainsKey(id) ? "available" : _materialState.GetValueOrDefault(id, "");
+            var button = Button2(
+                state switch
+                {
+                    "downloading" => name + "（下载中…）",
+                    "failed" => name + "（下载失败，点击重试）",
+                    _ => name,
+                },
+                async () => await OpenMaterialAsync(material));
             button.FontSize = 12;
+            button.IsEnabled = state != "downloading";
             _materialsPanel.Children.Add(button);
+            if (state.Length == 0) _ = DownloadMaterialAsync(material, false);
         }
     }
 
-    private async Task ViewMaterialAsync(JsonNode material)
+    private async Task DownloadMaterialAsync(JsonNode material, bool userInitiated)
     {
         var id = material.Str("id");
+        if (_materialCache.ContainsKey(id) || !_materialPending.Add(id)) return;
+        _materialState[id] = "downloading";
+        RenderMaterials();
         try
         {
-            if (!_materialCache.TryGetValue(id, out var dataUrl))
+            var result = await _core!.CallAsync("retrieve-material", new JsonObject
             {
-                ShowInfo("下载中：" + material.Str("name", "课堂图片"));
-                var result = await _core!.CallAsync("retrieve-material", new JsonObject
-                {
-                    ["id"] = id,
-                    ["type"] = material.Str("type"),
-                    ["name"] = material.Str("name"),
-                }, 120);
-                dataUrl = result.Str("dataUrl");
-                if (string.IsNullOrWhiteSpace(dataUrl)) throw new CoreException("图片下载失败", "ERROR");
-                _materialCache[id] = dataUrl;
-                ClearError();
-            }
-            new ImageViewerWindow(dataUrl, material.Str("name", "课堂图片")) { Owner = this }.ShowDialog();
+                ["id"] = id,
+                ["type"] = material.Str("type"),
+                ["name"] = material.Str("name"),
+            }, 120);
+            var dataUrl = result.Str("dataUrl");
+            if (string.IsNullOrWhiteSpace(dataUrl)) throw new CoreException("图片下载失败", "ERROR");
+            _materialCache[id] = dataUrl;
+            _materialState[id] = "available";
+            if (userInitiated) new ImageViewerWindow(dataUrl, material.Str("name", "课堂图片")) { Owner = this }.ShowDialog();
+            else ShowInfo("课堂图片已下载：" + material.Str("name", "课堂图片"));
         }
         catch (Exception error)
         {
-            ShowError("图片下载失败：" + MapError(error.Message));
+            _materialState[id] = "failed";
+            if (userInitiated) await ShowOperationErrorAsync("图片下载失败", MapError(error.Message));
+            else ShowError("图片下载失败：" + MapError(error.Message));
         }
+        finally
+        {
+            _materialPending.Remove(id);
+            RenderMaterials();
+        }
+    }
+
+    private async Task OpenMaterialAsync(JsonNode material)
+    {
+        var id = material.Str("id");
+        if (_materialCache.TryGetValue(id, out var dataUrl))
+        {
+            new ImageViewerWindow(dataUrl, material.Str("name", "课堂图片")) { Owner = this }.ShowDialog();
+            return;
+        }
+        await DownloadMaterialAsync(material, true);
     }
 
     private async Task OpenLocalImageAsync()

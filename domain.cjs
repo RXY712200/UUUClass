@@ -558,6 +558,7 @@ class Classroom {
       "adminAttendance",
       "adminCheck",
       "adminWindow",
+      "adminSubmission",
       "publish",
       "end",
       "stop",
@@ -892,6 +893,28 @@ class Classroom {
           else c.windowPolicy.overrides[a.studentId] = a.mode;
           after = c.windowPolicy.overrides[a.studentId] || "follow";
           c.adminWindow[a.studentId] = { mode: after, at: this.clock() };
+        } else if (op === "adminSubmission") {
+          // A teacher-local correction of the submission *record* only. The
+          // immutable submitted source and its thumbnail are never touched, so the
+          // real evidence stays available next to the correction.
+          const exercise = c.exercises?.find((item) => item.id === a.exercise);
+          if (!exercise) throw Error("Unknown exercise");
+          if (!exercise.participants?.includes(a.studentId))
+            throw Error("Maintenance target is not part of this exercise");
+          exercise.submissionCorrections ||= {};
+          before = exercise.submissionCorrections[a.studentId]?.status ||
+            (exercise.submissions?.[a.studentId] ? "submitted" : "none");
+          if (a.status === "clear") delete exercise.submissionCorrections[a.studentId];
+          else if (a.status === "submitted" || a.status === "none")
+            exercise.submissionCorrections[a.studentId] = {
+              status: a.status,
+              at: this.clock(),
+              reason,
+              actual: exercise.submissions?.[a.studentId] ? "submitted" : "none",
+            };
+          else throw Error("Invalid submission correction");
+          after = exercise.submissionCorrections[a.studentId]?.status ||
+            (exercise.submissions?.[a.studentId] ? "submitted" : "none");
         }
         c.maintenanceAudit.push({ at: this.clock(), action: op, studentId: a.studentId, before, after, reason });
         c.maintenanceAudit = c.maintenanceAudit.slice(-200);

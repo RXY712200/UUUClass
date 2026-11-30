@@ -36,6 +36,40 @@ public partial class MainWindow : Window
         ApplyRoleChrome();
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+        PreviewKeyDown += OnShortcutKey;
+    }
+
+    /// <summary>
+    /// Ordinary editor and classroom shortcuts. Text editors keep their own
+    /// clipboard and undo handling; only shortcuts that are not text editing are
+    /// intercepted here, and Ctrl+V only sends a clipboard *image* when no text
+    /// editor has focus.
+    /// </summary>
+    private async void OnShortcutKey(object sender, KeyEventArgs e)
+    {
+        var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
+        var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+        var focused = Keyboard.FocusedElement;
+        var inText = focused is ICSharpCode.AvalonEdit.TextEditor or TextBox or PasswordBox;
+        switch (e.Key)
+        {
+            case Key.S when ctrl:
+                e.Handled = true;
+                await SaveLocalAsync(shift);
+                return;
+            case Key.O when ctrl:
+                e.Handled = true;
+                await OpenLocalDocumentAsync(null);
+                return;
+            case Key.F5:
+                e.Handled = true;
+                RenderPreview(true);
+                return;
+            case Key.V when ctrl && !inText && IsTeacher:
+                e.Handled = true;
+                await PickAndSendImageAsync(clipboardOnly: true);
+                return;
+        }
     }
 
     private void ApplyRoleChrome()
@@ -107,6 +141,7 @@ public partial class MainWindow : Window
         if (IsTeacher) BuildTeacherSidebar();
         else BuildStudentBar();
         BuildAnswerActions();
+        WireEditorEvents();
         await InitializePreviewAsync();
         UpdatePreviewLayout();
 
@@ -148,6 +183,26 @@ public partial class MainWindow : Window
         edit.Items.Add(Item("复制", (_, _) => EditorCommand("copy")));
         edit.Items.Add(Item("粘贴", (_, _) => EditorCommand("paste")));
         edit.Items.Add(Item("全选", (_, _) => EditorCommand("selectAll")));
+        edit.Items.Add(new Separator());
+        var open = Item("打开本地文件…", async (_, _) => await OpenLocalDocumentAsync(null));
+        open.InputGestureText = "Ctrl+O";
+        edit.Items.Add(open);
+        var save = Item("保存到本地", async (_, _) => await SaveLocalAsync(false));
+        save.InputGestureText = "Ctrl+S";
+        edit.Items.Add(save);
+        var saveAs = Item("另存为…", async (_, _) => await SaveLocalAsync(true));
+        saveAs.InputGestureText = "Ctrl+Shift+S";
+        edit.Items.Add(saveAs);
+        var refresh = Item("刷新预览", (_, _) => RenderPreview(true));
+        refresh.InputGestureText = "F5";
+        edit.Items.Add(refresh);
+        if (IsTeacher)
+        {
+            edit.Items.Add(new Separator());
+            var image = Item("发送课堂图片…", async (_, _) => await PickAndSendImageAsync());
+            image.InputGestureText = "Ctrl+V（剪贴板图片）";
+            edit.Items.Add(image);
+        }
         AppMenu.Items.Add(edit);
 
         var view = new MenuItem { Header = "查看" };
@@ -161,6 +216,7 @@ public partial class MainWindow : Window
         {
             var settings = new MenuItem { Header = "设置" };
             settings.Items.Add(Item("服务器配置…", (_, _) => ShowServerProfileDialog()));
+            settings.Items.Add(Item("测试维护模式…", async (_, _) => await ShowTeacherMaintenanceAsync()));
             AppMenu.Items.Add(settings);
         }
 
@@ -334,7 +390,8 @@ public partial class MainWindow : Window
             var result = await _core.CommandAsync(operation, arguments);
             if (result.Bool("ok", true) == false)
             {
-                ShowError(MapError(result.Get("error").Str("message", "操作失败")));
+                var reason = MapError(result.Get("error").Str("message", "操作失败"));
+                await ShowOperationErrorAsync("操作失败", reason);
                 return result;
             }
             if (!quiet) ClearError();
@@ -351,9 +408,37 @@ public partial class MainWindow : Window
         }
         catch (CoreException error)
         {
-            ShowError(MapError(error.Message));
+            await ShowOperationErrorAsync("操作失败", MapError(error.Message));
             return null;
         }
+    }
+
+    /// <summary>
+    /// Feedback for an action the teacher or student just started: a centered,
+    /// owner-bound native dialog plus the status line. Background polling, timers
+    /// and reconnects keep using <see cref="ShowError"/> so they never interrupt.
+    /// </summary>
+    public async Task ShowOperationErrorAsync(string title, string message, string detail = "")
+    {
+        ShowError(message);
+        if (_bridge == null)
+        {
+            MessageBox.Show(this, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var dialog = new MessageDialogWindow(
+            title,
+            message,
+            detail,
+            new[] { "确定" },
+            0,
+            0,
+            MessageBoxImage.Warning)
+        {
+            Owner = IsLoaded && IsVisible ? this : null,
+        };
+        dialog.ShowDialog();
+        await Task.CompletedTask;
     }
 
     public static string MapError(string raw)
