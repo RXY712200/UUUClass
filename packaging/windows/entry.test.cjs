@@ -22,6 +22,10 @@ function buildApp(t, role) {
     "update-actions.cjs",
     "update-handoff.cjs",
     "update-lifecycle.cjs",
+    "update-state.cjs",
+    "update-window.cjs",
+    "update-window.html",
+    "update-window-preload.cjs",
     "version-pointer.cjs",
     "atomgit-resolver.cjs",
   ])

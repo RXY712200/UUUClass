@@ -73,8 +73,30 @@ test("the handoff config keeps native paths, filtered arguments and attempt mark
   assert.equal(config.attemptDir, attemptDir);
   assert.deepEqual(config.extraArgs, ["--role=teacher", "--relay=C:\\a b"]);
   assert.equal(config.userDataDir, "C:\\Users\\owner\\AppData\\Roaming\\课堂 数据");
+  assert.equal(config.stateFile, path.join(config.userDataDir, "update-state.json"));
   for (const key of ["readyFile", "goFile", "cancelFile"])
     assert.ok(config[key].startsWith(attemptDir + "\\handoff"), key);
+});
+
+test("a post-handoff failure records the package and relaunches the installed app", () => {
+  assert.match(HANDOFF_SCRIPT, /function Write-FailureState/);
+  assert.match(HANDOFF_SCRIPT, /failedVersion = \[string\]\$config\.expectedVersion/);
+  assert.match(HANDOFF_SCRIPT, /ConvertTo-Json -Compress/);
+  assert.match(HANDOFF_SCRIPT, /function Start-AppRelaunch/);
+  assert.match(HANDOFF_SCRIPT, /function Stop-WithFailure/);
+  for (const call of [
+    'Stop-WithFailure "installer-timeout"',
+    'Stop-WithFailure "installer-exit"',
+    'Stop-WithFailure "version-mismatch"',
+    'Stop-WithFailure "handoff-error"',
+  ])
+    assert.ok(HANDOFF_SCRIPT.includes(call), call);
+  assert.equal(
+    (HANDOFF_SCRIPT.match(/Start-AppRelaunch/g) || []).length >= 3,
+    true,
+    "success and every failure path relaunch the app",
+  );
+  assert.equal(/exit (20|21|22)\b/.test(HANDOFF_SCRIPT), false, "a failed installer never exits silently");
 });
 
 test("the helper script implements the bounded, shell-free, attempt-labeled protocol", () => {
@@ -203,6 +225,31 @@ test("pruning removes only abandoned old attempts and keeps committed ones", (t)
   assert.deepEqual(removed, [path.basename(oldAbandoned)]);
   assert.equal(fs.existsSync(oldCommitted), true, "a committed attempt is retained");
   assert.equal(fs.existsSync(fresh), true);
+});
+
+test("the helper script is valid Windows PowerShell", (t) => {
+  const { spawnSync } = require("node:child_process");
+  const probe = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "exit 0"], {
+    stdio: "ignore",
+  });
+  if (probe.error || probe.status !== 0) return t.skip("Windows PowerShell is not available");
+  const file = path.join(os.tmpdir(), `uuu-handoff-parse-${process.pid}.ps1`);
+  fs.writeFileSync(file, HANDOFF_SCRIPT, "utf8");
+  try {
+    const check = spawnSync(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$e=$null;$t=$null;[System.Management.Automation.Language.Parser]::ParseFile('${file.replace(/'/g, "''")}',[ref]$t,[ref]$e)|Out-Null;if($e.Count -gt 0){$e|ForEach-Object{Write-Output $_.Message};exit 1}`,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 });
 
 test("readiness waiting handles early exits and does not resolve after failure", async (t) => {

@@ -8,6 +8,7 @@ const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { runStartupGate, NOTICE_CURRENT } = require("./update-gate.cjs");
 const { startInstallHandoff } = require("./update-handoff.cjs");
+const { reconcileState } = require("./update-state.cjs");
 const { ATOMGIT_API_BASE, ATOMGIT_HOSTS } = require("./atomgit-resolver.cjs");
 const { POINTER_URL } = require("./version-pointer.cjs");
 
@@ -92,6 +93,7 @@ function createUpdateActions({
   applyUpdate,
   beforeInstall,
   onProgress,
+  onStatus,
   spawnImpl = require("node:child_process").spawn,
   fsImpl = fs,
 }) {
@@ -132,6 +134,15 @@ function createUpdateActions({
   }
 
   async function check({ manual = false } = {}) {
+    // A recorded install failure is only consulted by the automatic startup
+    // attempt: a manual check from an idle classroom is the explicit retry path.
+    let failed = null;
+    try {
+      failed = reconcileState(app, { fsImpl });
+    } catch {
+      failed = null;
+    }
+    const skipVersion = !manual && failed && failed.failedVersion ? failed.failedVersion : "";
     if (!configured) {
       log({ action: "enter", reason: "unconfigured" });
       return { action: "enter", notice: NOTICE_UNCONFIGURED, configured: false };
@@ -167,6 +178,8 @@ function createUpdateActions({
         tempDir: app.getPath("temp"),
         applyUpdate: install,
         beforeInstall,
+        skipVersion,
+        onStatus,
         onProgress: (progress) => {
           if (progress.received === progress.total || progress.received % (10 * 1024 * 1024) < 65536)
             log({ action: "download-progress", received: progress.received, total: progress.total });
@@ -184,6 +197,7 @@ function createUpdateActions({
     log({
       action: result.action,
       reason: result.reason || "",
+      previousFailure: skipVersion || "",
       detail: result.detail ? result.detail.code + (result.detail.status ? "/http-" + result.detail.status : "") : "",
       current: result.current === true,
       updated: result.updated === true,

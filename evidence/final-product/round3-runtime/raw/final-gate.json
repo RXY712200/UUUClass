@@ -1,0 +1,35 @@
+﻿{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": true,
+  "source": null,
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\empty-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "claim": "none",
+    "encodeDecode": false,
+    "rtcReceiver": false
+  },
+  "problems": [
+    "staged application missing: C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "final build requires a staged media runtime payload",
+    "final build cannot claim media readiness without the local media profile"
+  ],
+  "warnings": [],
+  "ok": false,
+  "claim": "none"
+}
+

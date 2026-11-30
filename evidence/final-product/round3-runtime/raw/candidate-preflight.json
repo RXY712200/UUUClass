@@ -1,0 +1,35 @@
+﻿{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": false,
+  "source": {
+    "root": "C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-local-screen-media\\modules\\local-screen-media\\.local\\media-runtime-candidate",
+    "files": 23,
+    "bytes": 27139870
+  },
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "encodeDecode": true,
+    "rtcReceiver": false,
+    "claim": "local-encode-decode"
+  },
+  "problems": [],
+  "warnings": [],
+  "ok": true,
+  "claim": "local-encode-decode"
+}
+

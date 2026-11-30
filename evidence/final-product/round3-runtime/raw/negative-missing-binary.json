@@ -1,0 +1,38 @@
+﻿{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": false,
+  "source": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\missing",
+    "files": 22,
+    "bytes": 26666782
+  },
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "encodeDecode": false,
+    "rtcReceiver": false,
+    "claim": "none"
+  },
+  "problems": [
+    "missing runtime file: ffmpeg/bin/ffmpeg.exe",
+    "manifest file missing: ffmpeg/bin/ffmpeg.exe"
+  ],
+  "warnings": [],
+  "ok": false,
+  "claim": "none"
+}
+

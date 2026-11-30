@@ -11,6 +11,12 @@ files:
 extraResources:
   - from: packaging/windows/app/version.txt
     to: version.txt
+  # Native media payload. stage-app.cjs always creates this directory (a README
+  # placeholder when no runtime is bundled) so the installed layout is stable:
+  # <install dir>/resources/media-runtime/...  Product adapter:
+  # modules/local-screen-media/src/runtime.mjs resolves process.resourcesPath/media-runtime.
+  - from: packaging/windows/runtime/media-runtime
+    to: media-runtime
 win:
   signAndEditExecutable: false
   target:

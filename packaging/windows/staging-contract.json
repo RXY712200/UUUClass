@@ -1,0 +1,27 @@
+{
+  "schema": "uuuclass.windows-staging-contract/1",
+  "description": "Donor files that must join the canonical staging closure when their owner head is composed. build-demo.stageApplication() copies any entry that exists in the source tree; a present-but-unstaged file is a hard error, and UUUCLASS_FINAL_BUILD=1 additionally requires every entry. Packaging never copies donor implementation into this branch.",
+  "integration": [
+    {
+      "owner": "D1",
+      "source": "student-maintenance-ipc.cjs",
+      "destination": "student-maintenance-ipc.cjs",
+      "required": true,
+      "reason": "main.cjs at D1 head 4462692 requires ./student-maintenance-ipc.cjs"
+    },
+    {
+      "owner": "D2",
+      "source": "integration/media/runtime-assets.mjs",
+      "destination": "integration/media/runtime-assets.mjs",
+      "required": true,
+      "reason": "D2 runtime asset discovery adapter for the installed media payload"
+    },
+    {
+      "owner": "D2",
+      "source": "modules/server-media/runtime-assets.json",
+      "destination": "modules/server-media/runtime-assets.json",
+      "required": true,
+      "reason": "runtime-assets.mjs reads it at import time via ../../modules/server-media/runtime-assets.json"
+    }
+  ]
+}
