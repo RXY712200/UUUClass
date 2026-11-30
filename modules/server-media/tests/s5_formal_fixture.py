@@ -46,8 +46,22 @@ for line in sys.stdin:
                 scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));clock[0]+=1;time.sleep(.002)
     elif q.get("op")=="stop":
         scheduler.stop_all("host-stop")
-        for _ in range(16):scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));clock[0]+=1
-        result=dict(stopped=True,workers=len(scheduler.workers))
+        # Shutdown is asynchronous: _rpc('DRAIN') schedules a ThreadPoolExecutor
+        # future and Scheduler._finish() reaps it on a later tick. A fixed tight
+        # loop can finish before the future is done and falsely report success.
+        # Wait on a bounded wall-clock budget (2.5s, inside the caller's 5s
+        # command deadline), calling the real tick each iteration.
+        stop_deadline=time.monotonic()+2.5
+        while True:
+            scheduler.tick(MemorySample(1000*MiB,900*MiB,clock[0]));clock[0]+=1
+            if not scheduler.workers and scheduler.pending is None:break
+            if time.monotonic()>=stop_deadline:break
+            time.sleep(.01)
+        if scheduler.workers or scheduler.pending is not None:
+            result=dict(ok=False,stopped=False,workers=len(scheduler.workers),pending=scheduler.pending is not None)
+            print(json.dumps(dict(event="stopIncomplete",workers=result["workers"],pending=result["pending"],clock=clock[0],stopping=scheduler.stopping)),flush=True)
+        else:
+            result=dict(ok=True,stopped=True,workers=0)
     else:
         result=authority_request(scheduler,q,receipts)
         if not result and q.get("op")=="grantReserve":
