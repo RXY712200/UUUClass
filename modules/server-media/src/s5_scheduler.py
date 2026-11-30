@@ -171,7 +171,7 @@ class Scheduler:
                 self.last_grant_refusal='old_grant_'+str(self.ledger.grant_state(charge));return False
             newop=uuid.uuid4().hex
             if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):
-                self.last_grant_refusal='new_reserve';return False
+                self.last_grant_refusal='new_reserve:remaining='+str(self.ledger.remaining(w['app']['app_id'],w['app']['budget_minutes']))+':budget='+str(w['app']['budget_minutes'])+':seconds='+str(q['participantSeconds']);return False
             bound=self.ledger.grant_bind(q,newop,w['app']['app_id'],role,w['id'],b)
             if not bound:
                 self.last_grant_refusal='new_bind'
