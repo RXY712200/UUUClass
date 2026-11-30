@@ -3758,3 +3758,15 @@ Actual acceptance requires the full existing and owner-approved functions/UI, pr
 
 **审查与开发分工**：用户拥有功能/发布授权，ChatGPT 负责研究和技术路线/任务设计及独立、主动、可重复的全覆盖验收，Harness 负责实现和自测，Codex 适合高难度问题及后续独立代码质量审查。对执行者高效率与实际进展保持公正肯定，但不能因此免除严格审查或将「部分功能有证据」写成「产品全部完成」。§275 的双向矩阵及 §276 真实缺陷作为当前审查起点，下一轮仍重新从全局检查，不能仅机械复查 §276。
 
+## 278. 所有者安装器候选和免费代码签名准备：Inno Setup + SignPath Foundation，2026-12-01
+
+**业主新决定／真实边界：** UUUCLASS 目前没有正式发布过 Stable 版本，也没有已安装的原生正式客户群依赖现行 WiX MSI/Burn 格式，因此愿意趁未发行评估乃至替换最终发行安装器。业主偏好 **Inno Setup 单个离线 EXE + LZMA2 solid compression、标准 UAC、可选择安装目录**，期待更小体积、更方便；希望**立即启动 SignPath Foundation 免费 Authenticode 代码签名申请准备**，争取未来减少 Windows“未知发布者”和 SmartScreen 提示。**第一版不强制持有签名或等待签名批准**；若正式批准较晚，则在批准后的后续版本接入。保留已有 **SHA-512 完整安装包验证 + Ed25519 签名更新清单**；在合法签名可用时补充 Authenticode 发行者签名和 RFC3161 可信时间戳，两套机制职责不同，不互相替代。Certum 开源代码签名作为自费备选，不视为免费或已购买。**该决定是一项可证实的候选/申请准备授权，不是无需检验就立即删除现有 WiX、发布新安装包、改变生产更新指针、创建许可证、采购签名或向第三方泄露机密的授权。**
+
+**2026-12-01 独立公开官方核实：**
+- Inno Setup 官方 https://jrsoftware.org/inno-setup ，目前稳定版 7.1.1（2026-10-28），支持单 EXE、LZMA2/solid、标准 UAC、安装目录选择、升级/卸载、可签名的 installer/uninstaller。官方压缩文档 https://jrsoftware.org/inno-setup/documentation/topic_setup_compression.htm ，LZMA2 可减少可压缩文件大小，但不会显著重新压缩已封装为 Microsoft WebView2、VC++ 的原始安装 EXE；当前报告的 WiX Burn 完整离线 Setup 约 411 MB，无法凭算法名称保证 Inno 一定大幅变小，必须以**同等完整前置组件/原生应用、相同离线/升级与用户体验语义**测量，不能靠删 WebView2/媒体运行时取得“瘦身”。
+- SignPath Foundation 官网 https://signpath.org/ ，官方免费 OSS 签名申请入口 https://signpath.org/apply ，条件 https://signpath.org/terms ：需要 OSI approved OSS license、全部适用组件合规、项目已发布可下载版本、代码签名政策/安全与隐私披露、受信源码构建/人工审批签名请求及 MFA；证书身份是 SignPath Foundation，**不会签成 UUUCLASS 或用户自己的身份**。截至此刻 GitHub `RXY712200/UUUClass` 是公开 repo，但默认 main 只有历史项目 docs、**无 LICENSE、无 GitHub Release**，正式源码还在 Draft PR43，且未来供应商/专有 RTC runtime 的许可与同包签署资格尚未核实，因此**现在尚不能真实声明满足官方正式申请条件、不能提交虚假表格**。现在启动的是准备：整理准确项目简介、实际 source/release 链、法律许可/依赖表、隐私/数据传输/测试维护披露、签名审批人和 public documentation，以及向 SignPath 官方进行诚实的资格预咨询（如有官方联系方式）；正式 OSS 许可证由业主决定，不擅自为仓库添加 MIT/GPL/Apache 或发布未验收版本。等首次合法公开可下载的发行版满足条件时再正式申请，或让官方确认是否接受未发布项目的提前排队。
+- Microsoft 官方 SmartScreen reputation https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation ：有效 Authenticode 签名消除 UAC“未知发布者”的来源不明显示、保护文件完整性并有助建立发布信誉，**不保证签名首日消除 Defender SmartScreen 不知名应用警告**；2024 后 EV 也不提供即时免警告保证。不要为此购买高价 EV 或向业主保证“一签即不报警”；更不能绕过或关闭安全软件。
+- Certum 官方 open-source code signing cloud https://shop.certum.eu/open-source-code-signing-on-simplysign.html?___store=certum_en ，2026-12-01 展示 €49.00（具体价格依地区结算），是**付费备选**而非当然免费；未授权购买，不强制绑定发行节奏。
+
+**实现方向与无损比较验收（仍属于现有完整 PR43 迁移阶段，不单独编号微任务）：** Harness 可在同一 PR43 内实现从已存在的自包含 teacher/student publish tree 生成 Inno Setup EXE 的可重复、固定官方工具版本脚本；离线自动满足 WebView2/VC++/合法媒体运行库、Node/.NET 已包含，无需用户手装任何运行时；一角色一个安装包，普通用户 UI 选路径、UAC、正确编译角色、桌面/开始菜单/任务栏图标、版本/设置数据保留、同一路径原位升级/卸载、同 §198–199 开机更新（已验签更新强制安装且旧程序安全退出/重启）及防篡改检查。同时保留 WiX 现有流水线直到 Inno 以**同内容独立文件大小、构建和冷安装时间、普通 Windows 真机安装升级卸载、更新签名/时间戳**证明等价或更好，才将 Inno 定为唯一正式路径、移除冗余产物；若比较不佳，保留 WiX 并如实说明，不为形式改架构。Inno 不得用网络安装 Microsoft 前置包来掩盖离线缺失，不得丢失运行时/更新功能，签名集成与取得签名证书完全解耦，未签名 Preview 需清楚标注而非伪装已签名。不应打断当前全项目修复工作去重新展开大量安装器架构研究，随着已授权的完整迁移验收一起完成。
+
