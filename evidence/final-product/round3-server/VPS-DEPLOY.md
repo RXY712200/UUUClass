@@ -28,3 +28,17 @@
   required before controller generation/start; RTC requires separate authorization.
 - No new purchases, paid usage, live RTC, provider API call, installer or
   publication.
+## Runtime follow-up
+
+- `s5_runtime.py` on the VPS updated with the 2-second cross-process clock-skew
+  tolerance used only for the charge-start comparison; amount, coverage,
+  retirement and grant-binding checks remain strict. This directly addresses the
+  Windows CI `S5 allowance operation refused or uncertain` regression.
+- `live-grants.mjs` catch binding/conservative uncertain accounting is deployed.
+- VPS source remains `/opt/uuuclass/app`; no reinstall/provisioning repeated.
+- `host.uuuconfig` still lacks teacher endpoint/route and approved seconds;
+  operator slots remain `unknown`, approved IDs 0, approvals false,
+  controllerConfig not generated, no service started.
+- Private generic-installer profile remains independently retained at
+  `C:\Users\rxy71\.uuuclass\owner.uuuconfig` with 15 AppIds, generated host
+  capability/liveIngress; endpoint/route/trust are genuinely external.
