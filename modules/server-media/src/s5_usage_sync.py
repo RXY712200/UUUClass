@@ -13,6 +13,8 @@ ledger_path, observations_path = sys.argv[1], sys.argv[2]
 period = sys.argv[3] if len(sys.argv) > 3 else time.strftime("%Y-%m", time.gmtime())
 ledger = UsageLedger(ledger_path)
 applied = 0
+duplicates = 0
+failed = 0
 try:
     observations = json.loads(Path(observations_path).read_text())
     if not isinstance(observations, list):
@@ -31,8 +33,17 @@ try:
                 "SELECT op FROM s5_ops WHERE app=? AND period=? AND state IN ('committed','uncertain') AND deadline<=?",
                 (app_id, period, watermark),
             ))
+        with ledger.tx():
+            prior = ledger.db.execute('SELECT watermark,seconds FROM s5_provider WHERE app=? AND period=?', (app_id, period)).fetchone()
+        if prior and prior[0] == watermark and prior[1] == seconds:
+            duplicates += 1
+            continue
         if ledger.reconcile(app_id, watermark, seconds, period, time.time(), covered):
             applied += 1
-    print(json.dumps({"applied": applied, "total": len(observations)}))
+        else:
+            failed += 1
+    print(json.dumps({"applied": applied, "duplicates": duplicates, "failed": failed, "total": len(observations)}))
+    if failed:
+        raise SystemExit(1)
 finally:
     ledger.db.close()
