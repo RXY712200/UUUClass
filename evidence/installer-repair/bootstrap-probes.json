@@ -1,0 +1,23 @@
+[
+  {
+    "cleaned": true,
+    "exit": 37,
+    "temp": "C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-install-{9EAB9B36-6EF2-47A2-ACF3-74BB46684185}\\",
+    "mode": "ordinary",
+    "arguments": "\"C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-install-{9EAB9B36-6EF2-47A2-ACF3-74BB46684185}\\setup.exe\" /currentuser --record=\"C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-installer-fix\\.local\\installer-fix\\probe-ordinary.txt\" /S /D=C:\\Path With Spaces"
+  },
+  {
+    "cleaned": true,
+    "exit": 37,
+    "temp": "C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-install-{1FF19A37-FFE4-4D18-A6AC-F870769C4720}\\",
+    "mode": "missing",
+    "arguments": "\"C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-install-{1FF19A37-FFE4-4D18-A6AC-F870769C4720}\\setup.exe\" /currentuser --record=\"C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-installer-fix\\.local\\installer-fix\\probe-missing.txt\" /S /D=C:\\Path With Spaces"
+  },
+  {
+    "cleaned": true,
+    "exit": 37,
+    "temp": "C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-install-{4D7C9996-7A4E-4260-B313-80C82DC9193C}\\",
+    "mode": "invalid",
+    "arguments": "\"C:\\Users\\rxy71\\AppData\\Local\\UUUCLASS-install-{4D7C9996-7A4E-4260-B313-80C82DC9193C}\\setup.exe\" /currentuser --record=\"C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-installer-fix\\.local\\installer-fix\\probe-invalid.txt\" /S /D=C:\\Path With Spaces"
+  }
+]

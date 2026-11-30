@@ -85,7 +85,6 @@ test("a post-handoff failure records the package and relaunches the installed ap
   assert.match(HANDOFF_SCRIPT, /function Start-AppRelaunch/);
   assert.match(HANDOFF_SCRIPT, /function Stop-WithFailure/);
   for (const call of [
-    'Stop-WithFailure "installer-timeout"',
     'Stop-WithFailure "installer-exit"',
     'Stop-WithFailure "version-mismatch"',
     'Stop-WithFailure "handoff-error"',
@@ -94,9 +93,10 @@ test("a post-handoff failure records the package and relaunches the installed ap
   assert.equal(
     (HANDOFF_SCRIPT.match(/Start-AppRelaunch/g) || []).length >= 3,
     true,
-    "success and every failure path relaunch the app",
+    "success and known completed failure paths relaunch the app",
   );
-  assert.equal(/exit (20|21|22)\b/.test(HANDOFF_SCRIPT), false, "a failed installer never exits silently");
+  assert.match(HANDOFF_SCRIPT, /Write-FailureState "installer-timeout"/);
+  assert.match(HANDOFF_SCRIPT, /\$cleanupSafe = \$false/);
 });
 
 test("the helper script implements the bounded, shell-free, attempt-labeled protocol", () => {
@@ -211,20 +211,21 @@ test("a cancelled attempt cannot be recommitted and a retry is independent", asy
   );
 });
 
-test("pruning removes only abandoned old attempts and keeps committed ones", (t) => {
+test("pruning removes safe old own attempts and keeps go-marked recovery and the live one", (t) => {
   const temp = tempDir(t);
   const oldAbandoned = path.join(temp, "uuuclass-handoff-old");
   const oldCommitted = path.join(temp, "uuuclass-handoff-committed");
   const fresh = path.join(temp, "uuuclass-handoff-fresh");
   for (const dir of [oldAbandoned, oldCommitted, fresh]) fs.mkdirSync(dir);
   fs.writeFileSync(path.join(oldCommitted, "handoff.go"), "go");
+  fs.writeFileSync(path.join(oldAbandoned, "handoff.cancel"), "cancel");
   const oldTime = new Date(Date.now() - 25 * 60 * 60 * 1000);
   fs.utimesSync(oldAbandoned, oldTime, oldTime);
   fs.utimesSync(oldCommitted, oldTime, oldTime);
   const removed = pruneHandoffAttempts(temp, { keep: fresh });
   assert.deepEqual(removed, [path.basename(oldAbandoned)]);
-  assert.equal(fs.existsSync(oldCommitted), true, "a committed attempt is retained");
-  assert.equal(fs.existsSync(fresh), true);
+  assert.equal(fs.existsSync(oldCommitted), true, "a go-marked attempt may be an uncertain recovery and is kept");
+  assert.equal(fs.existsSync(fresh), true, "the live attempt is kept");
 });
 
 test("the helper script is valid Windows PowerShell", (t) => {

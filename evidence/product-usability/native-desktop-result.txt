@@ -1,0 +1,3 @@
+﻿restrictedToken=0
+CreateWindowStationW=0 lastError=5
+applicationExit=0x80000003

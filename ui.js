@@ -2093,7 +2093,7 @@ async function update() {
       if ($("transportNote"))
         $("transportNote").textContent = remoteStudentMode
           ? "教师端课堂连接"
-          : "本地演示 · 不涉及跨设备通信";
+          : "本机课堂模式 · 学生通过加入信息连接";
     }
     if (result.sessionToken) {
       token = result.sessionToken;
