@@ -18,7 +18,7 @@ export function discoverLinuxRuntime({ root = process.cwd(), sdkRoot = process.e
     assets.sdkRoot = resolve(sdkRoot);
     assets.sdk = sdk;
   }
-  const nativeBase = root;
+  const nativeBase = join(root, manifest.native.root || "");
   assets.worker = present(nativeBase, worker || manifest.native.worker);
   assets.supervisor = present(nativeBase, supervisor || manifest.native.supervisor);
   if (!assets.worker.present) missing.push(assets.worker.path);
@@ -47,8 +47,8 @@ export function assetHandoff() {
     schema: ASSET_MANIFEST.schema,
     linux: {
       sdkRoot: "owner-supplied SDK extraction (SDK env)",
-      worker: ASSET_MANIFEST.linux.native.worker,
-      supervisor: ASSET_MANIFEST.linux.native.supervisor,
+      worker: join(ASSET_MANIFEST.linux.native.root, ASSET_MANIFEST.linux.native.worker),
+      supervisor: join(ASSET_MANIFEST.linux.native.root, ASSET_MANIFEST.linux.native.supervisor),
       frps: "owner/external binary",
       frpc: "owner/external binary",
     },

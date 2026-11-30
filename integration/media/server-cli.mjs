@@ -1,4 +1,4 @@
-import {readFileSync,statSync} from 'node:fs';
+import {readFileSync,statSync,writeFileSync,unlinkSync} from 'node:fs';
 import {LinuxMediaAgent} from './linux-agent.mjs';
 import {FormalMediaAgent} from './formal-contract.mjs';
 import {createFormalRuntime} from './formal-runtime.mjs';

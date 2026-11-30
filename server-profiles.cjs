@@ -125,25 +125,25 @@ function saveStore(file, store) {
   return value;
 }
 function readiness(profile, runtime = null) {
-  if (!profile) return { ready: false, configured: false, live: false, mode: "", missing: [], reason: "No server profile selected" };
+  if (!profile) return { ready: false, configured: false, live: false, mode: "", missing: [], reason: "未选择服务器配置" };
   if (profile.mode === "self-hosted-experimental")
     return { ready: false, configured: false, live: false, experimental: true, mode: profile.mode, missing: [], reason: EXPERIMENTAL };
   const missing = [];
-  if (!Array.isArray(profile.appIdPool) || profile.appIdPool.length !== 15) missing.push("15 AppIds");
+  if (!Array.isArray(profile.appIdPool) || profile.appIdPool.length !== 15) missing.push("15 个 AppId");
   if (!profile.endpoint) missing.push("endpoint");
   if (!profile.route) missing.push("route");
   if (!profile.hostCapability) missing.push("hostCapability");
   if (!profile.liveIngress || typeof profile.liveIngress !== "object") missing.push("liveIngress");
-  const configured = missing.length === 0;
-  if (!configured)
+  if (missing.length)
     return { ready: false, configured: false, live: false, mode: profile.mode, missing,
-      reason: "Server profile incomplete: " + missing.join(", ") };
+      reason: "服务器配置不完整：" + missing.join("、") };
   if (!runtime)
-    return { ready: true, configured: true, live: false, mode: profile.mode, missing: [],
-      reason: "Configuration complete; live media host connection is checked separately" };
-  const live = runtime.ready === true && runtime.connected !== false;
+    return { ready: false, configured: true, live: false, mode: profile.mode, missing: [],
+      reason: "配置完整；尚未确认实际媒体主机已连接" };
+  const live = runtime.connected === true && runtime.ready === true && runtime.authenticated === true &&
+    runtime.profileId === profile.id && typeof runtime.evidence === "string" && runtime.evidence.length > 0;
   return { ready: live, configured: true, live, mode: profile.mode, missing: [],
-    reason: live ? "Media host connected" : (runtime.reason || "Media host is not connected or not ready") };
+    reason: live ? "已连接并确认当前媒体主机" : (runtime.reason || "未确认当前媒体主机连接") };
 }
 function publicExport(store) {
   return JSON.stringify({ schema: SCHEMA, selectedId: store.selectedId, profiles: store.profiles.map(publicProfile) }, null, 2);

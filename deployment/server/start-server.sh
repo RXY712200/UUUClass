@@ -1,14 +1,33 @@
-﻿#!/usr/bin/env bash
-# Start the already-installed server controller. Explicit authorization required.
+#!/usr/bin/env bash
+# Start the installed controller and wait for an authenticated host connection.
 set -euo pipefail
 APP_DIR="${APP_DIR:-/opt/uuuclass/app/current}"
 CONFIG="${CONFIG:-/opt/uuuclass/private/host.uuuconfig}"
 LOG="${LOG:-/var/log/uuuclass-media.log}"
 PIDFILE="${PIDFILE:-/run/uuuclass-media.pid}"
+READY="${READY:-/run/uuuclass-media.ready}"
+START_TIMEOUT="${START_TIMEOUT:-30}"
 test -s "$CONFIG" || { echo "host config missing: $CONFIG" >&2; exit 1; }
 test -d "$APP_DIR" || { echo "app dir missing: $APP_DIR" >&2; exit 1; }
 if [ -e "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "already running"; exit 0; fi
 cd "$APP_DIR"
+rm -f "$READY"
+export UUUCLASS_READY_FILE="$READY"
 nohup node integration/media/server-cli.mjs "$CONFIG" >>"$LOG" 2>&1 &
 echo $! >"$PIDFILE"
-echo "STARTED pid=$(cat "$PIDFILE") log=$LOG"
+for _ in $(seq 1 "$START_TIMEOUT"); do
+  if ! kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+    rm -f "$PIDFILE" "$READY"
+    echo "START_FAILED process exited; see $LOG" >&2
+    exit 1
+  fi
+  if [ -s "$READY" ]; then
+    echo "STARTED pid=$(cat "$PIDFILE") ready=$READY log=$LOG"
+    exit 0
+  fi
+  sleep 1
+done
+kill -TERM "$(cat "$PIDFILE")" 2>/dev/null || true
+rm -f "$PIDFILE" "$READY"
+echo "START_FAILED no authenticated media-host connection within ${START_TIMEOUT}s; see $LOG" >&2
+exit 1

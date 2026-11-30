@@ -90,3 +90,26 @@ token generation, VPS/deployment action, installer or private commit occurred.
 
 No real provider/VPS/RTC/token, deployment, installer, manual CI, donor merge or
 publication was performed.
+## §204 operational corrections
+
+- Deployment archive/install paths aligned: the nested `secrets/*` bundle is
+  flattened by `install-server.sh` into `/opt/uuuclass/private/{appkeys,
+  publisher-credentials,provider}`; README and private bundle match.
+- Shell scripts rewritten without UTF-8 BOM before the shebang; `bash -n`
+  passes for install/start/stop/token/build scripts.
+- Runtime asset manifest now roots Linux native outputs at
+  `modules/server-media/evidence/build/...`, matching the actual build script;
+  discovery returns those absolute paths.
+- `start-server.sh` waits for the controller's authenticated ready file
+  (`/run/uuuclass-media.ready`) for a bounded interval, fails if the process exits
+  or no connection is confirmed, and does not print a false STARTED.
+- `readiness(profile,null)` is now `ready:false, configured:true, live:false`;
+  positive readiness requires a connected, authenticated, ready runtime whose
+  selected profile matches and carries evidence. User-facing reasons are Chinese.
+- `server-cli.mjs` writes/removes the ready file and closes the socket on SIGTERM.
+- JSON token-tool adapter added from official QuickStart AccessToken/Packer
+  source; offline synthetic-key provider-contract test passes (no live token).
+- Provider tokenTool path and accountScope are generated; `accountScope` remains
+  blank for owner confirmation that all 15 AppIds share one AK/SK account scope.
+- `generate-controller-config.mjs` generates controllerConfig/S5 config/credential
+  map after operator completion; TLS/endpoint/route/approvals remain external.
