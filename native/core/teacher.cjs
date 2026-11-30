@@ -1,0 +1,506 @@
+"use strict";
+// Teacher core: the only place that owns an authoritative Classroom, Gateway,
+// classroom authority and teacher transport. Everything here is the existing
+// portable implementation adapted to a native window instead of Electron IPC.
+const fs = require("node:fs");
+const path = require("node:path");
+const { createHost, eventFor, RpcError, readJsonFile, writeJsonAtomic } = require("./host.cjs");
+
+const { createDiagnostics } = require("./app/diagnostics.cjs");
+const { createMaintenance } = require("./app/maintenance.cjs");
+const { registerMaintenanceIpc } = require("./app/maintenance-ipc.cjs");
+const { registerServerProfileIpc } = require("./app/server-profile-ipc.cjs");
+const { loadStore, storePath, startupRouting } = require("./app/server-profiles.cjs");
+const { Classroom } = require("./app/domain.cjs");
+const { Gateway } = require("./app/gateway.cjs");
+const {
+  saveTempSnapshot,
+  saveManualSnapshot,
+  readStatisticsFile,
+  renderStatisticsHtml,
+  createStatisticsScheduler,
+  createPromptBookkeeper,
+  hasStatisticsWork,
+} = require("./app/statistics.cjs");
+const { readSourceFile } = require("./app/local-source.cjs");
+const { diagnose } = require("./app/review.cjs");
+const { parseRoster } = require("./app/roster-import.cjs");
+const { FrpLifecycle } = require("./app/deployment/business-relay/frp-lifecycle.cjs");
+const { previewOps } = require("./preview-ops.cjs");
+
+async function startTeacherCore({ dataDir, version, options = {}, send }) {
+  const host = createHost({ role: "teacher", dataDir, version, send });
+  const event = () => eventFor("teacher");
+  const diagnostics = createDiagnostics({ userData: dataDir, role: "teacher", version });
+  diagnostics.log("info", "app", "startup", { phase: "core-ready" });
+
+  const statisticsEligible = new Set();
+  const promptedPath = path.join(dataDir, "statistics-prompted.json");
+  const prompted = readJsonFile(promptedPath, []);
+  const statsPrompted = createPromptBookkeeper(
+    Array.isArray(prompted) ? prompted.filter((id) => typeof id === "string") : [],
+    (ids) => {
+      try {
+        writeJsonAtomic(promptedPath, ids);
+      } catch {
+        /* prompt bookkeeping must never block the classroom */
+      }
+    },
+  );
+  const statisticsTempDir = () => path.join(dataDir, "statistics-temp");
+
+  const service = new Classroom(path.join(dataDir, "classroom.json"));
+  const maintenance = createMaintenance({ userData: dataDir });
+  maintenance.bindClassroom(service);
+  const gateway = new Gateway(service);
+
+  const relayState = { requested: false, ready: false, error: "", endpoint: "", route: "" };
+  let relayController = null;
+
+  const profileFile = storePath(dataDir);
+  const profileStore = loadStore(profileFile);
+  const startupProfile =
+    profileStore.profiles.find((profile) => profile.id === profileStore.selectedId) || null;
+
+  let publicEndpoint = options.publicEndpoint || "";
+  let transportRoute = options.route || "";
+  let relayConfigPath = options.relayConfig || "";
+  let frpcPath = options.frpc || "";
+  let tlsCertPath = options.tlsCert || "";
+  let tlsKeyPath = options.tlsKey || "";
+
+  if (startupProfile?.mode === "volcengine-vps") {
+    const routed = startupRouting(startupProfile, { endpoint: publicEndpoint, route: transportRoute });
+    publicEndpoint = routed.endpoint;
+    transportRoute = routed.route;
+    relayConfigPath ||= startupProfile.relayConfigPath;
+    frpcPath ||= startupProfile.frpcPath;
+    tlsCertPath ||= startupProfile.tlsCertPath;
+    tlsKeyPath ||= startupProfile.tlsKeyPath;
+  }
+
+  const { createClassroomAuthority } = await import("./app/integration/authority.mjs");
+  const { startTeacherTransport } = await import("./app/integration/teacher-host.mjs");
+  const { createJoinBundle } = await import("./app/integration/join-bundle.mjs");
+
+  const authority = createClassroomAuthority({
+    classroom: service,
+    gateway,
+    options: { requireJoinCapability: true },
+  });
+
+  let teacherCertificatePem = "";
+  let tls = null;
+  if (tlsCertPath && tlsKeyPath) {
+    try {
+      teacherCertificatePem = fs.readFileSync(tlsCertPath, "utf8");
+      tls = { cert: teacherCertificatePem, key: fs.readFileSync(tlsKeyPath, "utf8") };
+    } catch (error) {
+      diagnostics.log("warn", "transport", "tls-unavailable", { error: error.message });
+      teacherCertificatePem = "";
+      tls = null;
+    }
+  }
+
+  let transportHost = null;
+  if (options.transport !== false) {
+    try {
+      transportHost = await startTeacherTransport({
+        authority,
+        host: options.transportHost || "127.0.0.1",
+        port: Number.isFinite(options.transportPort) ? options.transportPort : 0,
+        tls,
+      });
+    } catch (error) {
+      diagnostics.log("error", "transport", "unavailable", { error: error.message });
+    }
+  }
+
+  function verifyRouteTls(hostname, port) {
+    return new Promise((resolve, reject) => {
+      const socket = require("node:tls").connect(
+        {
+          host: hostname,
+          port,
+          ca: [teacherCertificatePem],
+          servername: hostname,
+          rejectUnauthorized: true,
+          timeout: 5000,
+        },
+        () => {
+          socket.end();
+          resolve(true);
+        },
+      );
+      socket.once("timeout", () => {
+        socket.destroy();
+        reject(new Error("route TLS timeout"));
+      });
+      socket.once("error", reject);
+    });
+  }
+
+  async function startOwnedRelay() {
+    if (!relayConfigPath && !frpcPath) return;
+    relayState.requested = true;
+    if (relayState.ready && relayController) return;
+    relayState.error = "";
+    relayState.endpoint = publicEndpoint;
+    relayState.route = transportRoute;
+    if (!relayConfigPath || !frpcPath || !publicEndpoint || !teacherCertificatePem) {
+      relayState.error = "relay configuration or teacher TLS identity missing";
+      return;
+    }
+    try {
+      const url = new URL(publicEndpoint);
+      if (url.protocol !== "https:") throw new Error("relay endpoint must be https");
+      const remotePort = Number(url.port || 443);
+      const config = fs.readFileSync(relayConfigPath, "utf8");
+      if (!new RegExp(`remotePort\\s*=\\s*${remotePort}(\\D|$)`).test(config))
+        throw new Error("relay config remotePort does not match endpoint");
+      relayController = new FrpLifecycle({
+        frpc: frpcPath,
+        config: relayConfigPath,
+        remotePort,
+        remoteHost: url.hostname,
+        localPort: transportHost.port,
+        onExit: () => {
+          relayState.ready = false;
+          relayState.error = "relay process exited";
+        },
+      });
+      await relayController.start();
+      await verifyRouteTls(url.hostname, remotePort);
+      relayState.ready = true;
+      diagnostics.log("info", "relay", "ready", { relayReady: true });
+    } catch (error) {
+      relayState.error = error.message;
+      diagnostics.log("error", "relay", "startup-failed", { error: error.message });
+      if (relayController) await relayController.stop().catch(() => {});
+      relayController = null;
+    }
+  }
+
+  async function stopOwnedRelay() {
+    if (relayController) await relayController.stop().catch(() => {});
+    relayController = null;
+    relayState.ready = false;
+  }
+
+  function currentClassroom() {
+    try {
+      return service.s.classes.at(-1) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function currentJoinBundle() {
+    if (!transportHost || !teacherCertificatePem)
+      throw new RpcError("教师端未启用 TLS 课堂连接，无法生成加入信息");
+    if (relayState.requested && !relayState.ready) throw new RpcError("中继路由尚未就绪");
+    const current = currentClassroom();
+    if (!current || current.ended) throw new RpcError("请先创建课堂");
+    const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+    const joinCapability = service.issueJoinCapability({
+      classroomId: current.id,
+      route: transportRoute,
+      expiresAt,
+    });
+    return createJoinBundle({
+      endpoint: publicEndpoint || transportHost.endpoint,
+      classroomId: current.id,
+      certificatePem: teacherCertificatePem,
+      expiresAt,
+      route: transportRoute,
+      joinCapability,
+    });
+  }
+
+  function shouldPromptStatistics(c) {
+    return !!c && statisticsEligible.has(c.id) && hasStatisticsWork(c) && statsPrompted.shouldPrompt(c.id);
+  }
+
+  async function saveStatisticsDialog() {
+    const current = currentClassroom();
+    if (!current) throw new RpcError("没有可保存的课堂统计");
+    const result = await host.dialog.showSaveDialog({
+      title: "保存学生统计文件",
+      defaultPath: "uuuclass-statistics-" + current.id.slice(0, 8) + ".json",
+      filters: [{ name: "学生统计 JSON", extensions: ["json"] }],
+    });
+    if (result.canceled || !result.filePath) return { saved: false };
+    saveManualSnapshot(result.filePath, current);
+    return { saved: true, path: result.filePath };
+  }
+
+  async function promptStatisticsSave() {
+    const current = currentClassroom();
+    if (!shouldPromptStatistics(current)) return "skipped";
+    const { response } = await host.dialog.showMessageBox({
+      type: "question",
+      title: "保存学生统计",
+      message: "是否保存本次课堂的学生统计文件？",
+      detail: "统计文件只用于历史查看，不包含可恢复的课堂或练习源码。",
+      buttons: ["保存统计文件…", "不保存", "取消"],
+      defaultId: 0,
+      cancelId: 2,
+    });
+    if (response === 2) return statsPrompted.record(current.id, "cancel");
+    if (response === 0) {
+      try {
+        const result = await saveStatisticsDialog();
+        if (!result.saved) return statsPrompted.record(current.id, "cancel");
+        return statsPrompted.record(current.id, "saved");
+      } catch (error) {
+        await host.dialog.showMessageBox({
+          type: "warning",
+          title: "保存失败",
+          message: "统计文件保存失败：" + error.message,
+          buttons: ["确定"],
+        });
+        return statsPrompted.record(current.id, "error");
+      }
+    }
+    return statsPrompted.record(current.id, "skipped");
+  }
+
+  function registerReusedModules() {
+    const ipcMain = {
+      handle(channel, fn) {
+        ops[channel] = (args) => fn(event(), ...(Array.isArray(args) ? args : args === undefined ? [] : [args]));
+      },
+      on() {},
+    };
+    registerMaintenanceIpc({ ipcMain, roles: new Map([[1, "teacher"]]), classroom: service, maintenance, diagnostics });
+    registerServerProfileIpc({
+      ipcMain,
+      roles: new Map([[1, "teacher"]]),
+      classroom: service,
+      storeFile: profileFile,
+      startupSelectedId: startupProfile?.id || "",
+      dialog: host.dialog,
+    });
+  }
+
+  const statisticsScheduler = createStatisticsScheduler({
+    save: (classroom) => saveTempSnapshot(statisticsTempDir(), classroom),
+  });
+
+  let tickError = "";
+  const timer = setInterval(() => {
+    try {
+      service.tick();
+    } catch (error) {
+      tickError = error.message;
+      diagnostics.log("error", "classroom", "tick-failed", { error: error.message });
+    }
+    try {
+      const snapshot = statisticsScheduler.tick(currentClassroom());
+      if (snapshot?.error && !tickError) tickError = "统计快照失败：" + snapshot.error.message;
+    } catch {
+      /* statistics snapshots are advisory */
+    }
+  }, 500);
+
+  // Recovered unfinished history is not live classroom or broadcast authorization.
+  if (currentClassroom() && !currentClassroom().ended) service.act("end");
+
+  const ops = {
+    ...previewOps(),
+    hello: () => ({ role: "teacher", version, dataDir, remote: false }),
+    "app-version": () => version,
+    "is-remote-student": () => false,
+    state: () => gateway.command("teacher", 1, "state", {}),
+    command: async ({ op, args }) => {
+      const started = Date.now();
+      if (String(op).startsWith("admin"))
+        throw new RpcError("Maintenance operations require the owner-authorized boundary");
+      const commandArgs =
+        op === "create"
+          ? { ...(args || {}), teacherVersion: version }
+          : args || {};
+      const result = await gateway.command("teacher", 1, op, commandArgs);
+      const currentId = result?.classes?.at(-1)?.id;
+      if (
+        currentId &&
+        (op === "create" ||
+          [
+            "join",
+            "draft",
+            "submit",
+            "confirm",
+            "present",
+            "attendance",
+            "check",
+            "checkAck",
+            "checkRespond",
+          ].includes(op))
+      )
+        statisticsEligible.add(currentId);
+      if (String(op) !== "state")
+        diagnostics.log(result?.ok === false ? "warn" : "info", "teacher", "command", {
+          operation: String(op).slice(0, 40),
+          ok: result?.ok !== false,
+          durationMs: Date.now() - started,
+          correlationId: typeof args?.operationId === "string" ? args.operationId : undefined,
+          classroomId: typeof args?.classroom === "string" ? args.classroom : undefined,
+        });
+      if (op === "end") {
+        maintenance.clear();
+        await stopOwnedRelay();
+      }
+      if (op === "create" && result?.ok !== false) {
+        maintenance.clear();
+        await startOwnedRelay();
+      }
+      return result;
+    },
+    "import-roster": async ({ bytesBase64 }) => {
+      if (!bytesBase64) throw new RpcError("未选择名单文件");
+      const importClassroom = service.current().id;
+      const buffer = Buffer.from(String(bytesBase64), "base64");
+      const records = await parseRoster(buffer);
+      if (service.current().id !== importClassroom) throw new RpcError("Classroom changed during import");
+      return gateway.command("teacher", 1, "importRoster", { records });
+    },
+    "join-bundle": () => currentJoinBundle(),
+    "copy-join-text": async () => {
+      const bundle = currentJoinBundle();
+      const text = JSON.stringify(bundle);
+      await host.clipboard.writeText(text);
+      const readBack = await host.clipboard.readText();
+      return { ok: true, length: text.length, copied: readBack === text };
+    },
+    "export-join": async () => {
+      const bundle = currentJoinBundle();
+      const result = await host.dialog.showSaveDialog({
+        title: "保存课堂加入信息",
+        defaultPath: "uuuclass-join.json",
+        filters: [{ name: "课堂加入信息", extensions: ["json"] }],
+      });
+      if (result.canceled || !result.filePath) return { saved: false };
+      fs.writeFileSync(result.filePath, JSON.stringify(bundle, null, 2));
+      return { saved: true, path: result.filePath };
+    },
+    transport: () => {
+      const current = currentClassroom();
+      return transportHost
+        ? {
+            enabled: true,
+            endpoint: publicEndpoint || transportHost.endpoint,
+            classroomId: current && !current.ended ? current.id : null,
+            tls: !!tls,
+            relay: { ...relayState },
+          }
+        : { enabled: false };
+    },
+    "statistics-save": async () => await saveStatisticsDialog(),
+    "statistics-open": async () => {
+      const result = await host.dialog.showOpenDialog({
+        title: "打开学生统计文件（只读）",
+        properties: ["openFile"],
+        filters: [{ name: "学生统计 JSON", extensions: ["json"] }],
+      });
+      if (result.canceled || !result.filePaths?.length) return { opened: false };
+      const statistics = readStatisticsFile(result.filePaths[0]);
+      return { opened: true, path: result.filePaths[0], html: renderStatisticsHtml(statistics) };
+    },
+    "statistics-prompt": async ({ classroomId }) => {
+      const current = currentClassroom();
+      if (!current || current.id !== classroomId) return { decision: "skipped" };
+      return { decision: await promptStatisticsSave() };
+    },
+    "send-image": async ({ dataUrl, name }) => {
+      if (!dataUrl || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(dataUrl))
+        throw new RpcError("Unsupported image");
+      const base64 = dataUrl.split(",")[1] || "";
+      const bytes = Buffer.from(base64, "base64");
+      if (!bytes.length) throw new RpcError("Invalid image");
+      if (bytes.length > 900000) throw new RpcError("Image too large");
+      const result = await gateway.command("teacher", 1, "addMaterial", {
+        name: String(name || "课堂图片").slice(0, 120),
+        type: "image/png",
+        size: bytes.length,
+        data: base64,
+      });
+      diagnostics.log("info", "teacher", "material", { operation: "send", ok: result?.ok !== false });
+      return result;
+    },
+    thumbnail: ({ classroom, exercise, student }) => {
+      const uploaded = service.thumbnailFor?.(classroom, exercise, student);
+      if (uploaded)
+        return {
+          status: "uploaded",
+          image: uploaded.image,
+          width: uploaded.width,
+          height: uploaded.height,
+        };
+      return { status: "missing" };
+    },
+    review: ({ classroom, exercise, student }) => diagnose(service, classroom, exercise, student),
+    "local-open": async ({ filePath }) => {
+      if (typeof filePath !== "string" || !filePath) throw new RpcError("缺少文件路径");
+      return readSourceFile(filePath);
+    },
+    "diagnostics-log": ({ level, area, message, data }) => {
+      diagnostics.log(level || "info", area || "ui", message || "", data || {});
+      return true;
+    },
+    "diagnostics-export": ({ filePath }) => {
+      diagnostics.exportTo(filePath);
+      return { ok: true, path: filePath };
+    },
+    "diagnostics-folder": () => diagnostics.folder(),
+    "classroom-status": () => {
+      const current = currentClassroom();
+      return {
+        classroomId: current?.id || "",
+        ended: current ? current.ended === true : true,
+        tickError,
+        promptStatistics: shouldPromptStatistics(current),
+        transport: transportHost ? { enabled: true, endpoint: publicEndpoint || transportHost.endpoint } : { enabled: false },
+        relay: { ...relayState },
+      };
+    },
+    "transport-ready": () => ({
+      enabled: !!transportHost,
+      tls: !!tls,
+      endpoint: transportHost ? publicEndpoint || transportHost.endpoint : "",
+    }),
+    shutdown: async ({ promptStatistics = true } = {}) => {
+      clearInterval(timer);
+      let proceed = true;
+      if (promptStatistics) {
+        try {
+          const decision = await promptStatisticsSave();
+          if (decision === "cancel" || decision === "error") proceed = false;
+        } catch {
+          proceed = true;
+        }
+      }
+      if (!proceed) return { quit: false };
+      await Promise.allSettled([stopOwnedRelay()]);
+      try {
+        authority?.close();
+      } catch {
+        /* authority close is best effort */
+      }
+      try {
+        transportHost?.close();
+      } catch {
+        /* transport close is best effort */
+      }
+      maintenance.clear();
+      diagnostics.log("info", "app", "exit", { phase: "shutdown" });
+      host.close();
+      return { quit: true };
+    },
+  };
+
+  registerReusedModules();
+
+  return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay };
+}
+
+module.exports = { startTeacherCore };

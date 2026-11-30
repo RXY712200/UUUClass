@@ -1,25 +1,50 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>UUUClass.Native</AssemblyName><ApplicationIcon>app.ico</ApplicationIcon>
+    <AssemblyName>UUUClass.Native</AssemblyName>
+    <ApplicationIcon>app.ico</ApplicationIcon>
     <RootNamespace>UUUClass.Native</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile><IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Normal multi-file self-contained deployment: no single-file extraction. -->
+    <PublishSingleFile>false</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.1.0</Version>
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
-    <FileVersion>0.1.0.0</FileVersion>
+    <Version>0.2.0</Version>
+    <AssemblyVersion>0.2.0.0</AssemblyVersion>
+    <FileVersion>0.2.0.0</FileVersion>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <!-- Role identity is compiled in, so launching the installed student EXE
+         directly can never start the teacher build. -->
+    <Role Condition="'$(Role)' == ''">teacher</Role>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Role)' == 'teacher'">
+    <DefineConstants>$(DefineConstants);ROLE_TEACHER</DefineConstants>
+    <Product>UUUCLASS Teacher</Product>
+    <AssemblyTitle>UUUCLASS 教师端</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Role)' == 'student'">
+    <DefineConstants>$(DefineConstants);ROLE_STUDENT</DefineConstants>
+    <Product>UUUCLASS Student</Product>
+    <AssemblyTitle>UUUCLASS 学生端</AssemblyTitle>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="web\**\*">
+    <!-- The staged headless core (modules + Node runtime) is shipped beside the
+         executable; the WPF process starts it as the role's classroom core. -->
+    <Content Include="..\core\**\*" Link="core\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\core')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\media-runtime\**\*" Link="media-runtime\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\media-runtime')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

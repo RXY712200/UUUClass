@@ -1,0 +1,410 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.Wpf;
+using UUUClass.Native.Core;
+
+namespace UUUClass.Native;
+
+internal static class Ui
+{
+    public static Brush Ink => new SolidColorBrush(Color.FromRgb(0x1D, 0x2B, 0x27));
+    public static Brush Muted => new SolidColorBrush(Color.FromRgb(0x44, 0x59, 0x52));
+    public static Brush Line => new SolidColorBrush(Color.FromRgb(0xDC, 0xE3, 0xDF));
+    public static Brush Mint => new SolidColorBrush(Color.FromRgb(0xC9, 0xE4, 0xD0));
+
+    public static UIElement Heading(string text) => new Border
+    {
+        BorderBrush = Mint,
+        BorderThickness = new Thickness(5, 0, 0, 0),
+        Padding = new Thickness(12, 0, 0, 0),
+        Margin = new Thickness(0, 0, 0, 14),
+        Child = new TextBlock
+        {
+            Text = text,
+            FontSize = 19,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+        },
+    };
+
+    public static TextBlock Note(string text) => new()
+    {
+        Text = text,
+        Foreground = Muted,
+        FontSize = 13,
+        TextWrapping = TextWrapping.Wrap,
+        Margin = new Thickness(0, 6, 0, 10),
+    };
+
+    public static Button Button(string text, Action click, bool primary = false)
+    {
+        var button = new Button { Content = text, Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(8, 8, 0, 0), MinWidth = 84 };
+        if (primary)
+        {
+            button.Background = (Brush)new BrushConverter().ConvertFrom("#CEF7A0")!;
+            button.BorderBrush = button.Background;
+        }
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    public static StackPanel Actions() => new()
+    {
+        Orientation = Orientation.Horizontal,
+        HorizontalAlignment = HorizontalAlignment.Right,
+        Margin = new Thickness(0, 10, 0, 0),
+    };
+
+    public static TextBlock Label(string text) => new()
+    {
+        Text = text,
+        FontSize = 13,
+        Margin = new Thickness(0, 8, 0, 3),
+        Foreground = Ink,
+    };
+}
+
+public sealed class JoinWindow : Window
+{
+    public string JoinText { get; private set; } = "";
+    public string StudentId => _id.Text.Trim();
+    public string StudentName => _name.Text.Trim();
+
+    private readonly TextBox _text = new() { AcceptsReturn = true, Height = 96, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    private readonly TextBox _id = new() { Width = 200 };
+    private readonly TextBox _name = new() { Width = 200 };
+
+    public JoinWindow(JsonNode? status)
+    {
+        Title = "加入课堂";
+        Width = 540;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
+        root.Children.Add(Ui.Heading("加入课堂"));
+        root.Children.Add(Ui.Note("把老师发来的课堂加入文本粘贴到下面，确认后核对学号与姓名即可加入；加入文本只含课堂连接与限时加入凭据，不含教师服务器私密配置。"));
+        root.Children.Add(new TextBlock { Text = "粘贴教师发来的课堂加入文本（完整 JSON）", FontSize = 13 });
+        root.Children.Add(_text);
+        var importButton = Ui.Button("确认加入信息", () =>
+        {
+            JoinText = _text.Text.Trim();
+            if (string.IsNullOrWhiteSpace(JoinText)) MessageBox.Show(this, "请先粘贴老师发来的课堂加入文本。", "加入课堂");
+            else DialogResult = true;
+        });
+        root.Children.Add(importButton);
+        var fileButton = Ui.Button("导入课堂加入信息文件…", () =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "导入课堂加入信息文件", Filter = "课堂加入信息|*.json;*.txt|所有文件|*.*" };
+            if (dialog.ShowDialog(this) != true) return;
+            var info = new FileInfo(dialog.FileName);
+            if (info.Length > 64 * 1024)
+            {
+                MessageBox.Show(this, "课堂加入信息必须是 64KB 以内的 JSON/TXT 文件", "加入课堂");
+                return;
+            }
+            _text.Text = File.ReadAllText(dialog.FileName);
+        });
+        root.Children.Add(fileButton);
+        root.Children.Add(Ui.Label("学号"));
+        root.Children.Add(_id);
+        root.Children.Add(Ui.Label("姓名"));
+        root.Children.Add(_name);
+        if (status != null && !string.IsNullOrEmpty(status.Str("message")))
+            root.Children.Add(new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(0xF4, 0xF6, 0xF4)),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(10, 8, 10, 8),
+                Margin = new Thickness(0, 12, 0, 0),
+                Child = new TextBlock { Text = status.Str("message"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted },
+            });
+        var actions = Ui.Actions();
+        actions.Children.Add(Ui.Button("加入课堂", () =>
+        {
+            if (string.IsNullOrWhiteSpace(StudentId))
+            {
+                MessageBox.Show(this, "请填写学号。", "加入课堂");
+                return;
+            }
+            DialogResult = true;
+        }, primary: true));
+        actions.Children.Add(Ui.Button("关闭", () => DialogResult = false));
+        root.Children.Add(actions);
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        MaxHeight = 640;
+    }
+}
+
+public sealed class CountdownWindow : Window
+{
+    public string Decision { get; private set; } = "later";
+    private readonly long _until;
+    private readonly TextBlock _countdown = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = new SolidColorBrush(Color.FromRgb(0x8A, 0x4B, 0x12)), Margin = new Thickness(0, 6, 0, 8) };
+    private readonly System.Windows.Threading.DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+
+    public CountdownWindow(string title, string note, long until, IReadOnlyList<(string Text, string Decision)> buttons)
+    {
+        Title = title;
+        Width = 520;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+        _until = until;
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
+        root.Children.Add(Ui.Heading(title));
+        root.Children.Add(Ui.Note(note));
+        root.Children.Add(_countdown);
+        var actions = Ui.Actions();
+        foreach (var (text, decision) in buttons)
+        {
+            var value = decision;
+            actions.Children.Add(Ui.Button(text, () =>
+            {
+                Decision = value;
+                DialogResult = true;
+            }, primary: decision == "confirm"));
+        }
+        root.Children.Add(actions);
+        Content = root;
+        _timer.Tick += (_, _) => UpdateCountdown();
+        Loaded += (_, _) =>
+        {
+            UpdateCountdown();
+            _timer.Start();
+        };
+        Closed += (_, _) => _timer.Stop();
+    }
+
+    private void UpdateCountdown()
+    {
+        var remaining = Math.Max(0, (long)Math.Ceiling((_until - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000.0));
+        _countdown.Text = remaining > 0 ? $"剩余 {remaining} 秒" : "已到期";
+        if (remaining == 0) _timer.Stop();
+    }
+}
+
+public sealed class ImageViewerWindow : Window
+{
+    private readonly Image _image = new() { Stretch = Stretch.None };
+    private readonly ScaleTransform _scale = new(1, 1);
+    private readonly RotateTransform _rotate = new(0);
+
+    public ImageViewerWindow(string dataUrl, string title)
+    {
+        Title = title;
+        Width = 900;
+        Height = 700;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+        _image.Source = Decode(dataUrl);
+        _image.LayoutTransform = new TransformGroup { Children = { _scale, _rotate } };
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+        tools.Children.Add(Ui.Button("放大", () => _scale.ScaleX = _scale.ScaleY = Math.Min(5, _scale.ScaleX + 0.2)));
+        tools.Children.Add(Ui.Button("缩小", () => _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, _scale.ScaleX - 0.2)));
+        tools.Children.Add(Ui.Button("适应窗口", () => _scale.ScaleX = _scale.ScaleY = 1));
+        tools.Children.Add(Ui.Button("实际大小", () => _scale.ScaleX = _scale.ScaleY = 1));
+        tools.Children.Add(Ui.Button("旋转", () => _rotate.Angle = (_rotate.Angle + 90) % 360));
+        tools.Children.Add(Ui.Button("关闭", () => Close()));
+        var root = new DockPanel { Margin = new Thickness(16) };
+        DockPanel.SetDock(tools, Dock.Top);
+        root.Children.Add(tools);
+        root.Children.Add(new ScrollViewer { Content = _image });
+        Content = root;
+    }
+
+    internal static ImageSource? Decode(string dataUrl)
+    {
+        var comma = dataUrl.IndexOf(',');
+        if (comma < 0) return null;
+        try
+        {
+            var bytes = Convert.FromBase64String(dataUrl[(comma + 1)..]);
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.StreamSource = new MemoryStream(bytes);
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
+
+public sealed class ImagePreviewWindow : Window
+{
+    public ImagePreviewWindow(string dataUrl, string name)
+    {
+        Title = "发送课堂图片";
+        Width = 760;
+        Height = 600;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+        var image = new Image { Source = ImageViewerWindow.Decode(dataUrl), Stretch = Stretch.Uniform };
+        var actions = Ui.Actions();
+        actions.Children.Add(Ui.Button("确认发送", () => DialogResult = true, primary: true));
+        actions.Children.Add(Ui.Button("取消", () => DialogResult = false));
+        var root = new DockPanel { Margin = new Thickness(16) };
+        DockPanel.SetDock(actions, Dock.Bottom);
+        root.Children.Add(actions);
+        var heading = new TextBlock { Text = name, FontSize = 13, Margin = new Thickness(0, 0, 0, 8) };
+        DockPanel.SetDock(heading, Dock.Top);
+        root.Children.Add(heading);
+        root.Children.Add(new ScrollViewer { Content = image });
+        Content = root;
+    }
+}
+
+public sealed class StatisticsWindow : Window
+{
+    public StatisticsWindow(string html)
+    {
+        Title = "学生统计（只读）";
+        Width = 1080;
+        Height = 720;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        var view = new WebView2();
+        Loaded += async (_, _) =>
+        {
+            var environment = await CoreWebView2Environment.CreateAsync();
+            await view.EnsureCoreWebView2Async(environment);
+            view.CoreWebView2.Settings.IsScriptEnabled = false;
+            view.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            view.NavigateToString(html);
+        };
+        Content = view;
+    }
+}
+
+public sealed class PendingArchiveWindow : Window
+{
+    public PendingArchiveWindow(JsonNode? items, Func<string, Task> dismiss)
+    {
+        Title = "未确认内容（系统不会自动重发）";
+        Width = 720;
+        Height = 620;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+        var root = new StackPanel { Margin = new Thickness(20) };
+        root.Children.Add(Ui.Heading("未确认内容（系统不会自动重发）"));
+        root.Children.Add(Ui.Note("以下操作未能确认结果，已原样保留。请复制需要的内容后删除；超过重试时限或属于其他身份的内容不会自动重发。"));
+        var list = new StackPanel();
+        var array = items.Arr();
+        if (array.Count == 0) list.Children.Add(Ui.Note("没有未确认内容。"));
+        foreach (var item in array)
+        {
+            var id = item.Str("id");
+            list.Children.Add(new TextBlock
+            {
+                Text = $"原因：{item.Str("reason", "未知")} · {item.Str("at", "")} · {item.Str("operation", "操作")}",
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 10, 0, 4),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            list.Children.Add(new TextBlock
+            {
+                Text = $"练习：{item.Str("exercise", "未知")} · 版本：{item.Str("version", "未知")}",
+                FontSize = 12,
+                Foreground = Ui.Muted,
+                TextWrapping = TextWrapping.Wrap,
+            });
+            foreach (var key in new[] { "html", "css" })
+            {
+                var value = item.Str(key);
+                if (string.IsNullOrWhiteSpace(value)) continue;
+                list.Children.Add(new TextBlock { Text = key.ToUpperInvariant(), FontSize = 12, Margin = new Thickness(0, 6, 0, 2) });
+                list.Children.Add(new TextBox
+                {
+                    Text = value,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    Height = 70,
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                });
+            }
+            list.Children.Add(Ui.Button("删除此条", () => _ = dismiss(id)));
+        }
+        root.Children.Add(list);
+        var actions = Ui.Actions();
+        actions.Children.Add(Ui.Button("关闭", () => Close()));
+        root.Children.Add(actions);
+        Content = new ScrollViewer { Content = root, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+}
+
+/// <summary>Bounded off-screen renderer for artwork thumbnails.</summary>
+internal static class ThumbnailRenderer
+{
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+
+    public static async Task<string?> CaptureAsync(CoreClient core, string html, string css, string cssMode, string cssFilename = "")
+    {
+        await Gate.WaitAsync();
+        Window? host = null;
+        try
+        {
+            var document = await core.CallAsync("preview-build", new JsonObject
+            {
+                ["html"] = html,
+                ["css"] = css,
+                ["cssMode"] = cssMode,
+                ["cssFilename"] = cssFilename,
+            });
+            if (!document.Bool("ok")) return null;
+            var view = new WebView2 { Width = 960, Height = 540 };
+            host = new Window
+            {
+                Width = 960,
+                Height = 540,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                Left = -4000,
+                Top = -4000,
+                Content = view,
+            };
+            host.Show();
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Path.GetTempPath(), "uuuclass-thumbnail"));
+            await view.EnsureCoreWebView2Async(environment);
+            view.CoreWebView2.Settings.IsScriptEnabled = false;
+            view.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            view.CoreWebView2.NavigationCompleted += (_, _) => loaded.TrySetResult(true);
+            view.CoreWebView2.NavigateToString(document.Str("document"));
+            await Task.WhenAny(loaded.Task, Task.Delay(8000));
+            await Task.Delay(150);
+            using var stream = new MemoryStream();
+            await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+            var bytes = stream.ToArray();
+            if (bytes.Length == 0 || bytes.Length > 180 * 1024) return null;
+            return "data:image/png;base64," + Convert.ToBase64String(bytes);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            host?.Close();
+            Gate.Release();
+        }
+    }
+
+    public static Task<string?> RenderAsync(ICSharpCode.AvalonEdit.TextEditor _, WebView2 __, string html, string css, string cssMode, string cssFilename) =>
+        CurrentCore() is { } core ? CaptureAsync(core, html, css, cssMode, cssFilename) : Task.FromResult<string?>(null);
+
+    private static CoreClient? CurrentCore() => CoreClient.Last;
+}

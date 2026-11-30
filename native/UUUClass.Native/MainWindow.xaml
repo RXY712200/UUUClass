@@ -1,30 +1,267 @@
-﻿<Window x:Class="UUUClass.Native.MainWindow"
+<Window x:Class="UUUClass.Native.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
-        Title="UUU课堂 · 原生教师端" Height="900" Width="1400" WindowStartupLocation="CenterScreen">
-  <DockPanel>
-    <Menu DockPanel.Dock="Top">
-      <MenuItem Header="文件(_F)">
-        <MenuItem Header="退出(_X)" Click="OnExit"/>
-      </MenuItem>
-      <MenuItem Header="课堂(_C)">
-        <MenuItem Header="创建课堂(_N)" Click="OnCreateClassroom"/>
-      </MenuItem>
-      <MenuItem Header="帮助(_H)">
-        <MenuItem Header="关于(_A)" Click="OnAbout"/>
-      </MenuItem>
-    </Menu>
-    <Border DockPanel.Dock="Top" Background="#F3F5F4" Padding="10">
-      <StackPanel Orientation="Horizontal">
-        <TextBlock x:Name="RoleText" FontWeight="Bold" Foreground="#2F6D4F" FontSize="14" VerticalAlignment="Center"/>
-        <Button Content="创建课堂" Margin="16,0,0,0" Padding="12,4" Click="OnCreateClassroom"/>
-        <Button Content="发起签到" Margin="8,0,0,0" Padding="12,4" Click="OnAttendance"/>
-        <Button Content="课堂抽查" Margin="8,0,0,0" Padding="12,4" Click="OnCheck"/>
-        <Button Content="复制课堂加入文本" Margin="8,0,0,0" Padding="12,4" Click="OnCopyJoin"/>
-        <TextBlock x:Name="StatusText" Margin="16,0,0,0" VerticalAlignment="Center" Foreground="#444"/>
-      </StackPanel>
+        xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        Title="UUU课堂" Width="1440" Height="900" MinWidth="900" MinHeight="600"
+        Background="#F7F8F6" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
+        Foreground="#1D2B27" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Theme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <SolidColorBrush x:Key="Ink" Color="#1D2B27" />
+      <SolidColorBrush x:Key="Muted" Color="#445952" />
+      <SolidColorBrush x:Key="Line" Color="#DCE3DF" />
+      <SolidColorBrush x:Key="Surface" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Accent" Color="#CEF7A0" />
+      <SolidColorBrush x:Key="Mint" Color="#C9E4D0" />
+      <SolidColorBrush x:Key="Blue" Color="#94B8CB" />
+      <SolidColorBrush x:Key="Danger" Color="#A12D2D" />
+      <Style x:Key="ToolButton" TargetType="Button">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="Margin" Value="0,4,6,4" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#CBD5DC" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" SnapsToDevicePixels="True">
+                <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Chrome" Property="Background" Value="#F1F7F3" />
+                  <Setter TargetName="Chrome" Property="BorderBrush" Value="#A9BCC5" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="Chrome" Property="Background" Value="#E1EFDF" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter Property="Opacity" Value="0.45" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+        <Setter Property="Background" Value="#CEF7A0" />
+        <Setter Property="BorderBrush" Value="#B2DE7F" />
+      </Style>
+      <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+        <Setter Property="Foreground" Value="{StaticResource Danger}" />
+      </Style>
+      <Style x:Key="FieldInput" TargetType="TextBox">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Padding" Value="10,6" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+        <Setter Property="MinHeight" Value="30" />
+        <Setter Property="Background" Value="#FFFFFF" />
+        <Setter Property="BorderBrush" Value="#CBD5DC" />
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="TextBox">
+              <Border x:Name="Chrome" CornerRadius="6" Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" SnapsToDevicePixels="True">
+                <ScrollViewer x:Name="PART_ContentHost" Margin="2" VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="Chrome" Property="BorderBrush" Value="#8FB2C4" />
+                  <Setter TargetName="Chrome" Property="BorderThickness" Value="2" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
+      </Style>
+      <Style x:Key="GroupTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{StaticResource Ink}" />
+        <Setter Property="Margin" Value="0,2,0,2" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+      </Style>
+      <Style x:Key="GroupHint" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="#52606D" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+      </Style>
+      <Style x:Key="SectionTitle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="#5D6670" />
+        <Setter Property="Margin" Value="0,10,0,4" />
+      </Style>
+      <Style TargetType="CheckBox" BasedOn="{StaticResource Win11CheckBox}" />
+      <Style TargetType="RadioButton" BasedOn="{StaticResource Win11RadioButton}" />
+      <Style TargetType="ComboBox" BasedOn="{StaticResource Win11ComboBox}" />
+      <Style TargetType="ScrollBar" BasedOn="{StaticResource Win11ScrollBar}" />
+    </ResourceDictionary>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="46" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Menu x:Name="AppMenu" Grid.Row="0" Background="{StaticResource Surface}" Padding="10,0" FontSize="13" />
+
+    <!-- Header / nav -->
+    <Border Grid.Row="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Blue}" BorderThickness="0,0,0,3">
+      <DockPanel LastChildFill="False" Margin="24,0,24,0">
+        <TextBlock Text="UUU课堂" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+        <Border x:Name="RoleChip" Background="{StaticResource Mint}" CornerRadius="4" Padding="10,3" Margin="16,0,0,0"
+                VerticalAlignment="Center" DockPanel.Dock="Left">
+          <TextBlock x:Name="RoleText" FontSize="12" Text="教师端" />
+        </Border>
+        <StackPanel x:Name="HeaderActions" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" />
+        <TextBlock x:Name="TransportNote" Text="本机课堂模式 · 学生通过加入信息连接" FontSize="12"
+                   Foreground="{StaticResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Margin="16,0,0,0" />
+      </DockPanel>
     </Border>
-    <wv2:WebView2 x:Name="Preview" />
-  </DockPanel>
+
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" x:Name="PageScroll">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition x:Name="SidebarColumn" Width="292" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Teacher sidebar (#controls) -->
+        <Border x:Name="Sidebar" Grid.Column="0" Width="292" Background="{StaticResource Surface}"
+                BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="16,18,16,18"
+                VerticalAlignment="Stretch" ClipToBounds="True">
+          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="844">
+            <StackPanel x:Name="SidebarPanel" Width="258" />
+          </ScrollViewer>
+        </Border>
+
+        <StackPanel x:Name="MainColumn" Grid.Column="1">
+          <!-- Student top control bar -->
+          <Border x:Name="StudentBar" Visibility="Collapsed" Background="{StaticResource Surface}"
+                  BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,10">
+            <WrapPanel x:Name="StudentBarPanel" Orientation="Horizontal" />
+          </Border>
+
+          <TextBlock x:Name="ErrorLine" Visibility="Collapsed" Background="#FFF5F3" Foreground="#A52A2A"
+                     Padding="24,6" TextWrapping="Wrap" />
+          <TextBlock x:Name="RecoveryWarning" Visibility="Collapsed" Padding="24,8" FontSize="12"
+                     Foreground="#8A4B12" TextWrapping="Wrap"
+                     Text="数据文件曾损坏，已从备份恢复，近期记录可能丢失。损坏原件已保留，请核对课堂历史。" />
+          <TextBlock x:Name="ParticipantNotices" Visibility="Collapsed" Padding="24,8" FontSize="12"
+                     Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+
+          <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <TextBlock x:Name="StatusText" Padding="24,12" FontSize="12" Foreground="#525C65" TextWrapping="Wrap"
+                       Text="请先创建课堂" />
+          </Border>
+
+          <!-- Media panel (教师屏幕) -->
+          <Border x:Name="MediaPanel" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                  BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
+            <StackPanel>
+              <DockPanel LastChildFill="False">
+                <TextBlock Text="教师屏幕" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                <TextBlock x:Name="MediaStatus" Text="屏幕广播尚未开始" FontSize="12" Foreground="{StaticResource Muted}"
+                           Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left" TextWrapping="Wrap" />
+                <StackPanel x:Name="MediaControls" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border x:Name="ScreenFrameHost" Visibility="Collapsed" Background="#101820" CornerRadius="4"
+                      Margin="0,10,0,0" Height="300">
+                <Image x:Name="ScreenFrame" Stretch="Uniform" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Answer / editor + preview -->
+          <Grid x:Name="AnswerPanel" Margin="24,18,24,24">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1*" MinWidth="280" />
+              <ColumnDefinition Width="1.15*" MinWidth="300" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="SaveStateText" Grid.Row="0" Grid.ColumnSpan="2" FontSize="12"
+                       Foreground="{StaticResource Muted}" Text="练习编辑与作品预览" Margin="0,0,0,4" />
+            <TextBlock x:Name="ExerciseTitle" Grid.Row="1" Grid.ColumnSpan="2" FontSize="17" FontWeight="SemiBold"
+                       TextWrapping="Wrap" Margin="0,0,0,2" />
+            <TextBlock x:Name="ReviewDiagnostics" Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" FontSize="12"
+                       Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+
+            <WrapPanel x:Name="EditorTools" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,4">
+              <CheckBox x:Name="PreviewToggle" Content="网页预览" VerticalAlignment="Center"
+                        Click="PreviewToggle_Click" />
+              <RadioButton x:Name="InternalCssRadio" GroupName="CssMode" Content="内部 CSS" IsChecked="True"
+                           Checked="CssMode_Checked" />
+              <RadioButton x:Name="ExternalCssRadio" GroupName="CssMode" Content="独立 CSS 文件"
+                           Checked="CssMode_Checked" />
+            </WrapPanel>
+            <TextBlock x:Name="CssModeNote" Grid.Row="3" Grid.ColumnSpan="2" FontSize="12"
+                       Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+            <StackPanel x:Name="EditorStack" Grid.Row="4" Grid.Column="0" Margin="0,4,0,0">
+              <TextBlock Text="HTML 完整文档" FontSize="12" Foreground="{StaticResource Muted}" />
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Margin="0,4,0,8" Height="480">
+                <avalon:TextEditor x:Name="HtmlEditor" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13"
+                                   ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
+                                   VerticalScrollBarVisibility="Auto" />
+              </Border>
+              <StackPanel x:Name="CssEditorPanel" Visibility="Collapsed">
+                <TextBlock Text="CSS 文件名" FontSize="12" Foreground="{StaticResource Muted}" />
+                <TextBox x:Name="CssFilename" MaxLength="100" Padding="8,5" Margin="0,4,0,8" MinHeight="30"
+                         ToolTip="例如 lesson.css（需在 HTML 中引用）" />
+                <TextBlock Text="CSS 文件内容" FontSize="12" Foreground="{StaticResource Muted}" />
+                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Margin="0,4,0,0" Height="230">
+                  <avalon:TextEditor x:Name="CssEditor" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13"
+                                     ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
+                                     VerticalScrollBarVisibility="Auto" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <Border x:Name="PreviewHost" Grid.Row="4" Grid.Column="1" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="4" Background="White" MinHeight="240">
+              <Grid>
+                <wv2:WebView2 x:Name="Preview" />
+                <TextBlock x:Name="PreviewUnavailable" Text="预览不可用" VerticalAlignment="Center"
+                           HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Visibility="Collapsed" />
+              </Grid>
+            </Border>
+            <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Top">
+              <Button x:Name="RefreshPreviewButton" Content="刷新预览" Style="{StaticResource ToolButton}"
+                      Click="RefreshPreview_Click" />
+            </StackPanel>
+            <WrapPanel x:Name="AnswerActions" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Top" />
+          </Grid>
+
+          <!-- Gallery (teacher) -->
+          <StackPanel x:Name="GalleryPanel" Margin="24,0,24,24" />
+
+          <!-- Records / history (teacher) -->
+          <StackPanel x:Name="RecordsPanel" Margin="24,0,24,24" />
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
 </Window>

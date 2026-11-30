@@ -1,35 +1,55 @@
-<?xml version="1.0" encoding="utf-8"?>
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="UUUCLASS Teacher" Manufacturer="UUUCLASS" Version="0.1.0"
-           UpgradeCode="{9E5C4E49-7A4D-4E61-9EAF-9D3E3A4A0B01}" Scope="perMachine" Language="2052" Codepage="936">
-    <MajorUpgrade DowngradeErrorMessage="已安装较新的 UUUCLASS 版本。" />
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- UUUCLASS Teacher x64: standard per-machine MSI installing the complete
+     self-contained teacher client (native executable, headless classroom core,
+     bundled Node runtime and all published dependencies). Teacher and student
+     packages have separate product identities and upgrade codes. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="UUUCLASS Teacher"
+           Manufacturer="UUUCLASS"
+           Version="0.2.0"
+           UpgradeCode="{9E5C4E49-6C4B-4F2C-9E31-4A0C7D2B0B01}"
+           Language="2052"
+           Codepage="936"
+           Scope="perMachine"
+           Compressed="yes"
+           InstallerVersion="500">
+    <SummaryInformation Description="UUUCLASS 教师端" Manufacturer="UUUCLASS" />
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 UUUCLASS 教师端。" />
     <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="..\UUUClass.Native\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="MSIFASTINSTALL" Value="1" />
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+
+    <Feature Id="Complete" Title="UUUCLASS 教师端" Level="1" Display="expand" AllowAbsent="no">
+      <ComponentGroupRef Id="TeacherFiles" />
+      <ComponentGroupRef Id="TeacherShortcuts" />
+    </Feature>
+
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="UUUCLASS-Teacher" />
+      <Directory Id="INSTALLFOLDER" Name="UUUCLASS Teacher" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="AppShortcutFolder" Name="UUUCLASS" />
+      <Directory Id="ApplicationProgramsFolder" Name="UUUCLASS" />
     </StandardDirectory>
-    <Feature Id="Main" Title="UUUCLASS Teacher" Level="1">
-      <ComponentGroupRef Id="AppFiles" />
-      <ComponentRef Id="ShortcutComponent" />
-    </Feature>
-  </Package>
-  <Fragment>
-    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
-      <Component Id="AppExe" Guid="*">
-        <File Id="AppExeFile" Source="$(var.PublishDir)\UUUClass.Native.exe" KeyPath="yes" />
+    <StandardDirectory Id="DesktopFolder" />
+
+    <ComponentGroup Id="TeacherShortcuts">
+      <Component Id="TeacherShortcut" Directory="ApplicationProgramsFolder" Guid="{2C3F1A55-7E10-4E5B-9A3C-3F1B5C0D1A01}">
+        <Shortcut Id="TeacherStartMenu" Name="UUUCLASS 教师端" Description="UUUCLASS 教师端"
+                  Target="[INSTALLFOLDER]UUUClass.Native.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RemoveFolder Id="RemoveTeacherProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Teacher" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
-      <Component Id="WebAsset" Guid="*">
-        <File Id="WebIndex" Source="$(var.PublishDir)\web\index.html" KeyPath="yes" />
+      <Component Id="TeacherDesktopShortcut" Directory="DesktopFolder" Guid="{5B2E8C71-9A44-4D2F-8B67-6E0A1D3F2B02}">
+        <Shortcut Id="TeacherDesktop" Name="UUUCLASS 教师端" Description="UUUCLASS 教师端"
+                  Target="[INSTALLFOLDER]UUUClass.Native.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Teacher" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
     </ComponentGroup>
-    <DirectoryRef Id="AppShortcutFolder">
-      <Component Id="ShortcutComponent" Guid="*">
-        <Shortcut Id="AppShortcut" Name="UUUCLASS Teacher" Target="[INSTALLFOLDER]UUUClass.Native.exe" Arguments="teacher" WorkingDirectory="INSTALLFOLDER" />
-        <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
-        <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Teacher" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
-      </Component>
-    </DirectoryRef>
-  </Fragment>
+  </Package>
 </Wix>

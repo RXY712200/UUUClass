@@ -9,3 +9,12 @@ demo/
 /workbench-evidence.png
 
 /gallery-120-evidence.png
+
+# native client test scratch
+/.wpftemp/
+/.testdata-wpf-*/
+/.msi-admin-teacher/
+/native/core/app/
+/native/publish/
+/native/installer/*.files.wxs
+/native/stage-manifest.json

@@ -1,0 +1,294 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace UUUClass.Native.Core;
+
+/// <summary>
+/// Owns the single role-scoped headless Node core for this window and speaks the
+/// framed JSON-lines protocol. All classroom authority, transport, persistence
+/// and credential handling stay inside the portable modules; this class only
+/// carries requests, responses and the events that need real OS UI.
+/// </summary>
+public sealed class CoreClient : IAsyncDisposable
+{
+    private readonly Process _process;
+    private readonly Dictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private long _nextId;
+    private volatile bool _closed;
+    private readonly Queue<string> _stderrTail = new();
+
+    public string LastError
+    {
+        get
+        {
+            lock (_stderrTail) return string.Join(" ", _stderrTail);
+        }
+    }
+
+    public event Action<JsonNode?>? Ready;
+    public event Action<string>? Log;
+    public event Action<string>? Fatal;
+
+    /// <summary>Handles a core-initiated UI request (dialogs, clipboard, images).</summary>
+    public Func<long, string, JsonNode, Task<JsonNode?>>? UiHandler { get; set; }
+
+    public string Role { get; }
+    public string DataDirectory { get; }
+    public int Pid => _process.Id;
+
+    private CoreClient(Process process, string role, string dataDirectory)
+    {
+        _process = process;
+        Role = role;
+        DataDirectory = dataDirectory;
+    }
+
+    public static CoreClient? Last { get; private set; }
+
+    public static string ResolveDataDirectory(string role)
+    {
+        var overridden = Environment.GetEnvironmentVariable("UUUCLASS_TEST_USER_DATA");
+        if (!string.IsNullOrWhiteSpace(overridden)) return Path.GetFullPath(overridden);
+        var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        return Path.Combine(root, "UUUCLASS", role);
+    }
+
+    public static CoreClient Start(string role, string version, IEnumerable<string>? extraArguments = null)
+    {
+        var directory = AppContext.BaseDirectory;
+        var coreDir = Path.Combine(directory, "core");
+        var mainScript = Path.Combine(coreDir, "main.cjs");
+        var node = Path.Combine(coreDir, "node.exe");
+        if (!File.Exists(mainScript))
+        {
+            // Development layout: native/core beside the project directory.
+            var dev = Path.GetFullPath(Path.Combine(directory, "..", "..", "..", "..", "core"));
+            if (File.Exists(Path.Combine(dev, "main.cjs")))
+            {
+                coreDir = dev;
+                mainScript = Path.Combine(dev, "main.cjs");
+                node = Path.Combine(dev, "node.exe");
+            }
+        }
+        if (!File.Exists(mainScript))
+            throw new FileNotFoundException("课堂核心文件缺失：core/main.cjs", mainScript);
+        if (!File.Exists(node))
+        {
+            var fromEnv = Environment.GetEnvironmentVariable("UUUCLASS_NODE");
+            node = !string.IsNullOrWhiteSpace(fromEnv) && File.Exists(fromEnv) ? fromEnv : "node.exe";
+        }
+
+        var dataDirectory = ResolveDataDirectory(role);
+        Directory.CreateDirectory(dataDirectory);
+
+        var arguments = new List<string> { mainScript, $"--role={role}", $"--data={dataDirectory}", $"--version={version}" };
+        if (extraArguments != null) arguments.AddRange(extraArguments);
+
+        var info = new ProcessStartInfo
+        {
+            FileName = node,
+            WorkingDirectory = coreDir,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
+        foreach (var argument in arguments) info.ArgumentList.Add(argument);
+
+        var process = new Process { StartInfo = info, EnableRaisingEvents = true };
+        process.Start();
+        var client = new CoreClient(process, role, dataDirectory);
+        client.Pump();
+        Last = client;
+        return client;
+    }
+
+    private void Pump()
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string? line;
+                while ((line = await _process.StandardOutput.ReadLineAsync()) != null)
+                {
+                    if (string.IsNullOrWhiteSpace(line)) continue;
+                    JsonNode? message;
+                    try { message = JsonNode.Parse(line); }
+                    catch (JsonException) { continue; }
+                    Dispatch(message);
+                }
+            }
+            catch (Exception error)
+            {
+                Fatal?.Invoke(error.Message);
+            }
+            finally
+            {
+                FailAllPending("课堂核心已退出");
+            }
+        });
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string? line;
+                while ((line = await _process.StandardError.ReadLineAsync()) != null)
+                {
+                    Log?.Invoke(line);
+                    lock (_stderrTail)
+                    {
+                        _stderrTail.Enqueue(line.Trim());
+                        while (_stderrTail.Count > 4) _stderrTail.Dequeue();
+                    }
+                }
+            }
+            catch
+            {
+                // stderr is diagnostic only
+            }
+        });
+    }
+
+    private void Dispatch(JsonNode? message)
+    {
+        if (message is not JsonObject obj) return;
+        if (obj["event"] is JsonNode eventName)
+        {
+            var name = eventName.GetValue<string>();
+            var data = obj["data"];
+            switch (name)
+            {
+                case "core.ready":
+                    Ready?.Invoke(data);
+                    break;
+                case "core.fatal":
+                    Fatal?.Invoke(data?["message"]?.GetValue<string>() ?? "课堂核心异常");
+                    break;
+                case "ui.request":
+                    _ = HandleUiRequest(data as JsonObject ?? new JsonObject());
+                    break;
+            }
+            return;
+        }
+        if (obj["id"] is not JsonNode idNode) return;
+        long id;
+        try { id = idNode.GetValue<long>(); }
+        catch { return; }
+        if (!_pending.Remove(id, out var pending)) return;
+        var ok = obj["ok"]?.GetValue<bool>() ?? false;
+        if (ok) pending.TrySetResult(obj["result"]);
+        else
+        {
+            var error = obj["error"];
+            pending.TrySetException(new CoreException(
+                error?["message"]?.GetValue<string>() ?? "操作失败",
+                error?["code"]?.GetValue<string>() ?? "ERROR"));
+        }
+    }
+
+    private async Task HandleUiRequest(JsonObject request)
+    {
+        var id = request["id"]?.GetValue<long>() ?? 0;
+        var kind = request["kind"]?.GetValue<string>() ?? "";
+        var options = request["options"] as JsonObject ?? new JsonObject();
+        JsonNode? result = null;
+        string? error = null;
+        try
+        {
+            if (UiHandler != null) result = await UiHandler(id, kind, options);
+        }
+        catch (Exception exception)
+        {
+            error = exception.Message;
+        }
+        await SendAsync(new JsonObject
+        {
+            ["op"] = "ui.respond",
+            ["args"] = new JsonObject { ["id"] = id, ["result"] = result, ["error"] = error },
+        });
+    }
+
+    public async Task<JsonNode?> CallAsync(string operation, JsonNode? arguments = null, int timeoutSeconds = 60)
+    {
+        if (_closed) throw new CoreException("课堂核心已关闭", "CLOSED");
+        var id = Interlocked.Increment(ref _nextId);
+        var completion = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_pending) _pending[id] = completion;
+        var message = new JsonObject { ["id"] = id, ["op"] = operation };
+        if (arguments != null) message["args"] = arguments;
+        await SendAsync(message);
+        var finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds)));
+        if (finished != completion.Task)
+        {
+            lock (_pending) _pending.Remove(id);
+            throw new CoreException($"操作超时：{operation}", "TIMEOUT");
+        }
+        return await completion.Task;
+    }
+
+    /// <summary>Convenience wrapper for the teacher/student command channel.</summary>
+    public async Task<JsonNode?> CommandAsync(string operation, JsonNode? arguments = null, int timeoutSeconds = 60)
+    {
+        var payload = new JsonObject { ["op"] = operation };
+        if (arguments != null) payload["args"] = arguments;
+        return await CallAsync("command", payload, timeoutSeconds);
+    }
+
+    private async Task SendAsync(JsonObject message)
+    {
+        var line = message.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
+        await _writeLock.WaitAsync();
+        try
+        {
+            await _process.StandardInput.WriteAsync(line);
+            await _process.StandardInput.WriteAsync("\n");
+            await _process.StandardInput.FlushAsync();
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private void FailAllPending(string reason)
+    {
+        lock (_pending)
+        {
+            foreach (var pending in _pending.Values) pending.TrySetException(new CoreException(reason, "CLOSED"));
+            _pending.Clear();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_closed) return;
+        _closed = true;
+        try { await CallAsync("shutdown", new JsonObject { ["promptStatistics"] = false }, 5); }
+        catch { /* explicit shutdown is best effort */ }
+        try
+        {
+            if (!_process.HasExited)
+            {
+                if (!_process.WaitForExit(3000)) _process.Kill(entireProcessTree: true);
+            }
+        }
+        catch { /* process may already be gone */ }
+        _process.Dispose();
+        _writeLock.Dispose();
+        if (ReferenceEquals(Last, this)) Last = null;
+    }
+}
+
+public sealed class CoreException : Exception
+{
+    public string Code { get; }
+    public CoreException(string message, string code) : base(message) => Code = code;
+}

@@ -1,0 +1,428 @@
+using System.IO;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using UUUClass.Native.Core;
+
+namespace UUUClass.Native;
+
+/// <summary>Shared state helpers plus the networked student workflow.</summary>
+public partial class MainWindow
+{
+    private TextBlock _identitySummary = null!;
+    private Button _joinButton = null!;
+    private Button _attendancePending = null!;
+    private Button _checkPending = null!;
+    private Button _presencePending = null!;
+    private StackPanel _materialsPanel = null!;
+    private JsonNode? _joinStatus;
+    private string _loadedExerciseId = "";
+    private string _shownAttendance = "";
+    private string _shownCheck = "";
+    private string _shownChallenge = "";
+    private readonly HashSet<string> _ackedChecks = new();
+    private readonly HashSet<string> _dismissedAttendance = new();
+    private readonly Dictionary<string, string> _materialCache = new();
+
+    // ------------------------------------------------------------ helpers
+
+    public JsonNode? CurrentExercise()
+    {
+        var exercises = Classroom.Get("exercises").Arr();
+        return exercises.At(-1);
+    }
+
+    public IEnumerable<(string Id, JsonNode? Record)> StudentKeys(JsonNode? classroom)
+    {
+        var seen = new HashSet<string>();
+        if (classroom == null) yield break;
+        void Offer(string? id)
+        {
+            if (!string.IsNullOrEmpty(id) && seen.Add(id)) { }
+            else if (!string.IsNullOrEmpty(id) && seen.Contains(id)) seen.Remove(id);
+        }
+        var ids = new List<string>();
+        void Add(string? id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            if (ids.Contains(id)) return;
+            ids.Add(id);
+        }
+        foreach (var item in classroom.Get("roster").Arr()) Add(item?.GetValue<string>());
+        foreach (var (key, _) in classroom.Get("students").Entries()) Add(key);
+        foreach (var (key, _) in classroom.Get("unmatched").Entries()) Add(key);
+        foreach (var (key, _) in classroom.Get("identityArchive").Entries()) Add(key);
+        foreach (var exercise in classroom.Get("exercises").Arr())
+        {
+            foreach (var (key, _) in exercise.Get("drafts").Entries()) Add(key);
+            foreach (var (key, _) in exercise.Get("submissions").Entries()) Add(key);
+        }
+        foreach (var round in classroom.Get("attendance").Arr())
+            foreach (var (key, _) in round.Get("confirmations").Entries()) Add(key);
+        foreach (var id in ids) yield return (id, classroom.Get("unmatched").Get(id) ?? classroom.Get("students").Get(id));
+    }
+
+    public string StudentLabel(JsonNode? classroom, string? id, bool historical = false)
+    {
+        if (classroom == null || string.IsNullOrEmpty(id)) return "学号未知";
+        var unmatched = classroom.Get("unmatched").Get(id);
+        if (unmatched != null && !historical)
+        {
+            return $"{unmatched.Str("label", "未知")} · 填报学号：{unmatched.Str("claimedId", "未知")} · 填报姓名：{unmatched.Str("claimedName", "未知")}";
+        }
+        if (unmatched != null)
+            return $"{unmatched.Str("label", "未知")} · 填报学号：{unmatched.Str("claimedId", "未知")} · 填报姓名：{unmatched.Str("claimedName", "未知")}";
+        var record = classroom.Get("students").Get(id);
+        var name = record.Str("name", "");
+        var displayId = string.IsNullOrWhiteSpace(id) ? "学号未知" : "学号 " + id;
+        if (id.StartsWith("unknown-") || id.StartsWith("未知"))
+            displayId = record.Str("label", id);
+        return displayId + " · " + (string.IsNullOrWhiteSpace(name) ? "姓名未知" : name);
+    }
+
+    private void RenderEditorFromState()
+    {
+        var exercise = CurrentExercise();
+        var identityId = _state.Get("identity").Str("id");
+        var submission = exercise?.Get("submissions").Get(identityId);
+        var draft = exercise?.Get("drafts").Get(identityId);
+        var source = submission ?? draft;
+        var exerciseId = exercise?.Str("id") ?? "";
+        if (exerciseId != _loadedExerciseId)
+        {
+            _loadedExerciseId = exerciseId;
+            _suppressCssEvents = true;
+            if (source != null)
+            {
+                HtmlEditor.Text = source.Str("html");
+                CssEditor.Text = source.Str("css");
+                CssFilename.Text = source.Str("cssFilename");
+                SelectCssMode(source.Str("cssMode") == "external");
+            }
+            else
+            {
+                HtmlEditor.Text = exercise.Str("html");
+                CssEditor.Text = exercise.Str("css");
+                CssFilename.Text = exercise.Str("cssFilename");
+                var policy = exercise.Str("cssPolicy", "choice");
+                SelectCssMode(policy == "external");
+            }
+            _suppressCssEvents = false;
+            _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+            IsLocalDirty = false;
+            ApplyCssLayout();
+            RenderPreview(true);
+        }
+        var networkEnabled = !IsTeacher && exercise != null && !exercise.Bool("closed") && submission == null && !string.IsNullOrEmpty(identityId);
+        if (_draftButton != null) _draftButton.IsEnabled = networkEnabled;
+        if (_submitButton != null) _submitButton.IsEnabled = networkEnabled;
+        if (!IsTeacher)
+        {
+            var title = submission != null ? "已交卷 · " + exercise.Str("title", "") : exercise.Str("title", "暂无练习");
+            ExerciseTitle.Text = string.IsNullOrEmpty(title) ? "暂无练习" : title;
+            if (submission != null) _reviewOverride = null;
+        }
+    }
+
+    // ------------------------------------------------------- student bar
+
+    private void BuildStudentBar()
+    {
+        var bar = StudentBarPanel;
+        bar.Children.Clear();
+        _identitySummary = new TextBlock
+        {
+            Text = "尚未加入课堂",
+            FontSize = 13,
+            Foreground = (Brush)FindResource("Muted"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 12, 0),
+        };
+        bar.Children.Add(_identitySummary);
+        _joinButton = Button2("加入课堂", async () =>
+        {
+            await ShowJoinDialogAsync();
+        });
+        bar.Children.Add(_joinButton);
+        _attendancePending = Button2("签到待确认", async () =>
+        {
+            var round = Classroom.Get("attendance").At(-1);
+            if (round != null) await ShowAttendanceDialogAsync(round);
+        });
+        _attendancePending.Visibility = Visibility.Collapsed;
+        bar.Children.Add(_attendancePending);
+        _checkPending = Button2("课堂抽查待确认", async () => await ShowCheckDialogAsync(_state.Get("check")));
+        _checkPending.Visibility = Visibility.Collapsed;
+        bar.Children.Add(_checkPending);
+        _presencePending = Button2("席位确认待处理", async () => await ShowPresenceDialogAsync());
+        _presencePending.Visibility = Visibility.Collapsed;
+        bar.Children.Add(_presencePending);
+        _materialsPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        bar.Children.Add(_materialsPanel);
+        bar.Children.Add(Button2("打开本地图片", async () => await OpenLocalImageAsync()));
+        bar.Children.Add(Button2("未确认内容", async () => await ShowPendingArchiveAsync()));
+    }
+
+    private void RenderStudentPanels()
+    {
+        var identity = _state.Get("identity");
+        var joined = !string.IsNullOrEmpty(identity.Str("id"));
+        _identitySummary.Text = joined ? "已加入：" + StudentLabel(Classroom, identity.Str("id"), true) : "尚未加入课堂";
+        _joinButton.Content = joined ? "查看加入信息" : "加入课堂";
+        var round = Classroom.Get("attendance").At(-1);
+        var roundOpen = round != null && round.Get("closed") == null && round.Long("until") > Now() && round.Get("confirmed") == null;
+        _attendancePending.Visibility = roundOpen ? Visibility.Visible : Visibility.Collapsed;
+        var check = _state.Get("check");
+        var checkOpen = check != null && check.Long("until") > Now();
+        _checkPending.Visibility = checkOpen ? Visibility.Visible : Visibility.Collapsed;
+        var challenge = _state.Str("challenge");
+        _presencePending.Visibility = !string.IsNullOrEmpty(challenge) ? Visibility.Visible : Visibility.Collapsed;
+        RenderMaterials();
+        AutoOpenStudentDialogs(round, roundOpen, check, checkOpen, challenge);
+        _ = SyncJoinStatusAsync();
+    }
+
+    private void RefreshCountdownsStudent()
+    {
+        UpdateStatus();
+    }
+
+    private void AutoOpenStudentDialogs(JsonNode? round, bool roundOpen, JsonNode? check, bool checkOpen, string challenge)
+    {
+        if (roundOpen && round.Str("id") != _shownAttendance && !_dismissedAttendance.Contains(round.Str("id")))
+        {
+            _shownAttendance = round.Str("id");
+            _ = ShowAttendanceDialogAsync(round);
+        }
+        if (checkOpen && check.Str("id") != _shownCheck)
+        {
+            _shownCheck = check.Str("id");
+            _ = ShowCheckDialogAsync(check);
+        }
+        if (!string.IsNullOrEmpty(challenge) && challenge != _shownChallenge)
+        {
+            _shownChallenge = challenge;
+            _ = ShowPresenceDialogAsync();
+        }
+    }
+
+    private async Task SyncJoinStatusAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var status = await _core.CallAsync("join-status", null, 20);
+            _joinStatus = status;
+            var phase = status.Str("phase");
+            SetTransportNote(phase switch
+            {
+                "ready" => "教师端课堂连接",
+                "connecting" => "正在连接教师端",
+                "disconnected" => "与教师端断开，正在重连",
+                "identity-mismatch" => "教师证书校验失败",
+                "error" => "连接失败",
+                "revoked" => "课堂连接已撤销",
+                _ => "尚未加入课堂",
+            });
+            if (phase is "error" or "identity-mismatch" or "revoked")
+                ShowError(status.Str("message"));
+        }
+        catch
+        {
+            // join status is advisory
+        }
+    }
+
+    private async Task ShowJoinDialogAsync()
+    {
+        if (_bridge == null) return;
+        var dialog = new JoinWindow(_joinStatus) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(dialog.JoinText))
+            {
+                var configured = await _core!.CallAsync("import-join", new JsonObject { ["value"] = dialog.JoinText }, 60);
+                if (configured.Bool("enabled") == false && !string.IsNullOrEmpty(configured.Str("message")))
+                    ShowError(configured.Str("message"));
+                else ShowInfo("已识别课堂加入信息。请核对学号与姓名后加入。");
+            }
+            if (string.IsNullOrWhiteSpace(dialog.StudentId))
+            {
+                ShowError("请填写学号。");
+                return;
+            }
+            var joined = await ActAsync("join", new JsonObject
+            {
+                ["id"] = dialog.StudentId,
+                ["name"] = dialog.StudentName,
+            }, quiet: true);
+            if (joined == null) return;
+            var label = _state.Get("identity").Str("label");
+            ShowInfo(string.IsNullOrEmpty(label) ? "已加入课堂。" : $"未匹配名单，已作为{label}加入。作答和签到会保留。");
+            await RefreshAsync();
+        }
+        catch (CoreException error)
+        {
+            ShowError(MapError(error.Message));
+        }
+    }
+
+    private async Task ShowAttendanceDialogAsync(JsonNode round)
+    {
+        var dialog = new CountdownWindow("课堂签到",
+            "教师已发起签到。请在倒计时结束前确认；确认结果会计入课堂记录。", round.Long("until"),
+            new[] { ("确认签到", "confirm"), ("稍后", "later") })
+        { Owner = this };
+        var response = dialog.ShowDialog();
+        if (dialog.Decision == "confirm")
+        {
+            await ActAsync("confirm", new JsonObject { ["check"] = round.Str("id") });
+        }
+        else _dismissedAttendance.Add(round.Str("id"));
+    }
+
+    private async Task ShowCheckDialogAsync(JsonNode? check)
+    {
+        if (check == null) return;
+        var id = check.Str("id");
+        if (_ackedChecks.Add(id))
+        {
+            try { await _core!.CommandAsync("checkAck", new JsonObject { ["check"] = id }); }
+            catch { _ = 0; }
+        }
+        var trigger = check.Str("trigger") == "automatic" ? "随机课堂抽查：" : "教师课堂抽查：";
+        var dialog = new CountdownWindow("课堂抽查",
+            trigger + "请确认你仍在课堂。超时未确认会按“未应”记录。", check.Long("until"),
+            new[] { ("我在课堂", "confirm"), ("无法确认", "decline"), ("稍后", "later") })
+        { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.Decision is "confirm" or "decline")
+            await ActAsync("checkRespond", new JsonObject { ["check"] = id, ["decision"] = dialog.Decision });
+    }
+
+    private async Task ShowPresenceDialogAsync()
+    {
+        var challenge = _state.Str("challenge");
+        if (string.IsNullOrEmpty(challenge)) return;
+        var dialog = new MessageDialogWindow("课堂席位确认",
+            "课堂席位已满，教师端正在确认你是否仍在课堂。请及时确认以保留席位；未确认可能释放当前会话，但已有作答记录会保留。",
+            "", new[] { "我仍在课堂", "稍后" }, 0, 1, MessageBoxImage.Question)
+        { Owner = this };
+        var confirmed = dialog.ShowDialog() == true && dialog.Response == 0;
+        if (confirmed) await ActAsync("present", new JsonObject { ["challenge"] = challenge });
+    }
+
+    private void ApplyStudentWindowPolicy()
+    {
+        if (IsTeacher || _core == null) return;
+        var policy = _state.Get("windowPolicy");
+        var identity = _state.Get("identity");
+        var phase = _joinStatus.Str("phase");
+        var enabled = !string.IsNullOrEmpty(identity.Str("id")) && Classroom != null && !Classroom.Bool("ended")
+                      && phase == "ready" && policy != null;
+        var active = enabled && policy.Bool("active");
+        var onTop = enabled && policy.Bool("onTop");
+        if (active == _windowPolicyActive && onTop == _windowPolicyOnTop) return;
+        _windowPolicyActive = active;
+        _windowPolicyOnTop = onTop;
+        _ = _core.CallAsync("apply-window-policy", new JsonObject
+        {
+            ["policy"] = new JsonObject { ["active"] = active, ["onTop"] = onTop },
+        });
+    }
+
+    private bool _windowPolicyActive;
+    private bool _windowPolicyOnTop;
+
+    // ----------------------------------------------------------- materials
+
+    private void RenderMaterials()
+    {
+        if (_materialsPanel == null) return;
+        _materialsPanel.Children.Clear();
+        var materials = Classroom.Get("materials").Arr();
+        if (materials.Count == 0) return;
+        _materialsPanel.Children.Add(new TextBlock { Text = "课堂图片", FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
+        foreach (var material in materials)
+        {
+            var id = material.Str("id");
+            var name = material.Str("name", "课堂图片");
+            var cached = _materialCache.ContainsKey(id);
+            var button = Button2(name, async () => await ViewMaterialAsync(material));
+            button.FontSize = 12;
+            _materialsPanel.Children.Add(button);
+        }
+    }
+
+    private async Task ViewMaterialAsync(JsonNode material)
+    {
+        var id = material.Str("id");
+        try
+        {
+            if (!_materialCache.TryGetValue(id, out var dataUrl))
+            {
+                ShowInfo("下载中：" + material.Str("name", "课堂图片"));
+                var result = await _core!.CallAsync("retrieve-material", new JsonObject
+                {
+                    ["id"] = id,
+                    ["type"] = material.Str("type"),
+                    ["name"] = material.Str("name"),
+                }, 120);
+                dataUrl = result.Str("dataUrl");
+                if (string.IsNullOrWhiteSpace(dataUrl)) throw new CoreException("图片下载失败", "ERROR");
+                _materialCache[id] = dataUrl;
+                ClearError();
+            }
+            new ImageViewerWindow(dataUrl, material.Str("name", "课堂图片")) { Owner = this }.ShowDialog();
+        }
+        catch (Exception error)
+        {
+            ShowError("图片下载失败：" + MapError(error.Message));
+        }
+    }
+
+    private async Task OpenLocalImageAsync()
+    {
+        if (_bridge == null) return;
+        var chosen = await _bridge.HandleAsync("open", new JsonObject
+        {
+            ["title"] = "打开本地图片",
+            ["filters"] = new JsonArray(new JsonObject { ["name"] = "图片", ["extensions"] = new JsonArray("png", "jpg", "jpeg", "webp", "bmp", "gif") }),
+        });
+        var path = chosen.Get("filePaths").At(0)?.GetValue<string>();
+        if (chosen.Bool("canceled") || string.IsNullOrWhiteSpace(path)) return;
+        if (new FileInfo(path).Length > 40 * 1024 * 1024)
+        {
+            ShowError("图片过大");
+            return;
+        }
+        var dataUrl = await _bridge.HandleAsync("image.readPng", new JsonObject { ["path"] = path });
+        var url = dataUrl?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            ShowError("无法读取该图片");
+            return;
+        }
+        new ImageViewerWindow(url, Path.GetFileName(path)) { Owner = this }.ShowDialog();
+    }
+
+    private async Task ShowPendingArchiveAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var items = await _core.CallAsync("pending-archive");
+            new PendingArchiveWindow(items, async id =>
+            {
+                await _core.CallAsync("dismiss-pending", new JsonObject { ["id"] = id });
+            })
+            { Owner = this }.ShowDialog();
+        }
+        catch (Exception)
+        {
+            ShowError("无法读取未确认内容");
+        }
+    }
+}

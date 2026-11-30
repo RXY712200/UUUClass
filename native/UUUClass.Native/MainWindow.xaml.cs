@@ -1,54 +1,648 @@
-﻿using System;
+using System.Diagnostics;
 using System.IO;
+using System.Text.Json.Nodes;
 using System.Windows;
-using Microsoft.Web.WebView2.Core;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using UUUClass.Native.Core;
 
 namespace UUUClass.Native;
 
 public partial class MainWindow : Window
 {
-    private readonly string _role;
+    private readonly DispatcherTimer _stateTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _countdownTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private CoreClient? _core;
+    private UiBridge? _bridge;
+    private JsonNode? _state;
+    private string _notice = "";
+    private double _zoom = 1.0;
+    private bool _fullscreen;
+    private bool _closingCommitted;
+    private bool _busy;
+
+    public bool IsTeacher { get; private set; }
+    public JsonNode? State => _state;
+    public JsonNode? Classroom => _state.Get("classes").At(-1);
+    public JsonNode? Exercise => CurrentExercise();
+    public CoreClient? Core => _core;
+
     public MainWindow()
     {
         InitializeComponent();
-        _role = Environment.GetCommandLineArgs().Any(a => a.Contains("student", StringComparison.OrdinalIgnoreCase)) ? "student" : "teacher";
-        RoleText.Text = _role == "student" ? "学生端（原生）" : "教师端（原生）";
-        Title = _role == "student" ? "UUU课堂 · 原生学生端" : "UUU课堂 · 原生教师端";
-        Loaded += async (_, _) => await InitPreviewAsync();
+        IsTeacher = RoleSelection.IsTeacher;
+        ApplyRoleChrome();
+        Loaded += MainWindow_Loaded;
+        Closing += MainWindow_Closing;
     }
 
-    private async Task InitPreviewAsync()
+    private void ApplyRoleChrome()
+    {
+        Title = IsTeacher ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端";
+        RoleText.Text = IsTeacher ? "教师端" : "学生端";
+        RoleChip.Background = (Brush)FindResource("Mint");
+        SaveStateText.Text = IsTeacher ? "练习编辑与作品预览" : "作答状态：未保存";
+        if (!IsTeacher)
+        {
+            Sidebar.Visibility = Visibility.Collapsed;
+            SidebarColumn.Width = new GridLength(0);
+            StudentBar.Visibility = Visibility.Visible;
+            GalleryPanel.Visibility = Visibility.Collapsed;
+            RecordsPanel.Visibility = Visibility.Collapsed;
+            PreviewToggle.IsChecked = true;
+        }
+        else
+        {
+            StudentBar.Visibility = Visibility.Collapsed;
+            PreviewToggle.IsChecked = false;
+        }
+        BuildMenu();
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        App.Trace("window loaded");
+        _bridge = new UiBridge(this);
+        try
+        {
+            App.Trace("starting core role=" + (IsTeacher ? "teacher" : "student"));
+            _core = CoreClient.Start(
+                IsTeacher ? "teacher" : "student",
+                typeof(MainWindow).Assembly.GetName().Version?.ToString(3) ?? "0.2.0",
+                RoleSelection.ExtraCoreArguments);
+            App.Trace("core started pid=" + _core.Pid + " data=" + _core.DataDirectory);
+        }
+        catch (Exception error)
+        {
+            App.Trace("core start failed: " + error);
+            ErrorLine.Text = "课堂核心启动失败：" + error.Message;
+            ErrorLine.Visibility = Visibility.Visible;
+            return;
+        }
+        _core.UiHandler = (_, kind, options) =>
+            _bridge.HandleAsync(kind, options as JsonObject ?? new JsonObject());
+        _core.Log += line => Debug.WriteLine("[core] " + line);
+        _core.Fatal += message => Dispatcher.Invoke(() => ShowError("课堂核心异常：" + message));
+        _core.Ready += _ => Dispatcher.Invoke(async () =>
+        {
+            App.Trace("core ready");
+            try
+            {
+                await RefreshAsync();
+                App.Trace("state loaded: " + (_state != null));
+                _stateTimer.Tick += async (_, _) => await RefreshAsync();
+                _stateTimer.Start();
+                _countdownTimer.Tick += (_, _) => RefreshCountdowns();
+                _countdownTimer.Start();
+            }
+            catch (Exception error)
+            {
+                App.Trace("ready handler failed: " + error);
+                ShowError("课堂初始化失败：" + error.Message);
+            }
+        });
+
+        if (IsTeacher) BuildTeacherSidebar();
+        else BuildStudentBar();
+        BuildAnswerActions();
+        await InitializePreviewAsync();
+        UpdatePreviewLayout();
+
+        // A core that cannot start must say so instead of leaving an inert window.
+        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dispatcher.Invoke(() =>
+        {
+            if (_state == null && _core != null)
+                ShowError("课堂核心未能启动：" + (_core.LastError.Length > 0 ? _core.LastError : "未知原因"));
+        }));
+    }
+
+    // ---------------------------------------------------------------- menu
+
+    private void BuildMenu()
+    {
+        MenuItem Item(string header, RoutedEventHandler handler)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += handler;
+            return item;
+        }
+
+        AppMenu.Items.Clear();
+        var classroom = new MenuItem { Header = "课堂" };
+        if (IsTeacher)
+        {
+            classroom.Items.Add(Item("导入学生名单", (_, _) => ShowImportRosterDialog()));
+            classroom.Items.Add(Item("学生名单与状态", (_, _) => ShowMembersDialog()));
+            classroom.Items.Add(new Separator());
+        }
+        classroom.Items.Add(Item("关闭窗口", (_, _) => Close()));
+        AppMenu.Items.Add(classroom);
+
+        var edit = new MenuItem { Header = "编辑" };
+        edit.Items.Add(Item("撤销", (_, _) => EditorCommand("undo")));
+        edit.Items.Add(Item("重做", (_, _) => EditorCommand("redo")));
+        edit.Items.Add(new Separator());
+        edit.Items.Add(Item("剪切", (_, _) => EditorCommand("cut")));
+        edit.Items.Add(Item("复制", (_, _) => EditorCommand("copy")));
+        edit.Items.Add(Item("粘贴", (_, _) => EditorCommand("paste")));
+        edit.Items.Add(Item("全选", (_, _) => EditorCommand("selectAll")));
+        AppMenu.Items.Add(edit);
+
+        var view = new MenuItem { Header = "查看" };
+        view.Items.Add(Item("放大", (_, _) => SetZoom(_zoom + 0.1)));
+        view.Items.Add(Item("缩小", (_, _) => SetZoom(_zoom - 0.1)));
+        view.Items.Add(Item("恢复原始大小", (_, _) => SetZoom(1.0)));
+        view.Items.Add(Item("全屏", (_, _) => ToggleFullscreen()));
+        AppMenu.Items.Add(view);
+
+        if (IsTeacher)
+        {
+            var settings = new MenuItem { Header = "设置" };
+            settings.Items.Add(Item("服务器配置…", (_, _) => ShowServerProfileDialog()));
+            AppMenu.Items.Add(settings);
+        }
+
+        var diagnostics = new MenuItem { Header = "诊断" };
+        diagnostics.Items.Add(Item("打开日志文件夹", async (_, _) => await OpenLogFolderAsync()));
+        diagnostics.Items.Add(Item("导出诊断日志", async (_, _) => await ExportDiagnosticsAsync()));
+        AppMenu.Items.Add(diagnostics);
+
+        if (IsTeacher)
+        {
+            var statistics = new MenuItem { Header = "统计" };
+            statistics.Items.Add(Item("保存统计文件…", async (_, _) => await SaveStatisticsAsync()));
+            statistics.Items.Add(Item("打开统计文件（只读）…", async (_, _) => await OpenStatisticsAsync()));
+            AppMenu.Items.Add(statistics);
+        }
+
+        var help = new MenuItem { Header = "帮助" };
+        help.Items.Add(Item("关于 UUUCLASS", async (_, _) => await ShowAboutAsync()));
+        help.Items.Add(Item("检查更新…", (_, _) => ShowUpdateStatus()));
+        AppMenu.Items.Add(help);
+
+        var window = new MenuItem { Header = "窗口" };
+        window.Items.Add(Item("最小化", (_, _) => WindowState = WindowState.Minimized));
+        window.Items.Add(Item("关闭", (_, _) => Close()));
+        AppMenu.Items.Add(window);
+    }
+
+    private void EditorCommand(string command)
+    {
+        var editor = FocusManager.GetFocusedElement(this) switch
+        {
+            ICSharpCode.AvalonEdit.TextEditor focused => focused,
+            _ => HtmlEditor,
+        };
+        switch (command)
+        {
+            case "undo": editor.Undo(); break;
+            case "redo": editor.Redo(); break;
+            case "cut": editor.Cut(); break;
+            case "copy": editor.Copy(); break;
+            case "paste": editor.Paste(); break;
+            case "selectAll": editor.SelectAll(); break;
+        }
+    }
+
+    private void SetZoom(double zoom)
+    {
+        _zoom = Math.Clamp(Math.Round(zoom, 2), 0.5, 2.0);
+        var host = (FrameworkElement)Content;
+        host.LayoutTransform = new ScaleTransform(_zoom, _zoom);
+    }
+
+    private void ToggleFullscreen()
+    {
+        _fullscreen = !_fullscreen;
+        ApplyFullscreen();
+    }
+
+    private void ApplyFullscreen()
+    {
+        if (IsTeacher && !_fullscreen) return;
+        WindowStyle = _fullscreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+        ResizeMode = _fullscreen ? ResizeMode.NoResize : ResizeMode.CanResize;
+        WindowState = _fullscreen ? WindowState.Maximized : WindowState.Normal;
+    }
+
+    public void ApplyWindowPolicy(bool active, bool onTop)
+    {
+        if (IsTeacher) return;
+        Topmost = onTop;
+        if (_fullscreen != active)
+        {
+            _fullscreen = active;
+            WindowStyle = _fullscreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
+            ResizeMode = _fullscreen ? ResizeMode.NoResize : ResizeMode.CanResize;
+            WindowState = _fullscreen ? WindowState.Maximized : WindowState.Normal;
+        }
+    }
+
+    // --------------------------------------------------------------- state
+
+    private async Task RefreshAsync()
+    {
+        if (_core == null || _busy) return;
+        try
+        {
+            var result = await _core.CommandAsync("state", null, 30);
+            if (result != null)
+            {
+                _state = result;
+                _notice = result.Str("notice");
+                Render();
+            }
+        }
+        catch (CoreException error)
+        {
+            ShowError(MapError(error.Message));
+        }
+    }
+
+    private void Render()
+    {
+        UpdateStatus();
+        RenderError();
+        RenderClassroomNotices();
+        RenderEditorFromState();
+        if (IsTeacher) RenderTeacherPanels();
+        else RenderStudentPanels();
+        RefreshCountdowns();
+        ApplyStudentWindowPolicy();
+    }
+
+    private void RenderError()
+    {
+        if (!string.IsNullOrEmpty(_notice)) ShowError(_notice);
+        else if (ErrorLine.Text.StartsWith("操作失败") || ErrorLine.Text.StartsWith("课堂加入"))
+        {
+            ErrorLine.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void RenderClassroomNotices()
+    {
+        if (!IsTeacher) return;
+        var recovery = _state.Bool("recoveryWarning");
+        RecoveryWarning.Visibility = recovery ? Visibility.Visible : Visibility.Collapsed;
+        var events = Classroom.Get("events").Arr();
+        var lines = new List<string>();
+        foreach (var item in events)
+        {
+            if (lines.Count >= 5) break;
+            var studentId = item.Str("recordId");
+            lines.Add($"{StudentLabel(Classroom, studentId)}：会话已释放（{ReleaseReason(item.Str("reason"))}），历史记录保留");
+        }
+        ParticipantNotices.Text = string.Join("；", lines);
+        ParticipantNotices.Visibility = lines.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string ReleaseReason(string reason) => reason switch
+    {
+        "inactive-unknown" => "长期不活跃",
+        "released" => "教师释放",
+        "window-closed" => "窗口关闭",
+        "classroom-ended" => "课堂结束",
+        _ => "已释放",
+    };
+
+    public void ShowError(string message)
+    {
+        ErrorLine.Text = message;
+        ErrorLine.Visibility = Visibility.Visible;
+    }
+
+    public void ShowInfo(string message)
+    {
+        ErrorLine.Text = message;
+        ErrorLine.Visibility = Visibility.Visible;
+    }
+
+    public void ClearError()
+    {
+        ErrorLine.Text = "";
+        ErrorLine.Visibility = Visibility.Collapsed;
+    }
+
+    public async Task<JsonNode?> ActAsync(string operation, JsonObject? arguments = null, bool quiet = false)
+    {
+        if (_core == null) return null;
+        try
+        {
+            var result = await _core.CommandAsync(operation, arguments);
+            if (result.Bool("ok", true) == false)
+            {
+                ShowError(MapError(result.Get("error").Str("message", "操作失败")));
+                return result;
+            }
+            if (!quiet) ClearError();
+            if (result != null && result.Get("classes") != null)
+            {
+                _state = result;
+                Render();
+            }
+            else if (operation is "end" or "create")
+            {
+                await RefreshAsync();
+            }
+            return result;
+        }
+        catch (CoreException error)
+        {
+            ShowError(MapError(error.Message));
+            return null;
+        }
+    }
+
+    public static string MapError(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "操作失败";
+        foreach (var (key, text) in ErrorMap)
+            if (raw.Contains(key, StringComparison.OrdinalIgnoreCase)) return text;
+        return "操作失败：" + raw;
+    }
+
+    private static readonly (string Key, string Text)[] ErrorMap =
+    {
+        ("CSS filename required", "请先为独立 CSS 文件命名（例如 lesson.css）"),
+        ("Invalid CSS filename", "CSS 文件名须以 .css 结尾，可用中文、字母、数字、短横线和下划线，不含路径或空格"),
+        ("Invalid CSS policy", "CSS 写法设置无效"),
+        ("Invalid CSS mode", "CSS 写法无效"),
+        ("CSS mode required by teacher", "请按教师指定的 CSS 写法作答；锁定独立 CSS 时不能在 HTML 中混入 style 标签或 style 属性。"),
+        ("Classroom changed during import", "导入期间课堂已切换，请在目标课堂重新导入名单"),
+        ("Roster name unavailable; ask teacher to complete roster", "名单缺少姓名，请联系教师补全后再加入"),
+        ("Student ID and name do not match", "学号与姓名不匹配，请核对教师名单"),
+        ("Unsafe numeric student ID; store long IDs as text", "Excel 中的长学号已失去精度，请将原始学号按文本保存后重新导入"),
+        ("Roster cells must contain text or numbers, not formulas", "名单请填写文字或数字，不使用公式"),
+        ("Invalid student name", "姓名内容无效"),
+        ("Roster file exceeds 5 MB", "名单文件不能超过 5 MB"),
+        ("Roster file is empty", "名单文件为空"),
+        ("Excel workbook has no worksheet", "Excel 文件中没有工作表"),
+        ("Classroom title required", "请填写课堂名称"),
+        ("No active classroom", "当前没有进行中的课堂"),
+        ("End current classroom first", "请先结束当前课堂"),
+        ("Invalid arguments", "操作参数无效"),
+        ("Unknown operation", "不支持的操作"),
+        ("Exercise instructions required", "请填写练习要求"),
+        ("Invalid duration", "时长必须大于 0 且不超过 240 分钟"),
+        ("Invalid template", "模板内容无效或超过大小限制"),
+        ("Roster must be text", "名单必须为文本"),
+        ("Invalid or duplicate student IDs", "名单包含无效或重复学号"),
+        ("Maximum 120", "名单最多支持 120 名学生"),
+        ("Classroom full", "课堂已满（120 人），暂无可回收席位。请稍后重试或请教师释放会话"),
+        ("Attendance confirmation pending", "已向不活跃会话发出在场确认，请稍后重试加入"),
+        ("Invalid resume credential", "恢复凭据已失效，请重新加入；原记录仍保留"),
+        ("Identity already active", "此恢复身份正在另一窗口使用，请先关闭原窗口"),
+        ("Invalid presence challenge", "在场确认已过期，请刷新后重试"),
+        ("Invalid correction source", "纠错来源必须为真实的已提交作品"),
+        ("Invalid session token", "会话凭据无效"),
+        ("ID is not on roster", "学号不在课堂名单中"),
+        ("ID already has a session", "此学号已有会话，请教师先释放原会话"),
+        ("Invalid session", "会话已失效，请重新加入课堂"),
+        ("请先导入", "请先导入教师提供的课堂加入信息（JSON 文件）"),
+        ("教师证书", "教师证书校验失败，已拒绝连接；请向教师索取新的课堂加入信息"),
+        ("Admission retry claims", "课堂加入信息与当前填报身份不一致，请核对学号姓名后重新加入"),
+        ("课堂加入信息已过期", "课堂加入信息已过期，请向教师索取新的加入信息"),
+        ("课堂加入信息版本", "课堂加入信息版本不受支持，请更新学生端"),
+        ("Unknown attendance check", "找不到该签到记录"),
+        ("No open attendance check", "当前没有开放的签到"),
+        ("End active exercise first", "请先结束当前练习"),
+        ("Duration must be 0–240 minutes", "时长必须大于 0 且不超过 240 分钟"),
+        ("Exercise unavailable", "练习不可用"),
+        ("Exercise closed; no saved content available", "练习已结束，没有可收取的已保存内容"),
+        ("Invalid or oversized answer", "作答内容无效或超过大小限制"),
+        ("Stale draft version", "草稿版本已过期，请恢复最新草稿后重试"),
+        ("Teacher operation", "此操作仅限教师使用"),
+        ("Unknown role", "角色无效"),
+        ("Leave current identity before switching", "当前窗口已绑定学号，请关闭窗口后重新加入"),
+        ("Session mismatch", "身份与当前会话不匹配"),
+        ("Frame access denied", "预览内容不能访问课堂接口"),
+        ("Teacher only", "此操作仅限教师使用"),
+        ("Cannot remove IDs with participation records", "不能删除已有签到或作答记录的学号"),
+        ("not permitted", "此操作仅限教师使用"),
+        ("Unauthorized", "身份校验失败，请重新加入课堂"),
+    };
+
+    private void UpdateStatus()
+    {
+        var parts = new List<string>();
+        var classroom = Classroom;
+        if (classroom != null)
+        {
+            parts.Add(classroom.Str("title"));
+            parts.Add(classroom.Get("ended") != null ? "已结束" : "进行中");
+            var capacity = classroom.Get("capacity");
+            if (IsTeacher && capacity != null)
+            {
+                parts.Add($"名单 {capacity.Long("roster")} 人");
+                parts.Add($"历史未知记录 {capacity.Long("historicalUnknown")}");
+                parts.Add($"活动已知 {capacity.Long("activeKnown")} / 未知 {capacity.Long("activeUnknown")}");
+                parts.Add($"总活动 {capacity.Long("total")}/{capacity.Long("limit", 120)} · 余量 {capacity.Long("remaining")}");
+            }
+            var attendance = classroom.Get("attendance").At(-1);
+            if (attendance != null && IsTeacher)
+            {
+                var confirmed = attendance.Get("confirmations").Count();
+                var participants = attendance.Get("participants").Count();
+                parts.Add($"签到 {confirmed}/{participants}（本轮应签到）");
+            }
+            var exercise = CurrentExercise();
+            if (exercise != null)
+            {
+                if (exercise.Bool("closed")) parts.Add("练习已结束");
+                else parts.Add($"{Math.Max(0, (long)Math.Ceiling((exercise.Long("deadline") - Now()) / 1000.0))} 秒剩余");
+                if (IsTeacher)
+                    parts.Add($"已提交 {exercise.Get("submissions").Count()} 份");
+            }
+            if (!IsTeacher)
+            {
+                var identity = _state.Get("identity");
+                var label = identity.Str("label");
+                parts.Add(!string.IsNullOrEmpty(label) ? "身份 " + label : identity.Str("id", "") is { Length: > 0 } id ? "学号 " + id : "学号 尚未加入");
+                var openAttendance = attendance;
+                if (openAttendance != null && openAttendance.Get("closed") == null)
+                    parts.Add(openAttendance.Get("confirmed") != null ? "签到 已确认" : "签到 未确认");
+                var own = exercise?.Get("submissions").Get(_state.Get("identity").Str("id"));
+                if (own != null) parts.Add("已提交");
+                parts.Add("教师版本 " + (_state.Str("teacherVersion") is { Length: > 0 } teacherVersion ? teacherVersion : "未知"));
+            }
+        }
+        else
+        {
+            parts.Add(IsTeacher ? "请先创建课堂" : "请先加入课堂");
+        }
+        if (!string.IsNullOrEmpty(AppVersion)) parts.Add("本机版本 " + AppVersion);
+        if (IsTeacher && _transportNote.Length > 0) parts.Add(_transportNote);
+        StatusText.Text = string.Join(" | ", parts);
+    }
+
+    private string _transportNote = "";
+    public string AppVersion { get; private set; } = "";
+
+    public void SetTransportNote(string note)
+    {
+        _transportNote = note;
+        TransportNote.Text = string.IsNullOrEmpty(note) ? "教师端课堂连接" : note;
+    }
+
+    public void SetAppVersion(string version)
+    {
+        AppVersion = version;
+    }
+
+    protected static long Now() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private void MainWindow_Closing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (_closingCommitted) return;
+        e.Cancel = true;
+        _ = CommitCloseAsync();
+    }
+
+    private async Task CommitCloseAsync()
     {
         try
         {
-            var userData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "uuuclass-native", "webview2");
-            Directory.CreateDirectory(userData);
-            var env = await CoreWebView2Environment.CreateAsync(null, userData);
-            await Preview.EnsureCoreWebView2Async(env);
-            var webRoot = Path.Combine(AppContext.BaseDirectory, "web");
-            Preview.CoreWebView2.SetVirtualHostNameToFolderMapping("uuuclass.local", webRoot, CoreWebView2HostResourceAccessKind.DenyCors);
-            Preview.CoreWebView2.WebMessageReceived += (_, e) =>
+            if (!IsTeacher && IsLocalDirty)
             {
-                var msg = e.TryGetWebMessageAsString();
-                StatusText.Text = msg == "ready" ? "预览已就绪" : $"浏览器消息：{msg}";
-            };
-            Preview.Source = new Uri($"https://uuuclass.local/index.html?role={_role}");
-            StatusText.Text = "原生界面已加载";
+                var decision = await AskUnsavedLocalAsync();
+                if (decision == "cancel") return;
+                if (decision == "save" && !await SaveLocalAsync(false)) return;
+            }
+            if (IsTeacher && _core != null)
+            {
+                var result = await _core.CallAsync("shutdown", new JsonObject { ["promptStatistics"] = true }, 120);
+                if (result.Bool("quit") == false) return;
+            }
         }
-        catch (Exception ex)
+        catch (Exception error)
         {
-            StatusText.Text = "预览组件不可用：" + ex.Message;
+            Debug.WriteLine("close: " + error.Message);
+        }
+        _closingCommitted = true;
+        _stateTimer.Stop();
+        _countdownTimer.Stop();
+        if (_core != null) await _core.DisposeAsync();
+        Application.Current.Shutdown();
+    }
+
+    private async Task<string> AskUnsavedLocalAsync()
+    {
+        var dialog = new MessageDialogWindow("未保存的本地修改", "当前文档有未保存的本地修改。", "", new[] { "保存", "不保存", "取消" }, 0, 2, MessageBoxImage.Question)
+        { Owner = this };
+        var response = dialog.ShowDialog() == true ? dialog.Response : 2;
+        return response switch { 0 => "save", 1 => "discard", _ => "cancel" };
+    }
+
+    // -------------------------------------------------------- diagnostics
+
+    private async Task OpenLogFolderAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var folder = await _core.CallAsync("diagnostics-folder");
+            await _bridge!.HandleAsync("shell.openPath", new JsonObject { ["path"] = folder?.GetValue<string>() ?? "" });
+        }
+        catch (Exception error)
+        {
+            ShowError("打开日志文件夹失败：" + error.Message);
         }
     }
 
-    private void OnExit(object sender, RoutedEventArgs e) => Close();
-    private void OnAbout(object sender, RoutedEventArgs e) => MessageBox.Show(this, "UUU课堂 原生客户端 0.1.0（迁移预览）", "关于", MessageBoxButton.OK, MessageBoxImage.Information);
-    private void OnCreateClassroom(object sender, RoutedEventArgs e) => StatusText.Text = "课堂创建：等待原生核心接入";
-    private void OnAttendance(object sender, RoutedEventArgs e) => StatusText.Text = "签到：等待原生核心接入";
-    private void OnCheck(object sender, RoutedEventArgs e) => StatusText.Text = "抽查：等待原生核心接入";
-    private void OnCopyJoin(object sender, RoutedEventArgs e)
+    private async Task ExportDiagnosticsAsync()
     {
-        try { Clipboard.SetText("{\"version\":1,\"note\":\"native-preview\"}"); StatusText.Text = "已复制加入文本（预览）"; }
-        catch (Exception ex) { StatusText.Text = "复制失败：" + ex.Message; }
+        if (_core == null || _bridge == null) return;
+        var chosen = await _bridge.HandleAsync("save", new JsonObject
+        {
+            ["title"] = "导出诊断日志",
+            ["defaultPath"] = "uuuclass-diagnostics.log",
+            ["filters"] = new JsonArray(new JsonObject { ["name"] = "日志文件", ["extensions"] = new JsonArray("log") }),
+        });
+        var path = chosen.Str("filePath");
+        if (chosen.Bool("canceled") || string.IsNullOrWhiteSpace(path)) return;
+        try
+        {
+            await _core.CallAsync("diagnostics-export", new JsonObject { ["filePath"] = path });
+            ShowInfo("诊断日志已导出：" + path);
+        }
+        catch (Exception error)
+        {
+            ShowError("导出诊断日志失败：" + error.Message);
+        }
+    }
+
+    private async Task SaveStatisticsAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("statistics-save");
+            if (result.Bool("saved")) ShowInfo("已保存学生统计文件：" + result.Str("path"));
+        }
+        catch (CoreException error)
+        {
+            await ShowMessageAsync("保存失败", "统计文件保存失败：" + MapError(error.Message));
+        }
+    }
+
+    private async Task OpenStatisticsAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("statistics-open");
+            if (!result.Bool("opened")) return;
+            new StatisticsWindow(result.Str("html")) { Owner = this }.ShowDialog();
+        }
+        catch (CoreException error)
+        {
+            await ShowMessageAsync("打开失败", "统计文件打开失败：" + MapError(error.Message));
+        }
+    }
+
+    private void ShowUpdateStatus()
+    {
+        ShowMessageAsync("检查更新", "当前版本未配置更新通道；课堂功能不受影响。").ContinueWith(_ => { });
+    }
+
+    public async Task ShowMessageAsync(string title, string message, string detail = "")
+    {
+        if (_bridge == null) return;
+        await _bridge.HandleAsync("message", new JsonObject
+        {
+            ["title"] = title,
+            ["message"] = message,
+            ["detail"] = detail,
+            ["buttons"] = new JsonArray("确定"),
+        });
+    }
+}
+
+public static class RoleSelection
+{
+    public static bool IsTeacher { get; } = ResolveTeacher();
+    public static List<string> ExtraCoreArguments { get; } = BuildArguments();
+
+    private static bool ResolveTeacher()
+    {
+#if ROLE_STUDENT
+        return false;
+#else
+        return true;
+#endif
+    }
+
+    private static List<string> BuildArguments()
+    {
+        var arguments = new List<string>();
+        foreach (var value in Environment.GetCommandLineArgs().Skip(1))
+        {
+            if (value.StartsWith("--join-file=", StringComparison.OrdinalIgnoreCase))
+                arguments.Add(value);
+        }
+        return arguments;
     }
 }

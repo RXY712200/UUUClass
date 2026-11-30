@@ -1,0 +1,89 @@
+{
+  "schema": "uuuclass.native-core-e2e/1",
+  "node": "v22.23.5",
+  "transport": "TLS relay fixture over 127.0.0.1",
+  "teacherData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-z1MCwO",
+  "studentData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-student-KGEChb",
+  "checks": [
+    {
+      "name": "teacher core owns the teacher role",
+      "role": "teacher",
+      "version": "0.1.0",
+      "dataDir": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-z1MCwO",
+      "remote": false
+    },
+    {
+      "name": "teacher transport with TLS is live",
+      "enabled": true,
+      "endpoint": "https://127.0.0.1:60609",
+      "classroomId": "f831760f-9601-4e15-9283-f2d6ead61b5d",
+      "tls": true,
+      "relay": {
+        "requested": false,
+        "ready": false,
+        "error": "",
+        "endpoint": "",
+        "route": ""
+      }
+    },
+    {
+      "name": "teacher issues a scoped join bundle",
+      "endpoint": "https://127.0.0.1:60609",
+      "classroomId": "f831760f-9601-4e15-9283-f2d6ead61b5d",
+      "hasCapability": true
+    },
+    {
+      "name": "student core has no local Classroom",
+      "role": "student",
+      "localClassroomFile": false
+    },
+    {
+      "name": "student connects to the teacher authority",
+      "phase": "connecting",
+      "endpoint": "https://127.0.0.1:60609"
+    },
+    {
+      "name": "student admission becomes ready through the real join capability",
+      "phase": "ready"
+    },
+    {
+      "name": "student renders authoritative classroom state",
+      "classroom": "原生迁移课堂",
+      "exercise": "第一题：页面标题"
+    },
+    {
+      "name": "student cannot create an authoritative classroom",
+      "rejected": true,
+      "message": "operation is not permitted"
+    },
+    {
+      "name": "attendance round with authoritative deadline and confirmation",
+      "durationMs": 10000,
+      "confirmed": true
+    },
+    {
+      "name": "teacher-configured check duration drives the student countdown",
+      "seconds": 15,
+      "sameDeadline": true,
+      "confirmed": true
+    },
+    {
+      "name": "draft then immutable submit reaches the teacher authority",
+      "version": 2,
+      "at": 1796046403111
+    },
+    {
+      "name": "thumbnail upload rejects invalid dimensions",
+      "ok": false,
+      "reason": "Invalid thumbnail dimensions"
+    },
+    {
+      "name": "teacher end reaches the student as authority",
+      "ended": true
+    },
+    {
+      "name": "diagnostic log directory exists",
+      "folder": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-z1MCwO\\logs"
+    }
+  ]
+}

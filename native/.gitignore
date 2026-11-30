@@ -4,4 +4,9 @@ bin/
 obj/
 core/node.exe
 core/node_modules/
-.testdata-core/
+core/app/
+core/stage-manifest.json
+.testdata-*/
+.wpftemp/
+installer/*.files.wxs
+evidence/*.log
