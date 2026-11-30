@@ -3678,3 +3678,16 @@ A normal execution run must attempt substantial integrated progress across the c
 
 Actual acceptance requires the full existing and owner-approved functions/UI, practical native teacher-to-student operation, genuine WebView2 rendering, normal installer/update and clearly evidenced external RTC limitations, as stipulated in §§266–271; never claim full parity based on a local function, smoke test or package hash. Do not ask the coordinator to choose the next microtask. Coordinator owns the technical plan; executor owns implementing the complete assignment.
 
+## 273. PR43 上下文耗尽例外停工检查点及三处事实更正（2026-11-30）
+
+**实际状态（GitHub 再核）：** Draft PR #43 `integration/native-windows-client` 当前 HEAD `3659d52aafdc5f7de2080af9553d0dd2e349da1a`，以 PR42 分支为 base。执行者报告此会话上下文已耗尽、工作树 clean、分支已 push，无法在本次会话继续编码；上下文耗尽属 §272 所允许的真正执行环境例外，协调者无法独立测得剩余上下文但接受其清晰的可恢复代码检查点；**不等于完整迁移 PASS，也不能把遗留事项拆成下一批独立微任务。** 未合并、未发布、未改 Linux 服务端。原生教师 authority + 学生远程代理、WPF 实际业务路径、Node 分包、MSI 构建和本机 TLS fixture 14 项联测已有源代码/执行者证据，现实多机、完整 UI、实装、预览以及完整媒体/维护/ZIP/更新尚需继续验收。最新 `3659d52` 的 parse5 Node 预览构建已实现并提交，尚不等于 WPF 实际正常显示。
+
+**立即纠正执行者末次交接的三项错误，均以 §270 的业主实际要求为准：**
+1. 学生名单窗口**标题下横线**居中占内容区 **75%** 宽度；**表格**应约占内容区 **96%** 宽度并居中，不要按 75% 做窄表。
+2. **80% 不透明度是标题下浅灰色横线**，不是窗口背景蒙层。窗口背景低对比浅灰白 `#F8F9F8`，表格白色，保留绿色标题竖线。
+3. `preview.js` 的 `BUILTIN_HTML` 在已核查 HEAD 实际就是带 LF 换行、两格缩进和空行的多行模板，执行者说「它是单行，应重写」不属实；追踪具体 WPF 编辑器填充、起始模板分支、teacher publish、student transport 或文本显示中哪一步丢失换行。不要擅自重写已经正确的基准模板，不要改变用户代码。
+
+**另外需验证而不等于完成的点：** `native/core/preview-ops.cjs` 当前 `external` CSS 分支若无匹配 `<link rel=stylesheet href=...>`，却将 CSS 自动 append 到 head，与既定外部 CSS 必须明确引用的教学语义不一致；检查对照原版 `preview.js`，保持准确引用匹配和安全限制，补测试。WPF 显示、刷新、截图仍需真实运行验收。此前已证实 `native/core/main.cjs` 串行队列将 `ui.respond` 排在等待 UI 回复的命令之后，会造成主机请求死锁；名单操作、开关、维护、错误弹窗、图片自动下载、课堂 ZIP、媒体控制、离线完整安装、更新等仍按 §§266–272 整项修复。
+
+**English resume-only instruction / NO new phase:** Start a fresh execution context if the previous one is exhausted. Fetch latest main PROJECT_ROADMAP.md §§266–273, use existing PR43 and actual branch HEAD `3659d52aafdc5f7de2080af9553d0dd2e349da1a`; verify actual HEAD before editing, preserve all changes and clean state. Continue the **one complete native Windows client migration** with no extra planning, new branch, new microtask or waiting after ordinary commits. Correct the three handoff factual errors above and external CSS fallback, then implement and test all other outstanding owner-approved requirements using ordinary integrated development. Only stop for an actual hard execution/access blocker and leave another real Git checkpoint; no invented PASS, no unauthorized server edits, merge, live release, spending or security-product bypass.
+
