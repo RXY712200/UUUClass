@@ -104,7 +104,12 @@
       </Style>
       <Style TargetType="CheckBox" BasedOn="{StaticResource Win11CheckBox}" />
       <Style TargetType="RadioButton" BasedOn="{StaticResource Win11RadioButton}" />
-      <Style TargetType="ComboBox" BasedOn="{StaticResource Win11ComboBox}" />
+      <Style TargetType="ComboBox">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Padding" Value="10,4" />
+        <Setter Property="Margin" Value="0,4,0,8" />
+      </Style>
       <Style TargetType="ScrollBar" BasedOn="{StaticResource Win11ScrollBar}" />
     </ResourceDictionary>
   </Window.Resources>

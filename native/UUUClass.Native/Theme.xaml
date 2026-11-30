@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <!-- Current Windows 11 control appearance: rounded 4-6 px corners, 1 px
        neutral border, light hover fill, no legacy Aero gradients or arrows. -->
@@ -132,7 +132,7 @@
                           IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
               <ToggleButton.Template>
                 <ControlTemplate TargetType="ToggleButton">
-                  <Border x:Name="Chrome" CornerRadius="6" Background="{StaticResource Background}"
+                  <Border x:Name="Chrome" CornerRadius="6" Background="#FFFFFF"
                           BorderBrush="{StaticResource ControlBorder}" BorderThickness="1">
                     <Grid>
                       <Grid.ColumnDefinitions>
@@ -197,3 +197,4 @@
     </Setter>
   </Style>
 </ResourceDictionary>
+
