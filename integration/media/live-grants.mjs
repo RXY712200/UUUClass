@@ -68,7 +68,7 @@ export class LiveGrantAuthority {
       current();
       entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,token:token.token,maxSeconds:Math.min(Math.floor(this.capMs/1000),Math.floor((expiresAtMs-this.now())/1000))});entry.state='issued';
       return this.delivery(id);
-    }catch{
+    }catch(error){
       entry.state='uncertain';if(entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
       throw Error('Grant refused: ' + String(error?.message || error) + '; any outstanding reservation remains charged');
     }finally{entry.inFlight=false;}
@@ -118,3 +118,4 @@ export function receiverGrant(delivery,expected,now=Date.now(),capMs=LIVE_CAP_MS
   if(!rtc||['appId','roomId','userId','streamId','token'].some(k=>!bounded(rtc[k],k==='token'?8192:256))||rtc.roomId==='*'||!Number.isInteger(rtc.maxSeconds)||rtc.maxSeconds<1||rtc.maxSeconds>Math.floor(capMs/1000)||rtc.maxSeconds*1000>delivery.expiresAtMs-now)throw Error('Receiver RTC grant invalid');
   return delivery;
 }
+
