@@ -13,7 +13,9 @@ if (!host.operatorFile || !host.provider || !host.secrets)
 const operator = JSON.parse(fs.readFileSync(host.operatorFile, "utf8"));
 const provider = createVolcengineProvider({ config: host.provider, references: host.secrets });
 const now = new Date();
-const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+const billingNow = new Date(now.getTime() + 8 * 3600000);
+const start = new Date(Date.UTC(billingNow.getUTCFullYear(), billingNow.getUTCMonth(), 1) - 8 * 3600000);
+const period = billingNow.toISOString().slice(0, 7);
 const fmt = (d) => d.toISOString().replace(/\.\d{3}Z$/, "+00:00");
 const observations = [];
 for (const app of operator.apps) {
@@ -22,13 +24,12 @@ for (const app of operator.apps) {
   const minutes = rows.reduce((sum, row) =>
     sum + ["Audio", "VideoSDM", "VideoSD", "VideoHD", "Video2K", "Video4K"]
       .reduce((value, key) => value + (Number(row[key]) || 0), 0), 0);
-  if (minutes <= 0) continue;
+  if (minutes <= 0) { await new Promise((resolve) => setTimeout(resolve, 650)); continue; }
   const watermark = Math.max(...rows.map((row) => Date.parse(row.TimeStamp) || 0));
   if (!Number.isSafeInteger(watermark) || watermark <= 0) continue;
   observations.push({ appId: app.appId, seconds: minutes * 60, watermarkMs: watermark });
   await new Promise((resolve) => setTimeout(resolve, 650));
 }
-const period = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7);
 const runtime = host.runtimeDir || "/opt/uuuclass/private/runtime";
 const file = `${runtime}/usage-observations.json`;
 const ledger = host.ledger || `${runtime}/usage.sqlite`;

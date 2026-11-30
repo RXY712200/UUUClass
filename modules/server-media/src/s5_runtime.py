@@ -246,7 +246,7 @@ class UsageLedger:
             if r and (watermark<r[0] or seconds<r[1] or observed<r[2]): return False
             if r and watermark==r[0]:
                 existing={x[0] for x in self.db.execute('SELECT op FROM s5_covered WHERE app=? AND period=?',(app_id,period))}
-                return seconds==r[1] and observed==r[2] and coverage==existing
+                return seconds==r[1] and coverage==existing
             for op in coverage: self.db.execute('INSERT OR IGNORE INTO s5_covered VALUES(?,?,?)',(op,app_id,period))
             self.db.execute('INSERT OR REPLACE INTO s5_provider VALUES(?,?,?,?,?)',(app_id,period,watermark,seconds,observed)); return True
     def overdrawn(self,app,budget_minutes,period='owner-allocation'):

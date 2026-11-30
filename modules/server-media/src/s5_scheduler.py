@@ -136,6 +136,7 @@ class Scheduler:
                 v['state']='stopping';self.event('mediaStopRequired',viewer=v['viewer'],worker=v['worker'],generation=v['generation'],reason=reason)
         self.stopping=True;self.demands.clear();self.ledger.stop_scope(self.scope)
     def grant_request(self,q):
+        self.last_grant_refusal=''
         if q.get('op') in ('grantUncertain','grantSettle'):
             if q['op']=='grantSettle' and q.get('confirmedRetirement') is not True:return False
             result=self.ledger.grant_finish(q.get('id'),q.get('operationId'),confirmed=q['op']=='grantSettle' and q.get('confirmedRetirement') is True)
@@ -143,21 +144,21 @@ class Scheduler:
                 for v in self.migrations.values():
                     if v.get('local_stopped') and self.ledger.grant_state(v['reservation'])=='retired':v['old_stopped']=True
             return result
-        if self.stopping or self.clock()>=self.deadline or not self.scope:return False
+        if self.stopping or self.clock()>=self.deadline or not self.scope:self.last_grant_refusal="stopping-clock-scope";return False
         b=q.get('binding',{});w=self.workers.get(q.get('workerId'))
-        if not isinstance(b,dict) or not w or w['state']!='ready' or w['draining'] or not self._eligible(w['app']):return False
-        if b.get('classroomId')!=self.scope['classroom'] or b.get('broadcastId')!=self.scope['broadcast'] or b.get('broadcastGeneration')!=self.scope['broadcastGeneration'] or b.get('workerGeneration')!=w['generation']:return False
-        if any(type(b.get(k)) is not str or not 1<=len(b[k])<=256 for k in ('classroomId','sessionId','participantId','broadcastId')) or any(type(b.get(k)) is not int or b[k]<1 for k in ('broadcastGeneration','subscriptionGeneration','workerGeneration')):return False
+        if not isinstance(b,dict) or not w or w['state']!='ready' or w['draining'] or not self._eligible(w['app']):self.last_grant_refusal="worker";return False
+        if b.get('classroomId')!=self.scope['classroom'] or b.get('broadcastId')!=self.scope['broadcast'] or b.get('broadcastGeneration')!=self.scope['broadcastGeneration'] or b.get('workerGeneration')!=w['generation']:self.last_grant_refusal="scope";return False
+        if any(type(b.get(k)) is not str or not 1<=len(b[k])<=256 for k in ('classroomId','sessionId','participantId','broadcastId')) or any(type(b.get(k)) is not int or b[k]<1 for k in ('broadcastGeneration','subscriptionGeneration','workerGeneration')):self.last_grant_refusal="binding-types";return False
         role=q.get('role')
         if role=='viewer':
             v=self.viewers.get(b['participantId'])
-            if not v or v['state']!='assigned' or v['worker']!=w['id'] or v['classroom']!=b['classroomId'] or v['session']!=b['sessionId'] or v['generation']!=b['subscriptionGeneration']:return False
+            if not v or v['state']!='assigned' or v['worker']!=w['id'] or v['classroom']!=b['classroomId'] or v['session']!=b['sessionId'] or v['generation']!=b['subscriptionGeneration']:self.last_grant_refusal="viewer";return False
             charge=v['reservation']
         elif role=='publisher':charge=w['reservation']
         now=int(self.wall()*1000)
         coverage_max = int(__import__('os').environ.get('UUUCLASS_FORMAL_GRANT_COVERAGE_MS','3600000')) if self.formal else 100000
-        if type(q.get('fromMs')) is not int or not now-10000<=q['fromMs']<=now or type(q.get('coverageUntilMs')) is not int or not now+40000<q['coverageUntilMs']<=now+coverage_max:return False
-        if type(q.get('participantSeconds')) is not int or q['participantSeconds']<(q['coverageUntilMs']-q['fromMs']+999)//1000:return False
+        if type(q.get('fromMs')) is not int or not now-10000<=q['fromMs']<=now or type(q.get('coverageUntilMs')) is not int or not now+40000<q['coverageUntilMs']<=now+coverage_max:self.last_grant_refusal="time";return False
+        if type(q.get('participantSeconds')) is not int or q['participantSeconds']<(q['coverageUntilMs']-q['fromMs']+999)//1000:self.last_grant_refusal="participant";return False
         existing_charge=self.ledger.grant_charge(q.get('operationId'))
         if existing_charge:
             # Replay/retry must not repoint the current assignment. Only the

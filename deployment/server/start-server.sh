@@ -20,10 +20,9 @@ if [ -e "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
   exit 1
 fi
 cd "$APP_DIR"
-if [ -x /opt/uuuclass/node/bin/node ]; then
-  /opt/uuuclass/node/bin/node deployment/server/sync-usage.mjs "$CONFIG" >>"$LOG" 2>&1 \
-    || { echo "START_FAILED usage refresh failed; refusing unverified allowance" >&2; exit 1; }
-fi
+test -x /opt/uuuclass/node/bin/node || { echo "START_FAILED installed Node missing; refusing unverified usage" >&2; exit 1; }
+/opt/uuuclass/node/bin/node deployment/server/sync-usage.mjs "$CONFIG" >>"$LOG" 2>&1 \
+  || { echo "START_FAILED usage refresh failed; refusing unverified allowance" >&2; exit 1; }
 rm -f "$READY"
 export UUUCLASS_READY_FILE="$READY"
 nohup node integration/media/server-cli.mjs "$CONFIG" >>"$LOG" 2>&1 &
