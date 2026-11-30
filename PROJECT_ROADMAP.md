@@ -3432,3 +3432,37 @@ English implementation contract, for the existing D2 owner only:
 5. **两次清晰交付**：第一份 Preview 含实际教师/学生安装器路径/链接、源码 SHA、所含/未含、基本启动状态和本人可执行最简试用步骤；第二份后续 Feature-complete candidate 含逐项功能矩阵及实际验收状态。两份都来自同一持续阶段管理；未通过即修当前阶段并保留证据，非关键极端边界登记不阻断第一份 Preview。没有额外 Stable 发表授权，不自动推 main。
 
 **业主最关键纠正：** Preview 可以先出，但不能因此把完整 UUUCLASS 的“该有功能”下调为只要课堂基本五步；只有所有者明确延期的功能可进入后续研发。ChatGPT 给 Codex 的用户可复制英文命令必须明确这两个里程碑，不要让 Codex 自己挑哪些产品功能算“足够”。
+
+## 258. 所有者 Private Preview 真机反馈、Windows 执行环境证据与首版范围裁决（2026-11-30，北京时间；中央协调者同步）
+
+**记录性质和优先级：** 本节为既有 §92 正式33阶段、§186四轮收尾、§247统一交接和§257两层交付的**进度/所有者决策更新**，不是新增研发任务、测试子阶段、独立交接文件，也不撤销此前已验收模块。未来接任 AI 继续使用所有者那一份完全相同的统一转接文本，先读原始 PROJECT_HANDOFF.md、完整 main PROJECT_ROADMAP.md（后文明确决策优先）、现行 PR/源码/CI/证据；对新用户反馈应继续追加到**本文件**，而不是仅放聊天或另建 HANDOFF_V2 / ROADMAP_V2 / 任务说明文件。工程测试及证据可放现有对应目录。主干历史采用 docs 独立提交直接更新本路线图的既有模式；D2/D3产品 Draft PR 不因此合并。
+
+### 所有者最新研发/发布裁决
+
+- **继续目前正在执行的 D.3/Windows 白屏修复，不重复派发、不中断、不增加重叠指令。** Codex 目前不可用，当前可用执行者为 DeepSeek Harness；中央协调者承担需求解释、技术判断、验收及下一阶段设计，执行者负责实现及证据。实施指令用英文，按 §92 的现有阶段/§186 的现有收尾工作包派工，不再把 §章节或细小缺陷当新任务。
+- **先完成能正常安装、打开并实际操作的 Private Preview，再由所有者滚动操作验收。** 不必先要求所有功能已 PASS 或先完成真实 RTC 才交 Preview；以所有者的真实课堂 UI 反馈优先修复高价值、实际发现的普通问题。已实现但尚未真实操作的功能**不能被说成未开发**；用户亲自操作通过可增加相应“正常桌面人工观察 PASS”证据，但不能外推到真实 VPS、RTC、跨设备、容量或自动更新已通过。源码存在、组件 PASS、已安装 UI 可操作、真实多机联测为不同证据层次。
+- **1.0 与将来 2.0 的功能取舍最终由所有者本人判断，不由协调者或执行者擅自推迟。** 特别是学生端测试超级管理员/维护能力、课堂 ZIP 等当前尚缺实证或部分能力，仍属于首版**待核查、待完成**的批准要求；只有所有者之后明确同意，才能把具体功能延期到 2.0。§257 全部现行要求持续有效，勿把未作决定的延期写成正式决定。已永久停止的 P2P、校园网直连 C.3–C.5/P.1–P.6 不纳入首版剩余工作。
+- **安装体验新增明确要求（归于已有 D.2）：** 用户不希望默认把程序本体放在 C:\Users\...\AppData；希望采用常见的 \`C:\Program Files\UUUCLASS Teacher\` / \`C:\Program Files\UUUCLASS Student\` 等明确的程序安装目录，并允许自主选 D 盘。界面选择磁盘根目录 \`D:\` 时，应清楚显示最终完整程序路径 \`D:\UUUCLASS Teacher\` / \`D:\UUUCLASS Student\`，不能表面只写 \`D:\` 却实际隐藏创建子目录。用户若已选择完整产品目录，不得再次套入重复的 UUUCLASS 子目录；教师/学生目录独立，后续原地升级保留所选路径及保存数据。采用 Program Files 一般涉及普通 Windows 管理员授权或安装范围配置，必须在正确权限模型下设计，**不自行增加隐蔽权限或改变用户的既有系统设置**。以上要求**并入白屏修复提交后的下一个既有 D.2/D.3 阶段任务**，不立即中断正在执行的任务。AppData 保存用户数据是不同于程序本体目录的正常机制，勿混淆。
+- 用户已经选择 DeepSeek Harness 所有任务 Full Access 并定期备份电脑；**无需要求他更改此习惯**。基于实际证据修项目工作区/交付流程，不对全盘 ACL 做无差别修改。
+
+### 最新可验证的 Windows 安装/权限现场（Owner/DeepSeek 回报，独立证据边界）
+
+- **源码和打包：** Draft PR [#42](https://github.com/RXY712200/UUUClass/pull/42) \`integration/d3-first-release-candidate\`，本节记录时远端 HEAD \`8ea229a811dbd44916a0714d839d28a4a38e798c\`，D2来源 \`668b8f5eb5b7390f55b646373a78c63f99674c57\`、D3来源 \`6d92d2aee30a56b7c56899f9c09b24fa967f14e4\`。报告称标准原生 electron-builder NSIS 双角色 0.9.0 构建成功、安装包存本机，**不代表真实 GUI PASS**；PR仍 draft/unmerged、无公开Release、无 Quiveld 指针修改。该 HEAD 的两条 Windows Actions 在后续读取时均为 \`completed/cancelled\`，**不是 CI PASS**。
+- **执行者完成的原地/桌面对照：** 原教师文件 \`D:\Ddoc\deepseek-harness\default-workspace\UUUClass-d3rc\dist\windows\UUUCLASS-0.9.0-teacher-x64.exe\`，127118607 bytes，SHA256 \`e8dac41fa2cceb066c6789c5bd6b17e14295211a449eec1f8a450fe49c169aed\`；学生同目录 \`UUUCLASS-0.9.0-student-x64.exe\`，127118908 bytes，SHA256 \`8da7d1ed01d303ce95e865385de190d67c43ef7c005e542f7e913e26736ab730\`。两份普通复制到 \`C:\Users\rxy71\Desktop\` 下**同文件名**，执行者报告各角色复制前后 SHA256 完全一致，未修改/重建原二进制。
+- **文件完整性（由执行者 icacls/whoami 输出回报，协调者未直接登录宿主独立执行）：** \`D:\Ddoc\deepseek-harness\default-workspace\` 目录带继承 Low Mandatory Level:(I)(OI)(CI)(NW)，原安装器带继承 Low Mandatory Level:(I)(NW)；桌面目录及复制后的安装器无 Low 标记、处于正常 Medium 情形；当前 Harness shell \`whoami /groups\` 显示 Medium。标记源看起来始于 \`default-workspace\`，非 \`D:\Ddoc\deepseek-harness\` 上层。**已证实文件安全属性差异，但不能声称这一点也已经解释所有 Chromium/Electron 白屏；不必因此重做 NSIS 框架。**
+- **用户真实交互观察：** 原工作区执行时 Windows SmartScreen 出现“无法识别的应用”警告且 NSIS 弹出 \`Error writing temporary file. Make sure your temp folder is valid.\`；此前原 NSIS API 调试在 GetTempFileNameW 返回 Win32 error 5 (ACCESS_DENIED)。复制到桌面后用户已成功把**教师端**安装并启动到显示系统菜单/标题的 \`UUU课堂 · 教师端\` Electron 窗口，即桌面路径下原来 NSIS 阻塞不再阻止该次启动。**学生端是否完成真实安装/启动尚未由用户证实，不得推断通过。** 文件内容相同且标签不同使 Low IL 成为强线索，但未对所有条件进行同一环境的控制实验，不夸大根因。
+- **当前真实阻塞：** 用户提供教师端截图：窗口有“课堂/编辑/查看/设置/诊断/统计/帮助/窗口”原生菜单，但 HTML 业务区域全白；另一个独立“UUUCLASS 更新”启动窗口也完全白屏。两个不同本地 HTML 页面都白屏说明优先检查共同的 renderer/webContents/安全环境/资源加载，不要仅凭截图断言业务 JS 或防病毒软件必然负责。主程序仍**不可操作**，Private Preview GUI 验收未 PASS；DeepSeek Harness **已经接到并在执行**既有 D.3 白屏定位/修复任务，勿并发派重复工作。
+- **新出现的 Electron 主进程异常（用户截图，时间晚于早期白屏）：** \`A JavaScript error occurred in the main process\`，\`Uncaught Exception: TypeError: Object has been destroyed\`，堆栈为 \`at Timeout.eval [as _onTimeout] (eval at evaluate (:370:30), <anonymous>:14:59)\`，随后 Node internal timers。社区与 Electron 官方文档证明被销毁的 BrowserWindow/webContents 在延迟回调中访问会抛此异常（例 https://github.com/NousResearch/hermes-agent/issues/47826；https://www.electronjs.org/docs/latest/api/base-window）。**\`eval at evaluate\` 尤其须核查是否是自动化/调试注入代码，不能直接归咎于 UUUCLASS 正式主进程业务逻辑；该异常在原本已有白屏之后出现，不能断言其就是白屏根因。** 应并入正在执行的 D.3 同一产品渲染调查，优先核查实际 \`did-fail-load\` / \`render-process-gone\` / DOM 与 Electron 页面/预加载日志，以及动态代码的真实来源。不得靠全局 \`--no-sandbox\` 掩盖问题。
+- **SmartScreen 独立问题：** 现有 NSIS/应用工件未取得受信任的发行者代码签名及 SmartScreen 信誉；该警告并不等于代码被恶意软件检测。后续 D.2/D.5 应合法配置 Authenticode 发布/验证，所需受信任身份和授权由所有者决定；签名本身亦不保证新发行包完全不弹信誉提示，不要求用户关闭保护。
+- **更新发布链仍未实测全通：** 执行者此前只读报告 Quiveld \`https://quiveld.com/assets/updates/uuuclass/version.txt\` HTTP404，AtomGit 仅已有匿名测试探针附件，无最终双角色签名清单及完整 EXE；尚未有经正常安装程序实测的旧版→新版原地更新、保留原路径/数据、重启。生产渠道不得擅自更改，具体实时状态需在后续验收时重新读取证实。
+
+### 正式阶段与下一步同步状态（不因 Preview 变更既有编号）
+
+- 33步总体保持：§92 的24项首版相关、9项明确停止。此前 §186 原阶段计数 \`15 scoped PASS / 5 PARTIAL / 4 PENDING / 9 STOPPED\` 为**历史已接受范围**，不是当前集成包的 15项实际 UI PASS；不因报告与截图自行重算全部阶段。
+- **A.1–A.6、B.1–B.3、C.1–C.2、S.1–S.4：** 保留已接受的研究、模块/业务源码与测试 PASS，需从中挑代表性场景在新安装包回归，**不要重写已完成模块**。
+- **B.4 / S.5 / S.6 / D.1：** 统一业务及服务器框架已集成、同机两进程/TLS 课堂局部测试已有证据；真实公网 VPS+RTC 首帧、多人观看、完整授权/额度控制和完整用户操作未全部 PASS。
+- **C.6 / D.3：** 部分逻辑/服务器模拟验证已通过，真实产品端到端操作尚未完成。当前最先修两窗口白屏/主进程偶发生命周期异常；后续以业主亲自使用的 Preview 反馈推进完整功能验收，逐项区分 implemented/source-only、GUI observed PASS、actual external blocked、missing/defect。对于 Excel、签到、保存、图片、窗口控制等，**未在此安装包实测不等于未开发**；实际成功即可提升适当的“GUI observed”状态，不重复旧组件研究。
+- **D.2：** 标准师生安装包可构建，教师从桌面复制位置实际安装并开启主窗口；安装位置显示与嵌套 UX、完整本地资源渲染、Student 安装、全量签名更新/卸载/权限仍需修正验证，不能称发布就绪。
+- **D.4：** 3–5台真实 Windows 电脑实际普通课堂时长试用尚未完成，不要求120台实机。**D.5：** 一部分文档/第三方许可有冻结成果，正式可信签名、最终发行物清单、稳定 Release、AtomGit发布和Quiveld版本推进均未完成且**未经发布授权**。
+- **原有首版功能核查**：教师/学生维护超级权限（学生部分能力不足）、课堂 ZIP 导出/导入（未找到充分可操作入口证据）、剪贴板 join-text 回读成功状态、图片缺失 type 的权威查询/PNG 缓存逻辑、关闭/重新启动/真实安装等属于现有 D.1/D.3 待核查缺陷与实际遗漏；**不擅自推迟**。先修实际阻断 Preview 的 renderer，再做全清单相称实测与有价值修补，依所有者明确取舍决定 1.0/2.0。
+- **四轮仍有效**：第1轮 B.4/S.5/S.6/D.1（已有统一候选，真实媒体/功能闭环待实测），第2轮 C.6/D.3（功能/故障验证），第3轮 D.2/D.4（师生安装/真实多设备课堂），第4轮 D.5（正式分发）；§257 可先交带明确限制的 Preview，不把这当原四轮全部验收已完成。每次继续阶段性修订本路线图和现有适当工程证据，并提供准确 commit/PR/SHA 和真正通过或阻塞项，不单靠聊天记忆。
