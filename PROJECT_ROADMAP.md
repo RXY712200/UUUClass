@@ -3658,3 +3658,9 @@ Continue the actual current PR43 head (reviewed 2072a64b8cd1fe6eb281d3f2f44610ce
 
 **Delivery:** Continue complete implementation and ordinary self-review, fix reproduced defects, run native UI teacher/student actual classroom workflow and installer checks; verify existing server compatibility without changing deployment. Current owner screenshots and original PR42 design govern layout, with the explicit changes above superseding conflicting old UI details. Update existing native parity/evidence files, actual screenshot comparisons and test logs, package hashes/paths tied to exact source HEAD and CI. If a genuine execution limit occurs, commit meaningful implementation, honest missing/external-blocked list and exact continuation point; do not stop after cosmetic controls or rebuild placeholder installers. No merge, publish, spending or new task/handoff.
 
+## 271. 持续交接同步规则与当前迁移效率判断（2026-11-30）
+
+所有者再次确认：协调者应持续将重要讨论结果、技术研究/选型、决定、独立验收、当前进度、未完成项及执行任务写入现有 main PROJECT_ROADMAP.md，保证固定转接文本可供任何后续 AI 窗口恢复完整上下文。每次实质决定、阶段审查、任务调整及时同步；连续同一轮反馈可合并，避免重复提交，不另建路线图、交接文件或把章节号变为任务阶段。进行中的执行窗口以实际最新 main 路线图为准，协调者不能把仓库更新等同于执行者已收到或已实施。保持源码/证据优先，准确区分已验证、执行者报告、待验证与外部阻塞。
+
+当前 PR43 HEAD 2072a64b8cd1fe6eb281d3f2f44610ce91e1116f。所有者认为 Harness 当前迁移速度较快、质量不错；协调者同意其在明确方案后的工程实现效率和反馈修复速度具有积极证据：从初始 WPF 框架至实际教师权威/学生代理、原业务复用、核心 TLS fixture 14 项证据、原生界面及多文件安装包均有实质提交，且多轮控件反馈得到响应。评价仅限当前实施效率及局部成果，不提升 §270 PARTIAL PASS，不能以代码量、安装包大小或局部截图替代完整产品验收；实际预览、RPC 对话框、材料、维护、媒体、安装更新与 UI 完整性等已记录缺项仍须在同一任务完成。继续采用协调者负责思考及具体方案、Harness 负责实施和验证、协调者独立验收的分工，不因局部问题随意更换架构或重启阶段。
+
