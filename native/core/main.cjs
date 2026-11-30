@@ -163,6 +163,13 @@ async function main() {
     process.stderr.write(`uncaught: ${error?.stack || error}\n`);
     void send({ event: "core.fatal", data: { message: String(error?.message || error) } });
   });
+  // A rejected background task (media enumeration, relay probe) must be reported
+  // and contained; it must never terminate the classroom process.
+  process.on("unhandledRejection", (reason) => {
+    const message = String(reason?.message || reason);
+    process.stderr.write(`unhandled rejection: ${reason?.stack || message}\n`);
+    void send({ event: "core.rejection", data: { message } });
+  });
 }
 
 main().catch((error) => {

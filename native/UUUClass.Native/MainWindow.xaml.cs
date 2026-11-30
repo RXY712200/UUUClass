@@ -119,6 +119,7 @@ public partial class MainWindow : Window
         _core.UiHandler = (_, kind, options) =>
             _bridge.HandleAsync(kind, options as JsonObject ?? new JsonObject());
         _core.Log += line => Debug.WriteLine("[core] " + line);
+        _core.Event += OnCoreEvent;
         _core.Fatal += message => Dispatcher.Invoke(() => ShowError("课堂核心异常：" + message));
         _core.Ready += _ => Dispatcher.Invoke(async () =>
         {
@@ -142,6 +143,7 @@ public partial class MainWindow : Window
 
         if (IsTeacher) BuildTeacherSidebar();
         else BuildStudentBar();
+        BuildMediaControls();
         BuildAnswerActions();
         // The teaching default is the shipped, indented complete HTML document; it
         // is loaded before the change handlers attach so it never looks unsaved.
@@ -356,6 +358,7 @@ public partial class MainWindow : Window
         RenderEditorFromState();
         if (IsTeacher) RenderTeacherPanels();
         else RenderStudentPanels();
+        RenderMedia();
         RefreshCountdowns();
         ApplyStudentWindowPolicy();
     }

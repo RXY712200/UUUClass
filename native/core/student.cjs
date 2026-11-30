@@ -13,6 +13,7 @@ const { createMaintenance } = require("./app/maintenance.cjs");
 const { registerStudentMaintenanceIpc } = require("./app/student-maintenance-ipc.cjs");
 const { previewOps } = require("./preview-ops.cjs");
 const { createUpdateOps } = require("./update-ops.cjs");
+const { createStudentMedia } = require("./media-student.cjs");
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
 const MAX_MATERIAL_BYTES = 700000;
@@ -41,6 +42,21 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     }
   }
 
+  // Student media receiver: the teacher authority already returns a student view
+  // with each classroom response, so the receiver only has to follow that view.
+  let studentMedia;
+  try {
+    studentMedia = await createStudentMedia({ send, proxy });
+  } catch (error) {
+    diagnostics.log("error", "media", "receiver-unavailable", { error: error.message });
+    studentMedia = {
+      apply: async (result) =>
+        result && result.media ? { ...result, media: { ...result.media, state: "stopped", error: error.message } } : result,
+      state: () => ({ state: "stopped", mode: "no-room", reason: "媒体接收组件不可用：" + error.message, error: error.message }),
+      tick: async () => {},
+      shutdown: async () => {},
+    };
+  }
   const event = () => eventFor("student");
 
   async function retrieveMaterial(material) {
@@ -181,12 +197,18 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       return { ok: true, path: filePath };
     },
     "diagnostics-folder": () => diagnostics.folder(),
-    shutdown: () => {
+    "media-state": () => studentMedia.state(),
+    shutdown: async () => {
+      await studentMedia.shutdown();
       proxy.close();
       host.close();
       return { ok: true };
     },
   };
+
+  // Every classroom response can carry a new media view; the receiver follows it.
+  const classroomCommand = ops.command;
+  ops.command = async (args) => studentMedia.apply(await classroomCommand(args));
 
   registerStudentMaintenanceIpc({
     ipcMain: {

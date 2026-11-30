@@ -30,6 +30,7 @@ const { parseRoster } = require("./app/roster-import.cjs");
 const { FrpLifecycle } = require("./app/deployment/business-relay/frp-lifecycle.cjs");
 const { previewOps } = require("./preview-ops.cjs");
 const { createUpdateOps } = require("./update-ops.cjs");
+const { createTeacherMedia, createUnavailableMedia } = require("./media-teacher.cjs");
 
 async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const host = createHost({ role: "teacher", dataDir, version, send });
@@ -119,6 +120,22 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     }
   }
 
+  // Media control plane: the portable ClassroomMedia authority, the teacher server
+  // link and the screen source are wired to this process instead of renderer IPC.
+  let teacherMedia;
+  try {
+    teacherMedia = await createTeacherMedia({
+      service,
+      diagnostics,
+      authority,
+      transportHost,
+      profile: startupProfile,
+      send,
+    });
+  } catch (error) {
+    diagnostics.log("error", "media", "control-plane-unavailable", { error: error.message });
+    teacherMedia = createUnavailableMedia(error.message);
+  }
   function verifyRouteTls(hostname, port) {
     return new Promise((resolve, reject) => {
       const socket = require("node:tls").connect(
@@ -551,7 +568,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         }
       }
       if (!proceed) return { quit: false };
-      await Promise.allSettled([stopOwnedRelay()]);
+      await Promise.allSettled([teacherMedia.shutdown(), stopOwnedRelay()]);
       try {
         authority?.close();
       } catch {
@@ -571,7 +588,23 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
 
   registerReusedModules();
 
-  return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay };
+  // Media operations are part of the same framed channel as the classroom.
+  Object.assign(ops, teacherMedia.ops);
+
+  // Teacher responses carry the live media snapshot (and the source catalog) so the
+  // native window never has to guess whether a broadcast is running.
+  const classroomState = ops.state;
+  ops.state = async () => {
+    const state = await classroomState();
+    return state && typeof state === "object" ? { ...state, media: teacherMedia.state() } : state;
+  };
+  const classroomCommand = ops.command;
+  ops.command = async (args) => {
+    const result = await classroomCommand(args);
+    return await teacherMedia.afterCommand(String(args?.op || ""), result);
+  };
+
+  return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay, teacherMedia };
 }
 
 module.exports = { startTeacherCore };

@@ -32,6 +32,8 @@ public sealed class CoreClient : IAsyncDisposable
     public event Action<JsonNode?>? Ready;
     public event Action<string>? Log;
     public event Action<string>? Fatal;
+    /// <summary>Core-initiated state events (name, data), e.g. media.state.</summary>
+    public event Action<string, JsonNode?>? Event;
 
     /// <summary>Handles a core-initiated UI request (dialogs, clipboard, images).</summary>
     public Func<long, string, JsonNode, Task<JsonNode?>>? UiHandler { get; set; }
@@ -174,6 +176,10 @@ public sealed class CoreClient : IAsyncDisposable
                     break;
                 case "ui.request":
                     _ = HandleUiRequest(data as JsonObject ?? new JsonObject());
+                    break;
+                default:
+                    // Classroom events (media state, notices) are consumed by the window.
+                    Event?.Invoke(name, data);
                     break;
             }
             return;

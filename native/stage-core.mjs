@@ -44,6 +44,26 @@ export const SOURCE_FILES = [
   "packaging/windows/update-gate.cjs",
   "packaging/windows/version-pointer.cjs",
   "packaging/windows/atomgit-resolver.cjs",
+  // Classroom media: the portable control plane and the native capture/playback
+  // module it drives. Staged verbatim so the native client runs the same code.
+  "integration/media/coordinator.mjs",
+  "integration/media/server-link.mjs",
+  "integration/media/formal-client-runtime.mjs",
+  "integration/media/windows-host.mjs",
+  "integration/media/embedded-surface.mjs",
+  "integration/media/live-receiver.mjs",
+  "integration/media/live-grants.mjs",
+  "modules/local-screen-media/src/electron-adapter.mjs",
+  "modules/local-screen-media/src/source.mjs",
+  "modules/local-screen-media/src/settings.mjs",
+  "modules/local-screen-media/src/protocol.mjs",
+  "modules/local-screen-media/src/process.mjs",
+  "modules/local-screen-media/src/runtime.mjs",
+  "modules/local-screen-media/src/receiver.mjs",
+  "modules/local-screen-media/src/player.mjs",
+  "modules/local-screen-media/src/rtc-bridge.mjs",
+  "modules/local-screen-media/src/rtc-ipc.mjs",
+  "modules/local-screen-media/src/s3-adapter.mjs",
 ];
 
 // Runtime dependencies of the staged files; the rest of the production install

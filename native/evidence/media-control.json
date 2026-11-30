@@ -1,0 +1,122 @@
+{
+  "at": "2026-11-30T15:36:30.525Z",
+  "suite": "native/core/tests/media-control.mjs",
+  "checks": [
+    {
+      "name": "create authorizes media open",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "start reaches ingress-ready",
+      "ok": true,
+      "detail": "ingress-ready"
+    },
+    {
+      "name": "server start was called once",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "encoder received the selected source",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "media state was published to the window",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "break-before-make refuses a second encoder",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "idle warning is published",
+      "ok": true,
+      "detail": "idle-warning"
+    },
+    {
+      "name": "idle warning carries the 10 s countdown",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "continue restores ingress-ready",
+      "ok": true,
+      "detail": "ingress-ready"
+    },
+    {
+      "name": "long idle stops the broadcast",
+      "ok": true,
+      "detail": "stopped"
+    },
+    {
+      "name": "long idle reason is the system idle rule",
+      "ok": true,
+      "detail": "teacher-system-idle"
+    },
+    {
+      "name": "cleanup reached the media server",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "view stops a student without a broadcast",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "student demand is answered",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "student receives a view for the current session",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "demand reached the media server",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "allowance stop ends the broadcast",
+      "ok": true,
+      "detail": "stopped"
+    },
+    {
+      "name": "allowance stop has its own reason",
+      "ok": true,
+      "detail": "insufficient-allowance"
+    },
+    {
+      "name": "teacher loss ends the classroom",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "teacher loss stops the broadcast",
+      "ok": true,
+      "detail": "stopped"
+    },
+    {
+      "name": "teacher loss reason is recorded",
+      "ok": true,
+      "detail": "teacher-lease-expired"
+    },
+    {
+      "name": "unavailable state is explicit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "unavailable media keeps the classroom result",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": true
+}

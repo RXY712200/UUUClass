@@ -1,0 +1,285 @@
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using UUUClass.Native.Core;
+
+namespace UUUClass.Native;
+
+/// <summary>
+/// Native media control plane UI. The teacher selects an explicit source and
+/// starts/stops/continues the broadcast; the student window shows the received
+/// media state. Every state comes from the core media authority, never from the
+/// window's own assumptions, and unavailable runtime/provider configuration is
+/// reported with its concrete reason.
+/// </summary>
+public partial class MainWindow
+{
+    private ChoicePicker? _mediaSource;
+    private Button? _mediaStart;
+    private Button? _mediaStop;
+    private Button? _mediaContinue;
+    private Button? _mediaRefresh;
+    private DispatcherTimer? _mediaIdleTimer;
+    private bool _mediaWarningOpen;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LastInputInfo
+    {
+        public uint cbSize;
+        public uint dwTime;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetLastInputInfo(ref LastInputInfo info);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetTickCount();
+
+    /// <summary>System-wide idle seconds, the same telemetry the approved idle rule uses.</summary>
+    private static double SystemIdleSeconds()
+    {
+        try
+        {
+            var info = new LastInputInfo { cbSize = (uint)Marshal.SizeOf<LastInputInfo>() };
+            if (!GetLastInputInfo(ref info)) return 0;
+            var elapsed = (uint)(GetTickCount() - info.dwTime);
+            return elapsed / 1000.0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private void BuildMediaControls()
+    {
+        if (MediaControls == null) return;
+        MediaControls.Children.Clear();
+        if (!IsTeacher)
+        {
+            MediaPanel.Visibility = Visibility.Visible;
+            return;
+        }
+
+        _mediaSource = new ChoicePicker { MinWidth = 190, Margin = new Thickness(0, 0, 8, 0), MinHeight = 30 };
+        _mediaSource.SetItems(new[] { ("正在读取屏幕来源…", "") });
+        MediaControls.Children.Add(_mediaSource);
+
+        _mediaRefresh = Ui.Button("刷新来源", async () => await LoadMediaSourcesAsync());
+        _mediaRefresh.Margin = new Thickness(0, 0, 8, 0);
+        MediaControls.Children.Add(_mediaRefresh);
+
+        _mediaStart = Ui.Button("开始广播", async () => await StartBroadcastAsync(), primary: true);
+        _mediaStart.Margin = new Thickness(0, 0, 8, 0);
+        MediaControls.Children.Add(_mediaStart);
+
+        _mediaStop = Ui.Button("停止广播", async () => await StopBroadcastAsync());
+        _mediaStop.Margin = new Thickness(0, 0, 8, 0);
+        MediaControls.Children.Add(_mediaStop);
+
+        _mediaContinue = Ui.Button("继续广播", async () => await ContinueBroadcastAsync());
+        _mediaContinue.Visibility = Visibility.Collapsed;
+        MediaControls.Children.Add(_mediaContinue);
+
+        _mediaIdleTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _mediaIdleTimer.Tick += async (_, _) => await ReportIdleAsync();
+        _mediaIdleTimer.Start();
+    }
+
+    private async Task LoadMediaSourcesAsync()
+    {
+        if (_core == null || !IsTeacher) return;
+        try
+        {
+            var result = await _core.CallAsync("media-sources", null, 60);
+            var items = new List<(string Text, string Tag)>();
+            foreach (var item in result.Get("sources").Arr())
+            {
+                var token = item.Str("token");
+                if (string.IsNullOrWhiteSpace(token)) continue;
+                items.Add((item.Str("label", token), token));
+            }
+            if (items.Count == 0) items.Add(("未发现可广播的屏幕来源", ""));
+            var previous = _mediaSource?.SelectedTag ?? "";
+            _mediaSource?.SetItems(items, items.Any(item => item.Tag == previous) ? previous : null);
+            var runtime = result.Get("runtime");
+            if (result.Str("reason") is { Length: > 0 } reason)
+                MediaStatus.Text = reason;
+            else if (items.Count == 1 && items[0].Tag.Length == 0 && runtime != null)
+                MediaStatus.Text = "未发现屏幕来源；请确认桌面可被捕获。";
+        }
+        catch (CoreException error)
+        {
+            MediaStatus.Text = "读取屏幕来源失败：" + MapError(error.Message);
+        }
+    }
+
+    private async Task StartBroadcastAsync()
+    {
+        if (_core == null) return;
+        var token = _mediaSource?.SelectedTag ?? "";
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            await ShowOperationErrorAsync("没有可广播的屏幕来源", "请先刷新来源并选择一个屏幕或窗口。");
+            return;
+        }
+        MediaStatus.Text = "正在开始广播…";
+        try
+        {
+            var result = await _core.CallAsync("media-start", new JsonObject { ["sourceToken"] = token }, 180);
+            ApplyMediaState(result.Get("media"));
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync("无法开始屏幕广播", MapError(error.Message));
+            MediaStatus.Text = "广播未开始：" + MapError(error.Message);
+        }
+    }
+
+    private async Task StopBroadcastAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("media-stop", null, 120);
+            ApplyMediaState(result.Get("media"));
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync("停止广播失败", MapError(error.Message));
+        }
+    }
+
+    private async Task ContinueBroadcastAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("media-continue", null, 60);
+            ApplyMediaState(result.Get("media"));
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync("继续广播失败", MapError(error.Message));
+        }
+    }
+
+    private async Task ReportIdleAsync()
+    {
+        if (_core == null || !IsTeacher) return;
+        if (_state?.Get("media") == null) return;
+        try
+        {
+            await _core.CallAsync("media-idle", new JsonObject { ["seconds"] = SystemIdleSeconds() }, 15);
+        }
+        catch (CoreException)
+        {
+            /* idle telemetry is advisory */
+        }
+    }
+
+    private static string MediaStateLabel(string state, string reason) => state switch
+    {
+        "starting" => "正在连接媒体服务器…",
+        "ingress-ready" => "屏幕广播进行中",
+        "idle-warning" => "电脑已 30 秒无操作，10 秒后将停止广播",
+        "stopping" => "正在停止广播…",
+        "stopped" => reason.Length > 0 ? "广播已停止：" + reason : "屏幕广播尚未开始",
+        "cleanup-uncertain" => "广播已停止，但媒体服务器确认未完成：" + reason,
+        "media-failed" => "媒体故障：" + reason,
+        _ => reason.Length > 0 ? reason : "屏幕广播尚未开始",
+    };
+
+    private static string MediaReasonLabel(string reason) => reason switch
+    {
+        "teacher-stop" => "教师停止",
+        "teacher-system-idle" => "电脑长时间无操作，已按规则自动停止",
+        "teacher-idle-stop" => "教师选择在空闲提醒时停止",
+        "classroom-ended" => "课堂已结束",
+        "teacher-exit" => "教师端退出",
+        "teacher-lease-expired" => "教师端连接中断",
+        "media-host-lost" => "媒体服务器连接丢失",
+        "insufficient-allowance" => "媒体用量额度已用尽",
+        "server-media-ended" => "媒体服务结束了本次广播",
+        "start-failed" => "启动失败，清理已执行",
+        "media-failure" => "媒体管道故障",
+        _ => reason,
+    };
+
+    private void ApplyMediaState(JsonNode? media)
+    {
+        if (media == null) return;
+        var state = media.Str("state", "stopped");
+        var rawReason = media.Str("reason");
+        var label = MediaStateLabel(state, MediaReasonLabel(rawReason));
+        MediaStatus.Text = label;
+        var live = state is "starting" or "ingress-ready" or "idle-warning" or "stopping";
+        if (_mediaStart != null) _mediaStart.IsEnabled = IsTeacher && !live && Classroom != null && !Classroom.Bool("ended");
+        if (_mediaStop != null) _mediaStop.IsEnabled = IsTeacher && live;
+        if (_mediaContinue != null) _mediaContinue.Visibility = state == "idle-warning" ? Visibility.Visible : Visibility.Collapsed;
+        if (media.Get("sources") is JsonArray sources && _mediaSource != null && sources.Count > 0 && _mediaSource.SelectedIndex < 0)
+            _ = LoadMediaSourcesAsync();
+        if (!IsTeacher)
+        {
+            var frames = media.Long("frames");
+            MediaStatus.Text = label + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
+            ScreenFrameHost.Visibility = Visibility.Collapsed;
+            _ = frames;
+        }
+    }
+
+    /// <summary>Renders the media surface from authoritative state after each refresh.</summary>
+    private void RenderMedia()
+    {
+        var media = _state?.Get("media");
+        if (media == null)
+        {
+            if (MediaStatus != null)
+                MediaStatus.Text = IsTeacher ? "尚未开始屏幕广播" : "等待课堂媒体状态";
+            return;
+        }
+        ApplyMediaState(media);
+    }
+
+    private async void OnCoreEvent(string name, JsonNode? data)
+    {
+        if (name != "media.state" || data == null) return;
+        Dispatcher.Invoke(() =>
+        {
+            ApplyMediaState(data);
+            if (data.Str("state") == "idle-warning" && !_mediaWarningOpen)
+            {
+                _mediaWarningOpen = true;
+                _ = PromptIdleWarningAsync(data.Long("seconds") > 0 ? (int)data.Long("seconds") : 10);
+            }
+        });
+        await Task.CompletedTask;
+    }
+
+    private async Task PromptIdleWarningAsync(int seconds)
+    {
+        try
+        {
+            var dialog = new MessageDialogWindow(
+                "屏幕广播即将停止",
+                $"电脑已 30 秒无操作，{seconds} 秒后将停止广播。课堂和作业会保留。",
+                "继续广播会重新开始闲置计时。",
+                new[] { "继续广播", "立即停止广播" },
+                0,
+                1,
+                MessageBoxImage.Warning)
+            {
+                Owner = IsLoaded && IsVisible ? this : null,
+            };
+            var answer = dialog.ShowDialog();
+            if (answer == true && dialog.Response == 0) await ContinueBroadcastAsync();
+            else await StopBroadcastAsync();
+        }
+        finally
+        {
+            _mediaWarningOpen = false;
+        }
+    }
+}
