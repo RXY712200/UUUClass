@@ -1,9 +1,172 @@
-# UUUCLASS — local Phase A teaching implementation
+# UUUCLASS 产品使用说明（教师端 / 学生端）
 
-Chinese teacher/student desktop interfaces, CodeMirror HTML/CSS editors, isolated preview, local authoritative classroom domain, attendance, exercises, drafts/submissions, rendered gallery and local history.
+本文是最终产品的普通用户入口，适用于教师和学生日常课堂使用。项目仍处于
+集成候选与私有验收阶段，**不是已经公开发布的稳定版**；真实 RTC、真实物理
+设备和最终安装包仍以验收结果为准。
 
-Run `npm ci`, `npm test`, then `npm run teacher` or `npm run student` on Windows with Node.js 24. The teacher can open local student windows. Run `node desktop-smoke.cjs` for automated desktop verification. This is a local demonstration; no cross-device communication is implemented.
+## 1. 两种运行方式
 
-See [A_CORRECTIONS.md](A_CORRECTIONS.md) for the current section 21.1 correction candidate, editing controls, 120-session evidence and limitations. [REPORT.md](REPORT.md) retains earlier validation. Current scope follows PROJECT_ROADMAP.md at `306d846973b521f423c55f8439feb61629bc66ee`; the historical PROJECT_HANDOFF.md is preserved. Independent acceptance is pending; source delivery does not include production installers.
+### 已安装版本（最终交付形式）
 
-Student preview is collapsed by default. Internal CSS uses the full HTML editor; an optional named CSS file appears only when selected, and the HTML must reference it. Teachers can lock the CSS method and select blank/built-in/custom starting code. Use the top Classroom menu for Excel import and the student-status dialog for roster/attendance/submission details.
+安装包分为教师端和学生端，二者使用不同应用身份和用户数据目录：
+
+| 角色 | 默认用户数据目录 | 启动方式 |
+|---|---|---|
+| 教师端 | `%APPDATA%\uuuclass-teacher` | 教师桌面/开始菜单快捷方式 |
+| 学生端 | `%APPDATA%\uuuclass-student` | 学生桌面/开始菜单快捷方式 |
+
+安装包为当前用户安装，默认不要求管理员权限；升级保留用户数据。最终版本号、
+签名和下载地址在发布验收后确定，当前文档不虚构这些值。
+
+### 源码运行（开发和私有验收）
+
+Windows、Node.js 24：
+
+```powershell
+npm ci
+npm test
+npm run teacher
+npm run student
+```
+
+源码运行的默认用户数据目录是 `%APPDATA%\uuuclass`。自动化验收必须使用
+`UUUCLASS_TEST_USER_DATA` 指定隔离目录，不能写入真实教师/学生数据。
+
+## 2. 首次启动与两类配置文件
+
+课堂连接需要区分两种完全不同的文件：
+
+1. **教师服务器配置**（`.uuuconfig`，仅教师导入）：描述正式服务器入口、
+   路由、AppId 标识等公开信息，不含 AppKey、token 或私钥。教师端从
+   **“设置 → 服务器配置…”** 选择或导入；导入/切换前应结束当前课堂，按要求
+   重启应用或在当前课堂结束后生效。
+2. **学生课堂加入信息**（`.json`，教师导出后交给学生）：只包含当前课堂的
+   连接入口、教师证书和限时加入凭据。学生端在 **“加入课堂”** 对话框点击
+   **“导入课堂加入信息文件…”**，或把文件拖到虚线区域。它不是服务器配置，
+   也不能用于教师端。
+
+不要把教师端配置发给学生，也不要把学生加入文件当作服务器配置导入。两类
+文件都不要提交到仓库或公开发布。
+
+## 3. 教师端日常流程
+
+### 3.1 名单与课堂
+
+1. 在左侧 **“课堂与名单”** 填写课堂名称和建议练习时长。
+2. 粘贴学号名单，或使用“导入名单”导入文本 / `.xlsx`。Excel 只看第一张
+   工作表，第一行直接写数据、不要表头；A 列为学号，B 列为姓名。长学号请
+   按文本保存，避免 Excel 丢失前导零或精度。
+3. 点击 **“创建课堂”**。名单最多 120 人；教师可打开本地学生窗口进行演示，
+   也可让远程学生使用加入文件加入。
+4. 未匹配名单的加入者会作为“未知身份”保留，不会顶替已匹配学生；人数已满
+   时新的加入会被拒绝。教师可在学生名单/状态面板查看当前与历史身份，释放
+   会话或处理替换。
+
+### 3.2 屏幕、签到和抽查
+
+- 点击 **“开始广播”** 选择屏幕来源。正式模式需要已导入的服务器配置、真实
+  媒体运行时和服务端授权；未满足时会明确拒绝，不会伪造成功。没有正式媒体
+  时，课堂、名单、签到和练习仍可在本地使用。
+- **“发起签到”** 发出签到；学生端出现签到确认。**“结束签到”** 结束当前
+  签到轮次。
+- **“课堂抽查”** 是教师手动抽查；系统也可能在服务端压力/迁移场景发出自动
+  抽查。学生端会显示“教师课堂抽查”或“随机课堂抽查”，超时按“未应”记录。
+- 学生名单面板显示当前在线、历史未知身份、签到、作答、手动/自动抽查、窗口
+  策略和客户端版本；“释放席位”只释放会话，不删除历史记录。
+
+### 3.3 练习、编辑和预览
+
+1. 在 **“练习与模板”** 选择学生起始代码（教师当前模板 / 空白 / 内置完整
+   HTML），填写练习要求、时长和 CSS 写法要求。
+2. 教师编辑器用于准备题目；学生编辑器用于作答。HTML 必须是完整文档：
+   明确 `<!doctype html>`、`<html>`、`<head>`、`<body>` 及正确闭合。
+   不完整或结构错误时预览会显示可操作的中文错误，不会渲染半成品；但本地
+   保存和提交仍按原规则处理。
+3. CSS 可选“内部 CSS”或“独立 CSS 文件”。独立 CSS 时必须填写 CSS 文件名，
+   并让学生 HTML 通过 `<link rel="stylesheet" href="...">` 引用该名称。
+4. **“网页预览”** 开关对教师和学生都可用；学生默认收起。展开后编辑器与
+   预览按窗口大小布局。点击 **“刷新预览”** 可重新创建预览 iframe，用于
+   恢复空白或过期预览。
+5. 教师可把题目保存到题库、载入或删除题库练习，然后 **“发布练习”**，
+   或 **“提前结束练习”**。练习结束/课堂结束后，学生不能再提交，但已提交
+   内容不可变。
+
+### 3.4 图片、窗口策略和统计
+
+- 教师可点击 **“发送课堂图片”** 选择或粘贴图片，确认后发送；学生端会显示
+  课堂图片，可打开应用内图片查看器。
+- 学生名单面板中的窗口策略支持全班跟随、强制启用或明确豁免；个人覆盖优先
+  于全班，实际窗口行为由学生端应用执行。
+- 教师通过 **“统计” → “保存统计文件…”** 手动保存统计；课堂结束或达到
+  统计工作条件时会出现统计提示，空课堂不会打扰。历史统计文件可在学生端
+  按只读方式导入查看；统计历史不会改写已确认的提交。
+
+## 4. 学生端日常流程
+
+1. 启动学生端，点击 **“加入课堂”**。
+2. 导入教师提供的课堂加入信息（选择文件或拖到虚线区域），核对学号、姓名
+   后点击 **“加入课堂”**。未匹配名单的学号会显示为未知身份；学号与姓名
+   不一致时按服务端校验拒绝。
+3. 如曾在本机加入，可在加入对话框使用 **“恢复此设备上次身份”**；恢复必须
+   有原限时凭据，不能凭空恢复。
+4. 进入练习后可编辑 HTML/CSS、展开预览；只有教师发布且课堂/练习仍开放时
+   才能提交。提交后内容不可修改，页面会保留已提交状态。
+5. **“打开本地文件”** 支持选择或拖放完整 HTML/CSS；**“打开本地图片”**
+   支持 PNG/JPEG/WebP/BMP/GIF。拖放和选择使用同一套格式/大小校验：
+   HTML/CSS 最大 5 MB，图片最大 40 MB，课堂加入信息最大 64 KB。
+6. **“保存到本地”** 只在你主动点击时保存；**“另存为”** 选择新文件；
+   `Ctrl+S` 保存，`Ctrl+Shift+S` 另存为。关闭有未保存本地修改的窗口时会
+   询问保存/不保存/取消；课堂本地的未提交代码不会自动覆盖。
+7. 课堂图片、课堂材料、签到/抽查提示、课堂结束提示和未确认内容归档都在
+   学生端显示；未确认内容不会自动重发。
+8. **本地维护**：仅在本机所有者已配置维护凭据时可用。它是本机所有者会话，
+   用于查看状态、退出和导出本机诊断日志；不修改其他主机课堂记录，也没有
+   通用密码。维护会话在明确退出、课堂结束/离开或应用退出/重启后失效。
+
+## 5. 更新行为
+
+安装版每次启动会先显示独立的更新窗口，再进入教师/学生主界面：
+
+- 有更新时显示检查、下载进度、校验和安装过程；完整签名包校验通过后自动
+  安装并重启，不提供跳过/稍后按钮。
+- 当前已是最新版、版本指针为 `0.0.0`（未发布）、检查失败、下载失败或校验
+  失败时，会显示有限时长的提示后进入当前完整应用，不会让空白窗口卡住。
+- 课堂进行中不启动后台更新；教师空闲时的手动 **“检查更新…”** 使用同一
+  更新控制器。更新不会覆盖课堂配置、本地文件或用户数据。
+- 上述行为以最终 D3 打包/更新候选和实际安装验证为准；本仓库文档准备阶段
+  不构建、不签名、不上传、不发布安装包。
+
+## 6. 诊断与恢复
+
+- 桌面诊断日志：`<用户数据目录>\logs\diagnostics.log`；可从 **“诊断”** 菜单
+  打开日志文件夹或导出。
+- 更新失败记录：用户数据目录下 `update-state.json`；更新尝试日志在系统临时
+  目录 `uuuclass-update.log`。
+- 课堂加入失败：先在学生端确认加入文件未过期、学号/姓名与教师名单一致；
+  加入文件过期请向教师重新获取。不要把加入凭据发到公开渠道。
+- 本地文件误操作：保存前使用“另存为”保留副本；关闭提示选择“取消”可继续
+  编辑。已提交的课堂作答不可在原处修改，教师端可用“批阅”查看源码和网页，
+  或用“复制为纠错练习”创建独立副本。
+- 屏幕广播/媒体异常：先结束广播、重新选择来源并检查服务器状态；真实 RTC
+  播放仍取决于正式服务器、供应商 SDK/权限、允许额度和现场网络，不能由
+  本地测试或截图推断成功。
+
+## 7. 当前状态与边界
+
+已建立并验证的普通功能包括：本地教师/学生窗口、加入与名单、签到/抽查、
+练习编辑与完整 HTML 校验、预览开关/刷新、手动本地保存、提交/批阅/纠错复制、
+图片、窗口策略、统计/历史、诊断和更新代码路径。
+
+仍属待完成或外部验证：最终统一候选、最终安装包/签名/AtomGit 上传、真实
+RTC 发布者/接收者与供应商 SDK 权利、完整 15 槽的实际服务端联调、真实物理
+3–5 台电脑验收、最终版本号和 QUIVELD 发布指针。15 个 AppId/AppKey 的填写是
+所有者报告，尚不能替代独立内容/权限/额度验证；本文不展示任何真实凭据。
+
+相关参考（以最终集成候选为准）：
+
+- 普通部署/操作：[docs/OPERATOR-READINESS.md](docs/OPERATOR-READINESS.md)
+- 发布与分发：[docs/RELEASE-READINESS.md](docs/RELEASE-READINESS.md)
+- 加入契约：[docs/C2-JOIN.md](docs/C2-JOIN.md)
+- Windows 打包（D3 donor）：`packaging/windows/README.md`
+- 服务端/供应商权利（D2 donor）：`modules/server-media/docs/OWNER_PROVISIONING.md`、
+  `modules/server-media/docs/RIGHTS.md`
