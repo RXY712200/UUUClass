@@ -6,7 +6,7 @@ Branch `integration/native-windows-client` from PR #42 baseline `662991e`.
 
 - WPF `net10.0-windows` self-contained app (native menu, toolbar, About dialog, clipboard,
   role argument) + isolated WebView2 preview host; window launches and stays alive on this host.
-- Owner sketch converted to multi-size `app.ico` and applied as EXE icon.
+- Owner sketch converted to a rounded-square multi-size `app.ico` by explicit geometry\n  (`make-icon-rounded.py`): 20% corner radius (256→51,128→26,64→13,48→10,32→6,16→3 px),\n  12% inset safe area, symbol unchanged and centered. Applied as EXE/application icon.
 - WiX 5 per-machine MSI for teacher/student, separate product identities, Start-menu shortcut,
   MajorUpgrade.
 - Headless classroom core extracted (`native/core`): existing `domain.cjs`/`gateway.cjs`
@@ -18,10 +18,10 @@ Branch `integration/native-windows-client` from PR #42 baseline `662991e`.
 
 ## Current MSI artifacts (with icon)
 
-- `native/dist/UUUCLASS-Native-teacher-x64.msi` — 51,097,600 B — sha256
-  `f7bc48a8f9d9551b4bf5cc7ecdb48be5973d3a59d0bcd21c64c1a0f617f6ff6c`
-- `native/dist/UUUCLASS-Native-student-x64.msi` — 51,097,600 B — sha256
-  `dacd743a0387e999f476b2bd3e79de9c4386584adf752a0ef5257bd59b1171bb`
+- `native/dist/UUUCLASS-Native-teacher-x64.msi` — 51,105,792 B — sha256
+  `a0efedd38bebe90b06d6957fb53ae20536db3139f6f60b212b8aba44f3449f29`
+- `native/dist/UUUCLASS-Native-student-x64.msi` — 51,105,792 B — sha256
+  `c8b833d16a4153f1fa27ac4ad7de0f5c5d4d8c48d7815d94e137b31d9f1c1520`
 
 ## Exact continuation point
 
