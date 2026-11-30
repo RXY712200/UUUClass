@@ -18,8 +18,9 @@ export class LinuxMediaAgent extends EventEmitter {
   }
   async execute({op,body}){
     if(op==='start'){
-      if(this.process||body.mode!=='no-room'||[body.classroom,body.broadcast].some(id=>typeof id!=='string'||!id||Buffer.byteLength(id)>128||/[\x00-\x1f]/.test(id))||!Number.isSafeInteger(body.broadcastGeneration)||body.broadcastGeneration<1||!Number.isSafeInteger(body.leaseMs)||body.leaseMs<=0)throw Error('No-room explicit broadcast start required');
-      if(this.config.mode!=='no-room')throw Error('Live SDK provisioning/revocation not approved');
+      if(this.process||!['no-room','formal'].includes(body.mode)||[body.classroom,body.broadcast].some(id=>typeof id!=='string'||!id||Buffer.byteLength(id)>128||/[\x00-\x1f]/.test(id))||!Number.isSafeInteger(body.broadcastGeneration)||body.broadcastGeneration<1||!Number.isSafeInteger(body.leaseMs)||body.leaseMs<=0)throw Error('No-room explicit broadcast start required');
+      if(!['no-room','formal'].includes(this.config.mode))throw Error('Media mode not provisioned');
+      if(this.config.mode==='formal'&&body.mode!=='formal')throw Error('Formal host requires formal scope');
       if(this.config.fenceFile&&existsSync(this.config.fenceFile)){const old=JSON.parse(readFileSync(this.config.fenceFile,'utf8'));if((old.classroom===body.classroom&&old.endedClass)||old.broadcast===body.broadcast)throw Error('Persisted retired/uncertain broadcast');}
       this.workers=new Set();this.stopped=false;this.scope={classroom:body.classroom,broadcast:body.broadcast,broadcastGeneration:body.broadcastGeneration};
       this.persist(false,false);
@@ -33,7 +34,7 @@ export class LinuxMediaAgent extends EventEmitter {
       return await new Promise((resolve,reject)=>{this.ready={resolve,reject};this.readyTimer=setTimeout(()=>{reject(Error('Native ingress startup deadline'));this.lost(false);},5000);});
     }
     if(!this.validScope(body))throw Error('Retired classroom/broadcast generation');
-    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');this.expires=this.now()+6000;return {ok:true};}
+    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');this.expires=this.now()+6000;return {ok:true,leaseExpiresAt:Date.now()+6000};}
     if(op==='stop'){
       this.stopped=true;this.persist(false,true);clearInterval(this.guard);
       try{
@@ -52,10 +53,11 @@ export class LinuxMediaAgent extends EventEmitter {
     throw Error('Unknown host operation');
   }
   event(e){
-    if(e.event==='workerOperation'&&e.op==='ADD')this.workers.add(e.worker);
+    if(e.event==='workerReady'&&typeof e.worker==='string')this.workers.add(e.worker);
+    if(e.event==='workerStartFailed')this.workers.delete(e.worker);
     if(e.event==='workerRetired')this.workers.delete(e.worker);
     if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')){
-      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:true,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
+      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',leaseExpiresAt:Date.now()+6000,broadcastDeadlineMs:Date.now()+Math.max(10,Number(this.config.seconds)||60)*1000,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
       this.ready=null;
     }
     if(e.event==='authorityReceipt'){

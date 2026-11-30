@@ -1,7 +1,8 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor, clipboard } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
-const { createMaintenance, loadProvisioning, verifyPassword } = require("./maintenance.cjs");
+const { createMaintenance } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
+const { registerStudentMaintenanceIpc } = require("./student-maintenance-ipc.cjs");
 const { loadStore, storePath, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
 const { createUpdateHooks } = require("./update-hooks.cjs");
@@ -60,9 +61,10 @@ let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 let transportRoute = argValue("route", "UUUCLASS_ROUTE");
 let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
-const mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
-const mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
+let mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
+let mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
 let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
+const packagedRuntimeRoot = app.isPackaged ? path.join(process.resourcesPath, "media-runtime") : "";
 let statsPrompted = createPromptBookkeeper();
 const statisticsEligible = new Set();
 function statisticsTempDir() {
@@ -189,17 +191,44 @@ function registerLocalSourceIpc() {
         unresolved: { expired: 0, rejected: 0, quarantined: 0 },
       };
     });
-  ipcMain.handle("local-open", async (event) => {
+  function droppedPath(value, extensions, maxBytes) {
+    if (typeof value !== "string" || !value || value.length > 4096) throw Error("无效的拖放文件");
+    const target = path.resolve(value);
+    if (!extensions.includes(path.extname(target).toLowerCase())) throw Error("不支持的文件类型");
+    const stat = fs.statSync(target);
+    if (!stat.isFile() || stat.size > maxBytes) throw Error("文件过大或不是普通文件");
+    return target;
+  }
+  ipcMain.handle("local-open", async (event, dropped) => {
     studentWindow(event);
-    const result = await dialog.showOpenDialog({
-      title: "打开本地源代码",
-      properties: ["openFile"],
-      filters: [
-        { name: "网页或样式", extensions: ["html", "htm", "css"] },
-      ],
-    });
-    if (result.canceled || !result.filePaths?.length) return null;
-    return readSourceFile(result.filePaths[0]);
+    let filePath = null;
+    if (dropped !== undefined) filePath = droppedPath(dropped, [".html", ".htm", ".css"], 5 * 1024 * 1024);
+    else {
+      const result = await dialog.showOpenDialog({
+        title: "打开本地源代码",
+        properties: ["openFile"],
+        filters: [
+          { name: "网页或样式", extensions: ["html", "htm", "css"] },
+        ],
+      });
+      if (result.canceled || !result.filePaths?.length) return null;
+      filePath = result.filePaths[0];
+    }
+    return readSourceFile(filePath);
+  });
+  ipcMain.handle("read-local-image", async (event, dropped) => {
+    studentWindow(event);
+    let file;
+    if (dropped !== undefined) file = droppedPath(dropped, [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"], 40 * 1024 * 1024);
+    else {
+      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
+      if (picked.canceled || !picked.filePaths[0]) return null;
+      file = picked.filePaths[0];
+    }
+    if (fs.statSync(file).size > 40 * 1024 * 1024) throw Error("Local image too large");
+    const image = nativeImage.createFromPath(file);
+    if (image.isEmpty()) throw Error("Unsupported or corrupted image");
+    return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
   });
   ipcMain.handle("local-save", async (event, value) => {
     studentWindow(event);
@@ -554,11 +583,17 @@ app.whenReady().then(async () => {
     } catch {}
   });
   maintenance = createMaintenance({ userData: app.getPath("userData") });
-  app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
+  app.on("before-quit", () => { maintenance?.clear(); diagnostics.log("info", "app", "exit", { phase: "quit" }); });
     ipcMain.handle("retrieve-material", async (event, material) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
         throw Error("Student only");
-      if (!material || typeof material.id !== "string" || typeof material.type !== "string") throw Error("Invalid material");
+      // The authenticated material id is the only required retrieval key. A missing
+      // or stale type must not fail before the authoritative payload is fetched;
+      // the canonical type is taken from the getMaterial response instead and is
+      // still validated against the existing format whitelist before saving.
+      if (!material || typeof material.id !== "string") throw Error("Invalid material");
+      const MATERIAL_TYPES = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
+      if (material.type !== undefined && !MATERIAL_TYPES.includes(material.type)) throw Error("Unsupported material");
       const dir = path.join(app.getPath("userData"), "materials");
       const file = materialFile(dir, material);
       if (fs.existsSync(file)) return { ok: true, path: file, cached: true, dataUrl: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
@@ -582,18 +617,7 @@ app.whenReady().then(async () => {
       diagnostics.log("info", "student", "material", { operation: "retrieve", ok: true });
       return { ok: true, path: saved.path, dataUrl: "data:image/png;base64," + png.toString("base64") };
     });
-    ipcMain.handle("read-local-image", async (event) => {
-      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
-        throw Error("Student only");
-      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
-      if (picked.canceled || !picked.filePaths[0]) return null;
-      const file = picked.filePaths[0];
-      const size = fs.statSync(file).size;
-      if (size > 40 * 1024 * 1024) throw Error("Local image too large");
-      const image = nativeImage.createFromPath(file);
-      if (image.isEmpty()) throw Error("Unsupported or corrupted image");
-      return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
-    });
+
   ipcMain.handle("app-version", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
     return app.getVersion();
@@ -632,7 +656,7 @@ app.whenReady().then(async () => {
       }
     }
     let privateLive = null;
-    if (mediaSdkDirectory && mediaHelperPath) {
+    if (mediaSdkDirectory && mediaHelperPath && fs.existsSync(mediaSdkDirectory) && fs.existsSync(mediaHelperPath)) {
       privateLive = {
         sdkDirectory: mediaSdkDirectory,
         approved: true,
@@ -683,28 +707,12 @@ app.whenReady().then(async () => {
         throw error;
       }
     });
-    const studentMaintenanceAttempts = [];
-    ipcMain.handle("student-maintenance-status", (event) => {
-      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
-        throw Error("Student only");
-      return maintenance.status();
-    });
-    ipcMain.handle("student-maintenance-authenticate", (event, password) => {
-      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
-        throw Error("Student only");
-      const config = loadProvisioning(app.getPath("userData"));
-      if (!config) throw Error("Maintenance is not provisioned by the host owner");
-      const now = Date.now();
-      while (studentMaintenanceAttempts.length && now - studentMaintenanceAttempts[0] > 60_000) studentMaintenanceAttempts.shift();
-      if (studentMaintenanceAttempts.length >= 5) throw Error("Too many maintenance attempts");
-      studentMaintenanceAttempts.push(now);
-      if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
-      studentMaintenanceAttempts.length = 0;
-      return { ok: true, scope: "local-host-owner", classroomId: null };
-    });
+    registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
-      return studentProxy.status();
+      const status = studentProxy.status();
+      if (["revoked", "unconfigured"].includes(status.phase)) maintenance.clearLocal();
+      return status;
     });
     ipcMain.handle("import-join", async (event, value) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
@@ -756,6 +764,7 @@ app.whenReady().then(async () => {
   }
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
   maintenance.bindClassroom(service);
+  registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom: service });
   gateway = new (require("./gateway.cjs").Gateway)(service);
   serverProfileStoreFile = storePath(app.getPath("userData"));
   const profileStore = loadStore(serverProfileStoreFile);
@@ -765,6 +774,10 @@ app.whenReady().then(async () => {
     publicEndpoint = routed.endpoint;
     transportRoute = routed.route;
     if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
+if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
+if (!mediaSdkDirectory && packagedRuntimeRoot) mediaSdkDirectory = path.join(packagedRuntimeRoot, "sdk");
+if (!mediaHelperPath && packagedRuntimeRoot) mediaHelperPath = path.join(packagedRuntimeRoot, "native", "rtc-receiver.exe");
+if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-manifest.json"))) process.env.UUUB_RUNTIME_MODE = "shipping";
     if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
     if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
   }
@@ -996,6 +1009,21 @@ app.whenReady().then(async () => {
     )
       throw Error("Teacher only");
     return currentJoinBundle();
+  });
+  // Copies the existing authoritative join bundle as compact JSON; no extra
+  // credential or non-JSON wrapping is introduced.
+  ipcMain.handle("copy-join-text", async (event) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    const bundle = await currentJoinBundle();
+    const text = JSON.stringify(bundle);
+    clipboard.writeText(text);
+    // Read back so the caller can verify the clipboard actually holds the
+    // authoritative bundle; the text itself stays out of logs/evidence.
+    return { ok: true, length: text.length, copied: clipboard.readText() === text };
   });
   ipcMain.handle("export-join", async (event) => {
     if (

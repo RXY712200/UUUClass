@@ -1,0 +1,50 @@
+{
+  "schema": "uuuclass.server-runtime-assets/1",
+  "rights": "external-unresolved",
+  "linux": {
+    "sdk": {
+      "env": "SDK",
+      "required": [
+        "lib/libVolcEngineRTC.so",
+        "include/bytertc_engine.h",
+        "include/bytertc_room_event_handler.h",
+        "include/rtc/bytertc_video_defines.h",
+        "include/rtc/bytertc_video_frame.h"
+      ],
+      "bundled": false,
+      "redistribution": "Vendor SDK redistribution not approved; install outside repository/installer."
+    },
+    "native": {
+      "workerSource": "modules/server-media/src/s4_worker.cpp",
+      "supervisorSource": "modules/server-media/src/s4_native_supervisor.cpp",
+      "buildScript": "modules/server-media/scripts/build-s4-native.sh",
+      "worker": "evidence/build/s4_worker",
+      "supervisor": "evidence/build/s4_native_supervisor",
+      "buildEnv": [
+        "SDK",
+        "CXX"
+      ],
+      "root": "modules/server-media"
+    },
+    "relay": {
+      "required": [
+        "frps",
+        "frpc"
+      ],
+      "bundled": false,
+      "rights": "frp binaries are operator/external; notices only in deployment/business-relay."
+    }
+  },
+  "windows": {
+    "root": "media-runtime",
+    "manifest": "runtime-manifest.json",
+    "required": [
+      "ffmpeg/bin/ffmpeg.exe",
+      "native/surface.exe",
+      "native/rtc-receiver.exe",
+      "runtime-manifest.json"
+    ],
+    "bundled": "only after D3 packaging and rights review",
+    "rights": "FFmpeg LGPL source/notices required; SDK-linked receiver excluded until vendor redistribution approval."
+  }
+}

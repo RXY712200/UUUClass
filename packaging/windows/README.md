@@ -22,15 +22,23 @@ the student build never falls back to the local teacher/demo authority.
 `stage-app.cjs` calls the shared `build-demo.cjs` `stageApplication()` and then
 adds only packaging-owned files:
 
-- `main.cjs` → `main.original.cjs`, plus `entry.cjs`, `update-gate.cjs`,
-  `update-actions.cjs`, `update-handoff.cjs`, `update-config.json`, `version.txt`
+- `main.cjs` → `main.original.cjs`, plus `entry.cjs`, `update-window.cjs`,
+  `update-window.html`, `update-window-preload.cjs`, `update-state.cjs`,
+  `update-gate.cjs`, `update-actions.cjs`, `update-handoff.cjs`,
+  `update-config.json`, `version.txt`
 - `notices/` (license material)
 - a role-specific `package.json` (`main: entry.cjs`, `role`, version, production
   dependencies)
+- the optional native media payload under `runtime/media-runtime`, installed as
+  `resources/media-runtime`
 
 New shared modules are picked up automatically when D1 adds them to
 `stageApplication()`; this directory must not keep a second hardcoded app list.
-`staging-check.cjs` verifies the resulting closure.
+Donor modules that only exist after D1/D2 composition are declared in
+`staging-contract.json` and are staged by `build-demo.stageIntegration()`:
+present-but-unstaged is a build error, and `UUUCLASS_FINAL_BUILD=1` requires every
+entry. `staging-check.cjs` verifies the resulting closure, including the
+transitive local `require()` graph of `main.original.cjs`.
 
 ## Build
 
@@ -39,6 +47,12 @@ npm ci
 npm ci --prefix packaging/windows/tooling
 node node_modules/electron/install.js
 node packaging/windows/tooling/node_modules/electron/install.js
+
+# optional but required for a media-capable/final build: reviewed runtime tree
+$env:UUUCLASS_MEDIA_RUNTIME_SRC = 'C:\path\to\media-runtime-candidate'
+$env:UUUCLASS_BUILD_MODE = 'candidate'   # candidate | public | operator
+node packaging/windows/runtime-preflight.cjs --source $env:UUUCLASS_MEDIA_RUNTIME_SRC --json
+
 ./packaging/windows/build-installer.ps1 -Role teacher -Version 0.1.0
 ./packaging/windows/build-installer.ps1 -Role student -Version 0.1.0
 ```
@@ -47,11 +61,29 @@ node packaging/windows/tooling/node_modules/electron/install.js
 `staging-check.cjs`). electron-builder runs with the pinned tooling electron and
 `--publish never`; artifacts land in `dist/windows`.
 
+Build modes drive both staging and the preflight gate: `candidate` (default,
+LGPL payload only, claim `local-encode-decode`), `public` (generic teacher/student
+software; final builds need the lawful local media payload but **not** vendor RTC
+or SDK approval), `operator` (private operational runtime pack with a matching
+recorded `operator-private` entitlement). A candidate build cannot be marked
+final. Public SDK bundling is optional and never a release gate.
+
+For a private operator RTC deployment, build the pack once with
+`packaging/windows/runtime-pack.cjs` (see `RUNTIME.md` §5 and
+`runtime-notices/EXCLUDED-VENDOR.md` path B).
+
+A final build additionally sets `UUUCLASS_FINAL_BUILD=1`:
+
+```powershell
+$env:UUUCLASS_FINAL_BUILD = '1'
+node packaging/windows/runtime-preflight.cjs --final --mode public --json
+```
+
 Update trust is embedded at build time through environment variables
 (`UUUCLASS_UPDATE_FEED`, `UUUCLASS_UPDATE_PUBLIC_KEY`, `UUUCLASS_UPDATE_HOSTS`);
 runtime environment overrides exist only for disposable tests. See
-`DEPLOYMENT.md` for operator values and `RUNTIME-MANIFEST.md` for the included
-runtime.
+`DEPLOYMENT.md` for operator values, `RUNTIME.md` for the media payload/rights
+and `RUNTIME-MANIFEST.md` for the included runtime inventory.
 
 ## Installer behaviour
 
@@ -62,18 +94,33 @@ runtime.
 
 ## Update path
 
-Startup runs one bounded, fail-open check through the QUIVELD plain-text pointer
-and version-selected signed manifest from the stable AtomGit attachment contract. Manual checks use the same packaged controller: D1 adds the menu item
-with the small documented hook in D1-HOOKS.md; the controller is single-flight
-across startup and manual entries and fails closed when classroom state is
-unknown or active. The full package is verified against the pinned
-Ed25519 manifest (role, arch, version, size, SHA-512), streamed to a temp file,
-and handed to a per-attempt PowerShell helper: it waits for the committed go
-signal and the original process exit, runs the NSIS installer without a shell,
-observes the real exit code bounded at 300 s, verifies the installed version and
-relaunches with the original `--user-data-dir` and role arguments in a clean
-environment. Failures keep the app running before handoff and are logged with
-attempt ids; after handoff they are logged and never start an unverified build.
+Every start shows one independent packaging-owned update window before the role
+product loads (§199): it reports the real check state, switches to actual
+download progress (indeterminate when no total length is available), then to a
+verifying/installing spinner. A full package verified against the pinned Ed25519
+manifest (role, arch, version, size, SHA-512) is installed automatically: the
+window has no skip/later button, cannot be closed while the attempt is in
+flight, and the app quits through its normal shutdown path so a relaunch loads
+the new version. Current version, newer local build, `0.0.0`, an unconfigured
+build and every check/download/verification failure enter the intact
+application; failures show a bounded notice (default 6 s, `UUUCLASS_UPDATE_NOTICE_MS`)
+that the user can dismiss by closing the window. A failed post-handoff install
+is recorded in `<userData>/update-state.json`; the helper relaunches the
+installed app, and the next automatic startup does not retry the same package
+while the manual idle check remains the retry path.
+
+Downloading uses the QUIVELD plain-text pointer and version-selected signed
+manifest from the stable AtomGit attachment contract. Manual checks use the same
+packaged controller: D1 adds the menu item with the small documented hook in
+D1-HOOKS.md; the controller is single-flight across startup and manual entries
+and fails closed when classroom state is unknown or active, so no update starts
+during a class. The full package is streamed to a temp file and handed to a
+per-attempt PowerShell helper: it waits for the committed go signal and the
+original process exit, runs the NSIS installer without a shell, observes the
+real exit code bounded at 300 s, verifies the installed version and relaunches
+with the original `--user-data-dir` and role arguments in a clean environment.
+Failures keep the app running before handoff and are logged with attempt ids;
+after handoff they are recorded, logged and never start an unverified build.
 No rollback engine. Committed/cancelled attempt directories are retained for
 diagnostics; only never-started leftovers older than a day are pruned.
 
@@ -105,7 +152,10 @@ donor is frozen and with separate owner authorization.
 
 - No installer was built or run for this candidate; native NSIS/relaunch/data
   preservation and Authenticode are unproven.
-- Native media binaries are not staged (source adapters only); the media SDK
-  redistribution decision remains with the owner.
-- PR23 grant/maintenance modules appear through D1's staging contract once the
-  final composed donor includes them.
+- The media payload is prepared and rights-gated, not exercised: the owned LGPL
+  FFmpeg build and the owned presenter are reusable local assets (see `RUNTIME.md`),
+  but no packaged runtime was launched from an installed build in this task.
+- The RTC receiver and Volcengine SDK remain vendor-gated and excluded; no RTC
+  receive capability is claimed.
+- Donor modules from D1/D2 composition arrive through `staging-contract.json`;
+  a final build (`UUUCLASS_FINAL_BUILD=1`) refuses to stage without them.

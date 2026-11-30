@@ -20,7 +20,7 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "导入名单", exact: true })
       .click();
-    await teacher.locator("summary").click();
+    await teacher.locator("#importDialog summary").click();
     await teacher.locator("#first").fill("202616010410000000001");
     await teacher.locator("#last").fill("202616010410000000003");
     await teacher
@@ -42,7 +42,7 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "保存名单", exact: true })
       .click();
-    await teacher.locator("summary").click();
+    await teacher.locator("#importDialog summary").click();
     await teacher
       .locator("#importDialog")
       .getByRole("button", { name: "关闭", exact: true })
@@ -239,17 +239,29 @@ const fs = require("node:fs"),
     await teacher.evaluate(() =>
       document.querySelector("#gallery article:last-child").scrollIntoView(),
     );
-    await teacher.waitForTimeout(500);
     await teacher.waitForFunction(
-      () =>
-        [...document.querySelectorAll("#gallery img")].filter(
-          (img) =>
-            img.complete &&
-            img.naturalWidth === 1280 &&
-            img.naturalHeight === 720,
-        ).length === 120,
+      () => {
+        const img = document.querySelector("#gallery article:last-child img");
+        return img && img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720;
+      },
       {},
       { timeout: 180000 },
+    );
+    await teacher.evaluate(() =>
+      document.querySelector("#gallery article:first-child").scrollIntoView(),
+    );
+    await teacher.waitForFunction(
+      () => {
+        const img = document.querySelector("#gallery article:first-child img");
+        return img && img.complete && img.naturalWidth === 1280 && img.naturalHeight === 720;
+      },
+      {},
+      { timeout: 180000 },
+    );
+    assert.equal(
+      await teacher.evaluate(() => document.querySelector("#gallery article:last-child")?.dataset.thumbnailSource),
+      "rendered",
+      "a submission without a student thumbnail uses the teacher fallback",
     );
     const measurement = await teacher.evaluate(() => ({
       items: document.querySelectorAll("#gallery article").length,

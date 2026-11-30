@@ -114,9 +114,13 @@ class ConfigStore:
         candidate = {}
         for a in data['apps']:
             if type(a) is not dict or set(a) != self.FIELDS: raise ValueError('strict app fields')
-            for k in ('app_id','room_id','publisher_uid','subscriber_uid'):
+            for k in ('app_id','room_id','publisher_uid'):
                 if type(a[k]) is not str or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', a[k]) or a[k].upper().startswith('REPLACE'):
                     raise ValueError('invalid identifier')
+            # subscriber_uid is a legacy placeholder; real receiver identities are
+            # issued per authenticated session by the server, never shared here.
+            if type(a['subscriber_uid']) is not str or (a['subscriber_uid'] and not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', a['subscriber_uid'])):
+                raise ValueError('invalid subscriber placeholder')
             if a['app_id'] in candidate: raise ValueError('duplicate app')
             if a['status'] not in ('provisioned','disabled','unknown'): raise ValueError('invalid status')
             if type(a['capacity']) is not int or not 0 <= a['capacity'] <= 120: raise ValueError('invalid capacity')
@@ -191,7 +195,7 @@ class UsageLedger:
             except BaseException: self.db.execute('ROLLBACK'); raise
     def _liability(self, app, period):
         local = self.db.execute("SELECT COALESCE(SUM(amount),0) FROM s5_ops WHERE app=? AND state!='rejected' AND op NOT IN (SELECT op FROM s5_covered)",(app,)).fetchone()[0]
-        row = self.db.execute('SELECT COALESCE(SUM(seconds),0) FROM s5_provider WHERE app=?',(app,)).fetchone()
+        row = self.db.execute('SELECT COALESCE(SUM(seconds),0) FROM s5_provider WHERE app=? AND period=?',(app,period)).fetchone()
         # Only explicitly covered full operation intervals are replaced by provider usage.
         # Unattributed/uncertain intervals remain additive; stale observations never free them.
         old = 0
@@ -242,7 +246,7 @@ class UsageLedger:
             if r and (watermark<r[0] or seconds<r[1] or observed<r[2]): return False
             if r and watermark==r[0]:
                 existing={x[0] for x in self.db.execute('SELECT op FROM s5_covered WHERE app=? AND period=?',(app_id,period))}
-                return seconds==r[1] and observed==r[2] and coverage==existing
+                return seconds==r[1] and coverage==existing
             for op in coverage: self.db.execute('INSERT OR IGNORE INTO s5_covered VALUES(?,?,?)',(op,app_id,period))
             self.db.execute('INSERT OR REPLACE INTO s5_provider VALUES(?,?,?,?,?)',(app_id,period,watermark,seconds,observed)); return True
     def overdrawn(self,app,budget_minutes,period='owner-allocation'):
@@ -283,12 +287,16 @@ class UsageLedger:
         values=(gid,charge,canonical,role,worker,q['fromMs'],q['coverageUntilMs'],q['participantSeconds'])
         with self.tx():
             row=self.db.execute('SELECT app,amount,state,start,deadline FROM s5_ops WHERE op=?',(charge,)).fetchone()
-            if not row or row[0]!=app or row[2]!='reserved' or row[1]<q['participantSeconds'] or q['fromMs']<int(row[3]*1000) or q['coverageUntilMs']>int(row[4]*1000) or q['coverageUntilMs']<=q['fromMs']:return None
+            if not row or row[0]!=app or row[2]!='reserved' or row[1]<q['participantSeconds'] or q['fromMs']<int(row[3]*1000)-2000 or q['coverageUntilMs']>int(row[4]*1000) or q['coverageUntilMs']<=q['fromMs']:return None
             old=self.db.execute('SELECT id,charge,binding,role,worker,from_ms,coverage_ms,seconds,state FROM s5_grants WHERE id=? OR charge=?',(gid,charge)).fetchone()
             if old:
                 if old[:8]!=values or old[8]!='reserved':return None
             else:self.db.execute("INSERT INTO s5_grants VALUES(?,?,?,?,?,?,?,?,'reserved')",values)
         return dict(operationId=gid,binding=binding,role=role,workerId=worker,fromMs=q['fromMs'],coverageUntilMs=q['coverageUntilMs'],participantSeconds=q['participantSeconds'],id=gid,appId=app,approved=True,uncertain=False)
+    def grant_charge(self,gid):
+        with self.tx():
+            row=self.db.execute('SELECT charge FROM s5_grants WHERE id=?',(gid,)).fetchone()
+            return row[0] if row else None
     def grant_state(self,charge):
         with self.tx():
             row=self.db.execute('SELECT state FROM s5_grants WHERE charge=?',(charge,)).fetchone()

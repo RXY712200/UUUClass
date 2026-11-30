@@ -78,6 +78,7 @@ class Gateway {
         attendance: c.attendance.map((a) => ({
           id: a.id,
           started: a.started,
+          until: a.until,
           closed: a.closed,
           confirmed: identity ? a.confirmations[identity.id] : undefined,
         })),

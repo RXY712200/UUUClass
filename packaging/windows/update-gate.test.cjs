@@ -179,3 +179,34 @@ test("failed apply preserves intact app and enters", async () => {
   const r = await runStartupGate(opts({ applyUpdate: async () => { throw new Error("locked"); } }));
   assert.deepEqual([r.action, r.notice], ["enter", NOTICE]);
 });
+
+test("a package recorded as previously failed is not downloaded again", async (t) => {
+  let downloads = 0;
+  const r = await runStartupGate(opts({
+    tempDir: tmpDir(t),
+    skipVersion: "1.10.0",
+    fetchImpl: async (url) => {
+      if (url.includes("latest.json")) return response(JSON.stringify(metadata()));
+      downloads += 1;
+      throw new Error("must not download a package that already failed");
+    },
+  }));
+  assert.equal(r.action, "enter");
+  assert.equal(r.reason, "install-previously-failed");
+  assert.equal(r.version, "1.10.0");
+  assert.match(r.notice, /1\.10\.0 上次安装未成功/);
+  assert.equal(downloads, 0);
+});
+
+test("a newer version than the failed one is still downloaded and installed", async (t) => {
+  const r = await runStartupGate(opts({
+    tempDir: tmpDir(t),
+    skipVersion: "1.9.9",
+    applyUpdate: async ({ filePath }) => {
+      fs.rmSync(filePath, { force: true });
+      return { restart: true };
+    },
+  }));
+  assert.equal(r.action, "restart");
+  assert.equal(r.version, "1.10.0");
+});

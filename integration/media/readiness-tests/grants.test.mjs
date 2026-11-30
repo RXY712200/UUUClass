@@ -39,7 +39,12 @@ test('private authenticated grant drives actual B start options; readiness is no
   f.bridges[0].emit('presented');assert.equal(f.receiver.status,'playing-synthetic');
   await f.receiver.stop();assert.equal(f.receiver.status,'stopped');
   assert.deepEqual(f.calls.map(c=>c[0]),['reserve','issue','start','stop','retire','settle']);
-  assert.equal(f.calls[0][1].participantSeconds,100);
+  const reservation=f.calls[0][1];
+  assert.equal(reservation.fromMs,99000);
+  assert.equal(reservation.coverageUntilMs,200000);
+  assert.equal(reservation.participantSeconds,101);
+  const issued=f.calls.find(c=>c[0]==='issue')[1];
+  assert.equal(issued.expiresAtMs,160000);
   const retirement=f.calls.find(c=>c[0]==='retire')[1];assert.equal(retirement.providerIdentity.userId,'synthetic-user');assert.equal(JSON.stringify(retirement).includes('NOT-A-VALID'),false);
 });
 test('claimed grant uses stored metadata, rejects replay, wrong scope and expired grant',async()=>{
@@ -120,7 +125,7 @@ test('128.1 rejects missing/non-integer coverage and mismatched reservation meta
   const invalid=[undefined,NaN,Infinity,-Infinity,null,'200000',{},[],true,199999.5,Number.MAX_SAFE_INTEGER+1,199999];
   const mutations=invalid.map(value=>r=>({...r,coverageUntilMs:value}));
   mutations.push(r=>{delete r.coverageUntilMs;return r;});
-  for(const [key,value] of [['approved',1],['uncertain',undefined],['operationId','other'],['role','publisher'],['workerId','other'],['binding',{...binding,workerGeneration:4}],['id',''],['appId',''],['fromMs',NaN],['fromMs',100001],['participantSeconds','100'],['participantSeconds',99]])mutations.push(r=>({...r,[key]:value}));
+  for(const [key,value] of [['approved',1],['uncertain',undefined],['operationId','other'],['role','publisher'],['workerId','other'],['binding',{...binding,workerGeneration:4}],['id',''],['appId',''],['fromMs',NaN],['fromMs',100001],['participantSeconds','100'],['participantSeconds',100]])mutations.push(r=>({...r,[key]:value}));
   for(const mutate of mutations){
     const f=fixture();const reserve=f.authority.allowance.reserve;f.authority.allowance.reserve=async r=>mutate(await reserve(r));
     await assert.rejects(f.port.acquire(binding));assert.equal(f.calls.some(c=>c[0]==='issue'),false);assert.equal(f.calls.some(c=>c[0]==='settle'),false);

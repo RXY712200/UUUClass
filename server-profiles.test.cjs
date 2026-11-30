@@ -16,6 +16,14 @@ test("server profiles persist safely, reject secrets and mark backends unavailab
     const profile = validateProfile({ name: "Operator A", mode: "volcengine-vps", endpoint: "https://media.example.test", port: 7000, route: "route-a", appIdPool: ["app-1"] });
     assert.equal(profile.endpoint, "https://media.example.test");
     assert.equal(readiness(profile).ready, false);
+    const complete = validateProfile({ name: "Formal", mode: "volcengine-vps", endpoint: "https://media.example.test", port: 7000, route: "route-a", trust: "t", appIdPool: Array.from({ length: 15 }, (_, i) => "app-" + i), hostCapability: "x".repeat(43), liveIngress: { room: "r" } });
+    assert.equal(readiness(complete).ready, false);
+    assert.equal(readiness(complete).configured, true);
+    assert.equal(readiness(complete).configured, true);
+    assert.equal(readiness(complete).live, false);
+    assert.equal(readiness(complete, { connected: true, ready: true, authenticated: true, profileId: complete.id, evidence: "socket" }).ready, true);
+    assert.equal(readiness(complete, { connected: true, ready: false, authenticated: true, profileId: complete.id, evidence: "socket" }).ready, false);
+    assert.deepEqual(readiness(complete).missing, []);
     const experimental = validateProfile({ name: "Self host", mode: "self-hosted-experimental", endpoint: "https://self.example.test" });
     assert.equal(readiness(experimental).experimental, true);
     assert.equal(readiness(experimental).reason, EXPERIMENTAL);

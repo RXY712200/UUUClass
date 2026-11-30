@@ -21,12 +21,22 @@ function createUpdateLifecycle({
   spawnImpl,
   fsImpl,
   onProgress,
+  onStatus,
   shutdownTimeoutMs = 8000,
 }) {
   let pendingMode = "startup";
   let reservation = null;
   let pending = null;
   let inFlight = null;
+
+  // One visible phase channel for the startup window (checking / downloading /
+  // verified / installing). Downloading and verified come from the gate itself.
+  function report(status) {
+    if (typeof onStatus !== "function") return;
+    try {
+      onStatus(status);
+    } catch {}
+  }
 
   const actions =
     injectedActions ||
@@ -38,6 +48,7 @@ function createUpdateLifecycle({
       spawnImpl,
       fsImpl,
       onProgress,
+      onStatus,
       beforeInstall: async () => {
         // Startup runs before the product exists. A manual attempt re-confirms
         // the underlying classroom state through the D1 reservation; the plain
@@ -101,6 +112,7 @@ function createUpdateLifecycle({
     pendingMode = mode;
     inFlight = (async () => {
       try {
+        report({ phase: "checking" });
         if (manual) {
           if (typeof canUpdate !== "function") {
             const notice = refusedNotice("unknown");
@@ -141,6 +153,9 @@ function createUpdateLifecycle({
         }
         const result = await actions.check({ manual });
         if (result && result.action === "restart") {
+          // The package is verified and handed off: the install is mandatory,
+          // so the window switches to its non-cancellable installing state.
+          report({ phase: "installing", version: result.version || "" });
           if (reservation && typeof reservation.prepareQuit === "function") {
             let prepared = false;
             try {

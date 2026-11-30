@@ -1,0 +1,12 @@
+D:\Ddoc\deepseek-harness\default-workspace\UUUClass-final-product\node_modules\playwright-core\lib\coreBundle.js:45950
+  const failError = new Error("Process failed to launch!");
+                    ^
+
+Error: Process failed to launch!
+    at waitForLine (D:\Ddoc\deepseek-harness\default-workspace\UUUClass-final-product\node_modules\playwright-core\lib\coreBundle.js:45950:21)
+    at Electron.launch (D:\Ddoc\deepseek-harness\default-workspace\UUUClass-final-product\node_modules\playwright-core\lib\coreBundle.js:46160:36)
+    at async ElectronDispatcher.launch (D:\Ddoc\deepseek-harness\default-workspace\UUUClass-final-product\node_modules\playwright-core\lib\coreBundle.js:57450:37)
+    at async _ProgressController.run (D:\Ddoc\deepseek-harness\default-workspace\UUUClass-final-product\node_modules\playwright-core\lib\coreBundle.js:13338:27)
+    at async DispatcherConnection.dispatch (D:\Ddoc\deepseek-harness\default-workspace\UUUClass-final-product\node_modules\playwright-core\lib\coreBundle.js:20521:27)
+
+Node.js v24.21.0

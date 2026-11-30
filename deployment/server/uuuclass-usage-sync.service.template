@@ -1,0 +1,8 @@
+[Unit]
+Description=UUUCLASS RTC usage refresh
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/uuuclass/app
+ExecStart=/opt/uuuclass/node/bin/node deployment/server/sync-usage.mjs /opt/uuuclass/private/host.uuuconfig

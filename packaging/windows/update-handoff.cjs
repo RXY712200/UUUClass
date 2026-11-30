@@ -16,7 +16,7 @@ param([string]$ConfigPath)
 $ErrorActionPreference = "Stop"
 $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 function Write-HandoffLog([string]$text) {
-  Add-Content -Path $config.logFile -Value ((Get-Date()).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
+  Add-Content -Path $config.logFile -Value ((Get-Date).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
 }
 function Quote-WindowsArgument([string]$value) {
   if ($value -eq "") { return '""' }
@@ -38,6 +38,54 @@ function Quote-WindowsArgument([string]$value) {
   if ($slashes -gt 0) { [void]$builder.Append('\', ($slashes * 2)) }
   [void]$builder.Append('"')
   return $builder.ToString()
+}
+# A post-handoff failure is recorded for the app and the app is relaunched, so a
+# broken installer never leaves the user without a working window and the same
+# package is not re-installed on every later automatic startup.
+function Write-FailureState([string]$code, [string]$detail) {
+  try {
+    $failures = 1
+    if (Test-Path -LiteralPath $config.stateFile) {
+      try {
+        $previous = Get-Content -LiteralPath $config.stateFile -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($previous.failedVersion -eq $config.expectedVersion -and $null -ne $previous.failures) {
+          $failures = [int]$previous.failures + 1
+        }
+      } catch { $failures = 1 }
+    }
+    $state = [ordered]@{
+      failedVersion = [string]$config.expectedVersion
+      failures = $failures
+      lastError = ([string]$code + " " + [string]$detail)
+      at = (Get-Date).ToUniversalTime().ToString("o")
+      attemptId = [string]$config.attemptId
+    }
+    $stateDir = Split-Path -Parent $config.stateFile
+    if (-not (Test-Path -LiteralPath $stateDir)) { New-Item -ItemType Directory -Force -Path $stateDir | Out-Null }
+    [System.IO.File]::WriteAllText($config.stateFile, ($state | ConvertTo-Json -Compress), (New-Object System.Text.UTF8Encoding($false)))
+    Write-HandoffLog ("failure-state=" + $code + " attempts=" + $failures)
+  } catch { Write-HandoffLog ("failure-state-error: " + $_.Exception.Message) }
+}
+function Start-AppRelaunch() {
+  $relaunchArgs = @("--user-data-dir=" + $config.userDataDir)
+  foreach ($extra in $config.extraArgs) {
+    if ($extra -is [string] -and $extra.StartsWith("--")) { $relaunchArgs += $extra }
+  }
+  $argumentString = (($relaunchArgs | ForEach-Object { Quote-WindowsArgument $_ }) -join ' ')
+  $relaunch = New-Object System.Diagnostics.ProcessStartInfo
+  $relaunch.FileName = $config.appExe
+  $relaunch.Arguments = $argumentString
+  $relaunch.UseShellExecute = $false
+  $relaunch.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE")
+  $relaunch.EnvironmentVariables.Remove("ELECTRON_NO_ATTACH_CONSOLE")
+  $appProcess = [System.Diagnostics.Process]::Start($relaunch)
+  Write-HandoffLog ("relaunched=" + $appProcess.Id)
+}
+function Stop-WithFailure([string]$code, [string]$detail, [int]$exitCode) {
+  Write-FailureState $code $detail
+  Write-HandoffLog ("failed=" + $code)
+  try { Start-AppRelaunch } catch { Write-HandoffLog ("relaunch-error: " + $_.Exception.Message) }
+  exit $exitCode
 }
 try {
   if (-not (Test-Path -LiteralPath $config.installerPath)) { throw "installer missing" }
@@ -76,30 +124,22 @@ try {
     try { $process.Kill() } catch {}
     $stopped = $process.WaitForExit(5000)
     Write-HandoffLog ("installer-timeout stopped=" + $stopped)
-    exit 20
+    Stop-WithFailure "installer-timeout" ([string]$stopped) 20
   }
   Write-HandoffLog ("installer-exit=" + $process.ExitCode)
-  if ($process.ExitCode -ne 0) { exit 21 }
+  if ($process.ExitCode -ne 0) { Stop-WithFailure "installer-exit" ([string]$process.ExitCode) 21 }
   $versionFile = Join-Path (Split-Path -Parent $config.appExe) "resources\version.txt"
   $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw -Encoding UTF8).Trim() } else { "" }
   Write-HandoffLog ("installed-version=" + $installed)
-  if ($installed -ne $config.expectedVersion) { exit 22 }
-  $relaunchArgs = @("--user-data-dir=" + $config.userDataDir)
-  foreach ($extra in $config.extraArgs) {
-    if ($extra -is [string] -and $extra.StartsWith("--")) { $relaunchArgs += $extra }
-  }
-  $argumentString = (($relaunchArgs | ForEach-Object { Quote-WindowsArgument $_ }) -join ' ')
-  $relaunch = New-Object System.Diagnostics.ProcessStartInfo
-  $relaunch.FileName = $config.appExe
-  $relaunch.Arguments = $argumentString
-  $relaunch.UseShellExecute = $false
-  $relaunch.EnvironmentVariables.Remove("ELECTRON_RUN_AS_NODE")
-  $relaunch.EnvironmentVariables.Remove("ELECTRON_NO_ATTACH_CONSOLE")
-  $appProcess = [System.Diagnostics.Process]::Start($relaunch)
-  Write-HandoffLog ("relaunched=" + $appProcess.Id)
+  if ($installed -ne $config.expectedVersion) { Stop-WithFailure "version-mismatch" $installed 22 }
+  Start-AppRelaunch
   exit 0
 } catch {
-  Write-HandoffLog ("error: " + $_.Exception.Message)
+  $message = $_.Exception.Message
+  Write-HandoffLog ("error: " + $message)
+  # Before the committed handoff the application is still running; only record a
+  # failure and relaunch when the install had actually been handed off.
+  if (Test-Path -LiteralPath $config.goFile) { Stop-WithFailure "handoff-error" $message 30 }
   exit 30
 }
 `;
@@ -134,6 +174,7 @@ function buildHandoffConfig({
     ),
     parentPid,
     attemptDir,
+    stateFile: path.join(userDataDir, "update-state.json"),
     readyFile: base + ".ready",
     goFile: base + ".go",
     cancelFile: base + ".cancel",

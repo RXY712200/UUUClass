@@ -28,7 +28,7 @@ export class ClassroomMedia extends EventEmitter {
           if(!pre?.readiness?.ready)throw Error('Formal media host readiness not confirmed: '+(pre?.readiness?.missing||[]).join('、'));
           this.hostReadiness=pre.readiness;
         }
-        const ready=await this.server.start({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});
+        const ready=await this.server.start({...this.scope(),leaseMs:this.leaseMs,broadcastDurationMs:this.grantMs,mode:this.mode});
         if(generation!==this.generation)throw Error('Broadcast start retired');
         if(this.mode==='formal'&&typeof this.server.status==='function'){
           const status=await this.server.status({});
@@ -36,7 +36,7 @@ export class ClassroomMedia extends EventEmitter {
             throw Error('Formal media host scope was not confirmed');
           this.hostVerified=true;
         }
-        this.broadcastDeadlineMs=Number.isSafeInteger(ready.broadcastDeadlineMs)?ready.broadcastDeadlineMs:this.now()+this.grantMs;
+        this.broadcastDeadlineMs=Number.isSafeInteger(ready.broadcastDeadlineMs)?ready.broadcastDeadlineMs:Date.now()+this.grantMs;
         await this.source.start(sourceToken,ready.ingress);
         if(generation!==this.generation){await this.source.stop();throw Error('Broadcast start retired');}
         this.publish('ingress-ready',{mode:this.mode,reason:this.mode==='formal'?'正式媒体入口已就绪':'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
@@ -84,7 +84,7 @@ export class ClassroomMedia extends EventEmitter {
     if(effective>=30000&&!this.warningAt){this.warningAt=this.now();this.publish('idle-warning',{idleWarning:true,seconds:10});}
     this.flushPrompts();
     const generation=this.generation;
-    try{await this.server.renew?.({...this.scope(),leaseMs:this.mode==='formal'?this.grantMs:this.leaseMs,mode:this.mode});}
+    try{await this.server.renew?.({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});}
     catch(error){if(generation===this.generation)await this.stop('media-host-renew-failed');}
   }
   continueBroadcast(){if(!this.broadcast)throw Error('Explicit broadcast start required');this.idleReset=this.now();this.warningAt=null;return this.publish('ingress-ready',{idleWarning:false});}
@@ -121,7 +121,7 @@ export class ClassroomMedia extends EventEmitter {
   }
   async serverEvent(e){
     if(!this.broadcast||e.broadcast!==this.broadcast||e.classroom!==this.classId||e.broadcastGeneration!==this.generation)return false;
-    const data=e.data||{};const v=this.viewers.get(data.viewer);
+    const data=e.data||e;const v=this.viewers.get(data.viewer);
     if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
     if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
     if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){

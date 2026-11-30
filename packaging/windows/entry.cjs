@@ -1,10 +1,12 @@
 "use strict";
 // Packaged entrypoint: fixed packaged role, explicit role-scoped user data,
-// one bounded startup update attempt, then the intact application.
+// one independent startup update window before the role product, then the
+// intact application. The window is packaging-owned; the product never sees it.
 const fs = require("node:fs");
 const path = require("node:path");
-const { app, dialog, BrowserWindow } = require("electron");
+const { app, dialog, BrowserWindow, ipcMain } = require("electron");
 const { createUpdateLifecycle } = require("./update-lifecycle.cjs");
+const { createUpdateWindow, DEFAULT_NOTICE_MS } = require("./update-window.cjs");
 const pkg = require("./package.json");
 
 const ROLE = pkg.role === "student" ? "student" : "teacher";
@@ -33,9 +35,24 @@ try {
   fs.mkdirSync(USER_DATA, { recursive: true });
 } catch {}
 
-// One lifecycle for startup and every future manual entry point. D1 reads it
-// from globalThis.__uuuclassUpdates inside the product menu template; no second
-// controller is created there.
+const NOTICE_MS = (() => {
+  const value = Number(process.env.UUUCLASS_UPDATE_NOTICE_MS);
+  return Number.isFinite(value) && value >= 0 ? value : DEFAULT_NOTICE_MS;
+})();
+
+// The startup window is created inside whenReady; the controller may report
+// state earlier, so every update is guarded and the last state is re-sent once
+// the window can receive it.
+let updateWindow = null;
+
+function reportStatus(status) {
+  try {
+    if (updateWindow) updateWindow.status(status);
+  } catch {}
+}
+// One lifecycle for the startup window and every future manual entry point. D1
+// reads it from globalThis.__uuuclassUpdates inside the product menu template;
+// no second controller is created there.
 const updates = createUpdateLifecycle({
   app,
   dialog,
@@ -43,12 +60,18 @@ const updates = createUpdateLifecycle({
   dir: __dirname,
   // D1 defines this global once the product knows whether a classroom is
   // active; until then manual checks fail closed (unknown state).
+  onStatus: reportStatus,
   onProgress: (progress) => {
     try {
       const win = BrowserWindow.getAllWindows()[0];
-      if (!win || typeof win.setProgressBar !== "function") return;
-      if (progress && progress.done) win.setProgressBar(-1);
-      else if (progress && progress.total) win.setProgressBar(Math.min(1, progress.received / progress.total));
+      if (win && typeof win.setProgressBar === "function") {
+        if (progress && progress.done) win.setProgressBar(-1);
+        else if (progress && progress.total)
+          win.setProgressBar(Math.min(1, progress.received / progress.total));
+      }
+    } catch {}
+    try {
+      if (updateWindow) updateWindow.progress(progress);
     } catch {}
   },
   canUpdate: async () => {
@@ -72,8 +95,50 @@ function writeRoleMarker() {
   } catch {}
 }
 
+let entered = false;
 function enterApp() {
+  if (entered) return;
+  entered = true;
+  try {
+    if (updateWindow) updateWindow.close();
+  } catch {}
   require("./main.original.cjs");
+}
+
+// A clean entry (current version, newer local build, no published version, or a
+// build without update configuration) must not delay the classroom UI.
+function isCleanEntry(result) {
+  if (!result) return true;
+  if (result.current === true) return true;
+  if (result.warning === "local-newer") return true;
+  if (result.configured === false) return true;
+  return result.reason === "no-version";
+}
+
+async function finishStartup(result) {
+  if (result && result.action === "restart") return; // installer relaunches the new version
+  if (isCleanEntry(result)) {
+    enterApp();
+    return;
+  }
+  const notice = (result && result.notice) || "更新检查失败，已进入当前版本。";
+  if (updateWindow && updateWindow.visible) {
+    // Bounded notice inside the same window; no modal dialog blocks startup.
+    await updateWindow.notice(notice);
+    enterApp();
+    return;
+  }
+  if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
+    try {
+      await dialog.showMessageBox({
+        type: "warning",
+        title: "UUUCLASS 更新",
+        message: notice,
+        buttons: ["确定"],
+      });
+    } catch {}
+  }
+  enterApp();
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -91,6 +156,21 @@ if (!app.requestSingleInstanceLock()) {
   app
     .whenReady()
     .then(async () => {
+      updateWindow = createUpdateWindow({
+        BrowserWindow,
+        ipcMain,
+        dir: __dirname,
+        noticeMs: NOTICE_MS,
+      });
+      // Electron emits "before-quit" before it closes windows, so a mandatory
+      // install is not blocked by the window's own close protection.
+      try {
+        app.once("before-quit", () => {
+          try {
+            if (updateWindow) updateWindow.allowClose();
+          } catch {}
+        });
+      } catch {}
       writeRoleMarker();
       let result;
       try {
@@ -98,31 +178,14 @@ if (!app.requestSingleInstanceLock()) {
       } catch {
         result = { action: "enter", notice: "更新检查失败，已进入当前版本。" };
       }
-      if (result.notice && process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-        try {
-          await dialog.showMessageBox({
-            type: "warning",
-            title: "UUUCLASS 更新",
-            message: result.notice,
-            buttons: ["确定"],
-          });
-        } catch {}
-      }
-      if (result.action === "restart") return; // the installer relaunches the new version
-      enterApp();
+      await finishStartup(result);
     })
     .catch(async () => {
       writeRoleMarker();
-      if (process.env.UUUCLASS_TEST_NO_DIALOG !== "1") {
-        try {
-          await dialog.showMessageBox({
-            type: "warning",
-            title: "UUUCLASS",
-            message: "更新检查失败，已进入当前版本。",
-            buttons: ["确定"],
-          });
-        } catch {}
+      try {
+        await finishStartup({ action: "enter", notice: "更新检查失败，已进入当前版本。" });
+      } catch {
+        enterApp();
       }
-      enterApp();
     });
 }

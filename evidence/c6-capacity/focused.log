@@ -1,0 +1,6 @@
+..
+----------------------------------------------------------------------
+Ran 2 tests in 1.144s
+
+OK
+C6_CAPACITY {'viewers': 120, 'workers': 15, 'apps': 15, 'refused121': True, 'cleanupWorkers': 0, 'ledgerOps': 135}
