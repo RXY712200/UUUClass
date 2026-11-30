@@ -8,7 +8,9 @@ This report covers one branch and stops for independent acceptance.
 |---|---|
 | Branch | `round3/windows-distribution` |
 | Baseline (verified) | PR33 `c8b167aa7f713894f56d19c30d4802777ebc605f` (`integration/complete-product-candidate`) |
-| Implementation commit | `6aef491` (see `git log --oneline -2` for the report commit) |
+| Implementation commit | `6aef491` — startup update window, mandatory verified install, failure state |
+| Helper fix commit | `d25c113` — valid PowerShell timestamp, pre-handoff failure guard, parser test |
+| Report/evidence commit | this commit (branch head; see `git log -1`, PR #35) |
 | Draft PR target | `integration/complete-product-candidate` (no merge, no main change) |
 | Framework | none added; existing signed AtomGit/QUIVELD full-package updater, existing NSIS/staging, single controller preserved |
 
