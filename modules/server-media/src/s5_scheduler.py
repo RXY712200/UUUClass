@@ -166,11 +166,15 @@ class Scheduler:
                 return False
             charge=existing_charge
         elif role=='viewer' and q.get('renewal') is True:
-            if self.ledger.grant_state(charge)!='retired':return False
+            self.last_grant_refusal=''
+            if self.ledger.grant_state(charge)!='retired':
+                self.last_grant_refusal='old_grant_'+str(self.ledger.grant_state(charge));return False
             newop=uuid.uuid4().hex
-            if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):return False
+            if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):
+                self.last_grant_refusal='new_reserve';return False
             bound=self.ledger.grant_bind(q,newop,w['app']['app_id'],role,w['id'],b)
             if not bound:
+                self.last_grant_refusal='new_bind'
                 self.ledger.commit(w['app']['app_id'],newop,uncertain=True)
                 self.provider_blocked.add(w['app']['app_id'])
                 return False
