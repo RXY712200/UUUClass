@@ -40,6 +40,13 @@ start-menu shortcuts with the application icon, and an ARP icon. Teacher and
 student have separate product identities and upgrade codes; user data lives in
 `%APPDATA%\UUUCLASS\<role>` and is untouched by upgrades.
 
+Current build (HEAD `289300c`):
+
+| Package | Bytes | SHA-256 |
+|---|---|---|
+| teacher | 91,230,522 | `78373be3069f28459a1c11e41d58e22305636bd23bd86b632082307e4ea106bd` |
+| student | 91,226,426 | `a4faa4796e8fcfa3f6ce6416b5ba710e13aa9e4b0c28a903ba076b8a2b66d742` |
+
 ## Verification performed
 
 - `node native/core/tests/core-e2e.mjs`: real teacher core + real remote student
