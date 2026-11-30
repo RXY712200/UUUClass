@@ -37,7 +37,17 @@ export class LiveGrantAuthority {
     if(this.#entries.size>=1024)throw Error('Grant retention bound');
     const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+this.capMs);
     if(!Number.isSafeInteger(now)||!Number.isSafeInteger(expiresAtMs+40000))throw Error('Grant clock/deadline invalid');
-    const participantSeconds=Math.ceil((expiresAtMs-now)/1000)+40;
+    // Conservative 1000ms reservation-start margin: the issuer and the S5
+    // scheduler read the wall clock independently, so starting the billed
+    // interval one second earlier keeps a legitimately issued request inside
+    // Python's unchanged `fromMs <= nowMs` bound. Coverage stays tied to the
+    // unchanged grant deadline and the extra second only reserves (never
+    // reduces) allowance; the grant expiry, privileges and settlement are
+    // unchanged.
+    const RESERVATION_START_MARGIN_MS=1000;
+    const reservationFromMs=Math.max(0,now-RESERVATION_START_MARGIN_MS);
+    const coverageUntilMs=expiresAtMs+40000;
+    const participantSeconds=Math.ceil((coverageUntilMs-reservationFromMs)/1000);
     const entry={id,binding,role:context.role,workerId:context.workerId,expiresAtMs,stopAtMs:expiresAtMs-2000,state:'reserving',fixture:this.fixture,inFlight:true};
     const current=()=>{
       this.assertReady();
@@ -48,11 +58,11 @@ export class LiveGrantAuthority {
     };
     this.#entries.set(id,entry);
     try{
-      entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:now,coverageUntilMs:expiresAtMs+40000,participantSeconds,renewal:context.renewal===true});
+      entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:reservationFromMs,coverageUntilMs,participantSeconds,renewal:context.renewal===true});
       const r=entry.reservation;
       if(r?.approved!==true||r.uncertain!==false||r.operationId!==id||r.role!==entry.role||r.workerId!==entry.workerId||!sameBinding(r.binding,binding)||
-        !bounded(r.id)||!bounded(r.appId)||!Number.isSafeInteger(r.fromMs)||r.fromMs!==now||
-        !Number.isSafeInteger(r.coverageUntilMs)||r.coverageUntilMs<expiresAtMs+40000||
+        !bounded(r.id)||!bounded(r.appId)||!Number.isSafeInteger(r.fromMs)||r.fromMs!==reservationFromMs||
+        !Number.isSafeInteger(r.coverageUntilMs)||r.coverageUntilMs<coverageUntilMs||
         !Number.isSafeInteger(r.participantSeconds)||r.participantSeconds<participantSeconds)throw Error('Conservative allowance reservation unavailable');
       entry.reservationApproved=true;
       current(); // No await between this fence and invoking the issuer.

@@ -85,7 +85,7 @@ function fixture() {
         binding: request.binding,
         approved: true,
         uncertain: false,
-        fromMs: time,
+        fromMs: request.fromMs,
         coverageUntilMs: request.coverageUntilMs,
         participantSeconds: request.participantSeconds,
       };
