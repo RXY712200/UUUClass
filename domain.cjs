@@ -58,6 +58,9 @@ class Classroom {
     // pending work across sessions/restarts without exposing the record key.
     this.s.identitySalt ||= randomBytes(32).toString("hex");
     for (const c of this.s.classes) {
+      // Legacy saves default to the ordinary 10s countdown.
+      if (!Number.isSafeInteger(c.checkDurationSeconds) || c.checkDurationSeconds < 1)
+        c.checkDurationSeconds = 10;
       c.retiredSessions ||= {};
       for (const token of Object.values(c.sessions || {}))
         c.retiredSessions[digest(token)] = true;
@@ -446,7 +449,15 @@ class Classroom {
   }
   tick() {
     let checksChanged = false;
-    for (const c of this.s.classes) if (this.finalizeChecks(c)) checksChanged = true;
+    for (const c of this.s.classes) {
+      if (this.finalizeChecks(c)) checksChanged = true;
+      for (const round of c.attendance || []) {
+        if (!round.closed && Number.isSafeInteger(round.until) && this.clock() >= round.until) {
+          round.closed = round.until;
+          checksChanged = true;
+        }
+      }
+    }
     if (checksChanged) this.save();
     if (
       !this.s.classes.some((c) =>
@@ -532,6 +543,7 @@ class Classroom {
       "heartbeat",
       "disconnect",
       "attendance",
+      "setCheckDuration",
       "closeAttendance",
       "confirm",
       "check",
@@ -586,6 +598,7 @@ class Classroom {
         checks: [],
         materials: [],
         windowPolicy: { global: false, onTop: false, overrides: {} },
+        checkDurationSeconds: 10,
         teacherVersion: typeof a.teacherVersion === "string" ? a.teacherVersion.slice(0, 40) : "",
         studentVersions: {},
         maintenanceAudit: [],
@@ -768,12 +781,20 @@ class Classroom {
         if (a.token && c.sessions[a.id] !== a.token)
           throw Error("Session mismatch");
         this.recordRemoval(c, a.id, a.reason || "released", a.revoke !== false);
+      } else if (op === "setCheckDuration") {
+        const seconds = a.seconds;
+        if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 86400 ||
+            !Number.isSafeInteger(this.clock() + seconds * 1000))
+          throw Error("Invalid check duration");
+        c.checkDurationSeconds = seconds;
       } else if (op === "attendance") {
+        const started = this.clock();
         for (const check of c.attendance)
-          if (!check.closed) check.closed = this.clock();
+          if (!check.closed) check.closed = started;
         c.attendance.push({
           id: crypto.randomUUID(),
-          started: this.clock(),
+          started,
+          until: started + c.checkDurationSeconds * 1000,
           confirmations: {},
           participants: [...new Set([...c.roster, ...Object.keys(c.sessions)])],
         });
@@ -787,6 +808,8 @@ class Classroom {
           ? c.attendance.find((x) => x.id === a.check)
           : c.attendance.at(-1);
         if (!check || check.closed) throw Error("No open attendance check");
+        if (Number.isSafeInteger(check.until) && this.clock() >= check.until)
+          throw Error("Attendance check expired");
         c.presence[a.id].lastActivity = this.clock();
         c.presence[a.id].meaningful = true;
         delete c.challenges?.[a.id];
@@ -929,7 +952,7 @@ class Classroom {
         const record = {
           id: crypto.randomUUID(),
           started: now,
-          until: now + 10000,
+          until: now + c.checkDurationSeconds * 1000,
           trigger,
           participants,
           delivered: {},

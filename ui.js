@@ -1094,6 +1094,53 @@ if (teacher) {
   button(ctl, "打开学生端", () => classroom.student());
   button(ctl, "发起签到", () => act("attendance"));
   button(ctl, "课堂抽查", () => act("check", { trigger: "manual" }));
+  const durationInput = document.createElement("input");
+  durationInput.id = "checkDurationSeconds";
+  durationInput.type = "number";
+  durationInput.min = "1";
+  durationInput.step = "1";
+  durationInput.value = "10";
+  durationInput.style.width = "5em";
+  durationInput.title = "签到/抽查倒计时秒数";
+  durationInput.onchange = async () => {
+    try {
+      await act("setCheckDuration", { seconds: Number(durationInput.value) });
+    } catch (error) {
+      $("error").textContent = error.message;
+    }
+  };
+  const countdownBox = document.createElement("div");
+  countdownBox.id = "countdowns";
+  ctl.append(durationInput, countdownBox);
+  const refreshCountdowns = () => {
+    const cls = state?.classes?.at(-1);
+    if (!cls) {
+      countdownBox.textContent = "";
+      return;
+    }
+    if (document.activeElement !== durationInput)
+      durationInput.value = String(cls.checkDurationSeconds || 10);
+    const now = Date.now();
+    const attendance = (cls.attendance || []).at(-1);
+    const attendanceRemaining =
+      attendance && !attendance.closed && attendance.until
+        ? Math.max(0, Math.ceil((attendance.until - now) / 1000))
+        : null;
+    const check = [...(cls.checks || [])].reverse().find((item) => item.until > now);
+    const parts = [];
+    if (attendance)
+      parts.push(
+        attendance.closed || attendanceRemaining === 0
+          ? "签到已结束"
+          : "签到剩余 " + attendanceRemaining + " 秒",
+      );
+    if (check) {
+      const remaining = Math.max(0, Math.ceil((check.until - now) / 1000));
+      parts.push((check.trigger === "automatic" ? "随机抽查" : "抽查") + "剩余 " + remaining + " 秒");
+    }
+    countdownBox.textContent = parts.join(" | ");
+  };
+  setInterval(refreshCountdowns, 250);
   const imageInput = document.createElement("input");
   imageInput.type = "file"; imageInput.accept = "image/png,image/jpeg,image/webp,image/bmp,image/gif"; imageInput.hidden = true;
   const sendImageButton = document.createElement("button");
@@ -1245,6 +1292,7 @@ if (teacher) {
   let presenceAutoSeen = "";
   let presenceDismissed = "";
   let checkCountdown = null;
+  let attendanceCountdown = null;
 
   function studentModal(id, title) {
     const dialog = document.createElement("dialog");
@@ -1258,6 +1306,10 @@ if (teacher) {
       if (checkCountdown) {
         clearInterval(checkCountdown);
         checkCountdown = null;
+      }
+      if (attendanceCountdown) {
+        clearInterval(attendanceCountdown);
+        attendanceCountdown = null;
       }
     });
     return dialog;
@@ -1441,7 +1493,12 @@ if (teacher) {
 
   function openAttendance(force = false) {
     const round = c?.attendance?.at(-1);
+    const activeRound = () =>
+      (c?.attendance || [])
+        .filter((item) => !item.closed && !(item.until && item.until <= Date.now()))
+        .at(-1) || null;
     if (!id || !round || round.closed || round.confirmed) return;
+    if (round.until && round.until <= Date.now()) return;
     if (!force && attendanceDismissed === round.id) return;
     if (attendanceDialog?.open) return;
     if (!attendanceDialog) {
@@ -1449,7 +1506,9 @@ if (teacher) {
       const body = document.createElement("p");
       body.className = "dialog-note";
       body.textContent =
-        "教师已发起签到。请在教师结束本轮签到前确认；确认结果会计入课堂记录。";
+        "教师已发起签到。请在倒计时结束前确认；确认结果会计入课堂记录。";
+      const countdown = document.createElement("strong");
+      countdown.id = "attendanceCountdown";
       const confirm = document.createElement("button");
       confirm.id = "confirmAttendance";
       confirm.className = "primary";
@@ -1460,19 +1519,42 @@ if (teacher) {
       const actions = document.createElement("div");
       actions.className = "dialog-actions";
       actions.append(confirm, later);
-      attendanceDialog.append(body, actions);
+      attendanceDialog.append(body, countdown, actions);
       confirm.onclick = async () => {
-        attendanceDismissed = round?.id || attendanceDismissed;
-        if (await act("confirm", { id, token, check: round?.id })) {
+        // Re-read the current round at click time: reusing the round captured
+        // when the dialog was first built would submit a stale attendance ID
+        // for later rounds.
+        const active = activeRound();
+        if (!active) {
+          if (attendanceDialog.open) attendanceDialog.close();
+          return;
+        }
+        attendanceDismissed = active.id;
+        if (await act("confirm", { id, token, check: active.id })) {
           if (attendanceDialog.open) attendanceDialog.close();
         }
       };
       later.onclick = () => {
-        attendanceDismissed = round?.id || "";
+        const active = activeRound();
+        attendanceDismissed = active?.id || "";
         attendanceDialog.close();
       };
     }
-    attendanceDialog.showModal();
+    const tick = () => {
+      const active = activeRound();
+      const remaining = active?.until
+        ? Math.max(0, Math.ceil((active.until - Date.now()) / 1000))
+        : 0;
+      const label = attendanceDialog?.querySelector("#attendanceCountdown");
+      if (label) label.textContent = remaining ? "剩余 " + remaining + " 秒" : "已结束";
+      const confirm = attendanceDialog?.querySelector("#confirmAttendance");
+      if (confirm) confirm.disabled = !active;
+      if (!active && attendanceDialog?.open) attendanceDialog.close();
+    };
+    if (attendanceCountdown) clearInterval(attendanceCountdown);
+    tick();
+    attendanceCountdown = setInterval(tick, 250);
+    if (!attendanceDialog.open) attendanceDialog.showModal();
   }
 
   function openCheck(force = false) {

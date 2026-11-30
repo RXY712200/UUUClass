@@ -46,6 +46,58 @@ test("teacher classroom check records delivery, confirmation and decline", () =>
   }
 });
 
+test("teacher countdown duration applies to attendance and both check triggers", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-duration-"));
+  try {
+    let now = 1000000;
+    const domain = new Classroom(path.join(dir, "classroom.json"), () => now, {});
+    const gateway = new Gateway(domain);
+    domain.act("create", { title: "duration" });
+    assert.equal(domain.act("state").classes.at(-1).checkDurationSeconds, 10);
+    for (const seconds of [0, -5, 1.5, "10", 86401])
+      assert.throws(() => domain.act("setCheckDuration", { seconds }), /Invalid check duration/);
+    gateway.command("teacher", 0, "setCheckDuration", { seconds: 25 });
+    assert.equal(domain.act("state").classes.at(-1).checkDurationSeconds, 25);
+    domain.act("importRoster", { records: [{ id: "001", name: "alpha" }] });
+    const joined = gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
+    assert.equal(joined.identity.id, "001");
+
+    const started = now;
+    gateway.command("teacher", 0, "attendance", {});
+    const round = domain.s.classes.at(-1).attendance.at(-1);
+    assert.equal(round.until, started + 25000);
+    const studentState = gateway.command("student", 1, "state", { id: "001", token: "t1" });
+    assert.equal(studentState.classes.at(-1).attendance.at(-1).until, round.until);
+    gateway.command("student", 1, "confirm", { id: "001", token: "t1", check: round.id });
+    now = round.until;
+    domain.act("state");
+    assert.equal(domain.s.classes.at(-1).attendance.at(-1).closed, round.until);
+    assert.throws(
+      () => gateway.command("student", 1, "confirm", { id: "001", token: "t1", check: round.id }),
+      /expired|No open attendance check/,
+    );
+
+    const manualStarted = now;
+    gateway.command("teacher", 0, "check", { trigger: "manual" });
+    const manual = domain.s.classes.at(-1).checks.at(-1);
+    assert.equal(manual.until, manualStarted + 25000);
+    now = manual.until;
+    domain.act("state");
+    const autoStarted = now;
+    gateway.command("teacher", 0, "check", { trigger: "automatic", participants: ["001"] });
+    const automatic = domain.s.classes.at(-1).checks.at(-1);
+    assert.equal(automatic.trigger, "automatic");
+    assert.equal(automatic.until, autoStarted + 25000);
+
+    gateway.command("teacher", 0, "setCheckDuration", { seconds: 5 });
+    const nextStarted = now;
+    gateway.command("teacher", 0, "attendance", {});
+    assert.equal(domain.s.classes.at(-1).attendance.at(-1).until, nextStarted + 5000);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("diagnostics persist metadata, redact unknown fields and rotate", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-diag-"));
   try {
