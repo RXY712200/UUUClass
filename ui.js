@@ -66,8 +66,79 @@ const errorMessages = {
   "Cannot remove IDs with participation records":
     "不能删除已有签到或作答记录的学号",
 };
-const $ = (id) => document.getElementById(id),
-  teacher = new URLSearchParams(location.search).get("role") !== "student";
+const $ = (id) => document.getElementById(id);
+function acceptDroppedFile(target, accept, handler, onError = null) {
+  if (!target) return;
+  const over = (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+    target.classList.add("drop-active");
+  };
+  const leave = () => target.classList.remove("drop-active");
+  target.addEventListener("dragover", over);
+  target.addEventListener("dragenter", over);
+  target.addEventListener("dragleave", leave);
+  target.addEventListener("drop", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    leave();
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    if (!accept(file)) {
+      const error = Error("不支持的文件类型：" + (file.name || "未知文件"));
+      if (onError) onError(error);
+      else $("error").textContent = error.message;
+      return;
+    }
+    Promise.resolve(handler(file)).catch((error) => {
+      if (onError) onError(error);
+      else $("error").textContent = "读取拖放文件失败：" + error.message;
+    });
+  });
+}
+function fileDropZone({title, hint, accept, browse, onFile, onError}) {
+  const zone = document.createElement("div");
+  zone.className = "file-drop-zone";
+  zone.tabIndex = 0;
+  zone.setAttribute("role", "button");
+  zone.setAttribute("aria-label", title);
+  const strong = document.createElement("strong");
+  strong.textContent = title;
+  const hintNode = document.createElement("span");
+  hintNode.textContent = hint;
+  const feedback = document.createElement("p");
+  feedback.className = "drop-feedback";
+  const fail = (error) => {
+    feedback.textContent = error.message;
+    feedback.classList.add("drop-error");
+    if (onError) onError(error);
+  };
+  zone.onclick = () => browse?.();
+  zone.onkeydown = (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      browse?.();
+    }
+  };
+  acceptDroppedFile(zone, accept, async (file) => {
+    feedback.classList.remove("drop-error");
+    feedback.textContent = "正在读取：" + file.name;
+    try {
+      const result = await onFile(file);
+      if (result !== false) feedback.textContent = "已选择：" + file.name;
+    } catch (error) {
+      fail(error);
+      throw error;
+    }
+  }, fail);
+  zone.append(strong, hintNode, feedback);
+  return zone;
+}
+window.addEventListener("dragover", (event) => event.preventDefault());
+window.addEventListener("drop", (event) => {
+  if (event.dataTransfer?.files?.length) event.preventDefault();
+});
+const teacher = new URLSearchParams(location.search).get("role") !== "student";
 $("role").textContent = teacher ? "教师端" : "学生端";
 document.title = teacher ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端";
 
@@ -393,10 +464,20 @@ async function saveLocal({ saveAs = false } = {}) {
     return false;
   }
 }
-async function openLocalFile() {
+async function droppedSource(file) {
+  const extension = (file.name.split(".").pop() || "").toLowerCase();
+  if (!["html", "htm", "css"].includes(extension)) throw Error("仅支持 HTML 或 CSS 文件");
+  const filePath = classroom.filePath?.(file) || "";
+  if (filePath) return classroom.openLocalSource(filePath);
+  const content = await file.text();
+  return extension === "css"
+    ? { kind: "css", name: file.name, path: "", content }
+    : { kind: "html", name: file.name, path: "", content, css: "", cssFilename: "" };
+}
+async function openLocalFile(file = null) {
   if (!(await confirmLocalDiscard())) return;
   try {
-    const opened = await classroom.openLocalSource();
+    const opened = file ? await droppedSource(file) : await classroom.openLocalSource();
     if (!opened) return;
     if (opened.kind === "css") {
       // A standalone stylesheet: keep the HTML, replace the CSS, require a new
@@ -418,9 +499,37 @@ async function openLocalFile() {
     preview();
     syncLocalDirty();
     $("error").textContent = "已打开本地文件：" + opened.path;
+    return true;
   } catch (error) {
     $("error").textContent = "打开本地文件失败：" + error.message;
+    return false;
   }
+}
+function createFileEntryDialog({title, hint, accept, onFile, browse}) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "file-entry-dialog";
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const zone = fileDropZone({
+    title: "点击选择文件或将文件拖到这里",
+    hint,
+    accept,
+    browse,
+    onFile: async (file) => {
+      const ok = await onFile(file);
+      if (ok) dialog.close();
+      return ok;
+    },
+  });
+  const browseButton = document.createElement("button");
+  browseButton.textContent = "浏览本地文件";
+  browseButton.onclick = async () => { if (await browse()) dialog.close(); };
+  const close = document.createElement("button");
+  close.textContent = "关闭";
+  close.onclick = () => dialog.close();
+  dialog.append(heading, zone, browseButton, close);
+  document.body.append(dialog);
+  return dialog;
 }
 async function confirmLocalDiscard() {
   if (!localDocument.isDirty(localSnapshot())) return true;
@@ -458,9 +567,33 @@ async function act(op, a) {
       )?.[1] || "操作失败：" + err.message;
   }
 }
+const CONTROL_GROUPS = new Map([
+  ["创建课堂", "classroom"],
+  ["保存名单", "classroom"],
+  ["打开学生端", "classroom"],
+  ["生成学号范围（追加）", "classroom"],
+  ["新建普通练习", "exercise"],
+  ["保存到题库", "exercise"],
+  ["空白模板", "exercise"],
+  ["完整 HTML 模板", "exercise"],
+  ["发布练习", "exercise"],
+  ["提前结束练习", "exercise"],
+  ["载入选中练习", "exercise"],
+  ["删除选中练习", "exercise"],
+  ["发起签到", "attendance"],
+  ["课堂抽查", "attendance"],
+  ["发送课堂图片", "attendance"],
+  ["签到与作答明细", "attendance"],
+  ["查看学生名单与状态", "attendance"],
+  ["结束签到", "attendance"],
+  ["结束课堂", "other"],
+  ["导出课堂加入信息", "other"],
+  ["浏览课堂历史", "other"],
+]);
 function button(parent, label, fn) {
   const b = document.createElement("button");
   b.textContent = label;
+  b.dataset.group = CONTROL_GROUPS.get(label) || "";
   b.onclick = fn;
   parent.append(b);
   return b;
@@ -505,30 +638,57 @@ async function showAboutDialog() {
   aboutDialog.focus();
 }
 async function showStudentMaintenanceDialog() {
-  let status = { provisioned: false };
+  let status = { provisioned: false, localActive: false };
   try { if (classroom.studentMaintenanceStatus) status = await classroom.studentMaintenanceStatus(); } catch {}
   const dialog = document.createElement("dialog");
-  const title = document.createElement("h2"); title.textContent = "本地维护";
+  const title = document.createElement("h2"); title.textContent = "本机维护";
   const body = document.createElement("p");
-  body.textContent = status.provisioned
-    ? "本机维护凭据已配置。请输入本机所有者设置的凭据；仅允许本地主机所有者授权范围。"
-    : "本机维护未配置，普通学生入口不可用。";
+  const result = document.createElement("p");
+  const password = document.createElement("input"); password.type = "password"; password.placeholder = "本机维护凭据"; password.autocomplete = "off";
+  const authenticate = document.createElement("button"); authenticate.textContent = "启用本机维护";
+  const revoke = document.createElement("button"); revoke.textContent = "退出本机维护";
+  const exportLog = document.createElement("button"); exportLog.textContent = "导出本机诊断日志";
   const close = document.createElement("button"); close.textContent = "关闭"; close.onclick = () => dialog.close();
-  dialog.append(title, body);
-  if (status.provisioned) {
-    const password = document.createElement("input"); password.type = "password"; password.placeholder = "本机维护凭据"; password.autocomplete = "off";
-    const submit = document.createElement("button"); submit.textContent = "验证";
-    submit.onclick = async () => {
-      try {
-        await classroom.authenticateStudentMaintenance(password.value);
-        password.value = "";
-        body.textContent = "本机维护已认证。当前候选不提供未授权记录修改或远程权限。";
-        submit.disabled = true;
-      } catch (error) { body.textContent = error.message; password.value = ""; }
-    };
-    dialog.append(password, submit);
+  function render() {
+    body.textContent = !status.provisioned
+      ? "本机维护未配置，普通学生入口不可用。"
+      : status.localActive
+        ? "本机维护已启用，仅供本机所有者使用；不会修改其他主机的课堂记录。"
+        : "本机维护凭据已配置。启用后可在本机执行受限诊断操作。";
+    authenticate.disabled = !status.provisioned || status.localActive;
+    revoke.disabled = !status.provisioned || !status.localActive;
+    exportLog.disabled = !status.provisioned || !status.localActive;
   }
-  dialog.append(close); document.body.append(dialog);
+  async function refresh() {
+    try { status = await classroom.studentMaintenanceStatus(); }
+    catch (error) { result.textContent = error.message; }
+    render();
+  }
+  authenticate.onclick = async () => {
+    try {
+      await classroom.authenticateStudentMaintenance(password.value);
+      password.value = "";
+      result.textContent = "本机维护已启用，直到您退出或课堂结束。";
+      await refresh();
+    } catch (error) { result.textContent = error.message; password.value = ""; }
+  };
+  revoke.onclick = async () => {
+    try {
+      await classroom.revokeStudentMaintenance(password.value);
+      password.value = "";
+      result.textContent = "本机维护已退出。";
+      await refresh();
+    } catch (error) { result.textContent = error.message; password.value = ""; }
+  };
+  exportLog.onclick = async () => {
+    try {
+      const exported = await classroom.exportStudentMaintenanceDiagnostics();
+      result.textContent = exported?.ok ? "诊断日志已导出：" + exported.path : "已取消导出。";
+    } catch (error) { result.textContent = error.message; }
+  };
+  render();
+  dialog.append(title, body, password, authenticate, revoke, exportLog, result, close);
+  document.body.append(dialog);
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   dialog.showModal();
 }
@@ -1161,21 +1321,36 @@ if (teacher) {
       const actions = document.createElement("div");
       actions.className = "dialog-actions";
       actions.append(joinNow, recover, close);
-      joinInfoFile.onchange = async () => {
-        if (!joinInfoFile.files[0]) return;
+      const importJoinFile = async (file) => {
+        if (!file) return;
+        if (!/\.(json|txt)$/i.test(file.name) || file.size > 64 * 1024)
+          throw Error("课堂加入信息必须是 64KB 以内的 JSON/TXT 文件");
         try {
-          await classroom.importJoin(await joinInfoFile.files[0].text());
+          await classroom.importJoin(await file.text());
           joinStatus.textContent = "已导入课堂加入信息。请核对学号与姓名后加入。";
           await update();
-        } catch (error) {
-          joinStatus.textContent =
-            Object.entries(errorMessages).find(([key]) =>
-              error.message.includes(key),
-            )?.[1] || "课堂加入信息无效：" + error.message;
         } finally {
           joinInfoFile.value = "";
         }
       };
+      joinInfoFile.onchange = async () => {
+        if (!joinInfoFile.files[0]) return;
+        try { await importJoinFile(joinInfoFile.files[0]); }
+        catch (error) {
+          joinStatus.textContent =
+            Object.entries(errorMessages).find(([key]) =>
+              error.message.includes(key),
+            )?.[1] || "课堂加入信息无效：" + error.message;
+        }
+      };
+      const joinDrop = fileDropZone({
+        title: "点击选择文件或将文件拖到这里",
+        hint: "支持教师提供的课堂加入信息 .json/.txt，最大 64KB",
+        accept: (file) => /\.(json|txt)$/i.test(file.name) && file.size <= 64 * 1024,
+        browse: () => joinInfoFile.click(),
+        onFile: importJoinFile,
+        onError: (error) => { joinStatus.textContent = error.message; },
+      });
       joinNow.onclick = async () => {
         const candidate = studentId.value.trim();
         if (!candidate) {
@@ -1232,6 +1407,7 @@ if (teacher) {
       };
       studentJoinDialog.append(
         intro,
+        joinDrop,
         idLabel,
         studentId,
         nameLabel,
@@ -1450,12 +1626,34 @@ if (teacher) {
   const localImage = document.createElement("button");
   localImage.id = "localImage";
   localImage.textContent = "打开本地图片";
-  localImage.onclick = async () => {
+  const openLocalImage = async (file = null) => {
     try {
-      const picked = await classroom.readLocalImage();
+      let picked = null;
+      if (file) {
+        const filePath = classroom.filePath?.(file) || "";
+        if (filePath) picked = await classroom.readLocalImage(filePath);
+        else {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error || Error("读取图片失败"));
+            reader.readAsDataURL(file);
+          });
+          picked = { name: file.name || "本地图片", dataUrl };
+        }
+      } else picked = await classroom.readLocalImage();
       if (picked) openImageViewer(picked.dataUrl, picked.name);
-    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; }
+      return Boolean(picked);
+    } catch (err) { $("error").textContent = "无法读取图片：" + err.message; return false; }
   };
+  const imageEntry = createFileEntryDialog({
+    title: "打开本地图片",
+    hint: "支持 PNG/JPEG/WebP/BMP/GIF，最大 40MB",
+    accept: (file) => /^image\//.test(file.type) || /\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name),
+    onFile: openLocalImage,
+    browse: () => openLocalImage(),
+  });
+  localImage.onclick = () => imageEntry.showModal();
   const pendingArchive = document.createElement("button");
   pendingArchive.id = "pendingArchive";
   pendingArchive.textContent = "未确认内容";
@@ -1516,7 +1714,17 @@ if (teacher) {
   const localOpen = document.createElement("button");
   localOpen.id = "localOpen";
   localOpen.textContent = "打开本地文件";
-  localOpen.onclick = openLocalFile;
+  const sourceEntry = createFileEntryDialog({
+    title: "打开本地文件",
+    hint: "支持完整 HTML/CSS 文件，最大 5MB；原文件路径用于保存",
+    accept: (file) => /\.(html?|css)$/i.test(file.name),
+    onFile: openLocalFile,
+    browse: () => openLocalFile(),
+  });
+  localOpen.onclick = () => sourceEntry.showModal();
+  const sourceDrop = (file) => /\.(html?|css)$/i.test(file.name),
+    handleSourceDrop = (file) => openLocalFile(file);
+  acceptDroppedFile($("answer"), sourceDrop, handleSourceDrop);
   const localSave = document.createElement("button");
   localSave.id = "localSave";
   localSave.textContent = "保存到本地";
@@ -2045,20 +2253,18 @@ async function update() {
     $("gallery").replaceChildren();
     $("gallery").dataset.key = "";
   }
-  if (
-    teacher &&
-    e &&
-    $("gallery").dataset.key !==
-      JSON.stringify([e, c.roster, c.students, c.unmatched])
-  ) {
-    $("gallery").dataset.key = JSON.stringify([
+  if (teacher && e) {
+    const galleryKey = JSON.stringify([
       e,
       c.roster,
       c.students,
       c.unmatched,
       c.thumbnailRevision || 0,
     ]);
-    gallery();
+    if ($("gallery").dataset.key !== galleryKey) {
+      $("gallery").dataset.key = galleryKey;
+      gallery();
+    }
   }
 }
 function studentKeys(classroom) {
@@ -2111,12 +2317,26 @@ function applySubmissionSnapshot(d, policy) {
   // above rendered with the previous selection.
   preview();
 }
+function showReviewSurface() {
+  if (!previewExpanded) {
+    previewExpanded = true;
+    togglePreview.checked = true;
+    document.body.classList.remove("preview-collapsed");
+    replacePreviewFrame();
+  }
+  preview(true);
+  h.refresh();
+  s.refresh();
+  requestAnimationFrame(() => $("answer").scrollIntoView({ block: "start" }));
+}
 function reviewSubmission(classroom, exercise, sid, d, title) {
   correctionSource = undefined;
   reviewRef = { classroom: classroom.id, exercise: exercise.id, student: sid };
   applySubmissionSnapshot(d, exercise.cssPolicy || "choice");
   $("exerciseTitle").textContent =
     title || "批阅 " + studentLabel(classroom, sid);
+  $("error").textContent = "已载入该提交的源码与网页预览，可直接核对或修改。";
+  showReviewSurface();
   refreshReviewDiagnostics();
 }
 function copySubmission(classroom, exercise, sid, d) {
@@ -2137,6 +2357,7 @@ function copySubmission(classroom, exercise, sid, d) {
   $("title").value = "纠错练习";
   $("error").textContent =
     "已创建独立代码副本。请修改要求，在当前练习结束后发布。";
+  showReviewSurface();
   refreshReviewDiagnostics();
 }
 let galleryObserver = null;
@@ -2426,6 +2647,50 @@ if (teacher) {
   importDialog.append(section);
 }
 
+function groupTeacherControls() {
+  const definitions = [
+    ["classroom", "课堂与名单", "名称、时长、名单、创建与打开学生端"],
+    ["exercise", "练习与模板", "题库、起始代码、CSS 要求、发布与结束"],
+    ["attendance", "签到、抽查与图片", "签到、课堂抽查、图片和成员状态"],
+    ["other", "课堂历史与其他", "课堂历史、加入信息与结束课堂"],
+  ];
+  const groups = {};
+  for (const [key, label, hint] of definitions) {
+    const details = document.createElement("details");
+    details.className = "control-group";
+    details.dataset.group = key;
+    details.open = true;
+    const summary = document.createElement("summary");
+    const strong = document.createElement("strong");
+    strong.textContent = label;
+    const note = document.createElement("span");
+    note.className = "group-hint";
+    note.textContent = hint;
+    summary.append(strong, note);
+    details.append(summary);
+    groups[key] = details;
+    $("controls").append(details);
+  }
+  const groupFor = (node) => {
+    if (node.dataset?.group) return node.dataset.group;
+    const id = node.id || "";
+    if (["title", "minutes", "roster", "file", "first", "last"].includes(id)) return "classroom";
+    const text = (node.textContent || "").trim();
+    if (/练习时长|起始学号|结束学号/.test(text)) return "classroom";
+    if (/题库练习|学生起始代码|CSS 写法要求/.test(text)) return "exercise";
+    return CONTROL_GROUPS.get(text) || "other";
+  };
+  const move = (node) => groups[groupFor(node)].append(node);
+  for (const child of [...$("controls").children]) {
+    if (child.classList.contains("control-group")) continue;
+    if (child.id === "records") { groups.other.append(child); continue; }
+    if (child.tagName === "SECTION" && !child.id) {
+      for (const grandchild of [...child.children]) move(grandchild);
+      child.remove();
+    } else move(child);
+  }
+}
+
 function rememberResume(result) {
   if (result.resumeCredential && result.identity) {
     const record = {
@@ -2455,3 +2720,4 @@ if (teacher) {
           .catch(() => {});
     });
 }
+if (teacher) groupTeacherControls();

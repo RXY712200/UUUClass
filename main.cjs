@@ -1,7 +1,8 @@
 const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
-const { createMaintenance, loadProvisioning, verifyPassword } = require("./maintenance.cjs");
+const { createMaintenance } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
+const { registerStudentMaintenanceIpc } = require("./student-maintenance-ipc.cjs");
 const { loadStore, storePath, startupRouting } = require("./server-profiles.cjs");
 const { registerServerProfileIpc } = require("./server-profile-ipc.cjs");
 const { createUpdateHooks } = require("./update-hooks.cjs");
@@ -189,17 +190,44 @@ function registerLocalSourceIpc() {
         unresolved: { expired: 0, rejected: 0, quarantined: 0 },
       };
     });
-  ipcMain.handle("local-open", async (event) => {
+  function droppedPath(value, extensions, maxBytes) {
+    if (typeof value !== "string" || !value || value.length > 4096) throw Error("无效的拖放文件");
+    const target = path.resolve(value);
+    if (!extensions.includes(path.extname(target).toLowerCase())) throw Error("不支持的文件类型");
+    const stat = fs.statSync(target);
+    if (!stat.isFile() || stat.size > maxBytes) throw Error("文件过大或不是普通文件");
+    return target;
+  }
+  ipcMain.handle("local-open", async (event, dropped) => {
     studentWindow(event);
-    const result = await dialog.showOpenDialog({
-      title: "打开本地源代码",
-      properties: ["openFile"],
-      filters: [
-        { name: "网页或样式", extensions: ["html", "htm", "css"] },
-      ],
-    });
-    if (result.canceled || !result.filePaths?.length) return null;
-    return readSourceFile(result.filePaths[0]);
+    let filePath = null;
+    if (dropped !== undefined) filePath = droppedPath(dropped, [".html", ".htm", ".css"], 5 * 1024 * 1024);
+    else {
+      const result = await dialog.showOpenDialog({
+        title: "打开本地源代码",
+        properties: ["openFile"],
+        filters: [
+          { name: "网页或样式", extensions: ["html", "htm", "css"] },
+        ],
+      });
+      if (result.canceled || !result.filePaths?.length) return null;
+      filePath = result.filePaths[0];
+    }
+    return readSourceFile(filePath);
+  });
+  ipcMain.handle("read-local-image", async (event, dropped) => {
+    studentWindow(event);
+    let file;
+    if (dropped !== undefined) file = droppedPath(dropped, [".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"], 40 * 1024 * 1024);
+    else {
+      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
+      if (picked.canceled || !picked.filePaths[0]) return null;
+      file = picked.filePaths[0];
+    }
+    if (fs.statSync(file).size > 40 * 1024 * 1024) throw Error("Local image too large");
+    const image = nativeImage.createFromPath(file);
+    if (image.isEmpty()) throw Error("Unsupported or corrupted image");
+    return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
   });
   ipcMain.handle("local-save", async (event, value) => {
     studentWindow(event);
@@ -554,7 +582,7 @@ app.whenReady().then(async () => {
     } catch {}
   });
   maintenance = createMaintenance({ userData: app.getPath("userData") });
-  app.on("before-quit", () => diagnostics.log("info", "app", "exit", { phase: "quit" }));
+  app.on("before-quit", () => { maintenance?.clear(); diagnostics.log("info", "app", "exit", { phase: "quit" }); });
     ipcMain.handle("retrieve-material", async (event, material) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
         throw Error("Student only");
@@ -582,18 +610,7 @@ app.whenReady().then(async () => {
       diagnostics.log("info", "student", "material", { operation: "retrieve", ok: true });
       return { ok: true, path: saved.path, dataUrl: "data:image/png;base64," + png.toString("base64") };
     });
-    ipcMain.handle("read-local-image", async (event) => {
-      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
-        throw Error("Student only");
-      const picked = await dialog.showOpenDialog({ properties: ["openFile"], filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }] });
-      if (picked.canceled || !picked.filePaths[0]) return null;
-      const file = picked.filePaths[0];
-      const size = fs.statSync(file).size;
-      if (size > 40 * 1024 * 1024) throw Error("Local image too large");
-      const image = nativeImage.createFromPath(file);
-      if (image.isEmpty()) throw Error("Unsupported or corrupted image");
-      return { name: path.basename(file), dataUrl: "data:image/png;base64," + image.toPNG().toString("base64") };
-    });
+
   ipcMain.handle("app-version", (event) => {
     if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
     return app.getVersion();
@@ -683,28 +700,12 @@ app.whenReady().then(async () => {
         throw error;
       }
     });
-    const studentMaintenanceAttempts = [];
-    ipcMain.handle("student-maintenance-status", (event) => {
-      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
-        throw Error("Student only");
-      return maintenance.status();
-    });
-    ipcMain.handle("student-maintenance-authenticate", (event, password) => {
-      if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
-        throw Error("Student only");
-      const config = loadProvisioning(app.getPath("userData"));
-      if (!config) throw Error("Maintenance is not provisioned by the host owner");
-      const now = Date.now();
-      while (studentMaintenanceAttempts.length && now - studentMaintenanceAttempts[0] > 60_000) studentMaintenanceAttempts.shift();
-      if (studentMaintenanceAttempts.length >= 5) throw Error("Too many maintenance attempts");
-      studentMaintenanceAttempts.push(now);
-      if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
-      studentMaintenanceAttempts.length = 0;
-      return { ok: true, scope: "local-host-owner", classroomId: null };
-    });
+    registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog });
     ipcMain.handle("join-status", (event) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
-      return studentProxy.status();
+      const status = studentProxy.status();
+      if (["revoked", "unconfigured"].includes(status.phase)) maintenance.clearLocal();
+      return status;
     });
     ipcMain.handle("import-join", async (event, value) => {
       if (event.senderFrame !== event.sender.mainFrame) throw Error("Frame access denied");
@@ -756,6 +757,7 @@ app.whenReady().then(async () => {
   }
   service = new Classroom(path.join(app.getPath("userData"), "classroom.json"));
   maintenance.bindClassroom(service);
+  registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom: service });
   gateway = new (require("./gateway.cjs").Gateway)(service);
   serverProfileStoreFile = storePath(app.getPath("userData"));
   const profileStore = loadStore(serverProfileStoreFile);

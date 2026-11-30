@@ -1,0 +1,38 @@
+"use strict";
+// Local-owner maintenance for the student host. This never changes another
+// host's classroom records; it only authenticates the provisioned local owner,
+// supports explicit revoke, and exports the local diagnostic log.
+function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom = null }) {
+  const student = (event) => {
+    if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
+      throw Error("Student only");
+  };
+  ipcMain.handle("student-maintenance-status", (event) => {
+    student(event);
+    return maintenance.status();
+  });
+  ipcMain.handle("student-maintenance-authenticate", (event, password) => {
+    student(event);
+    const status = maintenance.activateLocal(password, classroom?.current?.()?.id || "");
+    diagnostics?.log("info", "maintenance", "local-activate", { ok: true });
+    return { ok: true, scope: "local-host-owner", classroomId: null, ...status };
+  });
+  ipcMain.handle("student-maintenance-revoke", (event, password) => {
+    student(event);
+    const status = maintenance.deactivateLocal(password);
+    diagnostics?.log("info", "maintenance", "local-revoke", { ok: true });
+    return { ok: true, ...status };
+  });
+  ipcMain.handle("student-maintenance-export-diagnostics", async (event) => {
+    student(event);
+    maintenance.requireLocalActive();
+    const result = await dialog.showSaveDialog({
+      title: "导出本机诊断日志",
+      defaultPath: "uuuclass-student-diagnostics.log",
+    });
+    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
+    diagnostics.exportTo(result.filePath);
+    return { ok: true, path: result.filePath };
+  });
+}
+module.exports = { registerStudentMaintenanceIpc };

@@ -1,113 +1,121 @@
-# Operator deployment and operations readiness
+# 操作员准备与普通客户端状态
 
-Status: practical readiness documentation for the frozen server donor
-(PR30 `79eae89…`) and existing desktop/business integration. No deployment,
-provider call, installer or real classroom was performed. Values in `<...>` are
-owner inputs; no credentials or real hostnames belong in this repository.
+Status: 文档准备与私有候选说明，不是公开发布批准，也不是已经完成的服务端
+部署。未授权的主机、供应商、签名、上传或真实课堂操作不在本文件范围内。
+任何 `<...>` 均为待所有者/操作员确认的值；不要在本仓库、聊天或日志中填写
+真实 AppKey、token、私钥或课堂记录。
 
-## 1. Desktop roles (supported local use)
+## 1. 普通客户端：角色、数据与路径
 
-Windows, Node.js 24, from the candidate checkout:
+| 项目 | 教师端 | 学生端 |
+|---|---|---|
+| 已安装用户数据 | `%APPDATA%\uuuclass-teacher` | `%APPDATA%\uuuclass-student` |
+| 源码运行用户数据 | `%APPDATA%\uuuclass`（Electron 应用默认） | 同左；显式 `--role=student` 或 `UUUCLASS_ROLE=student` |
+| 角色启动 | `npm run teacher` / 安装版教师快捷方式 | `npm run student` / 安装版学生快捷方式 |
+| 连接文件 | 教师 **服务器配置** `.uuuconfig`（含受保护本机授权字段） | 教师导出的课堂 **加入信息** `.json` |
+
+源码自动化验收使用隔离目录：
 
 ```powershell
-npm ci
-npm run teacher          # local teacher
-npm run student          # explicit remote student role
-node desktop-smoke.cjs   # existing automated desktop check
+$env:UUUCLASS_TEST_USER_DATA = 'C:\temp\uuuclass-test-data'
+npm run teacher
 ```
 
-Teacher data: `%APPDATA%\uuuclass-teacher`; student data:
-`%APPDATA%\uuuclass-student`. Real remote students use the teacher-exported join
-bundle; the join file is classroom information, not server/operator
-configuration. The current teacher/student GUI behavior and thumbnails are D1
-scope; see the current D1 report and `docs/C2-JOIN.md`.
+安装版由 D3 打包入口固定角色和数据目录；不要用命令行 `--role` 绕过安装包
+角色，也不要把测试目录指向真实教师/学生数据。
 
-## 2. Business relay (classroom transport)
+普通操作流程见根目录 [README.md](../README.md)。
 
-The supported production direction is teacher loopback HTTPS + outbound `frpc` +
-reachable `frps`; students pin the teacher certificate from the join bundle.
-The only proven frp path is the existing loopback test
-(`deployment/business-relay/README.md`, `frp-relay.e2e.mjs`); a public VPS run is
-not verified.
+## 2. 两类连接文件不能混用
 
-Teacher environment (actual source names in `main.cjs`):
+1. **教师服务器配置**（教师端“设置 → 服务器配置…”）
+   - 包含正式服务器公开入口、端口/路由、信任引用、AppId 标识和受保护
+     本机路径引用，也可能包含 `hostCapability`、`liveIngress` 等教师本机
+     敏感授权字段；这些字段只由教师端 main 持有，不得发给学生。
+   - 不包含 AppKey/token/私钥/供应商凭据；不是学生加入文件。
+   - 导入/选择前结束当前课堂；生效可能需要重启或在下个课堂。实际状态以
+     服务器配置检查返回值为准，不从“字段已填写”推断已就绪。
+2. **学生课堂加入信息**（教师导出，学生“加入课堂”导入）
+   - 包含当前课堂入口、教师证书和限时加入凭据；只对该课堂有效。
+   - 学生可在对话框中点击选择或拖入虚线区域；文件过期/身份不匹配会明确
+     拒绝。
+   - 学生不能用加入文件获得教师服务器配置或跨课堂权限。
+
+正式 RTC/屏幕播放还依赖 D2 服务端、供应商 SDK/额度/权利和网络；仅有配置
+文件不等于真实播放成功。
+
+## 3. 本地课堂与正式媒体
+
+- 本地教师/学生窗口、名单、签到/抽查、练习编辑/预览、本地保存、提交/
+  批阅/纠错、图片、窗口策略、统计/历史和诊断属于客户端普通功能。
+- 正式屏幕广播/真实 RTC 需要已确认的服务器配置、完整的服务端媒体运行时
+  和当前授权；这是首个完整正式产品的必需门禁，不是可选配件。任何缺失都
+  应显示明确错误；不得把本地编码/合成 fixture 当成真实 RTC。
+- 15 个 AppId/AppKey、单账号 AK/SK 和 AppKey 引用由所有者报告已填写，但
+  内容、唯一性、IAM 权限、账户余额、允许额度、供应商权利和真实宿主仍应按
+  D2 的检查结果确认；本文件不复制任何真实值。
+
+服务端实际准备、文件位置和保护字段：
+
+- [deployment/server/README.md](../deployment/server/README.md)
+- [config/README.md](../config/README.md)
+- [modules/server-media/docs/OWNER_PROVISIONING.md](../modules/server-media/docs/OWNER_PROVISIONING.md)
+- [modules/server-media/docs/RIGHTS.md](../modules/server-media/docs/RIGHTS.md)
+
+D2 的部署文档和配置模板是服务端字段的唯一操作说明；本文只描述客户端如何
+使用它们，不重复或替代 D2 的部署步骤。
+
+## 4. 业务中继与网络
+
+正式课堂的既定方向是教师本机 HTTPS + 出站 `frpc` + 可达 `frps`，学生通过
+加入文件中的证书和入口连接。中继配置、TLS、防火墙和实际 VPS 仍属于操作员
+工作；loopback 测试不能证明公网 DNS、防火墙或真实学生网络。
+
+没有正式中继/媒体时，教师仍可在本机进行课堂演示和本地练习；但这只用于
+本地教学/验收，不能替代首个完整正式产品所需的服务器媒体门禁。应明确区分
+“本地演示”与“跨设备正式课堂”。
+
+## 5. 诊断、备份与恢复
+
+桌面数据目录（以实际角色为准）：
 
 ```text
-UUUCLASS_ROLE=teacher
-UUUCLASS_TRANSPORT_PORT=<port>
-UUUCLASS_TRANSPORT_HOST=127.0.0.1
-UUUCLASS_TLS_CERT=<teacher cert path>
-UUUCLASS_TLS_KEY=<teacher key path>
-UUUCLASS_PUBLIC_ENDPOINT=https://<teacher/relay host>:<port>
-UUUCLASS_ROUTE=<route name>
-UUUCLASS_RELAY_CONFIG=<frpc.toml path>
-UUUCLASS_FRPC=<frpc executable path>
+<UserData>/
+  classroom.json                课堂/名单/历史/提交
+  server-profiles.json          教师专属服务器配置（含受保护本机引用）
+  statistics-prompted.json      统计提示决策
+  materials/                    课堂图片缓存
+  logs/diagnostics.log          桌面诊断日志
+  update-state.json             更新尝试状态（安装版）
+  packaged-role.json            安装版角色/版本/数据目录标记
 ```
 
-The TLS certificate must be valid for the endpoint host; the relay config's
-`remotePort` must equal the endpoint port and `localPort` the teacher transport
-port. Start `frps` with the relay config, allow only the required route port,
-then start the teacher application. Stop: end the classroom, quit the teacher,
-stop `frps`, remove any temporary firewall rule. Do not expose a plaintext
-listener or use a shared public relay without owner authorization.
+更新尝试日志在系统临时目录：`%TEMP%\uuuclass-update.log`。
 
-## 3. Formal media server (Linux, all 15 AppIds)
+- 诊断菜单可打开日志目录或导出；导出前确认不含凭据、加入 token 或课堂
+  隐私。日志不会主动记录密码/AppKey。
+- 备份教师/学生用户数据、教师 TLS/中继配置和 D2 保护的服务端文件；这些
+  备份只能保存在所有者控制的加密/ACL 位置，不提交仓库。
+- 恢复时先停止对应应用/服务，保留已确认的提交历史，不回写旧副本覆盖新
+  数据。服务端恢复必须遵循 D2 的停止/备份说明。
+- 删除/重装安装包会保留用户数据；不要手工删除 `classroom.json` 试图“修复”
+  课堂，只有确认已备份且业务允许时才由所有者处理。
 
-The server-side runtime is the frozen PR30 donor. It requires the complete
-protected 15-slot operator file and provider configuration described in
-`modules/server-media/docs/OWNER_PROVISIONING.md`; the teacher `.uuuconfig`
-contains only public endpoint/route/AppId identifiers, never AppKeys/tokens.
+## 6. 当前状态表
 
-Build/check the SDK-free native fixture on the authorized Linux host:
-
-```bash
-bash modules/server-media/scripts/build-s5-offline.sh
-```
-
-Controller start (formal mode requires explicit approvals, all 15 provisioned
-slots, credential map and provider references; sample fields only):
-
-```bash
-node integration/media/server-cli.mjs <protected-host-config.json>
-```
-
-The host config is owner-only (`0600`) and contains `mode:"formal"`,
-`operatorFile`, `provider`, `secrets`, `approvals`, `runtimeDir`, `capMs`,
-`leaseMs`, `controllerConfig`, `caFile`, plus the authenticated host
-`endpoint`/`hostCapability`. The controller validates the operator/provider
-schemas, materializes the S5 config/credential map, and fails closed if any slot
-or approval is missing. Stop with SIGTERM (the agent fences and stops workers);
-do not kill the native supervisor independently. The six-second liveness lease
-is not a classroom duration; normal grant expiry is bounded by the approved
-broadcast/scheduler deadline.
-
-Do not claim actual RTC: the pinned vendor SDK is external, redistribution is
-unresolved (`modules/server-media/docs/RIGHTS.md`), and the SDK-free native
-chain does not join a room.
-
-## 4. Diagnostics and backup
-
-- Desktop diagnostics: `<userData>\logs\diagnostics.log`; update logs in
-  `%TEMP%\uuuclass-update.log` / installer helper log. Collect only sanitized
-  logs; never copy provider tokens or credential files into tickets.
-- Relay: `frps`/`frpc` stdout/stderr and the controller trace/ledger; stop the
-  service before copying the SQLite ledger and its WAL files.
-- Back up teacher/student user data (`classroom.json`, `server-profiles.json`,
-  materials/logs) and the protected server operator/provider/credential files
-  and TLS keys with owner ACLs. Backups are owner-only; do not commit them.
-- Restore only into a stopped service of the same role; preserve immutable
-  submission history and never overwrite it with an older copy.
-
-## 5. Verified vs unverified
-
-| Area | Verified | Unverified |
+| 范围 | 已具备/已验证的文档依据 | 仍需确认 |
 |---|---|---|
-| Desktop local teacher/student | existing product tests/build | final D1 GUI and thumbnail integration |
-| Business relay | loopback frp test, TLS/join/admission | public VPS/DNS, firewall, real students |
-| Server formal pool | 15-slot Scheduler/SQLite synthetic demand/reservation/grant/renewal/stop; SDK-free native build/no-room | native RTC publisher/receiver, provider tokens, memory/network throughput |
-| Updates/installers | frozen PR26 source/contract | actual build, install, AtomGit publication |
-| Rights | notices/artifacts inventory | vendor SDK redistribution, project license |
+| 源码教师/学生启动 | 现有 GUI/桌面验收证据、根 README | 最终统一候选的冒烟启动 |
+| 本地课堂/名单/考勤/练习 | 现有 D1 客户端验收证据 | 最终组合候选的回归 |
+| 教师服务器配置/学生加入文件 | 现有客户端与 C2 契约 | 真实服务端/中继/证书联调 |
+| 业务中继 | loopback frp 测试 | 公网 VPS/DNS/防火墙/真实学生 |
+| 正式媒体服务器 | 15 槽 synthetic Scheduler/SQLite 证据 | 真实 SDK/供应商权限/额度/RTC/可用宿主 |
+| Windows 安装/更新 | D3 源码、fixture、打包前置条件 | 最终构建、签名、实际安装/升级/回滚边界 |
+| 权利/发布 | 现有 notices 与 D3/D2 权利边界 | 供应商 SDK 再分发、项目许可、签名和公开发布 |
 
-Owner inputs and exact field labels are in `OWNER_PROVISIONING.md`,
-`config/README.md`, `RUNTIME-MANIFEST.md` (PR26 donor) and the release checklist
-`docs/RELEASE-READINESS.md`.
+## 7. 未完成的最终同步
+
+最终集成负责人必须在本文件/根 README/发布文档中同步最终版本号、实际
+角色安装包、真实宿主/证书/中继、15 槽实际检查结果、供应商权利结论、
+D3 最终运行时载荷、实际安装/更新/物理 3–5 台验收和 QUIVELD 指针。当前
+文档不虚构这些值，也不据此宣称 Round4、公开发布或正式验收完成。
