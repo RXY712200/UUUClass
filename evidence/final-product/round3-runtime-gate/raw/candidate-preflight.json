@@ -1,0 +1,47 @@
+﻿{
+  "schema": "uuuclass.windows-runtime-preflight/2",
+  "mode": "candidate",
+  "final": false,
+  "approval": null,
+  "source": {
+    "root": "C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-local-screen-media\\modules\\local-screen-media\\.local\\media-runtime-candidate",
+    "files": 23,
+    "bytes": 27139870
+  },
+  "stagedRuntime": {
+    "root": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-d3f\\packaging\\windows\\runtime\\media-runtime",
+    "present": false,
+    "media": {
+      "claim": "none",
+      "encodeDecode": false
+    },
+    "rtc": {
+      "claim": "none",
+      "present": false
+    }
+  },
+  "stagedApp": {
+    "root": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-d3f\\packaging\\windows\\app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "frp": null,
+  "media": {
+    "claim": "local-encode-decode",
+    "encodeDecode": true
+  },
+  "rtc": {
+    "claim": "none",
+    "present": false,
+    "receiver": null
+  },
+  "claim": "local-encode-decode",
+  "problems": [],
+  "warnings": [],
+  "ok": true
+}
+

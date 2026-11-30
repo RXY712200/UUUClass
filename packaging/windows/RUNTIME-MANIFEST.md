@@ -18,12 +18,30 @@ publication authorization.
 | Updater (`entry.cjs`, `update-*.cjs`, window/preload/assets) | frozen PR35 `1d3e8c0` | project-owned |
 | `notices/` | repository | copied by `stage-app.cjs` |
 | **Native media payload** `resources/media-runtime` (`ffmpeg/bin/*`, `native/surface.exe`, `notices/*`, `source/*`, `runtime-manifest.json`) | owned LGPL FFmpeg 9.0.2 build (`946fcce…`) + owned `native.cpp` presenter | FFmpeg LGPL + corresponding source + configure log shipped in the payload; `packaging/windows/runtime-notices/SOURCE-OFFER.md` |
-| `MEDIA-RUNTIME.txt` | packaging | states whether the payload was staged, and that RTC receive is not included |
+| `MEDIA-RUNTIME.txt` | packaging | states whether the payload was staged, the media claim and the RTC distribution mode |
 
 The media payload is optional per build: `stage-app.cjs` stages it only when
 `UUUCLASS_MEDIA_RUNTIME_SRC` points at a reviewed runtime tree, and always creates
 the `resources/media-runtime` directory (placeholder README otherwise) so the
 installed layout is stable.
+
+## RTC runtime (recorded modes only)
+
+`rtc-runtime` is a second payload profile: our SDK-linked `native/rtc-receiver.exe`
+plus the 12 Volcengine DLLs copied into `sdk/` from an operator-held SDK, with
+`runtime-rtc-manifest.json` (version, operator, agreement reference, per-file
+SHA-256/size, distribution mode) and `RTC-RUNTIME-NOTICE.txt`.
+
+- Public terms grant a non-sublicensable, scope-limited install/use licence and
+  the SDK archive ships no redistribution text → **a public installer must not
+  carry these files** without written approval (`runtime-notices/RIGHTS-RTC.md`).
+- Supported path: a recorded private operator deployment built once with
+  `packaging/windows/runtime-pack.cjs` (`operator-private` record) — no
+  per-student SDK setup and no teacher secret.
+- Built-in gate: x64 PE check of every binary, receiver imports must resolve from
+  `sdk/`, hash/size verification, mode/record consistency. A `candidate` build
+  that contains vendor assets is rejected; a public final build without a
+  `public-approved` record is rejected.
 
 ## Excluded from the installer
 
@@ -58,15 +76,19 @@ installed layout is stable.
 
 ## Media claim
 
-The strongest claim a build of this branch can make is
-**`local-encode-decode`** (owned codecs + presenter/capturer). RTC receive
-(`rtc-receiver.exe`) is never claimed. A build without the payload must not be
-advertised as media-ready; `runtime-preflight.cjs --final` refuses that.
+Claims are derived from the payload and the build mode, never asserted:
+
+- `local-encode-decode` — owned codecs + presenter/capturer only (candidate build).
+- `complete-rtc-operator` — private operator pack with a recorded entitlement.
+- `complete-rtc` — public build with a recorded public approval.
+- A `candidate` build is not complete RTC readiness, and a public final build
+  without the receiver/DLLs or without approval is rejected by the gate.
 
 ## Remaining external gates
 
-1. Vendor redistribution approval for the Volcengine SDK / `rtc-receiver.exe`
-   (owner + vendor terms) before any RTC-capable installer exists.
+1. Written vendor permission for public RTC runtime distribution (or the agreed
+   private-operator deployment for the owner's own machines); the prepared
+   inquiry is in `runtime-notices/RIGHTS-RTC.md` and has not been sent.
 2. Project-wide licence/EULA decision and codec patent review.
 3. Authenticode/code-signing decision and the production update trust key.
 4. Final teacher/student x64 build from the coordinator's unified fixed head,

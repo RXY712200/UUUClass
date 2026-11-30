@@ -1,11 +1,28 @@
 {
-  "schema": "uuuclass.windows-media-runtime-layout/1",
-  "description": "Installer payload contract for the Windows media runtime. Packaging owns the payload shape and rights gating; D2 owns the native source and the runtime adapter that reads it; D1/D2 wire the installed path.",
+  "schema": "uuuclass.windows-media-runtime-layout/2",
+  "description": "Installer payload contract for the Windows media runtime. Packaging owns the payload shape, the approval gate and the preflight; D2 owns the native source and the runtime adapter; D1/D2 wire the installed paths.",
   "installedRoot": "media-runtime",
   "resourcesRelative": "resources/media-runtime",
   "stagingDir": "packaging/windows/runtime/media-runtime",
   "sourceEnv": "UUUCLASS_MEDIA_RUNTIME_SRC",
+  "modeEnv": "UUUCLASS_BUILD_MODE",
   "finalEnv": "UUUCLASS_FINAL_BUILD",
+  "modes": {
+    "candidate": {
+      "default": true,
+      "description": "Development / candidate installer. Owned LGPL payload only; vendor RTC assets are rejected.",
+      "rtc": "excluded"
+    },
+    "public": {
+      "description": "Public distribution. Any Volcengine runtime requires the recorded public approval.",
+      "rtc": "requires-public-approval"
+    },
+    "operator": {
+      "description": "Private operator deployment pack for the customer's own machines under its own Volcengine agreement. Never a public installer; never uploaded.",
+      "rtc": "requires-operator-record",
+      "distribution": "private"
+    }
+  },
   "discovery": {
     "productModule": "modules/local-screen-media/src/runtime.mjs",
     "modeEnv": "UUUB_RUNTIME_MODE",
@@ -15,7 +32,9 @@
     "manifestProfile": "lgpl-mf",
     "requiredEncoders": ["h264_mf_software"],
     "serverAdapter": "integration/media/runtime-assets.mjs",
-    "serverAdapterInput": "discoverWindowsRuntime({ root: <install dir>/resources/media-runtime })"
+    "serverAdapterInput": "discoverWindowsRuntime({ root: <install dir>/resources/media-runtime })",
+    "rtcSdkDirEnv": "UUUB_RTC_SDK_DIR",
+    "rtcReceiverFile": "native/rtc-receiver.exe"
   },
   "profiles": {
     "local-media": {
@@ -48,25 +67,68 @@
         "source/native.cpp"
       ]
     },
-    "rtc-receiver": {
+    "rtc-runtime": {
       "bundled": false,
+      "distribution": "operator-private",
       "claim": "rtc-receive",
-      "approval": "vendor-redistribution-unresolved",
-      "note": "rtc-receiver.exe is SDK-linked against Volcengine VolcEngineRTC.dll. It must not be bundled until the vendor redistribution approval is recorded in packaging/windows/vendor-approval.json. Operators with their own approved SDK provision it at the documented path.",
-      "required": ["native/rtc-receiver.exe"]
+      "vendorDir": "sdk",
+      "manifest": "runtime-rtc-manifest.json",
+      "note": "Volcengine RTC receiver helper plus the vendor runtime DLLs copied from an operator-held SDK. The terms grant a non-sublicensable, scope-limited licence and the SDK archive carries no redistribution text, so this profile is only lawful as a recorded private operator deployment or after explicit written approval. It is never part of a public installer by default.",
+      "required": ["native/rtc-receiver.exe"],
+      "vendorRequired": [
+        "sdk/VolcEngineRTC.dll",
+        "sdk/RTCFFmpeg.dll",
+        "sdk/bytertc_fdk-aac_extension.dll",
+        "sdk/bytertc_ffmpeg_audio_extension.dll",
+        "sdk/bytertc_nico_extension.dll",
+        "sdk/bytertc_vp8codec_extension.dll",
+        "sdk/bdaudioeffect-mt.dll",
+        "sdk/effect.dll",
+        "sdk/libEGL.dll",
+        "sdk/libGLESv2.dll",
+        "sdk/openh264-4.dll",
+        "sdk/pthreadVC2.dll"
+      ],
+      "sdkDirectory": "sdk",
+      "runtimeInputs": ["sdkDirectory"]
     }
   },
   "roles": {
-    "teacher": ["local-media"],
-    "student": ["local-media"]
+    "teacher": {
+      "profiles": ["local-media"],
+      "rtcProfiles": ["rtc-runtime"],
+      "runtimeInputs": ["sdkDirectory"]
+    },
+    "student": {
+      "profiles": ["local-media"],
+      "rtcProfiles": ["rtc-runtime"],
+      "runtimeInputs": ["sdkDirectory"]
+    }
+  },
+  "approval": {
+    "record": "vendor-approval.json",
+    "schema": "uuuclass.windows-vendor-approval/2",
+    "modes": ["public-approved", "operator-private"]
+  },
+  "frp": {
+    "bundled": false,
+    "license": "Apache-2.0",
+    "version": "0.72.0",
+    "files": ["frpc.exe", "frps.exe"],
+    "licenseFile": "LICENSE",
+    "notice": "deployment/business-relay/THIRD_PARTY_NOTICES.md",
+    "note": "Operator-supplied relay binaries; packaging validates and records them but never stages them."
   },
   "allowedTopLevel": [
     "ffmpeg",
     "native",
     "notices",
     "source",
+    "sdk",
     "runtime-manifest.json",
-    "README.txt"
+    "runtime-rtc-manifest.json",
+    "README.txt",
+    "RTC-RUNTIME-NOTICE.txt"
   ],
   "excluded": {
     "names": [

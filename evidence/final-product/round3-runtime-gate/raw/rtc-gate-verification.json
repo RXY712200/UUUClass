@@ -1,0 +1,79 @@
+﻿{
+  "schema": "uuuclass.windows-rtc-runtime-gate-verification/1",
+  "repo": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-d3f",
+  "assets": {
+    "sdkBin": "D:\\Ddoc\\deepseek-harness\\default-workspace\\sdk-cache\\volcengine-rtc\\VolcEngineRTC_Windows_3.60.107.2100_x64\\VolcEngineRTC_Windows_3.60.107.2100\\VolcEngineRTC\\bin\\x64",
+    "receiver": "C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-local-screen-media\\modules\\local-screen-media\\.local\\receiver\\rtc-receiver.exe",
+    "lgplPayload": "C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-local-screen-media\\modules\\local-screen-media\\.local\\media-runtime-candidate",
+    "frpDir": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-business-relay\\.local\\frp\\frp_0.72.0_windows_amd64"
+  },
+  "results": [
+    {
+      "name": "real receiver and SDK DLL are x64 and SDK-linked",
+      "ok": true,
+      "detail": "2 imports, 1 delay-load: volcenginertc.dll"
+    },
+    {
+      "name": "candidate payload claims local-encode-decode only",
+      "ok": true,
+      "detail": "local-encode-decode, 23 files, 27139870 bytes"
+    },
+    {
+      "name": "missing payload directory is rejected",
+      "ok": true,
+      "detail": "rejected"
+    },
+    {
+      "name": "operator pack builds from the operator SDK and the real receiver",
+      "ok": true,
+      "detail": "13 files recorded, operator-private"
+    },
+    {
+      "name": "operator pack passes operator gate, fails public gate",
+      "ok": true,
+      "detail": "operator ok / public refused"
+    },
+    {
+      "name": "operator pack is refused in candidate mode",
+      "ok": true,
+      "detail": "refused"
+    },
+    {
+      "name": "public-approved record unlocks the public gate",
+      "ok": true,
+      "detail": "complete-rtc with recorded public approval"
+    },
+    {
+      "name": "incomplete pack is rejected",
+      "ok": true,
+      "detail": "missing pthreadVC2.dll detected"
+    },
+    {
+      "name": "tampered vendor DLL is rejected by hash",
+      "ok": true,
+      "detail": "hash mismatch detected"
+    },
+    {
+      "name": "receiver without the vendor import is refused",
+      "ok": true,
+      "detail": "refused"
+    },
+    {
+      "name": "missing approval record blocks the pack",
+      "ok": true,
+      "detail": "refused"
+    },
+    {
+      "name": "preflight CLI honours mode and the record file",
+      "ok": true,
+      "detail": "operator exit 0 (complete-rtc-operator), public final exit 1"
+    },
+    {
+      "name": "operator frpc is validated with its Apache-2.0 licence",
+      "ok": true,
+      "detail": "x64 + Apache-2.0 recorded; missing licence rejected"
+    }
+  ],
+  "ok": true
+}
+

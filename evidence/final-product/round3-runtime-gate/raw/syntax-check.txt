@@ -1,0 +1,5 @@
+﻿packaging\windows\pe-check.cjs: exit 0 
+packaging\windows\runtime-preflight.cjs: exit 0 
+packaging\windows\runtime-pack.cjs: exit 0 
+packaging\windows\stage-app.cjs: exit 0 
+packaging\windows\staging-check.cjs: exit 0 

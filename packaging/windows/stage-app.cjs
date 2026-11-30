@@ -2,8 +2,8 @@
 // Stage the packaged application for electron-builder.
 // The shared staging contract lives in build-demo.cjs (stageApplication); this
 // script only adds the packaging entry/updater files, notices, version marker,
-// the role-specific package manifest and the optional native media payload. It
-// never re-lists application files.
+// the role-specific package manifest and the media payload. It never re-lists
+// application files.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -13,7 +13,15 @@ const role = process.env.UUUCLASS_ROLE || "teacher";
 if (!["teacher", "student"].includes(role)) throw new Error("invalid role");
 
 const layout = require("./runtime-layout.json");
-const { checkRuntimeSource } = require("./runtime-preflight.cjs");
+const { checkPayload, readApproval } = require("./runtime-preflight.cjs");
+
+const mode = process.env[layout.modeEnv] || "candidate";
+if (!["candidate", "public", "operator"].includes(mode))
+  throw new Error("invalid " + layout.modeEnv + ": " + mode);
+const final = process.env[layout.finalEnv] === "1";
+const roleDefinition = layout.roles[role];
+if (mode === "operator" && !(roleDefinition.rtcProfiles || []).includes("rtc-runtime"))
+  throw new Error("role " + role + " has no RTC runtime profile");
 
 process.chdir(root);
 const { stageApplication, lastIntegrationReport } = require(path.join(root, "build-demo.cjs"));
@@ -32,40 +40,68 @@ for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "updat
 fs.cpSync(path.join(root, "notices"), path.join(out, "notices"), { recursive: true });
 
 // Native media payload. The source tree is an explicit local path (never the
-// repository, never a secret CLI argument in normal use); the payload is staged
-// outside the app archive so it lands in <install dir>/resources/media-runtime,
-// which is the path the product adapter resolves.
-const final = process.env[layout.finalEnv] === "1";
+// repository, never a secret CLI argument in normal use) and may be either the
+// payload root or a pack root containing media-runtime/. The staged directory is
+// installed as <install dir>/resources/media-runtime, the path the product
+// adapter resolves.
+const approval = readApproval(__dirname, layout);
 const runtimeRoot = path.join(__dirname, "runtime");
 const runtimeOut = path.join(runtimeRoot, layout.installedRoot);
 fs.rmSync(runtimeRoot, { recursive: true, force: true });
 fs.mkdirSync(runtimeOut, { recursive: true });
 const runtimeSource = process.env[layout.sourceEnv] || "";
-let media = { staged: false, claim: "none", files: 0, bytes: 0 };
+let media = { staged: false, claim: "none", files: 0, bytes: 0, rtc: "none" };
 if (runtimeSource) {
-  const report = checkRuntimeSource(runtimeSource, layout, {
-    allowVendorReceiver: process.env.UUUCLASS_ALLOW_VENDOR_RECEIVER === "1",
-  });
+  const report = checkPayload(runtimeSource, layout, { approval, mode });
   if (!report.ok) {
     console.error("media runtime rejected:\n  " + report.problems.join("\n  "));
     process.exit(1);
   }
-  fs.cpSync(runtimeSource, runtimeOut, { recursive: true });
-  media = { staged: true, claim: report.media.claim, files: report.files, bytes: report.bytes };
+  if (mode === "operator" && !report.rtc.present) {
+    console.error("operator build requires the complete RTC runtime payload");
+    process.exit(1);
+  }
+  fs.cpSync(report.root, runtimeOut, { recursive: true });
+  media = {
+    staged: true,
+    claim: report.claim,
+    files: report.files,
+    bytes: report.bytes,
+    rtc: report.rtc.claim,
+  };
   fs.writeFileSync(
     path.join(out, "MEDIA-RUNTIME.txt"),
     "Native media payload staged at resources/media-runtime (" +
       report.files +
       " files, " +
       report.bytes +
-      " bytes): owned LGPL FFmpeg build plus owned presenter/capturer. RTC receiver and vendor SDK are not included. Notices and corresponding source are inside resources/media-runtime/{notices,source}.\n",
+      " bytes). Media claim: " +
+      report.claim +
+      ". " +
+      (report.rtc.present
+        ? "Vendor RTC runtime included under " +
+          (approval ? approval.mode : "missing") +
+          " record; distribution mode " +
+          mode +
+          "."
+        : "RTC receiver and vendor SDK are not included.") +
+      " Notices and corresponding FFmpeg source are inside resources/media-runtime/{notices,source} when present.\n",
   );
   fs.writeFileSync(
     path.join(out, "notices", "MEDIA-RUNTIME-NOTICES.md"),
-    "Native media payload notices and corresponding FFmpeg source are shipped inside\nresources/media-runtime/notices and resources/media-runtime/source.\nSee packaging/windows/RUNTIME.md and packaging/windows/runtime-notices/SOURCE-OFFER.md.\n",
+    "Native media payload notices and corresponding FFmpeg source are shipped inside\nresources/media-runtime/notices and resources/media-runtime/source.\n" +
+      (report.rtc.present
+        ? "The Volcengine RTC runtime is included only under a recorded approval; see\npackaging/windows/runtime-notices/RIGHTS-RTC.md and EXCLUDED-VENDOR.md.\n"
+        : "") +
+      "See packaging/windows/RUNTIME.md and packaging/windows/runtime-notices/SOURCE-OFFER.md.\n",
   );
-} else if (final) {
-  throw new Error("final build requires " + layout.sourceEnv + " (native media payload)");
+} else if (final || mode === "operator") {
+  throw new Error(
+    (mode === "operator" ? "operator pack" : "final build") +
+      " requires " +
+      layout.sourceEnv +
+      " (native media payload)",
+  );
 } else {
   fs.writeFileSync(
     path.join(runtimeOut, "README.txt"),
@@ -118,4 +154,10 @@ fs.writeFileSync(
     2,
   ),
 );
-console.log(JSON.stringify({ staged: role, version, final, integration, media }, null, 2));
+console.log(
+  JSON.stringify(
+    { staged: role, version, mode, final, integration, media, approval: approval ? approval.mode : null },
+    null,
+    2,
+  ),
+);

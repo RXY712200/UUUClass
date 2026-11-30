@@ -1,66 +1,100 @@
-# Excluded vendor assets: Volcengine RTC receiver
+﻿# Volcengine RTC runtime: exclusion and the two lawful paths
 
-Packaging deliberately excludes the SDK-linked receiver and every Volcengine DLL.
-This is not a technical limitation being hidden: the shipped build simply does
-not contain an RTC receive path.
+The public installer excludes the SDK-linked receiver and every Volcengine DLL.
+This is not a hidden limitation: the shipped public build simply has no RTC
+receive path. The rights basis is in [RIGHTS-RTC.md](RIGHTS-RTC.md).
 
-## Excluded files
+## Excluded from a public installer
 
 `native/rtc-receiver.exe` (303,104 B, MSVC x64 `/MT`,
-`/DELAYLOAD:VolcEngineRTC.dll`, imports `bcrypt.dll` and `kernel32.dll` normally)
-and the vendor runtime directory:
-
-`VolcEngineRTC.dll`, `RTCFFmpeg.dll`, `bytertc_ffmpeg_audio_extension.dll`,
+`/DELAYLOAD:VolcEngineRTC.dll`) and the vendor runtime (12 DLLs from
+`VolcEngineRTC\bin\x64`, SDK 3.60.107.2100): `VolcEngineRTC.dll` (49,897,800 B),
+`RTCFFmpeg.dll`, `bytertc_ffmpeg_audio_extension.dll`,
 `bytertc_fdk-aac_extension.dll`, `bytertc_nico_extension.dll`,
 `bytertc_vp8codec_extension.dll`, `bdaudioeffect-mt.dll`, `effect.dll`,
 `libEGL.dll`, `libGLESv2.dll`, `openh264-4.dll`, `pthreadVC2.dll`.
 
-Source and provenance: `modules/local-screen-media/docs/RTC_RECEIVER.md`,
-`evidence/b47/receiver-dependencies.log`,
-`modules/server-media/evidence/windows-bin-layout.txt` (SDK 3.60.107.2100).
-No vendor header, library, DLL or credential is copied into this repository or
-into the runtime payload.
+Enforced by `runtime-layout.json` (`rtc-runtime.vendorRequired` + `excluded`) and
+`runtime-preflight.cjs`: a `candidate` or unapproved `public` payload that
+contains any of them fails before the installer is built.
 
-## Why
+## Either lawful path, one record
 
-The vendor's redistribution terms for embedding these binaries in a third-party
-installer have not been verified or approved. Redistribution is therefore
-refused by default; absence of evidence is not treated as permission.
+`packaging/windows/vendor-approval.json` (never committed) selects the path:
 
-## Enforcement
-
-- `runtime-layout.json` lists every excluded name; `runtime-preflight.cjs`
-  fails if one appears in a runtime source tree or a staged app.
-- The only override is a human-recorded approval file
-  `packaging/windows/vendor-approval.json`:
-
-  ```json
-  {
-    "schema": "uuuclass.windows-vendor-approval/1",
-    "volcengineRtcRedistribution": "approved",
-    "sdkVersion": "3.60.107.2100",
+```json
+{
+  "schema": "uuuclass.windows-vendor-approval/2",
+  "volcengineRtc": {
+    "mode": "public-approved",
+    "operator": "<owner/school>",
+    "agreementReference": "<contract or written permission reference>",
+    "scope": "public redistribution of the Windows x64 runtime",
     "approvedBy": "<owner identity>",
     "at": "<ISO-8601>"
   }
-  ```
+}
+```
 
-  plus an explicit build with `UUUCLASS_ALLOW_VENDOR_RECEIVER=1`. The file is
-  never committed; packaging never infers approval from the presence of a binary.
+or the same object with `"mode": "operator-private"` and
+`"scope": "private deployment to the operator's own machines"`.
 
-## Lawful operator-supplied path (no bundling)
+### Path A 鈥?approved public bundling (needs written permission)
 
-An operator who has their own valid vendor entitlement can provision the receiver
-outside the installer:
+With a `public-approved` record the complete payload (LGPL media + RTC runtime)
+may be staged and a `public` final build claims `complete-rtc`:
 
-1. Obtain the Windows x64 Volcengine RTC SDK under the vendor's terms.
-2. Build the helper from the project source with the existing script:
-   `modules/local-screen-media/scripts/build-receiver.ps1 -SdkRoot <sdk dir>`
-   (produces `rtc-receiver.exe`, links the real `VolcEngineRTC.lib`).
-3. Place `rtc-receiver.exe` at
-   `<install dir>/resources/media-runtime/native/rtc-receiver.exe` and make the
-   vendor DLL directory available to the helper's explicit SDK-directory load
-   path (`--sdk-dir`), never via an untrusted working-directory search.
-4. Record the approval file if the same binaries are ever to be bundled.
+```powershell
+$env:UUUCLASS_BUILD_MODE = 'public'
+$env:UUUCLASS_MEDIA_RUNTIME_SRC = '<complete pack root>'
+$env:UUUCLASS_FINAL_BUILD = '1'
+node packaging/windows/runtime-preflight.cjs --final --mode public --json
+```
 
-This path and any real SDK/room use require separate owner authorization; this
-branch performs no vendor download, activation, token use or real RTC test.
+### Path B 鈥?private operator deployment (supported today)
+
+The operator holds the Volcengine account and agreement, obtains the SDK itself,
+builds the helper from project source and produces **one** pack for its own
+machines. No student-by-student setup and no teacher secret is involved:
+
+```powershell
+# 1. build the helper against the operator's own SDK (existing script)
+modules/local-screen-media/scripts/build-receiver.ps1 -SdkRoot <operator SDK dir>
+
+# 2. record the entitlement (local file, never committed)
+#    packaging/windows/vendor-approval.json with mode "operator-private"
+
+# 3. produce a validated private pack
+node packaging/windows/runtime-pack.cjs `
+  --base <reviewed LGPL payload> `
+  --sdk-dir <operator SDK>\VolcEngineRTC\bin\x64 `
+  --receiver .local\receiver\rtc-receiver.exe `
+  --sdk-version 3.60.107.2100 `
+  --operator "<school>" --agreement "<contract reference>" `
+  --out <private dir>
+
+# 4. stage the private operator build
+$env:UUUCLASS_BUILD_MODE = 'operator'
+$env:UUUCLASS_MEDIA_RUNTIME_SRC = '<private dir>'
+node packaging/windows/build-installer.ps1 -Role teacher -Version <private version>
+```
+
+The pack contents (`native/rtc-receiver.exe`, `sdk/*.dll`,
+`runtime-rtc-manifest.json`, `RTC-RUNTIME-NOTICE.txt`) are validated for
+architecture, imports, sizes and hashes with the same preflight the installer
+uses. It is a private artifact: never uploaded, never attached to a release, and
+the staged app records `complete-rtc-operator`.
+
+## What packaging verifies offline
+
+- every required vendor DLL and the receiver are x64 PE files;
+- the receiver imports `VolcEngineRTC.dll` (normal or delay-load) and no
+  non-system import is missing from `sdk/`;
+- each file matches the recorded SHA-256 and size in `runtime-rtc-manifest.json`;
+- the approval record matches the build mode (`public` needs `public-approved`,
+  `operator` needs `operator-private` with operator and agreement reference);
+- a `candidate` build that contains vendor assets is rejected.
+
+No downloader, no vendor call, no SDK redistribution and no fake approval is
+implemented. Actual SDK activation, room joins and real RTC remain separately
+authorized operations.

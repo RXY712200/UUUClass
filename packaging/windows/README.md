@@ -50,6 +50,7 @@ node packaging/windows/tooling/node_modules/electron/install.js
 
 # optional but required for a media-capable/final build: reviewed runtime tree
 $env:UUUCLASS_MEDIA_RUNTIME_SRC = 'C:\path\to\media-runtime-candidate'
+$env:UUUCLASS_BUILD_MODE = 'candidate'   # candidate | public | operator
 node packaging/windows/runtime-preflight.cjs --source $env:UUUCLASS_MEDIA_RUNTIME_SRC --json
 
 ./packaging/windows/build-installer.ps1 -Role teacher -Version 0.1.0
@@ -60,13 +61,22 @@ node packaging/windows/runtime-preflight.cjs --source $env:UUUCLASS_MEDIA_RUNTIM
 `staging-check.cjs`). electron-builder runs with the pinned tooling electron and
 `--publish never`; artifacts land in `dist/windows`.
 
-A final build additionally sets `UUUCLASS_FINAL_BUILD=1`, which makes staging and
-preflight refuse a build without a valid media payload or with an unstaged
-required donor file:
+Build modes drive both staging and the preflight gate: `candidate` (default,
+LGPL payload only, claim `local-encode-decode`), `public` (needs a recorded
+`public-approved` vendor entry for `complete-rtc`), `operator` (private
+deployment pack with a recorded `operator-private` entitlement). A public final
+build without the RTC runtime or approval is rejected; a candidate build cannot
+be marked final.
+
+For a private operator RTC deployment, build the pack once with
+`packaging/windows/runtime-pack.cjs` (see `RUNTIME.md` §5 and
+`runtime-notices/EXCLUDED-VENDOR.md` path B).
+
+A final build additionally sets `UUUCLASS_FINAL_BUILD=1`:
 
 ```powershell
 $env:UUUCLASS_FINAL_BUILD = '1'
-node packaging/windows/runtime-preflight.cjs --final --json
+node packaging/windows/runtime-preflight.cjs --final --mode public --json
 ```
 
 Update trust is embedded at build time through environment variables
