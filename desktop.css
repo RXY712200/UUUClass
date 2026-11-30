@@ -922,3 +922,9 @@ body.student #controls {
   min-height: 0;
   max-height: none;
 }
+
+.control-group { margin: 0 0 14px; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
+.control-group > summary { cursor: pointer; font-weight: 600; padding: 6px 0; color: var(--ink); }
+.control-group > input:not([type="file"]), .control-group > textarea, .control-group > select { width: 100%; margin: 4px 0 10px; }
+.control-group > button { max-width: 100%; white-space: normal; margin: 3px 4px 3px 0; }
+.drop-active { outline: 2px dashed var(--accent, #2f6f5e); outline-offset: 2px; }

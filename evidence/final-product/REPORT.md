@@ -529,3 +529,65 @@ sustained loss retirement, and re-arming on a new broadcast. Evidence:
   every Playwright cleanup path exits promptly.
 - No full historical Node/Python suite was rerun; previously accepted evidence is
   reused as scoped evidence, not a new whole-product PASS.
+
+
+## Round3 client closure (DeepSeek1)
+
+Started from accepted PR33 head
+`c8b167aa7f713894f56d19c30d4802777ebc605f` on isolated branch
+`round3/client-closure`.
+
+### Ordinary client corrections
+
+- Teacher sidebar controls are grouped into four practical sections: classroom
+  and roster, exercise and templates, attendance/check/images, and classroom
+  history/other. Existing controls and behavior are preserved; no aesthetic
+  redesign was introduced.
+- The gallery update key is computed once from the same state tuple used for
+  storage, including the thumbnail revision. Ordinary polling no longer rebuilds
+  an unchanged gallery card; actual thumbnail-revision changes still rebuild it.
+- Review and copy-as-correction now explicitly expand the preview when needed,
+  refresh both editors, render the current snapshot and scroll the visible work
+  surface into view. Source, CSS filename/mode and provenance remain the
+  submitted values; publish still uses the existing definition path.
+- Student file entry points accept dropped files as well as native pickers:
+  join information, local HTML/CSS source and local images. Dropped source paths
+  use Electron `webUtils.getPathForFile` and main-side extension, regular-file and
+  size validation; browser fallback keeps explicit Save/Save As semantics.
+  Existing picker, validation and local-path behavior remain.
+- Student local maintenance is now an explicit 15-minute local-owner session:
+  authenticate, status, revoke and bounded diagnostic-log export. It never edits
+  teacher/classroom records and does not escalate to remote authority. Teacher
+  maintenance remains the existing separate password-gated classroom-correction
+  flow.
+
+### Verification
+
+- `desktop-smoke`: ordinary join, attendance, publish, submit, gallery,
+  correction and end passed.
+- `desktop-review-smoke`: review metadata/source, copy-as-correction,
+  provenance, legacy rendering and rendered preview passed.
+- `desktop-sidebar-layout`: grouped sidebar remained 782 px at normal size and
+  594 px at native 1000x650.
+- `desktop-thumbnail-upload`: automatic student 1280x720 upload still passed.
+- `desktop-client-round3`: four-group layout, records placement, source drop,
+  image drop, local maintenance authenticate/revoke, gallery card/key stability
+  passed with actual Electron.
+
+Evidence:
+`evidence/final-product/round3-client/desktop-smoke.log`,
+`review.log`, `sidebar.log`, `thumbnail.log`, `client-round3.log`.
+
+### Remaining limitations
+
+- Join-information drop is wired through the remote import path; the focused
+  local harness did not separately exercise a real remote join-file drop.
+- Server-profile readiness remains D2-owned; the UI displays its returned
+  readiness rather than inventing success.
+- Startup update/idle reservation hooks remain D3-owned; no packaging/update
+  source was changed here.
+- Known/unknown filtering, material history/reconnect and manual/automatic
+  prompt labeling were source-reviewed; no concrete additional mismatch was
+  found in this pass.
+- No full historical campaign, screenshot sweep, generic refresh, live
+  provider/RTC action or deployment was performed.

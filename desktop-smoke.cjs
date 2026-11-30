@@ -20,7 +20,7 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "导入名单", exact: true })
       .click();
-    await teacher.locator("summary").click();
+    await teacher.locator("#importDialog summary").click();
     await teacher.locator("#first").fill("202616010410000000001");
     await teacher.locator("#last").fill("202616010410000000003");
     await teacher
@@ -42,7 +42,7 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "保存名单", exact: true })
       .click();
-    await teacher.locator("summary").click();
+    await teacher.locator("#importDialog summary").click();
     await teacher
       .locator("#importDialog")
       .getByRole("button", { name: "关闭", exact: true })
