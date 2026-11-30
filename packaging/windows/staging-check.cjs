@@ -6,10 +6,13 @@ const path = require("node:path");
 const {
   loadLayout,
   loadContract,
+  readApproval,
   scanRequires,
   checkContract,
-  checkStagedRuntime,
+  checkPayload,
+  checkDiscoveryContract,
   excludedName,
+  isVendorRuntimePath,
 } = require("./runtime-preflight.cjs");
 
 const app = path.resolve(__dirname, "app");
@@ -17,7 +20,9 @@ const repoRoot = path.resolve(__dirname, "../..");
 const role = process.env.UUUCLASS_ROLE || "teacher";
 const version = process.env.UUUCLASS_VERSION || "";
 const layout = loadLayout();
+const mode = process.env[layout.modeEnv] || "candidate";
 const final = process.env[layout.finalEnv] === "1";
+const approval = readApproval(__dirname, layout);
 const problems = [];
 const requireFile = (relative) => {
   if (!fs.existsSync(path.join(app, relative))) problems.push("missing " + relative);
@@ -88,7 +93,8 @@ if (version) {
   if (staged !== version) problems.push("version.txt mismatch: " + staged);
 }
 // Generic artifact: no private classroom deployment data, operator profile or
-// provider secret may be staged.
+// provider secret may be staged. Vendor RTC assets are handled by the payload
+// check below, not by this name filter.
 const forbiddenNames = [
   "server-profiles.json",
   "update-config.local.json",
@@ -105,11 +111,12 @@ const forbidden = (name) =>
     const dir = stack.pop();
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
+      const relative = path.relative(app, full).split(path.sep).join("/");
       if (entry.isDirectory()) stack.push(full);
       else if (forbidden(entry.name))
-        problems.push("private deployment file staged: " + path.relative(app, full));
-      else if (excludedName(entry.name, layout))
-        problems.push("excluded vendor/private file staged: " + path.relative(app, full));
+        problems.push("private deployment file staged: " + relative);
+      else if (excludedName(entry.name, layout) && !isVendorRuntimePath(relative, layout))
+        problems.push("excluded vendor/private file staged: " + relative);
     }
   }
 }
@@ -118,17 +125,42 @@ const forbidden = (name) =>
 // not to the shared staging contract.
 const closure = scanRequires(app, ["main.original.cjs", "entry.cjs"]);
 for (const item of closure.missing)
-  problems.push(
-    "staged module missing: " + item.expected + " (required by " + item.from + ")",
-  );
+  problems.push("staged module missing: " + item.expected + " (required by " + item.from + ")");
 // Integration-time donor files that already exist in the shared tree must be
 // staged; a final build additionally requires them to exist.
 const contract = checkContract(repoRoot, app, loadContract(), { final });
 problems.push(...contract.problems);
-// Native media payload (optional in development, required for a final build).
-const runtime = checkStagedRuntime(path.join(__dirname, layout.stagedDir), layout);
-problems.push(...(runtime.problems || []));
-if (final && !runtime.present) problems.push("final build requires a staged media runtime payload");
+
+// Native media payload. A README-only placeholder (no runtime source staged) is
+// an intentional development state and must not fail ordinary staging. A public
+// final build is the generic software product: it needs the lawful local media
+// payload, not vendor RTC. An operator build is the operational runtime: it
+// needs the complete RTC pack under a matching recorded entitlement.
+const payloadDir = path.join(__dirname, layout.stagedDir);
+const payload = fs.existsSync(payloadDir)
+  ? checkPayload(payloadDir, layout, { approval, mode })
+  : {
+      present: false,
+      problems: [],
+      media: { claim: "none" },
+      rtc: { claim: "none" },
+    };
+problems.push(...(payload.problems || []));
+const mediaStaged = payload.present && payload.media.encodeDecode;
+const rtcStaged = payload.present && payload.rtc.present;
+if (mode === "operator" && !rtcStaged)
+  problems.push("operator build requires the complete RTC runtime payload");
+if (final && mode === "public" && !mediaStaged)
+  problems.push("final public build requires the lawful local media payload");
+if (final && mode === "candidate") problems.push("candidate build cannot be marked final");
+if (final) problems.push(...checkDiscoveryContract(app, layout).problems);
+const claim = problems.length
+  ? "none"
+  : rtcStaged
+    ? payload.rtc.claim
+    : mediaStaged
+      ? "local-encode-decode"
+      : "none";
 
 if (problems.length) {
   console.error("staging closure failed:\n" + problems.join("\n"));
@@ -139,13 +171,18 @@ console.log(
     ok: true,
     role,
     version,
+    mode,
     final,
+    claim,
     files: fs.readdirSync(app).length,
     modulesScanned: closure.scanned.length,
     integration: {
       staged: contract.staged.map((entry) => entry.source),
       pending: contract.pending.map((entry) => entry.source),
     },
-    media: { staged: runtime.present, claim: runtime.present ? runtime.media.claim : "none" },
+    media: { staged: mediaStaged, claim: payload.media.claim },
+    rtc: { staged: rtcStaged, claim: payload.rtc.claim, approval: approval ? approval.mode : null },
+    generic: { ready: mediaStaged && !problems.length, media: payload.media.claim },
+    operational: { ready: rtcStaged && !problems.length, rtc: payload.rtc.claim },
   }),
 );

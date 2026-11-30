@@ -1,99 +1,103 @@
-# Windows media runtime: assets, rights, payload and staging
+# Windows media runtime: assets, rights, payload, modes and staging
 
-Owner assignment: roadmap §208 (D3 independent Windows runtime/distribution
-closure). This document records the actual local assets, the rights decision per
-asset, the installed payload contract and the integration handoff. It is
-preparation and evidence, not a release approval.
+Owner assignments: roadmap §208 (independent runtime/staging closure), §211
+(lawful RTC runtime and packaging gate), corrected by §215 and §216. This
+document records the actual local assets, the rights status, the installed
+payload contract, the separation of generic software from operational runtime,
+and the integration handoff. It is preparation and evidence, not a release
+approval.
 
 ## 1. Actual assets found locally
 
-Everything below was inspected on this machine; nothing was downloaded, bought or
-activated for this task.
+Inspected on this machine; nothing was downloaded, bought or activated.
 
-| Asset | Exact version / identity | Files | Rights status | Bundled by packaging |
-|---|---|---|---|---|
-| Owned FFmpeg build | FFmpeg 9.0.2, source commit `946fcce07b6dcd0331c8cc609192aeff5e1924f8`, profile `lgpl-mf` | `ffmpeg/bin/ffmpeg.exe` + 7 codec/mux DLLs + `libwinpthread-1.dll` | LGPL-2.1-or-later (`ffmpeg -L` actual), no GPL/nonfree/version3, corresponding source included | Yes (payload profile `local-media`) |
-| Owned native presenter/capturer | `surface.exe`, built from `modules/local-screen-media/src/native.cpp` (sha256 `9528d958…b4de8`), MinGW static (`-static -static-libgcc -static-libstdc++`), only Windows system DLLs | `native/surface.exe` (2,916,672 B) | Project-owned; GCC runtime texts included for the static compiler support | Yes |
-| Volcengine RTC receiver | `rtc-receiver.exe` 303,104 B, MSVC `/MT`, `/DELAYLOAD:VolcEngineRTC.dll`; SDK 3.60.107.2100 | vendor DLLs: `VolcEngineRTC.dll` (49.9 MB), `RTCFFmpeg.dll`, `bytertc_*_extension.dll` (4), `bdaudioeffect-mt.dll`, `effect.dll`, `libEGL.dll`, `libGLESv2.dll`, `openh264-4.dll`, `pthreadVC2.dll` | Vendor redistribution **not approved**; vendor terms not verified for embedding | **No** — vendor-gated |
-| frp relay | frp v0.72.0 windows amd64 (`frpc.exe` 17,431,040 B, `frps.exe` 21,318,144 B), Apache-2.0 | operator tool directory | Apache-2.0; notices in `deployment/business-relay/THIRD_PARTY_NOTICES.md` | **No** — operator-supplied |
-| System development FFmpeg | Gyan 9.0.2 full build, GPLv3+ (WinGet) | on `PATH` only | GPLv3+ — cannot be bundled in this product | **Never** |
+| Asset | Exact version / identity | Rights status | Public installer |
+|---|---|---|---|
+| Owned FFmpeg build | 9.0.2, source `946fcce07b6dcd0331c8cc609192aeff5e1924f8`, profile `lgpl-mf` | LGPL-2.1-or-later (`ffmpeg -L` actual), no GPL/nonfree, corresponding source included | Yes (`local-media`) |
+| Owned presenter/capturer | `surface.exe` from `modules/local-screen-media/src/native.cpp`, MinGW static, Windows system DLLs only | Project-owned; GCC runtime texts retained | Yes |
+| Volcengine RTC receiver | `rtc-receiver.exe` 303,104 B, MSVC x64 `/MT`, `/DELAYLOAD:VolcEngineRTC.dll` | SDK-linked; not granted for public redistribution | No — operator runtime only |
+| Volcengine SDK runtime | SDK 3.60.107.2100, 12 DLLs from `VolcEngineRTC\bin\x64` incl. `VolcEngineRTC.dll` 49,897,800 B | Same; archive ships **no** LICENSE/NOTICE text | No — operator runtime only |
+| frp relay | v0.72.0 windows amd64 (`frpc.exe` 17,431,040 B, `frps.exe` 21,318,144 B) | Apache-2.0; notices in `deployment/business-relay/THIRD_PARTY_NOTICES.md` | No — operator-supplied |
+| System dev FFmpeg | Gyan 9.0.2 GPLv3+ on `PATH` | GPLv3+, never bundlable here | Never |
 
-Evidence for the owned build: `modules/local-screen-media/evidence/b47/`
-(`runtime-manifest.json` with per-file sha256/size, `runtime-license.log`,
-`runtime-encoders.log`, `runtime-imports.jsonl`, `runtime-build.log`,
-`receiver-dependencies.log`, `sdk-provenance.json`) and
+Reviewed LGPL payload: 23 files / 27,139,870 bytes, hashes match
+`runtime-manifest.json`. Evidence: `modules/local-screen-media/evidence/b47/*`,
 `modules/local-screen-media/docs/SHIPPING_RUNTIME.md`, `RTC_RECEIVER.md`,
-`PACKAGING.md`.
+`PACKAGING.md`, `modules/server-media/docs/RIGHTS.md`.
 
-The reviewed payload is the local tree
-`.local/media-runtime-candidate` (and its 20,515,424-byte archive) produced by
-`modules/local-screen-media/scripts/package-runtime.ps1`. It contains 22 files:
-9 FFmpeg binaries, `surface.exe`, `runtime-manifest.json`, 5 notices and 5 source
-/recipe files. Nothing in that tree is a vendor binary.
+## 2. Rights status
 
-## 2. Rights determination
+- **FFmpeg LGPL**: bundlable with the shipped corresponding source, configure log,
+  build recipe and licence texts (`runtime-notices/SOURCE-OFFER.md`).
+- **`surface.exe`**: project-owned; source shipped in the payload.
+- **Volcengine RTC runtime**: the public service terms grant a scoped,
+  non-sublicensable install/use licence (§3.2) and the SDK archive carries no
+  redistribution text. Public bundling is **unconfirmed** and is **not** a release
+  gate for the generic software; private deployment is **conditional** on the
+  operator's own agreement. Neither is asserted as legal clearance here. Details:
+  `runtime-notices/RIGHTS-RTC.md`.
+- **frp**: Apache-2.0, operator-supplied external tool; never staged.
 
-- **FFmpeg (LGPL-2.1-or-later):** bundling is lawful with the standard LGPL
-  obligations, which this payload already satisfies by shipping the unmodified
-  corresponding source archive, the configure log, the build recipe and the
-  licence texts next to the binaries. The build disables GPL, nonfree and
-  version3. See `runtime-notices/SOURCE-OFFER.md`.
-- **`surface.exe`:** project-owned source is included in the payload
-  (`source/native.cpp`, `source/build.ps1`); only Windows system libraries are
-  imported. GCC runtime texts are retained because the MinGW runtime is linked
-  statically.
-- **`rtc-receiver.exe` and the Volcengine DLLs:** redistribution rights are not
-  established. Packaging refuses them by default and only accepts them when a
-  human-recorded `packaging/windows/vendor-approval.json` exists **and** the
-  build explicitly passes `UUUCLASS_ALLOW_VENDOR_RECEIVER=1`. See
-  `runtime-notices/EXCLUDED-VENDOR.md`.
-- **frp:** Apache-2.0, but it stays an operator-supplied external tool; no frp
-  binary is packaged.
-- **Not decided here:** project-wide licence/EULA, codec patent questions and
-  Authenticode signing. These remain owner decisions and no legal clearance is
-  asserted by disabling GPL.
-
-## 3. Installed payload contract
+## 3. Installed payload contract (generic)
 
 ```
 <install dir>/resources/media-runtime/
   ffmpeg/bin/*.exe,*.dll          owned LGPL build
   native/surface.exe              owned presenter/capturer
-  notices/*                       FFmpeg LGPL, FFmpeg LICENSE, GCC runtime, libwinpthread
-  source/*                        corresponding source archive, configure log, recipes, native.cpp
+  notices/*, source/*             LGPL notices + corresponding source
   runtime-manifest.json           profile/version/source revision/per-file sha256+size
-  (native/rtc-receiver.exe)        only with recorded vendor approval; never in a public installer
+  README.txt                      only when the build has no runtime payload
 ```
 
-- `resources/media-runtime` is produced by electron-builder `extraResources`
-  from `packaging/windows/runtime/media-runtime` (always created by
-  `stage-app.cjs`, with a placeholder README when no runtime is bundled, so the
-  directory layout is stable).
-- The product adapter `modules/local-screen-media/src/runtime.mjs` resolves this
-  path itself when `UUUB_RUNTIME_MODE=shipping`: it validates
-  `runtime-manifest.json` (`profile=lgpl-mf`, `gpl=false`, `nonfree=false`,
-  `h264_mf_software`) and requires `ffmpeg/bin/ffmpeg.exe` and
-  `native/surface.exe`. `UUUB_MEDIA_RUNTIME_ROOT` remains a staging-test
-  override only. An external `UUUB_FFMPEG` override is refused in shipping
-  profile, so a packaged install can never silently use the GPL development
-  binary.
-- No secret, token, AppKey, classroom profile or SDK path is passed on the
-  command line in ordinary use for this payload.
+Operational (private operator pack) adds:
 
-## 4. Role staging
+```
+  native/rtc-receiver.exe         SDK-linked helper
+  sdk/*.dll                       vendor runtime from the operator's own SDK
+  runtime-rtc-manifest.json       distribution/operator/agreement + per-file hashes
+  RTC-RUNTIME-NOTICE.txt          private-deployment marker
+```
 
-Both roles get the same `local-media` payload; the difference is which media
-routes each role actually uses and what is still missing for them (see §6):
+- `resources/media-runtime` comes from electron-builder `extraResources`
+  (`packaging/windows/runtime/media-runtime`, always created by `stage-app.cjs`).
+- `modules/local-screen-media/src/runtime.mjs` resolves it when
+  `UUUB_RUNTIME_MODE=shipping` and validates `runtime-manifest.json`
+  (`lgpl-mf`, `gpl=false`, `nonfree=false`, `h264_mf_software`).
+  `UUUB_MEDIA_RUNTIME_ROOT` is a staging-test override; `UUUB_FFMPEG` is refused
+  in shipping profile.
+- The operator SDK directory is a **runtime input**, not payload:
+  `GrantedReceiver` requires `sdkDirectory` and passes it to the helper
+  (`--sdk-dir`), which loads vendor DLLs only from that explicit absolute path.
+  `UUUB_RTC_SDK_DIR` is the documented environment input for the packaged host.
+- A teacher `.uuuconfig` only carries server/join configuration; it can never
+  supply a client runtime, and a runtime pack can never configure a server.
 
-| Role | Payload | Encode/capture | Decode/present | RTC receive |
+## 4. Build modes: generic software vs operational runtime
+
+`UUUCLASS_BUILD_MODE` (default `candidate`) plus `UUUCLASS_FINAL_BUILD=1` drive
+both `stage-app.cjs` and `runtime-preflight.cjs`. Generic software and the
+operational runtime are separate scopes and separate claims.
+
+| Mode | Scope | Payload | Required record | Claim |
 |---|---|---|---|---|
-| teacher | `local-media` | yes (`ffmpeg` + `surface`) | yes | vendor-gated (absent) |
-| student | `local-media` | n/a | yes (`ffmpeg` + `surface`) | vendor-gated (absent) |
+| `candidate` | generic dev | LGPL only (vendor assets rejected) | none | `local-encode-decode` |
+| `public` + final | generic product | lawful LGPL payload; vendor RTC **not required** | none | `local-encode-decode` |
+| `public` + final with vendor assets | generic + optional bundle | LGPL + RTC pack | `public-approved` matching the pack | `complete-rtc` |
+| `operator` | operational runtime | LGPL + RTC pack | `operator-private` matching the pack | `complete-rtc-operator` |
 
-`runtime-layout.json` is the single declarative contract (`roles`, `profiles`,
-`required`, `excluded`, discovery paths); `runtime-preflight.cjs` enforces it.
+- A public final build **passes without** vendor RTC and without public SDK
+  redistribution approval. It fails only when the lawful local media payload, the
+  application/donor closure, the private-exclusion rules or the documented
+  operator-provision/discovery contract are missing.
+- An `operator` build is the private operational runtime: complete receiver +
+  DLLs under a matching recorded entitlement.
+- Offline payload checks: x64 PE of every binary, receiver imports satisfied by
+  `sdk/`, per-file SHA-256/size against the pack manifest, and record/manifest
+  identity (distribution, operator, agreement reference). A private pack cannot be
+  presented as public by attaching an unrelated record.
+- `candidate` can never be marked final.
 
-## 5. Build and preflight commands (reproducible, both roles)
+## 5. Build and preflight commands
 
 ```powershell
 npm ci
@@ -101,68 +105,82 @@ npm ci --prefix packaging/windows/tooling
 node node_modules/electron/install.js
 node packaging/windows/tooling/node_modules/electron/install.js
 
-# reviewed local runtime tree (for example the b47 candidate directory)
-$env:UUUCLASS_MEDIA_RUNTIME_SRC = 'C:\path\to\media-runtime-candidate'
-node packaging/windows/runtime-preflight.cjs --source $env:UUUCLASS_MEDIA_RUNTIME_SRC --json
-
-./packaging/windows/build-installer.ps1 -Role teacher -Version <version>
-./packaging/windows/build-installer.ps1 -Role student -Version <version>
-
-# final gate: refuses a build that cannot honestly ship the media payload or
-# that is missing a required donor file
+# generic public product (no vendor runtime, no approval needed)
+$env:UUUCLASS_BUILD_MODE = 'public'
+$env:UUUCLASS_MEDIA_RUNTIME_SRC = '<reviewed LGPL payload>'
 $env:UUUCLASS_FINAL_BUILD = '1'
-node packaging/windows/runtime-preflight.cjs --final --json
+node packaging/windows/runtime-preflight.cjs --final --mode public --json
+./packaging/windows/build-installer.ps1 -Role teacher -Version <version>
+
+# private operational runtime (operator-owned, never published)
+node packaging/windows/runtime-pack.cjs --base <reviewed LGPL payload> `
+  --sdk-dir <sdk bin x64> --receiver <built helper> --sdk-version 3.60.107.2100 `
+  --operator "<operator>" --agreement "<agreement reference>" --out <private dir>
+$env:UUUCLASS_BUILD_MODE = 'operator'
+$env:UUUCLASS_MEDIA_RUNTIME_SRC = '<private dir>'
+node packaging/windows/runtime-preflight.cjs --mode operator --final --json
+./packaging/windows/build-installer.ps1 -Role student -Version <private version>
 ```
 
-Preflight exit code `0` means the staged payload and app closure are consistent;
-`1` lists every concrete problem. Without `--final`/`UUUCLASS_FINAL_BUILD=1`, a
-missing runtime is reported as `media.claim=none` and is allowed (teaching-only
-development build). `stage-app.cjs` validates the runtime source with the same
-code before copying it, and `staging-check.cjs` re-validates the staged result.
+Preflight exit `0` means the payload and app closure are consistent; `1` lists
+every concrete problem. Reproduce the packaging verification with
+`evidence/final-product/round3-runtime-gate/verify-runtime-gate.cjs`.
 
-Honest media claim: the only claim this packaging can make is
-`local-encode-decode` (owned codecs + presenter). RTC receive is never claimed
-without the vendor approval file. A build without the payload must not be
-advertised as media-ready; `--final` enforces that.
+## 6. Role staging
 
-## 6. Integration handoff (D1 / D2)
+Both roles take the same payload; the operational runtime is role-independent and
+only present in a recorded private build.
+
+| Role | Generic payload | Encode/capture | Decode/present | RTC receive |
+|---|---|---|---|---|
+| teacher | `local-media` | yes | yes | only with an operator-provisioned runtime |
+| student | `local-media` | n/a | yes | only with an operator-provisioned runtime |
+
+## 7. Integration handoff (D1 / D2)
 
 `packaging/windows/staging-contract.json` is the agreed integration-time
-mechanism: it lists donor files that must join the canonical staging closure once
-their owner head is composed. `build-demo.stageApplication()` copies any entry
-that exists, fails when a present file was not staged, and
-`UUUCLASS_FINAL_BUILD=1` additionally requires every entry. No donor
-implementation is copied into this branch.
+mechanism: donor files that exist in the tree are staged automatically, a
+present-but-unstaged file is a hard error, and `UUUCLASS_FINAL_BUILD=1` requires
+every entry.
 
 | File | Owner | Staged destination | Consumer |
 |---|---|---|---|
-| `student-maintenance-ipc.cjs` | D1 | `student-maintenance-ipc.cjs` | `main.cjs` at D1 head `4462692` requires it |
+| `student-maintenance-ipc.cjs` | D1 | `student-maintenance-ipc.cjs` | `main.cjs` at D1 head |
 | `integration/media/runtime-assets.mjs` | D2 | `integration/media/runtime-assets.mjs` | D2 runtime asset discovery adapter |
-| `modules/server-media/runtime-assets.json` | D2 | `modules/server-media/runtime-assets.json` | read by `runtime-assets.mjs` at import time |
+| `modules/server-media/runtime-assets.json` | D2 | `modules/server-media/runtime-assets.json` | read by `runtime-assets.mjs` at import |
 
-Exact consumer wiring packaging needs from the owners (no shared-file edits made
-here):
+Wiring packaging needs from the owners (no shared-file edits made here):
 
 1. **D1/D2 media host:** set `UUUB_RUNTIME_MODE=shipping` for packaged runs before
-   importing `modules/local-screen-media/src/runtime.mjs`, and do not set
-   `UUUB_FFMPEG`/`UUUB_MEDIA_RUNTIME_ROOT` in packaged mode.
-2. **D2 adapter:** call
-   `discoverWindowsRuntime({ root: path.join(process.resourcesPath, 'media-runtime') })`.
-   The manifest's `windows.root` is `media-runtime`; the adapter's default
-   relative root is resolved against `process.cwd()`, which is not the install
-   directory in a packaged app.
-3. **D2 receiver path:** `runtime.mjs` returns
-   `<root>/native/rtc-receiver.exe` without checking existence. When the vendor
-   asset is absent, RTC receive start must fail visibly ("media unavailable") and
-   must not affect teaching. Packaging keeps the file absent; the check belongs
-   in D2-owned source (reported, not edited here).
-4. **D2 operator assets:** the SDK directory and frp binaries stay outside the
-   installer at operator-configured absolute paths; nothing is bundled.
+   importing `modules/local-screen-media/src/runtime.mjs`; leave `UUUB_FFMPEG` and
+   `UUUB_MEDIA_RUNTIME_ROOT` unset in packaged mode.
+2. **D2 adapter:** `discoverWindowsRuntime({ root: path.join(process.resourcesPath, "media-runtime") })`
+   — the adapter's default relative root resolves against `process.cwd()`.
+3. **D2 receiver path (needed native change):** `runtime.mjs` returns
+   `<root>/native/rtc-receiver.exe` without an existence check. It must report
+   `media: unavailable` with a clear reason when the receiver or SDK directory is
+   absent instead of handing a non-existent helper to the bridge. Reported here,
+   not edited (D2-owned).
+4. **D2 SDK input:** pass `sdkDirectory` from the operator configuration
+   (`UUUB_RTC_SDK_DIR` or the profile field) into `createFormalReceiver`; never a
+   command-line secret.
+5. **D2 provider compliance:** the vendor's developer compliance guidance requires
+   end-user privacy disclosure/consent before SDK initialisation; that belongs to
+   the product/owner integration review, not packaging.
+6. **Operator assets:** SDK directory and frp binaries stay outside the installer
+   at operator-configured absolute paths.
 
-## 7. What this branch does not do
+## 8. frp provisioning
 
-- No installer was built or run; no real RTC/token/service use.
-- No production version/channel/signing change, no publication, no merge.
+frp stays Apache-2.0 operator tooling. `runtime-preflight.cjs --frpc <path>`
+checks the binary is x64, that the adjacent `LICENSE` is Apache-2.0, and records
+its hash/version; it never stages frp and never writes its configuration.
+
+## 9. What this branch does not do
+
+- No installer built or run, no real RTC/SDK activation/room join, no vendor
+  contact, no publication, no merge.
 - No D1/D2 source edits and no access to owner private files.
-- Final installers and the actual installed-runtime verification wait for the
-  coordinator's unified fixed head and owner authorization.
+- The generic installer is not labelled as already ready for real RTC: RTC
+  receive requires the separate operator-provisioned runtime and the operator's
+  own agreement.
