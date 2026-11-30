@@ -73,15 +73,31 @@ the rows below.
 | In-app update window + AtomGit verification | not implemented in this pass | missing |
 | Media/RTC live path | control plane absent; vendor RTC runtime is operator-private and not redistributable without approval | blocked |
 
+## Implemented in this pass (source + self-test evidence)
+
+| Area | Native implementation | Evidence |
+| --- | --- | --- |
+| Roster window | green heading accent, centered 75% divider (#D3D3D3, 0.8), #F8F9F8 window, centered 96% white table with ten star columns, in-place row updates keyed by identity, per-student 全屏加置顶 / 取消全屏加置顶 driven by the effective policy, 跟随全班 picker, 编辑, 释放席位 | `native/evidence/screens/ui/members-window.png` |
+| Two-state switches | one `ToggleSwitch` control (40x22 track, 16 px thumb, grey/green, Space, disabled/focus states) for 显示历史身份与已离开记录 and the merged 全班全屏加置顶 | same screenshot |
+| Record editing | owner-password gate, classroom-scoped audit before/after, connection / attendance / check / submission corrections; the submission correction is stored apart from the immutable source and thumbnail and feeds the roster cell and statistics | `classroom-maintenance.test.cjs`, `statistics.test.cjs` |
+| Operation feedback | user-initiated failures raise a centered native dialog; status line stays for background polling | `UpdateWindow`, `MemberRecordWindow`, `ActAsync` |
+| HTML template | the shipped multiline template loads with its LF breaks, two-space indentation and blank body line; the editor reports its own line count in the diagnostic log | `native/evidence/screens/wpf-teacher-template.png` |
+| Preview | real WebView2 rendering through the production pipeline, external CSS inlined only for an explicit matching link, CSP first, style-text breakout escaped | `native/evidence/screens/preview-render2.png`, `preview-document.mjs` |
+| Host dialogs | `ui.respond` and read-only snapshots bypass the ordered queue, dialogs expire explicitly, state stays responsive while a dialog is open | `native/evidence/core-host-roundtrip.json` |
+| Clipboard images | native clipboard/file read, 1600x1200 fit plus 0.85 reduction to the 900000-character PNG limit, preview before send | source |
+| Materials | automatic download on arrival/join/rejoin with downloading/available/failed-retry states and the core cache | source |
+| Classroom ZIP | verified archive with manifest and per-entry SHA-256, history import that keeps the live classroom current and refuses duplicates/tampering | `classroom-zip.test.cjs` |
+| Update | signed-manifest download gate reused unchanged, SHA-512 verification, MSI handoff, native update window with msiexec/relaunch, silent entry when unconfigured or offline | `native/evidence/core-update-check.json` |
+
 ## Known gaps for the next pass
 
-1. ComboBox/CheckBox chrome still uses the framework default look; buttons and
-   text fields were re-templated to the current Windows style.
-2. Teacher-side thumbnail rendering fallback uses an off-screen WebView2 capture;
-   it is bounded to one render at a time, but the 120-card queue behaviour has not
-   been measured.
-3. Media panel is a status surface only. Real capture/encode/RTC requires the
-   vendor runtime and owner credentials, which are not part of a public installer.
-4. Offline prerequisite bundle (Burn) and the update window are not built yet.
-5. Elevated MSI install, shortcut launch, upgrade and uninstall have not been
-   executed on this host; the MSI build itself must be verified first.
+1. Media control plane: the branch still has no capture/encode/RTC wiring; only a
+   status surface exists. This needs the vendor runtime and owner credentials.
+2. A WiX Burn offline prerequisite bundle (WebView2/VC++ payload) is not built;
+   the role MSI installs the application and its staged Node/core files.
+3. Elevated MSI install, shortcut launch, in-place upgrade and uninstall must be
+   executed on the owner host; only build and administrative extraction are
+   verified here.
+4. Gallery thumbnail queue behaviour at 120 submissions has not been measured.
+5. Student-side profile/settings parity still needs a pass against the original
+   `ui.js` panels.

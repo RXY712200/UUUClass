@@ -1,21 +1,31 @@
-﻿# Builds the complete role-specific MSI packages from a clean stage:
+# Builds the complete role-specific MSI packages from a clean stage:
 #   1. stage the authoritative portable modules into native/core/app
 #   2. publish the native client as normal multi-file self-contained win-x64
 #   3. harvest the actual published file tree into WiX components
 #   4. build teacher and student MSI with WiX 5
 #
-# Usage: pwsh -File native/installer/build-msi.ps1 [-SkipStage]
+# Usage: pwsh -File native/installer/build-msi.ps1 [-SkipStage] [-DotnetRoot <dir>]
 param(
-  [switch]$SkipStage
+  [switch]$SkipStage,
+  # Directory containing dotnet.exe and tools\wix.exe. Defaults to the
+  # DOTNET_ROOT environment variable, then the developer-local install path.
+  [string]$DotnetRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $native = Split-Path -Parent $here
 $repo = Split-Path -Parent $native
-$env:Path = 'D:\dotnet10;D:\dotnet10\tools;' + $env:Path
+if (-not $DotnetRoot) {
+  if ($env:UUUCLASS_DOTNET_ROOT) { $DotnetRoot = $env:UUUCLASS_DOTNET_ROOT }
+  elseif ($env:DOTNET_ROOT) { $DotnetRoot = $env:DOTNET_ROOT }
+  else { $DotnetRoot = 'D:\dotnet10' }
+}
+$env:Path = "$DotnetRoot;$DotnetRoot\tools;" + $env:Path
 $node = if (Test-Path (Join-Path $native 'core\node.exe')) { Join-Path $native 'core\node.exe' } else { 'node' }
-$dotnet = 'D:\dotnet10\dotnet.exe'
-$wix = 'D:\dotnet10\tools\wix.exe'
+$dotnet = Join-Path $DotnetRoot 'dotnet.exe'
+$wix = Join-Path $DotnetRoot 'tools\wix.exe'
+if (-not (Test-Path $dotnet)) { throw "dotnet not found at $dotnet (set -DotnetRoot)" }
+if (-not (Test-Path $wix)) { throw "wix not found at $wix (install the pinned local tool)" }
 
 if (-not $SkipStage) {
   & $node (Join-Path $native 'stage-core.mjs')
