@@ -3517,3 +3517,19 @@ English implementation contract, for the existing D2 owner only:
 **真实安全软件告警（具体归因待现场证据）：** 同学电脑的“安全卫士”在安装过程中弹出类似“恶意篡改 DLL”的警告。用户未提供完整弹窗、厂商/检测名/源与目标 DLL/程序路径/实际允许或阻止动作，因此不能宣称已证实误报，也不能宣称 UUUCLASS 有恶意修改。NSIS 的临时插件 DLL、Electron 安装包资源解压可能引发启发式误报；需从**确切拦截进程、被写 DLL、时间、签名、安装包 SHA 和结果**追踪是否为合理安装行为，并根据需要核对实际构建/源代码；如确有异常 DLL 操作必须修复，不能以“杀毒软件太敏感”为由忽略。不给同学电脑自动加白名单、不让用户关闭实时防护、不要求安装多款安全软件矩阵。必要时由所有者补充安全提示截图供准确核查。
 
 **工作顺序：** 旧 §261 跨厂商专项命令还未被用户执行，下一条统一命令应**先修普通真实 D.2 路径选择问题**，再结合已获得的安全告警线索做一个有限、真实、按证据分类的 D.3 安全兼容核查与中文用户说明，保持 Preview 滚动验收。不可因新的安全告警重新进入无界主机排查/改 NSIS 体系。仍采用原 §92/§186 既有阶段，不新建额外交接文档，PR42 Draft 不合并、不正式发布、不改 Quiveld/AtomGit、不消耗未经授权的 RTC 额度；同步状态只追加现有 main PROJECT_ROADMAP.md。
+
+
+## 263. 安全软件反复拦截安装流程与未来自动更新风险——所有者新现场及上游证据（2026-11-30；中央协调者）
+
+**所有者补充的真实操作事实：** 在同学电脑上安装 0.9.0 Preview 时，厂商**预装的安全卫士**出现疑似“恶意篡改核心 DLL”行为防护弹窗；这不只是一条安装后的警告，而是**只要用户不选择允许或阻止，NSIS 安装进度就停止；用户点允许后又会触发更多次相同/类似告警，反复需要人工干预**。用户未提供具体软件品牌、告警涉及的原始进程/子进程及目标 DLL 名称/路径，故既不能断言恶意，也不能武断称为误报。此问题会严重影响普通学生批量使用，并可能重复影响未来每次**完整 NSIS 自动更新**；比纯 SmartScreen 安装前信誉警告更需处理。Owner 不希望用户长期关闭杀毒保护，也不希望要求所有学生反复点击允许。上一轮仅针对单厂商兼容调查不可取，按标准安装器组件、发行签名、精确误报申诉和受阻更新正确处理统一解决；本条补充 §261–262，不重新启动已暂停的 C.3–C.5/P 系列路线，不追加独立研发微阶段。
+
+**已研究的成熟上游证据与可采用方法：** [NSIS 官方 false positives](https://nsis.sourceforge.io/NSIS_False_Positives) 说明不同安全引擎可针对共用 NSIS stub/组件产生特征误报，建议**向实际检测厂商申诉和合法代码签名**；[electron-builder #6334](https://github.com/electron-userland/electron-builder/issues/6334) 具体展示 NSIS resources 下 `UAC.dll`、`WinShell.dll`、`nsisunz.dll`、`SpiderBanner.dll` 曾被一些检测引擎报为可疑，说明要先定位**被检测的真实插件 DLL/子进程**而非无证据重写 Electron 或绕过安全机制；此为旧案例，不证明当前版本或本次警告同源。官方 [electron-builder Windows signing](https://www.electron.build/docs/features/code-signing/code-signing-win/) 可给应用 EXE、NSIS 安装器及相关可签名文件配合法可信 Authenticode。微软 [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) 强调签名帮助建立跨版本发布者信誉，但**签名并不能保证首次发行或所有行为防护不误报**，EV 证书已不保证初次免警告；未签名版本每次更新重新积累声誉。微软官方 [false-positive submission](https://www.microsoft.com/en-us/wdsi/filesubmission) 与实际 OEM/AV 厂商提交入口为正途；不得伪造签名、自签并宣称可信、使用加壳/随机变更安装器签名以逃避检测、默认要求用户关闭/排除全部安全软件。Windows UAC 管理员权限用于 Program Files 权限，不会覆盖第三方安全产品的独立行为拦截。
+
+**当前 UUUCLASS 源码实际情况（PR #42 HEAD 662991e，按之后真实 HEAD 重新确认）：** `packaging/windows/electron-builder.yml` 的 `win.signAndEditExecutable:false`，当前两份 0.9.0 NSIS **NotSigned**；`installer.nsh` 自定义仅有安装结束显示与卸载 cleanup，没有通过修改系统 DLL 进行安装的意图，**但未审计 NSIS 内部插件/子进程实际行为**。已实现 `update-gate.cjs` 的 Ed25519 manifest + 文件 SHA512 校验（用于下载包来源/完整性，**不是 Windows Authenticode 发布者签名**），更新通过 `update-handoff.cjs` 的 PowerShell helper 调用同一标准 NSIS 完整包，参数包含静默 `/S --updated /D=原安装目录`；helper 等旧进程退出，并对安装器设置 300000ms 等待上限、写安装失败状态并尝试重启旧版。**这能避免无限无响应等待的部分情况，但不证明受安全软件拦截时会安全保留旧版：真实 NSIS 可能已清理旧文件或部分覆盖；该故障路径尚未实测。** 不把“下载包哈希验证 PASS”误判为第三方行为防护兼容 PASS。强制默认 Program Files/per-machine 还需考虑更新 UAC 弹窗与角色数据/原路径保留，不得因此假称“提权即可消除误报”。
+
+**后续既有 D.2/D.3 阶段实际优先级（一次综合交付，不拆新任务）：**
+- 首先确保安装路径向导正确：选 D 盘根目录即时转为可见角色独立目标且允许安装、完整自定义路径不重复套目录，默认 Program Files 与正确 UAC 模式依法实施，正常更新保留路径。
+- 然后用现有安装包及构建/安装可重现证据**盘点标准 NSIS 必要的插件 DLL、用户所见的 DLL 修改行为是否真的发生、NSIS 是否启动多重需要权限的子程序**；依据实际厂商日志/进程/目标路径判定是否误报。缺真实警告详细内容时如实报告证据缺口。避免仅用“换 NSIS 资源版本”“改变打包压缩/混淆”规避扫描。
+- 设计**发布者可信签名准备**（获证书与 owner 许可后才实际签名），保持完整包 Ed25519+SHA512 现有真实性校验，不放宽安全。对已证实无害的检测提交实际安全厂商申诉。
+- 使用受控模拟的安装进程超时/拒绝/安装期间被阻塞情形验收更新：不能出现无限等待、错误成功提示、重复启动安装、丢失角色课堂数据/已保存文件；已启动覆盖且无法可靠回退的情况，应明确提示人工修复/重新安装和可能的部分安装状态，不虚称原版本必在；若有小范围必要修复在现有 updater/helper 内完成，不另造新更新系统。
+- 不要求在同学电脑上主动安装第三方杀毒进行矩阵、不禁用防护；普通安装与更新的系统/第三方真实拦截由可获得证据界定。把结果和最小合法操作说明写入已有相关用户文档；功能正常可见 UI 继续滚动 Preview 用户验收。PR42 保持 draft、不得未经许可公开 Release/AtomGit、修改 Quiveld 指针或花费真实 RTC 配额。其他既有 §92/§186 规划不变。
