@@ -52,5 +52,5 @@ for line in sys.stdin:
         result=authority_request(scheduler,q,receipts)
         if not result and q.get("op")=="grantReserve":
             vv=scheduler.viewers.get(q.get("binding",{}).get("participantId"));ww=scheduler.workers.get(q.get("workerId"))
-            print(json.dumps(dict(event="grantRefused",q=q,worker=bool(ww),viewer=bool(vv),reservation=vv.get("reservation") if vv else None,charge=ledger.db.execute("SELECT amount,state,start,deadline FROM s5_ops WHERE op=?",(vv.get("reservation"),)).fetchone() if vv else None,scope=scheduler.scope)),flush=True)
+            print(json.dumps(dict(event="grantRefused",q=q,worker=bool(ww),viewer=bool(vv),reservation=vv.get("reservation") if vv else None,charge=ledger.db.execute("SELECT amount,state,start,deadline FROM s5_ops WHERE op=?",(vv.get("reservation"),)).fetchone() if vv else None,scope=scheduler.scope,lastRefusal=getattr(scheduler,"last_grant_refusal",""),grants=list(ledger.db.execute("SELECT id,state,charge FROM s5_grants WHERE charge=?",(vv.get("reservation"),))) if vv else None,newCharge=ledger.db.execute("SELECT amount,state FROM s5_ops WHERE op=?",(q.get("operationId"),)).fetchone())),flush=True)
     print(json.dumps(dict(event="authorityReceipt",request=q["request"],ok=bool(result),result=result if isinstance(result,dict) else None)),flush=True)
