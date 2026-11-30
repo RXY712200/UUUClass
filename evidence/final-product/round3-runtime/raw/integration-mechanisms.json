@@ -1,0 +1,53 @@
+﻿{
+  "schema": "uuuclass.runtime-closure-verification/1",
+  "scratch": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-QJTa10",
+  "results": [
+    {
+      "name": "integration: present donor file is staged",
+      "ok": true,
+      "detail": "D1 staged, integration/media/runtime-assets.mjs,modules/server-media/runtime-assets.json pending"
+    },
+    {
+      "name": "integration: final build refuses missing donor files",
+      "ok": true,
+      "detail": "threw as required"
+    },
+    {
+      "name": "integration: present-but-unstaged donor file is a problem",
+      "ok": true,
+      "detail": "donor file present but not staged: student-maintenance-ipc.cjs (owner D1)"
+    },
+    {
+      "name": "staging: missing required app module is detected",
+      "ok": true,
+      "detail": "detected domain.cjs, clean after restore"
+    },
+    {
+      "name": "staging: D2 runtime-assets adapter requires its JSON",
+      "ok": true,
+      "detail": "integration/media/runtime-assets.mjs is staged without modules/server-media/runtime-assets.json"
+    },
+    {
+      "name": "staging: D2 required assets are covered by the packaging layout",
+      "ok": true,
+      "detail": "root/required set consistent, no problems"
+    },
+    {
+      "name": "staging: conflicting D2 runtime root is rejected",
+      "ok": true,
+      "detail": "D2 runtime root mismatch: somewhere-else != media-runtime"
+    },
+    {
+      "name": "staging: complete staged app passes, incomplete one fails",
+      "ok": true,
+      "detail": "clean app accepted, removed module detected"
+    },
+    {
+      "name": "staging: stageApplication remains the canonical entry",
+      "ok": true,
+      "detail": "single closure, integration applied inside it"
+    }
+  ],
+  "ok": true
+}
+

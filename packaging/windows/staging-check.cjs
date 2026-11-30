@@ -3,10 +3,21 @@
 // Run after staging (build-installer.ps1 -StageOnly or stage-app.cjs).
 const fs = require("node:fs");
 const path = require("node:path");
+const {
+  loadLayout,
+  loadContract,
+  scanRequires,
+  checkContract,
+  checkStagedRuntime,
+  excludedName,
+} = require("./runtime-preflight.cjs");
 
 const app = path.resolve(__dirname, "app");
+const repoRoot = path.resolve(__dirname, "../..");
 const role = process.env.UUUCLASS_ROLE || "teacher";
 const version = process.env.UUUCLASS_VERSION || "";
+const layout = loadLayout();
+const final = process.env[layout.finalEnv] === "1";
 const problems = [];
 const requireFile = (relative) => {
   if (!fs.existsSync(path.join(app, relative))) problems.push("missing " + relative);
@@ -97,9 +108,28 @@ const forbidden = (name) =>
       if (entry.isDirectory()) stack.push(full);
       else if (forbidden(entry.name))
         problems.push("private deployment file staged: " + path.relative(app, full));
+      else if (excludedName(entry.name, layout))
+        problems.push("excluded vendor/private file staged: " + path.relative(app, full));
     }
   }
 }
+// Every local module the packaged entry can reach must exist in the staging
+// closure; this catches a donor module that was added to the product source but
+// not to the shared staging contract.
+const closure = scanRequires(app, ["main.original.cjs", "entry.cjs"]);
+for (const item of closure.missing)
+  problems.push(
+    "staged module missing: " + item.expected + " (required by " + item.from + ")",
+  );
+// Integration-time donor files that already exist in the shared tree must be
+// staged; a final build additionally requires them to exist.
+const contract = checkContract(repoRoot, app, loadContract(), { final });
+problems.push(...contract.problems);
+// Native media payload (optional in development, required for a final build).
+const runtime = checkStagedRuntime(path.join(__dirname, layout.stagedDir), layout);
+problems.push(...(runtime.problems || []));
+if (final && !runtime.present) problems.push("final build requires a staged media runtime payload");
+
 if (problems.length) {
   console.error("staging closure failed:\n" + problems.join("\n"));
   process.exit(1);
@@ -109,6 +139,13 @@ console.log(
     ok: true,
     role,
     version,
+    final,
     files: fs.readdirSync(app).length,
+    modulesScanned: closure.scanned.length,
+    integration: {
+      staged: contract.staged.map((entry) => entry.source),
+      pending: contract.pending.map((entry) => entry.source),
+    },
+    media: { staged: runtime.present, claim: runtime.present ? runtime.media.claim : "none" },
   }),
 );

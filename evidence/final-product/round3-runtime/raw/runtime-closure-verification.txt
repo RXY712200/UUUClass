@@ -1,0 +1,237 @@
+﻿===== node --check modified modules (exit 0) =====
+build-demo.cjs: exit 0 
+stage-app.cjs: exit 0 
+staging-check.cjs: exit 0 
+runtime-preflight.cjs: exit 0 
+entry.cjs: exit 0 
+update-actions.cjs: exit 0
+===== preflight: reviewed candidate payload (expect 0) (exit 0) =====
+{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": false,
+  "source": {
+    "root": "C:\\Users\\rxy71\\Documents\\Codex\\2026-11-28\\files-pasted-by-the-user-uuuclass\\work\\UUUClass-local-screen-media\\modules\\local-screen-media\\.local\\media-runtime-candidate",
+    "files": 23,
+    "bytes": 27139870
+  },
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "encodeDecode": true,
+    "rtcReceiver": false,
+    "claim": "local-encode-decode"
+  },
+  "problems": [],
+  "warnings": [],
+  "ok": true,
+  "claim": "local-encode-decode"
+}
+===== preflight: payload missing ffmpeg.exe (expect 1) (exit 1) =====
+{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": false,
+  "source": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\missing",
+    "files": 22,
+    "bytes": 26666782
+  },
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "encodeDecode": false,
+    "rtcReceiver": false,
+    "claim": "none"
+  },
+  "problems": [
+    "missing runtime file: ffmpeg/bin/ffmpeg.exe",
+    "manifest file missing: ffmpeg/bin/ffmpeg.exe"
+  ],
+  "warnings": [],
+  "ok": false,
+  "claim": "none"
+}
+===== preflight: unapproved vendor receiver (expect 1) (exit 1) =====
+{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": false,
+  "source": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\vendor",
+    "files": 24,
+    "bytes": 27442974
+  },
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "encodeDecode": true,
+    "rtcReceiver": false,
+    "claim": "local-encode-decode"
+  },
+  "problems": [
+    "excluded vendor/private file in runtime payload: native/rtc-receiver.exe"
+  ],
+  "warnings": [],
+  "ok": false,
+  "claim": "local-encode-decode"
+}
+===== preflight: final build without payload (expect 1) (exit 1) =====
+{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": true,
+  "source": null,
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\empty-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "claim": "none",
+    "encodeDecode": false,
+    "rtcReceiver": false
+  },
+  "problems": [
+    "staged application missing: C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "final build requires a staged media runtime payload",
+    "final build cannot claim media readiness without the local media profile"
+  ],
+  "warnings": [],
+  "ok": false,
+  "claim": "none"
+}
+===== integration and staging mechanisms (exit 0) =====
+{
+  "schema": "uuuclass.runtime-closure-verification/1",
+  "scratch": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-QJTa10",
+  "results": [
+    {
+      "name": "integration: present donor file is staged",
+      "ok": true,
+      "detail": "D1 staged, integration/media/runtime-assets.mjs,modules/server-media/runtime-assets.json pending"
+    },
+    {
+      "name": "integration: final build refuses missing donor files",
+      "ok": true,
+      "detail": "threw as required"
+    },
+    {
+      "name": "integration: present-but-unstaged donor file is a problem",
+      "ok": true,
+      "detail": "donor file present but not staged: student-maintenance-ipc.cjs (owner D1)"
+    },
+    {
+      "name": "staging: missing required app module is detected",
+      "ok": true,
+      "detail": "detected domain.cjs, clean after restore"
+    },
+    {
+      "name": "staging: D2 runtime-assets adapter requires its JSON",
+      "ok": true,
+      "detail": "integration/media/runtime-assets.mjs is staged without modules/server-media/runtime-assets.json"
+    },
+    {
+      "name": "staging: D2 required assets are covered by the packaging layout",
+      "ok": true,
+      "detail": "root/required set consistent, no problems"
+    },
+    {
+      "name": "staging: conflicting D2 runtime root is rejected",
+      "ok": true,
+      "detail": "D2 runtime root mismatch: somewhere-else != media-runtime"
+    },
+    {
+      "name": "staging: complete staged app passes, incomplete one fails",
+      "ok": true,
+      "detail": "clean app accepted, removed module detected"
+    },
+    {
+      "name": "staging: stageApplication remains the canonical entry",
+      "ok": true,
+      "detail": "single closure, integration applied inside it"
+    }
+  ],
+  "ok": true
+}
+===== payload load check: ffmpeg version and licence (exit 0) =====
+--- ffmpeg -version (exit 0)
+ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers
+built with gcc 16.2.0 (Rev4, Built by MSYS2 project)
+configuration: --prefix=/c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/shipping-runtime/ffmpeg --target-os=mingw32 --arch=x86_64 --disable-autodetect --disable-everything --disable-gpl --disable-nonfree --disable-version3 --disable-x86asm --disable-debug --disable-doc --disable-network --disable-pthreads --enable-w32threads --enable-shared --disable-static --disable-ffplay --disable-ffprobe --enable-ffmpeg --enable-avcodec --enable-avformat --enable-avfilter --enable-avdevice --enable-swscale --enable-mediafoundation --enable-d3d11va --enable-protocol='pipe,file' --enable-encoder='h264_mf,rawvideo,wrapped_avframe' --enable-decoder='h264,bmp,rawvideo,wrapped_avframe' --enable-parser=h264 --enable-demuxer=h264 --enable-muxer='h264,rawvideo,null' --enable-indev='gdigrab,lavfi' --enable-filter='ddagrab,hwdownload,format,scale,pad,setsar,realtime,testsrc2,color' --enable-bsf='h264_mp4toannexb,h264_metadata' --extra-ldflags=-static-libgcc
+libavutil      61.  1.102 / 61.  1.102
+libavcodec     63.  1.102 / 63.  1.102
+libavformat    63.  1.102 / 63.  1.102
+libavdevice    63.  1.102 / 63.  1.102
+libavfilter    12.  1.102 / 12.  1.102
+libswscale     10.  1.102 / 10.  1.102
+libswresample   7.  1.102 /  7.  1.102
+
+Exiting with exit code 0
+
+--- ffmpeg -L (exit 0)
+ffmpeg is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+ffmpeg is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with ffmpeg; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+===== payload binary hashes (exit 0) =====
+ce512fa03d0fded2e604d6cab24b5af4508ca61b3ef28ea205e05963e98496ab  473088  ffmpeg\bin\ffmpeg.exe
+b55f1e07a3bf1fa0ecfa7c4fe5f287c018d9fa9210b4fbf49255284290763066  2916672  native\surface.exe

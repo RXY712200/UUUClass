@@ -29,10 +29,16 @@ adds only packaging-owned files:
 - `notices/` (license material)
 - a role-specific `package.json` (`main: entry.cjs`, `role`, version, production
   dependencies)
+- the optional native media payload under `runtime/media-runtime`, installed as
+  `resources/media-runtime`
 
 New shared modules are picked up automatically when D1 adds them to
 `stageApplication()`; this directory must not keep a second hardcoded app list.
-`staging-check.cjs` verifies the resulting closure.
+Donor modules that only exist after D1/D2 composition are declared in
+`staging-contract.json` and are staged by `build-demo.stageIntegration()`:
+present-but-unstaged is a build error, and `UUUCLASS_FINAL_BUILD=1` requires every
+entry. `staging-check.cjs` verifies the resulting closure, including the
+transitive local `require()` graph of `main.original.cjs`.
 
 ## Build
 
@@ -41,6 +47,11 @@ npm ci
 npm ci --prefix packaging/windows/tooling
 node node_modules/electron/install.js
 node packaging/windows/tooling/node_modules/electron/install.js
+
+# optional but required for a media-capable/final build: reviewed runtime tree
+$env:UUUCLASS_MEDIA_RUNTIME_SRC = 'C:\path\to\media-runtime-candidate'
+node packaging/windows/runtime-preflight.cjs --source $env:UUUCLASS_MEDIA_RUNTIME_SRC --json
+
 ./packaging/windows/build-installer.ps1 -Role teacher -Version 0.1.0
 ./packaging/windows/build-installer.ps1 -Role student -Version 0.1.0
 ```
@@ -49,11 +60,20 @@ node packaging/windows/tooling/node_modules/electron/install.js
 `staging-check.cjs`). electron-builder runs with the pinned tooling electron and
 `--publish never`; artifacts land in `dist/windows`.
 
+A final build additionally sets `UUUCLASS_FINAL_BUILD=1`, which makes staging and
+preflight refuse a build without a valid media payload or with an unstaged
+required donor file:
+
+```powershell
+$env:UUUCLASS_FINAL_BUILD = '1'
+node packaging/windows/runtime-preflight.cjs --final --json
+```
+
 Update trust is embedded at build time through environment variables
 (`UUUCLASS_UPDATE_FEED`, `UUUCLASS_UPDATE_PUBLIC_KEY`, `UUUCLASS_UPDATE_HOSTS`);
 runtime environment overrides exist only for disposable tests. See
-`DEPLOYMENT.md` for operator values and `RUNTIME-MANIFEST.md` for the included
-runtime.
+`DEPLOYMENT.md` for operator values, `RUNTIME.md` for the media payload/rights
+and `RUNTIME-MANIFEST.md` for the included runtime inventory.
 
 ## Installer behaviour
 
@@ -122,7 +142,10 @@ donor is frozen and with separate owner authorization.
 
 - No installer was built or run for this candidate; native NSIS/relaunch/data
   preservation and Authenticode are unproven.
-- Native media binaries are not staged (source adapters only); the media SDK
-  redistribution decision remains with the owner.
-- PR23 grant/maintenance modules appear through D1's staging contract once the
-  final composed donor includes them.
+- The media payload is prepared and rights-gated, not exercised: the owned LGPL
+  FFmpeg build and the owned presenter are reusable local assets (see `RUNTIME.md`),
+  but no packaged runtime was launched from an installed build in this task.
+- The RTC receiver and Volcengine SDK remain vendor-gated and excluded; no RTC
+  receive capability is claimed.
+- Donor modules from D1/D2 composition arrive through `staging-contract.json`;
+  a final build (`UUUCLASS_FINAL_BUILD=1`) refuses to stage without them.

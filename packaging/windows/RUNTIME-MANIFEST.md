@@ -1,61 +1,74 @@
-# Windows runtime / redistribution manifest (D.2 candidate)
+# Windows runtime / redistribution manifest
 
-Derived from the canonical `build-demo.cjs` staging closure and the D5 release
-inventory (`evidence/d5-release-inventory/REPORT.md` on branch
-`prep/d5-release-inventory`, frozen PR17 family). This is preparation, not
-legal clearance or publication authorization.
+Supersedes the earlier D.2 inventory for the Windows media payload. Derived from
+the canonical `build-demo.cjs` staging closure, `packaging/windows/runtime-layout.json`
+and the actual local assets in `modules/local-screen-media/evidence/b47`
+(§208 D3). This is preparation and rights gating, not legal clearance or
+publication authorization.
 
-## Included in the staged application
+## Shipped inside the installer
 
-| Component | Provenance | Notice evidence |
+| Component | Provenance | Notices / obligations |
 |---|---|---|
-| Electron 45.5.0 runtime (exe, Chromium resources/DLLs, Chromium notices) | tooling `electron@45.5.0`, passed via `electronDist` | `notices/Electron-LICENSE.txt`; Chromium third-party notices in the Electron dist; builder must include them |
-| Application JS dependencies (codemirror, exceljs, parse5, socket.io, socket.io-client, uuid override, transitive closure) | root `package-lock.json`, copied by `stageApplication` | `notices/DEPENDENCIES.json`, `notices/dependencies/*` |
-| Application sources (main/preload/UI/domain/integration/media adapters/window policy/maintenance/statistics/local files) | composed product source | project-owned |
-| `deployment/business-relay/frp-lifecycle.cjs` | PR10 helper source | `deployment/business-relay/THIRD_PARTY_NOTICES.md` (frp not bundled) |
-| Media source adapters (`integration/media`, `modules/local-screen-media/src`) | PR7/PR16 source | project-owned adapters; no native SDK |
-| `MEDIA-RUNTIME.txt` | packaging | states that native media/SDK assets are not shipped |
-| Updater (`entry.cjs`, startup `update-window.cjs`/`.html`/preload, gate/actions/handoff/state) | PR9/D2 + round3 D3 | project-owned |
+| Electron 45.5.0 runtime (exe, Chromium resources/DLLs) | tooling `electron@45.5.0`, `electronDist` | `notices/Electron-LICENSE.txt`; Chromium third-party notices must survive packaging |
+| Application JS dependencies | root `package-lock.json` via `stageApplication` | `notices/DEPENDENCIES.json`, `notices/dependencies/*` |
+| Application sources (main/preload/UI/domain/integration/media adapters/update, maintenance, statistics) | composed product source | project-owned |
+| `deployment/business-relay/frp-lifecycle.cjs` | PR10 helper source | frp not bundled; `deployment/business-relay/THIRD_PARTY_NOTICES.md` |
+| Media source adapters (`integration/media`, `modules/local-screen-media/src`) | composed product source | project-owned adapters |
+| Updater (`entry.cjs`, `update-*.cjs`, window/preload/assets) | frozen PR35 `1d3e8c0` | project-owned |
 | `notices/` | repository | copied by `stage-app.cjs` |
+| **Native media payload** `resources/media-runtime` (`ffmpeg/bin/*`, `native/surface.exe`, `notices/*`, `source/*`, `runtime-manifest.json`) | owned LGPL FFmpeg 9.0.2 build (`946fcce…`) + owned `native.cpp` presenter | FFmpeg LGPL + corresponding source + configure log shipped in the payload; `packaging/windows/runtime-notices/SOURCE-OFFER.md` |
+| `MEDIA-RUNTIME.txt` | packaging | states whether the payload was staged, and that RTC receive is not included |
+
+The media payload is optional per build: `stage-app.cjs` stages it only when
+`UUUCLASS_MEDIA_RUNTIME_SRC` points at a reviewed runtime tree, and always creates
+the `resources/media-runtime` directory (placeholder README otherwise) so the
+installed layout is stable.
 
 ## Excluded from the installer
 
-- Native media runtime: Volcengine RTC SDK DLLs, FFmpeg binaries/DLLs,
-  `surface.exe`, audio models — vendor redistribution unresolved (D5 inventory
-  items 1–4). Media features remain unavailable; teaching works without them.
-- frp `frpc.exe`/`frps` binaries — not bundled; provided externally by the
-  operator when the relay is deployed.
+- **Volcengine RTC SDK and `rtc-receiver.exe`** — vendor redistribution not
+  approved; `packaging/windows/runtime-notices/EXCLUDED-VENDOR.md`,
+  enforced by `runtime-layout.json` + `runtime-preflight.cjs`.
+- **frp `frpc.exe`/`frps.exe`** — Apache-2.0, operator-supplied external tool;
+  never bundled.
+- **System/development FFmpeg (Gyan 9.0.2 GPLv3+)** — must never be packaged; the
+  payload preflight rejects a tree without the pinned LGPL `runtime-manifest.json`
+  and refuses external `UUUB_FFMPEG` overrides in shipping profile.
 - Packaging tooling (electron-builder 26.0.12, NSIS), Playwright, Prettier, test
-  scripts, synthetic fixtures, test certificates and keys.
-- Production update private key, credentials, real hostnames/channels.
+  scripts, fixtures, test certificates.
+- Private classroom profiles (`.uuuconfig`), AppKeys, token references, update
+  private keys, real hostnames/channels.
+- Audio models, GPU drivers, NVENC/NV-codec headers (not part of this build).
 
 ## Staging behaviour
 
-`stage-app.cjs` calls `build-demo.stageApplication()`; any module D1 adds to that
-shared contract is staged automatically, including future PR23 grant/maintenance
-dependencies. `staging-check.cjs` verifies the closure (app files, updater,
-notices, integration modules, media adapters, deployment helper, dependencies,
-role manifest, version marker, embedded update config).
+- `build-demo.stageApplication()` stages the shared application closure and then
+  applies `packaging/windows/staging-contract.json` for donor files that arrive
+  with D1/D2 composition; a present-but-unstaged donor file fails the build, and
+  `UUUCLASS_FINAL_BUILD=1` requires every contract entry.
+- `stage-app.cjs` adds the updater files, notices, role manifest, version marker,
+  embedded update config and the optional media payload.
+- `staging-check.cjs` verifies the app closure, the transitive local
+  `require()` graph of the packaged entry, the integration contract, vendor/private
+  exclusions and the staged media payload.
+- `runtime-preflight.cjs` validates the payload itself (profile, per-file
+  SHA-256/size, notice + source closure, exclusions) and the cross-check against
+  D2's `modules/server-media/runtime-assets.json` when that donor file is present.
 
-## Notice/provenance gaps (unchanged from D5)
+## Media claim
 
-1. Volcengine SDK redistribution and H.264/patent terms unresolved → excluded.
-2. Project-wide license/EULA and own native code licensing undecided.
-3. FFmpeg LGPL compliance requires source/relink information if the media
-   candidate is ever shipped (currently not shipped).
-4. NSIS/electron-builder and Electron/Chromium notices must be confirmed inside
-   the final composed installer; no installer was built for this candidate.
-5. Update signing key, production host/DNS, mirrors and Authenticode decision are
-   external owner inputs; the update gate refuses unsigned manifests.
+The strongest claim a build of this branch can make is
+**`local-encode-decode`** (owned codecs + presenter/capturer). RTC receive
+(`rtc-receiver.exe`) is never claimed. A build without the payload must not be
+advertised as media-ready; `runtime-preflight.cjs --final` refuses that.
 
-## Final composition note
+## Remaining external gates
 
-Once the final D1 donor is frozen, packaging stages it through the shared
-contract automatically (including grant/maintenance modules added there). The
-selected teacher classroom profile is stored under the role-scoped user data
-(schema owned by D1); the updater relaunches with the same --user-data-dir, so
-the profile persists across an in-place update. Native SDK/frp remain externally
-provisioned until rights are cleared; no runtime redistribution claim is made.
-
-Final runtime dependency manifest must supersede this inventory once the final
-composed donor and the authorised installer trial exist.
+1. Vendor redistribution approval for the Volcengine SDK / `rtc-receiver.exe`
+   (owner + vendor terms) before any RTC-capable installer exists.
+2. Project-wide licence/EULA decision and codec patent review.
+3. Authenticode/code-signing decision and the production update trust key.
+4. Final teacher/student x64 build from the coordinator's unified fixed head,
+   plus the authorized isolated install/update/runtime verification. No installer
+   was built or run from this branch.
