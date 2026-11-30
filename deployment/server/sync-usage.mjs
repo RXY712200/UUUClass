@@ -28,7 +28,7 @@ for (const app of operator.apps) {
   observations.push({ appId: app.appId, seconds: minutes * 60, watermarkMs: watermark });
   await new Promise((resolve) => setTimeout(resolve, 650));
 }
-const period = new Date().toISOString().slice(0,7);
+const period = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7);
 const runtime = host.runtimeDir || "/opt/uuuclass/private/runtime";
 const file = `${runtime}/usage-observations.json`;
 const ledger = host.ledger || `${runtime}/usage.sqlite`;

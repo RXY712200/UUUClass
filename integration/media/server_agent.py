@@ -18,7 +18,7 @@ def main():
     formal=mode=='formal'
     os.umask(0o077)
     parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
-    command=[sys.executable,str(ROOT/'modules/server-media/src/s5_controller.py'),'--authority-fd',str(child.fileno()),'--s6-break-before-make']
+    command=[sys.executable,str(ROOT/'modules/server-media/src/s5_controller.py'),'--authority-fd',str(child.fileno()),'--s6-break-before-make','--period',time.strftime('%Y-%m',time.gmtime(time.time()+8*3600))]
     if formal:
         if cfg.get('allowLive') is not True:raise ValueError('Formal live gate not authorized')
         if not cfg.get('credentialMap'):raise ValueError('Formal credential map required')

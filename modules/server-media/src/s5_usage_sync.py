@@ -28,8 +28,8 @@ try:
         watermark = watermark_ms / 1000.0
         with ledger.tx():
             covered = tuple(row[0] for row in ledger.db.execute(
-                "SELECT op FROM s5_ops WHERE app=? AND state IN ('committed','uncertain') AND deadline<=?",
-                (app_id, watermark),
+                "SELECT op FROM s5_ops WHERE app=? AND period=? AND state IN ('committed','uncertain') AND deadline<=?",
+                (app_id, period, watermark),
             ))
         if ledger.reconcile(app_id, watermark, seconds, period, time.time(), covered):
             applied += 1
