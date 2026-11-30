@@ -15,7 +15,7 @@ legal clearance or publication authorization.
 | `deployment/business-relay/frp-lifecycle.cjs` | PR10 helper source | `deployment/business-relay/THIRD_PARTY_NOTICES.md` (frp not bundled) |
 | Media source adapters (`integration/media`, `modules/local-screen-media/src`) | PR7/PR16 source | project-owned adapters; no native SDK |
 | `MEDIA-RUNTIME.txt` | packaging | states that native media/SDK assets are not shipped |
-| Updater (`entry.cjs`, gate/actions/handoff) | PR9/D2 | project-owned |
+| Updater (`entry.cjs`, startup `update-window.cjs`/`.html`/preload, gate/actions/handoff/state) | PR9/D2 + round3 D3 | project-owned |
 | `notices/` | repository | copied by `stage-app.cjs` |
 
 ## Excluded from the installer

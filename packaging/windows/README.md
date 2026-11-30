@@ -22,8 +22,10 @@ the student build never falls back to the local teacher/demo authority.
 `stage-app.cjs` calls the shared `build-demo.cjs` `stageApplication()` and then
 adds only packaging-owned files:
 
-- `main.cjs` → `main.original.cjs`, plus `entry.cjs`, `update-gate.cjs`,
-  `update-actions.cjs`, `update-handoff.cjs`, `update-config.json`, `version.txt`
+- `main.cjs` → `main.original.cjs`, plus `entry.cjs`, `update-window.cjs`,
+  `update-window.html`, `update-window-preload.cjs`, `update-state.cjs`,
+  `update-gate.cjs`, `update-actions.cjs`, `update-handoff.cjs`,
+  `update-config.json`, `version.txt`
 - `notices/` (license material)
 - a role-specific `package.json` (`main: entry.cjs`, `role`, version, production
   dependencies)
@@ -62,18 +64,33 @@ runtime.
 
 ## Update path
 
-Startup runs one bounded, fail-open check through the QUIVELD plain-text pointer
-and version-selected signed manifest from the stable AtomGit attachment contract. Manual checks use the same packaged controller: D1 adds the menu item
-with the small documented hook in D1-HOOKS.md; the controller is single-flight
-across startup and manual entries and fails closed when classroom state is
-unknown or active. The full package is verified against the pinned
-Ed25519 manifest (role, arch, version, size, SHA-512), streamed to a temp file,
-and handed to a per-attempt PowerShell helper: it waits for the committed go
-signal and the original process exit, runs the NSIS installer without a shell,
-observes the real exit code bounded at 300 s, verifies the installed version and
-relaunches with the original `--user-data-dir` and role arguments in a clean
-environment. Failures keep the app running before handoff and are logged with
-attempt ids; after handoff they are logged and never start an unverified build.
+Every start shows one independent packaging-owned update window before the role
+product loads (§199): it reports the real check state, switches to actual
+download progress (indeterminate when no total length is available), then to a
+verifying/installing spinner. A full package verified against the pinned Ed25519
+manifest (role, arch, version, size, SHA-512) is installed automatically: the
+window has no skip/later button, cannot be closed while the attempt is in
+flight, and the app quits through its normal shutdown path so a relaunch loads
+the new version. Current version, newer local build, `0.0.0`, an unconfigured
+build and every check/download/verification failure enter the intact
+application; failures show a bounded notice (default 6 s, `UUUCLASS_UPDATE_NOTICE_MS`)
+that the user can dismiss by closing the window. A failed post-handoff install
+is recorded in `<userData>/update-state.json`; the helper relaunches the
+installed app, and the next automatic startup does not retry the same package
+while the manual idle check remains the retry path.
+
+Downloading uses the QUIVELD plain-text pointer and version-selected signed
+manifest from the stable AtomGit attachment contract. Manual checks use the same
+packaged controller: D1 adds the menu item with the small documented hook in
+D1-HOOKS.md; the controller is single-flight across startup and manual entries
+and fails closed when classroom state is unknown or active, so no update starts
+during a class. The full package is streamed to a temp file and handed to a
+per-attempt PowerShell helper: it waits for the committed go signal and the
+original process exit, runs the NSIS installer without a shell, observes the
+real exit code bounded at 300 s, verifies the installed version and relaunches
+with the original `--user-data-dir` and role arguments in a clean environment.
+Failures keep the app running before handoff and are logged with attempt ids;
+after handoff they are recorded, logged and never start an unverified build.
 No rollback engine. Committed/cancelled attempt directories are retained for
 diagnostics; only never-started leftovers older than a day are pruned.
 

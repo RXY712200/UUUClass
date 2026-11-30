@@ -73,8 +73,30 @@ test("the handoff config keeps native paths, filtered arguments and attempt mark
   assert.equal(config.attemptDir, attemptDir);
   assert.deepEqual(config.extraArgs, ["--role=teacher", "--relay=C:\\a b"]);
   assert.equal(config.userDataDir, "C:\\Users\\owner\\AppData\\Roaming\\课堂 数据");
+  assert.equal(config.stateFile, path.join(config.userDataDir, "update-state.json"));
   for (const key of ["readyFile", "goFile", "cancelFile"])
     assert.ok(config[key].startsWith(attemptDir + "\\handoff"), key);
+});
+
+test("a post-handoff failure records the package and relaunches the installed app", () => {
+  assert.match(HANDOFF_SCRIPT, /function Write-FailureState/);
+  assert.match(HANDOFF_SCRIPT, /failedVersion = \[string\]\$config\.expectedVersion/);
+  assert.match(HANDOFF_SCRIPT, /ConvertTo-Json -Compress/);
+  assert.match(HANDOFF_SCRIPT, /function Start-AppRelaunch/);
+  assert.match(HANDOFF_SCRIPT, /function Stop-WithFailure/);
+  for (const call of [
+    'Stop-WithFailure "installer-timeout"',
+    'Stop-WithFailure "installer-exit"',
+    'Stop-WithFailure "version-mismatch"',
+    'Stop-WithFailure "handoff-error"',
+  ])
+    assert.ok(HANDOFF_SCRIPT.includes(call), call);
+  assert.equal(
+    (HANDOFF_SCRIPT.match(/Start-AppRelaunch/g) || []).length >= 3,
+    true,
+    "success and every failure path relaunch the app",
+  );
+  assert.equal(/exit (20|21|22)\b/.test(HANDOFF_SCRIPT), false, "a failed installer never exits silently");
 });
 
 test("the helper script implements the bounded, shell-free, attempt-labeled protocol", () => {

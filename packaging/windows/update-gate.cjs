@@ -181,6 +181,8 @@ async function runStartupGate(options) {
     applyUpdate = async () => ({ restart: true }),
     beforeInstall,
     manual = false,
+    skipVersion = "",
+    onStatus,
     metadataTimeoutMs = 8000,
     pointerTimeoutMs = 5000,
     transferTimeoutMs = 120000,
@@ -193,6 +195,13 @@ async function runStartupGate(options) {
     throw new Error("invalid local gate input");
   if (typeof fetchImpl !== "function" || typeof trustedPublicKeyPem !== "string")
     return safeNotice("missing update transport/trust", manual);
+
+  function report(status) {
+    if (typeof onStatus !== "function") return;
+    try {
+      onStatus(status);
+    } catch {}
+  }
 
   async function installFromManifest(metadata, expectedVersion, expectedInstallerUrl) {
     try {
@@ -237,8 +246,21 @@ async function runStartupGate(options) {
           current: true,
           ...(manual ? { notice: NOTICE_CURRENT } : {}),
         };
+      // A package that already failed to install must not be retried on every
+      // automatic launch; the manual idle check remains the retry path.
+      if (skipVersion && metadata.version === skipVersion)
+        return {
+          action: "enter",
+          reason: "install-previously-failed",
+          version: metadata.version,
+          notice:
+            "v" +
+            metadata.version +
+            " 上次安装未成功，已进入当前版本。可稍后手动检查更新重试。",
+        };
       let filePath = null;
       let lastDetail = null;
+      report({ phase: "downloading", version: metadata.version });
       if (expectedInstallerUrl) {
         const target = path.join(tempDir, `uuuclass-update-${crypto.randomUUID()}.exe`);
         try {
@@ -281,6 +303,7 @@ async function runStartupGate(options) {
       // Last safe point before the executable handoff: the product layer may
       // refuse (active classroom / unknown state), and the downloaded file is
       // discarded without any install.
+      report({ phase: "verified", version: metadata.version });
       if (typeof beforeInstall === "function") {
         let allowed = false;
         try {

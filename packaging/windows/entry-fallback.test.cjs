@@ -14,7 +14,7 @@ test("entry loads the intact app once when startup update is cancelled", (t) => 
   const appDir = path.join(dir, "app");
   fs.mkdirSync(path.join(appDir, "node_modules", "electron"), { recursive: true });
   const packaging = __dirname;
-  for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "update-handoff.cjs", "version-pointer.cjs", "atomgit-resolver.cjs"])
+  for (const file of ["entry.cjs", "update-gate.cjs", "update-actions.cjs", "update-handoff.cjs", "update-state.cjs", "update-window.cjs", "update-window.html", "update-window-preload.cjs", "version-pointer.cjs", "atomgit-resolver.cjs"])
     fs.copyFileSync(path.join(packaging, file), path.join(appDir, file));
   fs.writeFileSync(
     path.join(appDir, "update-lifecycle.cjs"),

@@ -19,6 +19,10 @@ for (const file of [
   "update-actions.cjs",
   "update-handoff.cjs",
   "update-lifecycle.cjs",
+  "update-state.cjs",
+  "update-window.cjs",
+  "update-window.html",
+  "update-window-preload.cjs",
   "version-pointer.cjs",
   "atomgit-resolver.cjs",
   "preload.cjs",
@@ -72,15 +76,27 @@ if (version) {
     .trim();
   if (staged !== version) problems.push("version.txt mismatch: " + staged);
 }
-// Generic artifact: no private classroom deployment data may be staged.
-for (const forbidden of [".uuuconfig", "server-profiles.json", "update-config.local.json"]) {
+// Generic artifact: no private classroom deployment data, operator profile or
+// provider secret may be staged.
+const forbiddenNames = [
+  "server-profiles.json",
+  "update-config.local.json",
+  "operator.uuuconfig",
+  "token-issuer-references.json",
+];
+const forbidden = (name) =>
+  name.endsWith(".uuuconfig") ||
+  name.startsWith("appkey-") ||
+  forbiddenNames.includes(name);
+{
   const stack = [app];
   while (stack.length) {
     const dir = stack.pop();
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) stack.push(full);
-      else if (entry.name === forbidden || entry.name.endsWith(forbidden)) problems.push("private deployment file staged: " + path.relative(app, full));
+      else if (forbidden(entry.name))
+        problems.push("private deployment file staged: " + path.relative(app, full));
     }
   }
 }

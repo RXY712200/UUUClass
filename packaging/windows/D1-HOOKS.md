@@ -89,3 +89,8 @@ Exact interface: one controller (`globalThis.__uuuclassUpdates`), one pre-check 
 (`globalThis.__uuuclassCanUpdate`), one reservation (`globalThis.__uuuclassReserveUpdate`), no second controller and no global accelerator.
 
 Implementation status: the packaged lifecycle acquires `__uuuclassReserveUpdate` before any manual download, calls `prepareQuit()`, writes the helper `go` only inside `will-quit` when not prevented, cancels on refusal/timeout, and manual checks fail closed without the hook. Startup uses the safe pre-product path. D1 must implement the hook exactly as above; no shared source is edited by packaging.
+
+The startup update window (`update-window.cjs`) is packaging-owned and runs
+before `main.original.cjs` loads, so D1 does not create, query or close it. It
+receives `checking / downloading / verified / installing` states and a bounded
+failure notice from the packaged entry and lifecycle only.

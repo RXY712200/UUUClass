@@ -48,7 +48,7 @@ jobs:
         run: node packaging/windows/tooling/node_modules/electron/install.js
 
       - name: Updater unit tests
-        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs packaging/windows/update-lifecycle.test.cjs packaging/windows/entry.test.cjs packaging/windows/version-pointer.test.cjs packaging/windows/pointer-mode.test.cjs
+        run: node --test packaging/windows/update-gate.test.cjs packaging/windows/update-actions.test.cjs packaging/windows/update-handoff.test.cjs packaging/windows/update-lifecycle.test.cjs packaging/windows/update-window.test.cjs packaging/windows/entry.test.cjs packaging/windows/entry-fallback.test.cjs packaging/windows/entry-window.test.cjs packaging/windows/entry-update.test.cjs packaging/windows/staging-files.test.cjs packaging/windows/version-pointer.test.cjs packaging/windows/pointer-mode.test.cjs
 
       - name: Staging closure (canonical build-demo stageApplication)
         shell: powershell
