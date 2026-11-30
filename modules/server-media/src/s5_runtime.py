@@ -287,7 +287,7 @@ class UsageLedger:
         values=(gid,charge,canonical,role,worker,q['fromMs'],q['coverageUntilMs'],q['participantSeconds'])
         with self.tx():
             row=self.db.execute('SELECT app,amount,state,start,deadline FROM s5_ops WHERE op=?',(charge,)).fetchone()
-            if not row or row[0]!=app or row[2]!='reserved' or row[1]<q['participantSeconds'] or q['fromMs']<int(row[3]*1000) or q['coverageUntilMs']>int(row[4]*1000) or q['coverageUntilMs']<=q['fromMs']:return None
+            if not row or row[0]!=app or row[2]!='reserved' or row[1]<q['participantSeconds'] or q['fromMs']<int(row[3]*1000)-2000 or q['coverageUntilMs']>int(row[4]*1000) or q['coverageUntilMs']<=q['fromMs']:return None
             old=self.db.execute('SELECT id,charge,binding,role,worker,from_ms,coverage_ms,seconds,state FROM s5_grants WHERE id=? OR charge=?',(gid,charge)).fetchone()
             if old:
                 if old[:8]!=values or old[8]!='reserved':return None
