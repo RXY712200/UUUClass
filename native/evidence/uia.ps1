@@ -73,7 +73,9 @@ switch ($Action) {
     Start-Sleep -Seconds 2
     [UIA]::Capture($h, $Out); Write-Output "created"
   }
+  'check-preview' { [UIA]::Click($h, 497, 449); Start-Sleep -Seconds 2; [UIA]::Click($h, 620, 820); Start-Sleep -Seconds 2; [UIA]::Capture($h, $Out); Write-Output 'checked' }
   'click' { [UIA]::Click($h, 225, 489); Start-Sleep -Seconds 1; [UIA]::Capture($h, $Out); Write-Output "clicked" }
 }
+
 
 

@@ -63,10 +63,31 @@ public partial class MainWindow
     private void PreviewToggle_Click(object sender, RoutedEventArgs e)
     {
         UpdatePreviewLayout();
-        RenderPreview(true);
+        if (PreviewToggle.IsChecked == true)
+        {
+            // The WebView2 control is only realized once it is visible; give the
+            // layout pass a moment before navigating so the first frame is real.
+            Dispatcher.BeginInvoke(async () =>
+            {
+                await Task.Delay(120);
+                await RenderPreviewAsync(true);
+            }, System.Windows.Threading.DispatcherPriority.Background);
+        }
     }
 
-    private void RefreshPreview_Click(object sender, RoutedEventArgs e) => RenderPreview(true);
+    private void RefreshPreview_Click(object sender, RoutedEventArgs e)
+    {
+        _ = RenderPreviewAsync(true);
+    }
+
+    private void PreviewHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // Keep the authored preview at the 16:9 shape used by the original app.
+        var width = e.NewSize.Width;
+        if (width <= 0) return;
+        var height = Math.Round(width * 9.0 / 16.0);
+        if (Math.Abs(PreviewHost.Height - height) > 1) PreviewHost.Height = height;
+    }
 
     private void UpdatePreviewLayout()
     {
@@ -168,10 +189,17 @@ public partial class MainWindow
         return false;
     }
 
-    private async void RenderPreview(bool force)
+    private async void RenderPreview(bool force) => await RenderPreviewAsync(force);
+
+    private async Task RenderPreviewAsync(bool force)
     {
-        if (!_previewReady || PreviewToggle.IsChecked != true) return;
+        if (PreviewToggle.IsChecked != true) return;
         if (!force && _previewSuppressed) return;
+        if (!_previewReady)
+        {
+            await InitializePreviewAsync();
+            if (!_previewReady) return;
+        }
         try
         {
             var result = await _core!.CallAsync("preview-build", new JsonObject
@@ -188,8 +216,15 @@ public partial class MainWindow
                 PreviewUnavailable.Visibility = Visibility.Visible;
                 return;
             }
+            var view = Preview.CoreWebView2;
+            if (view == null)
+            {
+                PreviewUnavailable.Text = "预览组件尚未就绪，请刷新预览。";
+                PreviewUnavailable.Visibility = Visibility.Visible;
+                return;
+            }
             PreviewUnavailable.Visibility = Visibility.Collapsed;
-            Preview.CoreWebView2?.NavigateToString(result.Str("document"));
+            view.NavigateToString(result.Str("document"));
         }
         catch (Exception error)
         {

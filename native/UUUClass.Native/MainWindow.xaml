@@ -107,7 +107,6 @@
       <Style TargetType="ComboBox">
         <Setter Property="FontSize" Value="13" />
         <Setter Property="MinHeight" Value="32" />
-        <Setter Property="Padding" Value="10,4" />
         <Setter Property="Margin" Value="0,4,0,8" />
       </Style>
       <Style TargetType="ScrollBar" BasedOn="{StaticResource Win11ScrollBar}" />
@@ -122,7 +121,6 @@
 
     <Menu x:Name="AppMenu" Grid.Row="0" Background="{StaticResource Surface}" Padding="10,0" FontSize="13" />
 
-    <!-- Header / nav -->
     <Border Grid.Row="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Blue}" BorderThickness="0,0,0,3">
       <DockPanel LastChildFill="False" Margin="24,0,24,0">
         <TextBlock Text="UUU课堂" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
@@ -137,24 +135,39 @@
       </DockPanel>
     </Border>
 
-    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" x:Name="PageScroll">
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition x:Name="SidebarColumn" Width="292" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
+    <Grid Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="SidebarColumn" Width="300" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
 
-        <!-- Teacher sidebar (#controls) -->
-        <Border x:Name="Sidebar" Grid.Column="0" Width="292" Background="{StaticResource Surface}"
-                BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="16,18,16,18"
-                VerticalAlignment="Stretch" ClipToBounds="True">
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="844">
-            <StackPanel x:Name="SidebarPanel" Width="258" />
-          </ScrollViewer>
-        </Border>
+      <Border x:Name="Sidebar" Grid.Column="0" Background="{StaticResource Surface}"
+              BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="16,18,10,18"
+              VerticalAlignment="Stretch" ClipToBounds="True">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer.Template>
+            <ControlTemplate TargetType="ScrollViewer">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ScrollContentPresenter Grid.Column="0" />
+                <ScrollBar Grid.Column="1" x:Name="PART_VerticalScrollBar" Orientation="Vertical"
+                           Value="{TemplateBinding VerticalOffset}"
+                           Maximum="{TemplateBinding ScrollableHeight}"
+                           ViewportSize="{TemplateBinding ViewportHeight}"
+                           Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+              </Grid>
+            </ControlTemplate>
+          </ScrollViewer.Template>
+          <StackPanel x:Name="SidebarPanel" Margin="0,0,8,0" />
+        </ScrollViewer>
+      </Border>
 
-        <StackPanel x:Name="MainColumn" Grid.Column="1">
-          <!-- Student top control bar -->
+      <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="MainColumn">
           <Border x:Name="StudentBar" Visibility="Collapsed" Background="{StaticResource Surface}"
                   BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,10">
             <WrapPanel x:Name="StudentBarPanel" Orientation="Horizontal" />
@@ -173,7 +186,6 @@
                        Text="请先创建课堂" />
           </Border>
 
-          <!-- Media panel (教师屏幕) -->
           <Border x:Name="MediaPanel" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
                   BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
             <StackPanel>
@@ -190,7 +202,6 @@
             </StackPanel>
           </Border>
 
-          <!-- Answer / editor + preview -->
           <Grid x:Name="AnswerPanel" Margin="24,18,24,24">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="1*" MinWidth="280" />
@@ -246,7 +257,8 @@
             </StackPanel>
 
             <Border x:Name="PreviewHost" Grid.Row="4" Grid.Column="1" BorderBrush="{StaticResource Line}"
-                    BorderThickness="1" CornerRadius="4" Background="White" MinHeight="240">
+                    BorderThickness="1" CornerRadius="4" Background="White" MinHeight="240" Margin="22,0,0,0"
+                    SizeChanged="PreviewHost_SizeChanged">
               <Grid>
                 <wv2:WebView2 x:Name="Preview" />
                 <TextBlock x:Name="PreviewUnavailable" Text="预览不可用" VerticalAlignment="Center"
@@ -260,13 +272,10 @@
             <WrapPanel x:Name="AnswerActions" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Top" />
           </Grid>
 
-          <!-- Gallery (teacher) -->
           <StackPanel x:Name="GalleryPanel" Margin="24,0,24,24" />
-
-          <!-- Records / history (teacher) -->
           <StackPanel x:Name="RecordsPanel" Margin="24,0,24,24" />
         </StackPanel>
-      </Grid>
-    </ScrollViewer>
+      </ScrollViewer>
+    </Grid>
   </Grid>
 </Window>
