@@ -15,6 +15,24 @@ const HANDOFF_SCRIPT = String.raw`
 param([string]$ConfigPath)
 $ErrorActionPreference = "Stop"
 $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+# Paths may be configured through Windows 8.3 short names (for example
+# C:\Users\RUNNER~1\...). PowerShell reports long names, so comparing or slicing
+# the configured strings can silently break cleanup and operator-runtime
+# restore. Normalize every configured path once, keeping non-existent leaf names
+# as an absolute long parent plus leaf.
+function Get-LongPath([string]$value) {
+  if (-not $value) { return $value }
+  try { return (Get-Item -LiteralPath $value -Force -ErrorAction Stop).FullName } catch { }
+  $parent = Split-Path -Parent $value
+  $leaf = Split-Path -Leaf $value
+  if ($parent -and (Test-Path -LiteralPath $parent)) {
+    try { return (Join-Path (Get-Item -LiteralPath $parent -Force).FullName $leaf) } catch { }
+  }
+  return $value
+}
+foreach ($name in @('installerPath','installDir','appExe','userDataDir','attemptDir','stateFile','readyFile','goFile','cancelFile','logFile','configFile')) {
+  if ($config.PSObject.Properties.Name -contains $name) { $config.$name = Get-LongPath $config.$name }
+}
 function Write-HandoffLog([string]$text) {
   try {
   $logDir = Split-Path -Parent $config.logFile
@@ -101,8 +119,16 @@ $runtimeDir = Join-Path $config.installDir "resources\media-runtime"
 $runtimeBackup = Join-Path $config.attemptDir "runtime-backup"
 function Restore-OperatorRuntime() {
   if (-not (Test-Path -LiteralPath $runtimeBackup)) { return }
-  foreach ($file in Get-ChildItem -LiteralPath $runtimeBackup -File -Recurse) {
-    $relative = $file.FullName.Substring($runtimeBackup.Length).TrimStart('\')
+  # Resolve the backup root from its real FullName: the configured paths may use
+  # Windows 8.3 short names (for example C:\Users\RUNNER~1\...), while
+  # Get-ChildItem reports long names. Slicing by the configured string length
+  # would corrupt the relative path and the operator runtime would not be
+  # restored.
+  $runtimeBackupRoot = (Get-Item -LiteralPath $runtimeBackup).FullName.TrimEnd('\')
+  foreach ($file in Get-ChildItem -LiteralPath $runtimeBackupRoot -File -Recurse) {
+    if (-not $file.FullName.StartsWith($runtimeBackupRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+    $relative = $file.FullName.Substring($runtimeBackupRoot.Length).TrimStart('\')
+    if (-not $relative) { continue }
     $destination = Join-Path $runtimeDir $relative
     if (-not (Test-Path -LiteralPath $destination)) {
       New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
