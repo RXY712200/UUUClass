@@ -211,20 +211,21 @@ test("a cancelled attempt cannot be recommitted and a retry is independent", asy
   );
 });
 
-test("pruning removes only abandoned old attempts and keeps committed ones", (t) => {
+test("pruning removes old own attempts including completed ones and keeps the live one", (t) => {
   const temp = tempDir(t);
   const oldAbandoned = path.join(temp, "uuuclass-handoff-old");
   const oldCommitted = path.join(temp, "uuuclass-handoff-committed");
   const fresh = path.join(temp, "uuuclass-handoff-fresh");
   for (const dir of [oldAbandoned, oldCommitted, fresh]) fs.mkdirSync(dir);
   fs.writeFileSync(path.join(oldCommitted, "handoff.go"), "go");
+  fs.writeFileSync(path.join(oldAbandoned, "handoff.cancel"), "cancel");
   const oldTime = new Date(Date.now() - 25 * 60 * 60 * 1000);
   fs.utimesSync(oldAbandoned, oldTime, oldTime);
   fs.utimesSync(oldCommitted, oldTime, oldTime);
   const removed = pruneHandoffAttempts(temp, { keep: fresh });
-  assert.deepEqual(removed, [path.basename(oldAbandoned)]);
-  assert.equal(fs.existsSync(oldCommitted), true, "a committed attempt is retained");
-  assert.equal(fs.existsSync(fresh), true);
+  assert.deepEqual(removed.sort(), [path.basename(oldAbandoned), path.basename(oldCommitted)].sort());
+  assert.equal(fs.existsSync(oldCommitted), false, "an old completed attempt is removed");
+  assert.equal(fs.existsSync(fresh), true, "the live attempt is kept");
 });
 
 test("the helper script is valid Windows PowerShell", (t) => {

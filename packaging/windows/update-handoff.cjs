@@ -233,11 +233,12 @@ function buildHandoffConfig({
   };
 }
 
-// Bounded, best-effort cleanup of abandoned attempt directories only: an
-// attempt that reached ready (and possibly committed or cancelled) is retained
-// for diagnostics and is never removed merely because of age; only never-started
-// leftovers older than the threshold are pruned. Installer processes are never
-// touched.
+// Cleanup of this helper's own abandoned artifacts. The helper removes its own
+// attempt directory on a safe terminal path; this sweeps anything left by a
+// killed process or an older version, including attempts that had already
+// written the go/cancel marker, once it is clearly old. The live attempt is
+// always kept, installer processes are never touched, and only directories with
+// the exact own prefix are considered.
 function pruneHandoffAttempts(tempDir, { fsImpl = fs, now = Date.now, maxAgeMs = 24 * 60 * 60 * 1000, keep = "" } = {}) {
   const removed = [];
   const current = typeof now === "function" ? now() : now;
@@ -252,10 +253,6 @@ function pruneHandoffAttempts(tempDir, { fsImpl = fs, now = Date.now, maxAgeMs =
     const full = path.join(tempDir, entry.name);
     if (keep && path.resolve(full) === path.resolve(keep)) continue;
     try {
-      const committed =
-        fsImpl.existsSync(path.join(full, "handoff.go")) ||
-        fsImpl.existsSync(path.join(full, "handoff.cancel"));
-      if (committed) continue;
       const stat = fsImpl.statSync(full);
       if (current - stat.mtimeMs <= maxAgeMs) continue;
       fsImpl.rmSync(full, { recursive: true, force: true });
