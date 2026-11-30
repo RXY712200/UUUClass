@@ -41,6 +41,9 @@ export const SOURCE_FILES = [
   "integration/join-bundle.mjs",
   "modules/classroom-transport/src/transport.mjs",
   "deployment/business-relay/frp-lifecycle.cjs",
+  "packaging/windows/update-gate.cjs",
+  "packaging/windows/version-pointer.cjs",
+  "packaging/windows/atomgit-resolver.cjs",
 ];
 
 // Runtime dependencies of the staged files; the rest of the production install

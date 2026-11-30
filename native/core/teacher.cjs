@@ -29,6 +29,7 @@ const { diagnose } = require("./app/review.cjs");
 const { parseRoster } = require("./app/roster-import.cjs");
 const { FrpLifecycle } = require("./app/deployment/business-relay/frp-lifecycle.cjs");
 const { previewOps } = require("./preview-ops.cjs");
+const { createUpdateOps } = require("./update-ops.cjs");
 
 async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const host = createHost({ role: "teacher", dataDir, version, send });
@@ -308,6 +309,18 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   // Recovered unfinished history is not live classroom or broadcast authorization.
   if (currentClassroom() && !currentClassroom().ended) service.act("end");
 
+  const update = createUpdateOps({
+    dataDir,
+    version,
+    role: "teacher",
+    // Standard updates only run while no classroom is live; the gate discards the
+    // verified download if the classroom state changed in the meantime.
+    canInstall: () => {
+      const current = currentClassroom();
+      return !current || current.ended === true;
+    },
+    send,
+  });
   const ops = {
     ...previewOps(),
     hello: () => ({ role: "teacher", version, dataDir, remote: false }),
@@ -413,8 +426,9 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       if (!current || current.id !== classroomId) return { decision: "skipped" };
       return { decision: await promptStatisticsSave() };
     },
-    "classroom-export": async () => {
-      const current = currentClassroom();
+    "update-check": async (args) => await update.check(args || {}),
+    "update-installer": () => update.installer(),
+    "classroom-export": async () => {      const current = currentClassroom();
       if (!current) throw new RpcError("没有可导出的课堂");
       if (!current.ended) throw new RpcError("只能导出已结束的课堂；请先结束当前课堂");
       const result = await host.dialog.showSaveDialog({

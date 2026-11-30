@@ -131,6 +131,7 @@ public partial class MainWindow : Window
                 _stateTimer.Start();
                 _countdownTimer.Tick += (_, _) => RefreshCountdowns();
                 _countdownTimer.Start();
+                StartAutoUpdateCheck();
             }
             catch (Exception error)
             {
@@ -720,7 +721,41 @@ public partial class MainWindow : Window
 
     private void ShowUpdateStatus()
     {
-        ShowMessageAsync("检查更新", "当前版本未配置更新通道；课堂功能不受影响。").ContinueWith(_ => { });
+        _ = ShowUpdateAsync(false);
+    }
+
+    /// <summary>Native update window; failures leave the classroom fully usable.</summary>
+    public async Task ShowUpdateAsync(bool automatic)
+    {
+        if (_core == null) return;
+        var version = await GetAppVersionAsync();
+        var dialog = new UpdateWindow(this, _core, version, automatic) { Owner = this };
+        dialog.ShowDialog();
+    }
+
+    /// <summary>
+    /// Startup check: it always runs, but only opens the update window when a
+    /// verified package is actually available. Offline, unconfigured or failed
+    /// checks stay silent so the teacher enters class immediately.
+    /// </summary>
+    private void StartAutoUpdateCheck()
+    {
+        _ = AutoCheckUpdatesAsync();
+    }
+
+    private async Task AutoCheckUpdatesAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("update-check", new JsonObject { ["manual"] = false }, 120);
+            if (result.Str("action") == "restart" && result.Get("installer") != null)
+                await ShowUpdateAsync(true);
+        }
+        catch (CoreException)
+        {
+            /* an update check must never block the classroom */
+        }
     }
 
     public async Task ShowMessageAsync(string title, string message, string detail = "")

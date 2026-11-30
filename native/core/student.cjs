@@ -12,6 +12,7 @@ const { createDiagnostics } = require("./app/diagnostics.cjs");
 const { createMaintenance } = require("./app/maintenance.cjs");
 const { registerStudentMaintenanceIpc } = require("./app/student-maintenance-ipc.cjs");
 const { previewOps } = require("./preview-ops.cjs");
+const { createUpdateOps } = require("./update-ops.cjs");
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
 const MAX_MATERIAL_BYTES = 700000;
@@ -69,8 +70,17 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     return { ok: true, path: saved.path, dataUrl: "data:image/png;base64," + data };
   }
 
+  const update = createUpdateOps({
+    dataDir,
+    version,
+    role: "student",
+    canInstall: () => true,
+    send,
+  });
   const ops = {
     ...previewOps(),
+    "update-check": async (args) => await update.check(args || {}),
+    "update-installer": () => update.installer(),
     hello: () => ({ role: "student", version, dataDir, remote: true }),
     "app-version": () => version,
     "is-remote-student": () => true,

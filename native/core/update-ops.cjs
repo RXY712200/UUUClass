@@ -1,0 +1,128 @@
+"use strict";
+// Native update support: the verified download chain from packaging/windows is
+// reused unchanged, and only the installer handoff is native. The channel is
+// configured by the operator in `<data>/update.json`; no endpoint is baked in and
+// nothing is fetched unless a signed manifest and public key are configured.
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { runStartupGate } = require("./app/packaging/windows/update-gate.cjs");
+
+const NOTICE_UNCONFIGURED = "当前版本未配置更新通道；课堂功能不受影响。";
+const NOTICE_ERROR = "无法完成版本检查，已进入课堂；可稍后手动重试。";
+
+function loadConfig(dataDir) {
+  let stored = {};
+  try {
+    stored = JSON.parse(fs.readFileSync(path.join(dataDir, "update.json"), "utf8")) || {};
+  } catch {
+    stored = {};
+  }
+  const env = process.env;
+  const allowedHosts = (env.UUUCLASS_UPDATE_HOSTS || stored.allowedHosts?.join?.(",") || stored.allowedHosts || "")
+    .split(",")
+    .map((item) => String(item).trim())
+    .filter(Boolean);
+  return {
+    feedUrl: env.UUUCLASS_UPDATE_FEED || stored.feedUrl || "",
+    versionPointerUrl: env.UUUCLASS_UPDATE_POINTER || stored.versionPointerUrl || "",
+    publicKeyPem: env.UUUCLASS_UPDATE_PUBKEY_FILE
+      ? safeRead(env.UUUCLASS_UPDATE_PUBKEY_FILE)
+      : stored.publicKeyPem || "",
+    allowedHosts,
+    atomgitApiBase: env.UUUCLASS_UPDATE_ATOMGIT || stored.atomgitApiBase || "",
+    testMode: env.UUUCLASS_UPDATE_TEST === "1" || stored.testMode === true,
+  };
+}
+
+function safeRead(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function createUpdateOps({ dataDir, version, role, canInstall, send }) {
+  let pending = null;
+
+  function announce(event, data) {
+    try {
+      send({ event, data });
+    } catch {
+      /* progress reporting must not break the check */
+    }
+  }
+
+  async function check({ manual = false } = {}) {
+    const config = loadConfig(dataDir);
+    if (!config.publicKeyPem || !(config.feedUrl || config.versionPointerUrl))
+      return { configured: false, action: "enter", notice: NOTICE_UNCONFIGURED, currentVersion: version };
+    pending = null;
+    let result;
+    try {
+      result = await runStartupGate({
+        currentVersion: version,
+        role,
+        arch: "x64",
+        metadataUrl: config.feedUrl,
+        versionPointerUrl: config.versionPointerUrl,
+        atomgitApiBase: config.atomgitApiBase || undefined,
+        allowedHosts: config.allowedHosts,
+        trustedPublicKeyPem: config.publicKeyPem,
+        allowInsecureHttp: config.testMode,
+        manual,
+        tempDir: os.tmpdir(),
+        beforeInstall: () => {
+          if (typeof canInstall !== "function") return true;
+          try {
+            return canInstall() === true;
+          } catch {
+            return false;
+          }
+        },
+        applyUpdate: async ({ filePath, manifest }) => {
+          // The gate names the verified download with an installer suffix; the
+          // native client installs an MSI, so the verified bytes are renamed first.
+          const target = /\.msi$/i.test(filePath) ? filePath : filePath.replace(/\.exe$/i, ".msi");
+          if (target !== filePath) fs.renameSync(filePath, target);
+          pending = {
+            path: target,
+            version: String(manifest?.version || ""),
+            size: Number(manifest?.size || 0),
+            sha512: String(manifest?.sha512 || ""),
+          };
+          return { restart: true };
+        },
+        onProgress: (progress) =>
+          announce("update.progress", { received: progress.received, total: progress.total }),
+        onStatus: (status) => announce("update.status", status),
+      });
+    } catch (error) {
+      return { configured: true, action: "enter", notice: NOTICE_ERROR, error: String(error?.message || error) };
+    }
+    if (result.action !== "restart" || !pending) {
+      pending = null;
+      return { configured: true, currentVersion: version, ...result, notice: result.notice || (result.current ? "已是最新版本。" : "") };
+    }
+    return {
+      configured: true,
+      currentVersion: version,
+      action: "restart",
+      updated: true,
+      version: pending.version,
+      installer: pending,
+      notice: `已下载并校验 v${pending.version} 的完整安装包，可以立即安装。`,
+    };
+  }
+
+  return {
+    check,
+    pending: () => pending,
+    // The installer path is only handed out after a verified download in this
+    // process; nothing is re-derived from user input.
+    installer: () => (pending ? { ...pending } : null),
+  };
+}
+
+module.exports = { createUpdateOps, loadConfig, NOTICE_UNCONFIGURED, NOTICE_ERROR };
