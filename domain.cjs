@@ -410,6 +410,29 @@ class Classroom {
     if (!c || c.ended) throw Error("No active classroom");
     return c;
   }
+  // Imports a validated classroom archive as a finished historical record. The
+  // current classroom always stays last so `classes.at(-1)` remains the live one,
+  // and an archive can never replace an existing classroom identity.
+  importHistory(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record))
+      throw Error("Invalid classroom archive");
+    if (typeof record.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(record.id))
+      throw Error("Invalid classroom id");
+    if (typeof record.title !== "string" || !record.title.trim())
+      throw Error("Classroom title required");
+    if (!record.ended) throw Error("Only ended classrooms can be imported");
+    const classes = (this.s.classes ||= []);
+    if (classes.some((item) => item.id === record.id))
+      throw Error("Classroom already exists");
+    if (classes.length >= 200) throw Error("Too many classrooms");
+    const clone = structuredClone(record);
+    clone.importedAt = this.clock();
+    const last = classes.at(-1);
+    if (last && !last.ended) classes.splice(classes.length - 1, 0, clone);
+    else classes.push(clone);
+    this.save();
+    return this.stateSnapshot();
+  }
   noteCheckPresence(c, id, event) {
     for (const check of c.checks || []) {
       if (!check.participants?.includes(id)) continue;

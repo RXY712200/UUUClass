@@ -198,6 +198,9 @@ public partial class MainWindow : Window
             classroom.Items.Add(Item("导入学生名单", (_, _) => ShowImportRosterDialog()));
             classroom.Items.Add(Item("学生名单与状态", (_, _) => ShowMembersDialog()));
             classroom.Items.Add(new Separator());
+            classroom.Items.Add(Item("导出课堂 ZIP 归档…", async (_, _) => await ExportClassroomZipAsync()));
+            classroom.Items.Add(Item("导入课堂 ZIP 归档…", async (_, _) => await ImportClassroomZipAsync()));
+            classroom.Items.Add(new Separator());
         }
         classroom.Items.Add(Item("关闭窗口", (_, _) => Close()));
         AppMenu.Items.Add(classroom);

@@ -31,6 +31,7 @@ export const SOURCE_FILES = [
   "preview.js",
   "css-policy.cjs",
   "local-document.cjs",
+  "classroom-zip.cjs",
   "maintenance-ipc.cjs",
   "server-profile-ipc.cjs",
   "student-maintenance-ipc.cjs",
@@ -48,6 +49,7 @@ export const RUNTIME_PACKAGES = [
   "exceljs",
   "parse5",
   "entities",
+  "jszip",
   "socket.io-client",
   "socket.io",
 ];

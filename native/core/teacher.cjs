@@ -18,11 +18,13 @@ const {
   saveManualSnapshot,
   readStatisticsFile,
   renderStatisticsHtml,
+  buildStatistics,
   createStatisticsScheduler,
   createPromptBookkeeper,
   hasStatisticsWork,
 } = require("./app/statistics.cjs");
 const { readSourceFile } = require("./app/local-source.cjs");
+const { exportClassroomZip, readClassroomZip } = require("./app/classroom-zip.cjs");
 const { diagnose } = require("./app/review.cjs");
 const { parseRoster } = require("./app/roster-import.cjs");
 const { FrpLifecycle } = require("./app/deployment/business-relay/frp-lifecycle.cjs");
@@ -411,8 +413,63 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       if (!current || current.id !== classroomId) return { decision: "skipped" };
       return { decision: await promptStatisticsSave() };
     },
-    "send-image": async ({ dataUrl, name }) => {
-      if (!dataUrl || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(dataUrl))
+    "classroom-export": async () => {
+      const current = currentClassroom();
+      if (!current) throw new RpcError("没有可导出的课堂");
+      if (!current.ended) throw new RpcError("只能导出已结束的课堂；请先结束当前课堂");
+      const result = await host.dialog.showSaveDialog({
+        title: "导出课堂 ZIP 归档",
+        defaultPath: "uuuclass-classroom-" + current.id.slice(0, 8) + ".zip",
+        filters: [{ name: "课堂归档", extensions: ["zip"] }],
+      });
+      if (result.canceled || !result.filePath) return { saved: false };
+      let statistics = null;
+      try {
+        if (hasStatisticsWork(current)) statistics = buildStatistics(current);
+      } catch {
+        statistics = null;
+      }
+      const exported = await exportClassroomZip({
+        classroom: current,
+        statistics,
+        version,
+        file: result.filePath,
+      });
+      diagnostics.log("info", "classroom", "export-zip", { ok: true, bytes: exported.bytes });
+      return { saved: true, path: exported.path, bytes: exported.bytes, summary: exported.summary };
+    },
+    "classroom-import": async () => {
+      const result = await host.dialog.showOpenDialog({
+        title: "导入课堂 ZIP 归档",
+        properties: ["openFile"],
+        filters: [{ name: "课堂归档", extensions: ["zip"] }],
+      });
+      const file = result?.filePaths?.[0];
+      if (result?.canceled || !file) return { imported: false };
+      const archive = await readClassroomZip(file);
+      const state = service.importHistory(archive.classroom);
+      diagnostics.log("info", "classroom", "import-zip", {
+        ok: true,
+        classroomId: archive.classroom.id,
+      });
+      return {
+        imported: true,
+        path: file,
+        summary: archive.summary,
+        classes: state?.classes?.length ?? 0,
+      };
+    },
+    "classroom-export-summary": () => {
+      const current = currentClassroom();
+      if (!current) return { available: false };
+      return {
+        available: current.ended === true,
+        classroomId: current.id,
+        title: current.title || "",
+        hasStatistics: hasStatisticsWork(current),
+      };
+    },
+    "send-image": async ({ dataUrl, name }) => {      if (!dataUrl || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(dataUrl))
         throw new RpcError("Unsupported image");
       const base64 = dataUrl.split(",")[1] || "";
       const bytes = Buffer.from(base64, "base64");

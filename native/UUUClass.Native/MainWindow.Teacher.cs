@@ -138,12 +138,55 @@ public partial class MainWindow
         group4.Children.Add(_endClassButton);
         group4.Children.Add(Button2("导出课堂加入信息", async () => await ExportJoinAsync()));
         group4.Children.Add(Button2("复制课堂加入文本", async () => await CopyJoinTextAsync()));
+        group4.Children.Add(Button2("导出课堂 ZIP 归档", async () => await ExportClassroomZipAsync()));
+        group4.Children.Add(Button2("导入课堂 ZIP 归档", async () => await ImportClassroomZipAsync()));
         group4.Children.Add(Button2("浏览课堂历史", () =>
         {
             RenderHistory();
             return Task.CompletedTask;
         }));
         sidebar.Children.Add(group4);
+    }
+
+    /// <summary>Exports the finished classroom as one archive; the core owns the file dialogs.</summary>
+    private async Task ExportClassroomZipAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("classroom-export", null, 180);
+            if (result.Bool("saved") != true) return;
+            var summary = result.Get("summary");
+            ShowInfo(
+                "已导出课堂归档：" + result.Str("path")
+                + $"（{summary.Long("roster")} 人 · {summary.Long("exercises")} 个练习 · {summary.Long("submissions")} 份提交，{Math.Round(result.Long("bytes") / 1024.0)} KB）");
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync("导出课堂归档失败", MapError(error.Message));
+        }
+    }
+
+    /// <summary>Imports one archive as a finished historical classroom.</summary>
+    private async Task ImportClassroomZipAsync()
+    {
+        if (_core == null) return;
+        try
+        {
+            var result = await _core.CallAsync("classroom-import", null, 180);
+            if (result.Bool("imported") != true) return;
+            var summary = result.Get("summary");
+            await ShowMessageAsync(
+                "课堂归档已导入",
+                "已导入为历史课堂：",
+                $"{summary.Str("title")} · 名单 {summary.Long("roster")} 人 · {summary.Long("exercises")} 个练习 · {summary.Long("submissions")} 份提交。当前课堂不会被替换。");
+            await RefreshAsync();
+            RenderHistory();
+        }
+        catch (CoreException error)
+        {
+            await ShowOperationErrorAsync("导入课堂归档失败", MapError(error.Message));
+        }
     }
 
     private StackPanel Group(string title, string hint)
