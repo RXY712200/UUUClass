@@ -134,3 +134,14 @@ publication was performed.
 - Existing SDK cache contains Linux Server SDK 3.60.107.700 with
   `libVolcEngineRTC.so` and headers; appKeys/token adapter prepared. No VPS SSH
   credentials/authorization were found locally, so no remote action was taken.
+## §209 further corrections
+
+- `start-server.sh` no longer trusts a live PID alone: repeated start waits for
+  the authenticated ready file and fails honestly if the process is running but
+  not connected.
+- Production grant failures now retain the actual underlying cause in the error
+  for focused diagnosis instead of the former opaque message.
+- Installer staging test passed with 15 synthetic keys and no nesting.
+- Existing Windows CI regression (`production serialized... Grant refused`) was
+  observed on exact 4162c5b; local exact-head run passes. Error detail is retained
+  so the next ordinary Windows run reports the concrete failed predicate.

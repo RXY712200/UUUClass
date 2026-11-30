@@ -9,7 +9,16 @@ READY="${READY:-/run/uuuclass-media.ready}"
 START_TIMEOUT="${START_TIMEOUT:-30}"
 test -s "$CONFIG" || { echo "host config missing: $CONFIG" >&2; exit 1; }
 test -d "$APP_DIR" || { echo "app dir missing: $APP_DIR" >&2; exit 1; }
-if [ -e "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "already running"; exit 0; fi
+if [ -e "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+  if [ -s "$READY" ]; then echo "already running"; exit 0; fi
+  for _ in $(seq 1 "$START_TIMEOUT"); do
+    kill -0 "$(cat "$PIDFILE")" 2>/dev/null || break
+    [ -s "$READY" ] && { echo "STARTED pid=$(cat "$PIDFILE") ready=$READY log=$LOG"; exit 0; }
+    sleep 1
+  done
+  echo "process is running but no authenticated ready file; inspect $LOG" >&2
+  exit 1
+fi
 cd "$APP_DIR"
 rm -f "$READY"
 export UUUCLASS_READY_FILE="$READY"
