@@ -23,4 +23,6 @@ try {
   $args = @($builder,"--win","nsis","--x64","--config",(Join-Path $here "electron-builder.yml"),"--config.productName=$product","--config.appId=$env:UUUCLASS_APP_ID","--config.electronDist=$electronDist","--publish","never")
   & node @args
   if ($LASTEXITCODE -ne 0) { throw "electron-builder failed with exit code $LASTEXITCODE" }
+  node (Join-Path $here "wrap-installer.cjs") (Join-Path $root "dist/windows/UUUCLASS-$Version-$Role-x64.exe")
+  if ($LASTEXITCODE -ne 0) { throw "installer bootstrap failed with exit code $LASTEXITCODE" }
 } finally { Pop-Location }

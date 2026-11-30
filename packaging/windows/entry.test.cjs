@@ -57,6 +57,7 @@ const app = {
   requestSingleInstanceLock() { log.push("lock"); return true; },
   quit() { log.push("quit"); },
   on() {},
+  once() {},
   whenReady() { return Promise.resolve(); },
 };
 module.exports = {
