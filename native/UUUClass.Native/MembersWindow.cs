@@ -26,7 +26,7 @@ public sealed class MembersWindow : Window
         Height = 1,
         Background = new SolidColorBrush(Color.FromRgb(0xD3, 0xD3, 0xD3)),
         Opacity = 0.80,
-        HorizontalAlignment = HorizontalAlignment.Center,
+        HorizontalAlignment = HorizontalAlignment.Stretch,
         Margin = new Thickness(0, 12, 0, 12),
     };
     private readonly TextBlock _summary = new() { FontSize = 12, Foreground = Ui.Muted, TextWrapping = TextWrapping.Wrap };
@@ -37,8 +37,8 @@ public sealed class MembersWindow : Window
     private readonly Dictionary<string, Row> _rows = new();
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
     private List<string> _order = new();
+    private bool _built;
     private bool _refreshing;
-    private bool _rebuilding;
 
     private sealed class Row
     {
@@ -160,6 +160,12 @@ public sealed class MembersWindow : Window
         Closed += (_, _) => _timer.Stop();
     }
 
+    public bool IncludeHistory
+    {
+        get => _history.IsChecked == true;
+        set => _history.IsChecked = value;
+    }
+
     private void ApplyPolicyControls()
     {
         var classroom = _owner.MembersClassroom();
@@ -200,10 +206,11 @@ public sealed class MembersWindow : Window
                 + $" · 本次交卷 {exercise?.Get("submissions").Count() ?? 0}/{exercise?.Get("participants").Count() ?? classroom.Get("roster").Count()}";
 
             var order = VisibleIdentities(classroom);
-            if (!order.SequenceEqual(_order))
+            if (!_built || !order.SequenceEqual(_order))
             {
                 Rebuild(classroom, order);
                 _order = order;
+                _built = true;
             }
             foreach (var id in order)
             {
@@ -249,13 +256,10 @@ public sealed class MembersWindow : Window
 
     private void Rebuild(JsonNode classroom, List<string> order)
     {
-        _rebuilding = true;
-        try
-        {
-            _table.Children.Clear();
-            _table.ColumnDefinitions.Clear();
-            _table.RowDefinitions.Clear();
-            _rows.Clear();
+        _table.Children.Clear();
+        _table.ColumnDefinitions.Clear();
+        _table.RowDefinitions.Clear();
+        _rows.Clear();
 
             // Star columns keep the ten columns readable at any window width while
             // the minimum widths trigger a horizontal scrollbar instead of clipping.
@@ -310,11 +314,6 @@ public sealed class MembersWindow : Window
                 _rows[id] = row;
                 rowIndex++;
             }
-        }
-        finally
-        {
-            _rebuilding = false;
-        }
     }
 
     private Row BuildRow(JsonNode classroom, string id, int rowIndex)

@@ -14,7 +14,9 @@ public sealed class ToggleSwitch : ToggleButton
     {
         IsThreeState = false;
         Focusable = true;
-        if (Application.Current?.TryFindResource("ToggleSwitch") is Style style) Style = style;
+        // The switch style lives in the merged Theme dictionary; a dynamic resource
+        // reference resolves it through the window's resources at load time.
+        SetResourceReference(StyleProperty, "ToggleSwitch");
     }
 
     public ToggleSwitch(string label, bool initial) : this()

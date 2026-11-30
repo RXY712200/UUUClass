@@ -170,6 +170,14 @@ public partial class MainWindow : Window
             });
             if (Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST_EXIT") == "1") Close();
         }
+
+        var windowSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_WINDOW_SELFTEST");
+        if (!string.IsNullOrWhiteSpace(windowSelfTest))
+        {
+            var ok = await RunWindowSelfTestAsync(windowSelfTest);
+            App.Trace("window self-test: " + ok);
+            if (Environment.GetEnvironmentVariable("UUUCLASS_WINDOW_SELFTEST_EXIT") == "1") Close();
+        }
     }
 
     // ---------------------------------------------------------------- menu
