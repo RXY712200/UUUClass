@@ -113,3 +113,24 @@ publication was performed.
   blank for owner confirmation that all 15 AppIds share one AK/SK account scope.
 - `generate-controller-config.mjs` generates controllerConfig/S5 config/credential
   map after operator completion; TLS/endpoint/route/approvals remain external.
+## §207 joint-review corrections
+
+- Installer flattening fixed: operator/templates read from archive root while
+  appkeys/publisher/provider come from `secrets/` or flat layout; disposable
+  synthetic archive installs 15 keys with no `appkeys/appkeys` nesting.
+- Scripts are BOM-free and `bash -n` clean.
+- `server-cli.mjs` now keeps the `connectServerAgent` socket, writes the ready
+  file only on authenticated connect, removes it on disconnect, and closes the
+  socket on SIGTERM/SIGINT. `start-server.sh` waits for that ready file and
+  reports failure if the process exits or the bounded wait expires.
+- `generate-controller-config.mjs` now writes the actual host wrapper consumed by
+  `server_agent.py` (`config`, `allowLive`, `credentialMap`, `ledger`,
+  `supervisor`, `worker-binary`, TLS, trace, seconds), not the raw S5 app list.
+  Synthetic complete-operator test passes; `allowLive` remains false unless all
+  approvals are true.
+- AK/SK files verified present, nonempty and owner-only; provider refs and
+  accountScope `single-volcengine-account` set. All 15 AppIds are in one account
+  per owner report; no API call was made.
+- Existing SDK cache contains Linux Server SDK 3.60.107.700 with
+  `libVolcEngineRTC.so` and headers; appKeys/token adapter prepared. No VPS SSH
+  credentials/authorization were found locally, so no remote action was taken.

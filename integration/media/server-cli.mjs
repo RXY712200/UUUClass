@@ -14,5 +14,11 @@ if(config.mode==='formal'){
   const runtime=await createFormalRuntime({operatorFile:config.operatorFile,providerConfig:config.provider,references:config.secrets,approvals:config.approvals,agent:native,runtimeDir:config.runtimeDir,capMs:config.capMs,leaseMs:config.leaseMs});
   agent=new FormalMediaAgent({runtime,agent:native});
 }
-connectServerAgent({...config,ca:readFileSync(config.caFile,'utf8'),agent});
-process.once('SIGTERM',()=>agent.lost());process.once('SIGINT',()=>agent.lost());
+const socket=connectServerAgent({...config,ca:readFileSync(config.caFile,'utf8'),agent});
+const readyFile=config.readyFile||process.env.UUUCLASS_READY_FILE||'';
+if(readyFile){
+  socket.on('connect',()=>writeFileSync(readyFile,String(process.pid),{mode:0o600}));
+  socket.on('disconnect',()=>{try{unlinkSync(readyFile);}catch{}});
+}
+const shutdown=()=>{try{agent.lost();}catch{};try{socket.close();}catch{};if(readyFile){try{unlinkSync(readyFile);}catch{}};setTimeout(()=>process.exit(0),250);};
+process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

@@ -1,0 +1,5 @@
+﻿server-profiles configured/live readiness: 8/8 pass.
+install-server.sh disposable synthetic archive: PRIVATE_INSTALL_OK appkeys=15 nested=False.
+controller generator synthetic complete operator: status=0, hasConfig=true, seconds=180, allowLive=false, credentialMap=true, provisioned=15.
+token adapter offline synthetic provider: appId/room/user/stream/expiry/role accepted; no live credential.
+Shell scripts bash -n: pass; no UTF-8 BOM.
