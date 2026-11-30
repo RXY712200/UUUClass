@@ -1,0 +1,28 @@
+Function "CreateJobObjectW" not defined.
+Function "SetInformationJobObject" not defined.
+Function "CreateRestrictedToken" not defined.
+Function "SetProcessMitigationPolicy" not defined.
+Function "CreateDesktopW" not defined.
+Function "CreateWindowStationW" not defined.
+Function "AssignProcessToJobObject" not defined.
+[New Thread 35044.0x6d24 (id 2)]
+[New Thread 35044.0x85ec (id 3)]
+[New Thread 35044.0x6164 (id 4)]
+warning: BFD: reopening //?/GLOBALROOT/Device/HarddiskVolume3/Program Files (x86)/Common Files/Kaspersky Lab/K4W-21-26/klhk/klhk_x64/klhkum.{113.0.16.0}.{BB65DE1E-0A93-42E9-9CED-1441F5D71140}.dll: No such file or directory
+
+[New Thread 35044.0x7948 (id 5)]
+WINSTA_ARGS name=0 flags=0 access=2147483656 attributes=12581008
+#0  0x00007ff83a22c5f0 in USER32!CreateWindowStationW () from C:/WINDOWS/System32/user32.dll
+#1  0x00007ff77ef2607c in uv_thread_join ()
+#2  0x00007ff77ef25ed9 in uv_thread_join ()
+#3  0x00007ff77ef25e0f in uv_thread_join ()
+API_FAILURE CreateWindowStationW return=0 ['last_error_number            is 0x0000000000000005']
+WINSTA_ARGS name=0 flags=0 access=10 attributes=12581008
+#0  0x00007ff83a22c5f0 in USER32!CreateWindowStationW () from C:/WINDOWS/System32/user32.dll
+#1  0x00007ff77ef26112 in uv_thread_join ()
+#2  0x00007ff77ef25ed9 in uv_thread_join ()
+#3  0x00007ff77ef25e0f in uv_thread_join ()
+API_FAILURE CreateWindowStationW return=0 ['last_error_number            is 0x0000000000000005']
+
+Thread 1 received signal SIGTRAP, Trace/breakpoint trap.
+0x00007ff77ecb1ceb in electron!?IsLoadBrowserProcessSpecificV8SnapshotEnabled@fuses@electron@@YA_NXZ ()

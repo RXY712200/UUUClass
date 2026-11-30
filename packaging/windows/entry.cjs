@@ -33,6 +33,14 @@ const USER_DATA = resolveUserData();
 app.setPath("userData", USER_DATA);
 try {
   fs.mkdirSync(USER_DATA, { recursive: true });
+  // Finish/run-after-install must not keep using the bootstrap directory that
+  // is removed when the installer exits. Future child processes use role-owned
+  // runtime temp; this never changes the user's system environment.
+  const runtimeTemp = path.join(USER_DATA, "temp");
+  fs.mkdirSync(runtimeTemp, { recursive: true });
+  app.setPath("temp", runtimeTemp);
+  process.env.TEMP = runtimeTemp;
+  process.env.TMP = runtimeTemp;
 } catch {}
 
 const NOTICE_MS = (() => {

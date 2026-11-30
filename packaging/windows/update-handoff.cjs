@@ -16,7 +16,16 @@ param([string]$ConfigPath)
 $ErrorActionPreference = "Stop"
 $config = Get-Content -Path $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 function Write-HandoffLog([string]$text) {
+  try {
+  $logDir = Split-Path -Parent $config.logFile
+  if (-not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+  if ((Test-Path -LiteralPath $config.logFile) -and (Get-Item -LiteralPath $config.logFile).Length -gt 524288) {
+    Remove-Item -LiteralPath ($config.logFile + ".3") -Force -ErrorAction SilentlyContinue
+    foreach ($index in @(2,1)) { if (Test-Path -LiteralPath ($config.logFile + "." + $index)) { Move-Item -LiteralPath ($config.logFile + "." + $index) -Destination ($config.logFile + "." + ($index + 1)) -Force } }
+    Move-Item -LiteralPath $config.logFile -Destination ($config.logFile + ".1") -Force
+  }
   Add-Content -Path $config.logFile -Value ((Get-Date).ToString("o") + " [attempt " + $config.attemptId + "] " + $text) -ErrorAction SilentlyContinue
+  } catch {} # Diagnostic I/O never blocks an ordinary update.
 }
 function Quote-WindowsArgument([string]$value) {
   if ($value -eq "") { return '""' }
@@ -87,6 +96,20 @@ function Stop-WithFailure([string]$code, [string]$detail, [int]$exitCode) {
   try { Start-AppRelaunch } catch { Write-HandoffLog ("relaunch-error: " + $_.Exception.Message) }
   exit $exitCode
 }
+$cleanupSafe = $true
+$runtimeDir = Join-Path $config.installDir "resources\media-runtime"
+$runtimeBackup = Join-Path $config.attemptDir "runtime-backup"
+function Restore-OperatorRuntime() {
+  if (-not (Test-Path -LiteralPath $runtimeBackup)) { return }
+  foreach ($file in Get-ChildItem -LiteralPath $runtimeBackup -File -Recurse) {
+    $relative = $file.FullName.Substring($runtimeBackup.Length).TrimStart('\')
+    $destination = Join-Path $runtimeDir $relative
+    if (-not (Test-Path -LiteralPath $destination)) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
+      Copy-Item -LiteralPath $file.FullName -Destination $destination
+    }
+  }
+}
 try {
   if (-not (Test-Path -LiteralPath $config.installerPath)) { throw "installer missing" }
   # Ready only after the helper can actually proceed; the app commits the
@@ -111,6 +134,16 @@ try {
     exit 12
   }
   if (Test-Path -LiteralPath $config.cancelFile) { Write-HandoffLog "cancelled-after-exit"; exit 13 }
+  # Preserve only the separately provisioned profile from runtime-layout.json.
+  # Generic package files must be replaced/retired by the installer normally.
+  foreach ($relative in @('sdk','native\rtc-receiver.exe','runtime-rtc-manifest.json','RTC-RUNTIME-NOTICE.txt')) {
+    $source = Join-Path $runtimeDir $relative
+    if (Test-Path -LiteralPath $source) {
+      $target = Join-Path $runtimeBackup $relative
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
+      Copy-Item -LiteralPath $source -Destination $target -Recurse
+    }
+  }
   # Native NSIS command line: no shell, installer path quoted by the OS, /D last
   # and unquoted so ordinary spaces and non-ASCII paths survive.
   $installer = New-Object System.Diagnostics.ProcessStartInfo
@@ -121,12 +154,15 @@ try {
   $process = [System.Diagnostics.Process]::Start($installer)
   Write-HandoffLog ("installer-started=" + $process.Id)
   if (-not $process.WaitForExit(300000)) {
+    $cleanupSafe = $false
     try { $process.Kill() } catch {}
     $stopped = $process.WaitForExit(5000)
     Write-HandoffLog ("installer-timeout stopped=" + $stopped)
-    Stop-WithFailure "installer-timeout" ([string]$stopped) 20
+    Write-FailureState "installer-timeout" ([string]$stopped)
+    exit 20 # Child installer outcome may be unknown; retain its files, do not relaunch into replacement.
   }
   Write-HandoffLog ("installer-exit=" + $process.ExitCode)
+  Restore-OperatorRuntime
   if ($process.ExitCode -ne 0) { Stop-WithFailure "installer-exit" ([string]$process.ExitCode) 21 }
   $versionFile = Join-Path (Split-Path -Parent $config.appExe) "resources\version.txt"
   $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw -Encoding UTF8).Trim() } else { "" }
@@ -141,6 +177,21 @@ try {
   # failure and relaunch when the install had actually been handed off.
   if (Test-Path -LiteralPath $config.goFile) { Stop-WithFailure "handoff-error" $message 30 }
   exit 30
+} finally {
+  # Only this helper's exact attempt and downloaded artifact are owned here.
+  if ($cleanupSafe -and (-not $process -or $process.HasExited)) {
+    try { Restore-OperatorRuntime } catch { $cleanupSafe = $false; Write-HandoffLog "runtime-restore-unconfirmed: backup retained" }
+  }
+  if ($cleanupSafe -and (-not $process -or $process.HasExited)) {
+    $artifactName = Split-Path -Leaf $config.installerPath
+    if ($artifactName -match '^uuuclass-update-[0-9a-f-]+\.exe$') { Remove-Item -LiteralPath $config.installerPath -Force -ErrorAction SilentlyContinue }
+    $ownDir = Split-Path -Parent $PSCommandPath
+    if ($ownDir -eq $config.attemptDir -and (Split-Path -Leaf $ownDir) -like 'uuuclass-handoff-*') {
+      if (Test-Path -LiteralPath $runtimeBackup) { Remove-Item -LiteralPath $runtimeBackup -Recurse -Force -ErrorAction SilentlyContinue }
+      foreach ($name in @('handoff.ready','handoff.go','handoff.cancel','config.json','handoff.ps1')) { Remove-Item -LiteralPath (Join-Path $ownDir $name) -Force -ErrorAction SilentlyContinue }
+      Remove-Item -LiteralPath $ownDir -ErrorAction SilentlyContinue
+    }
+  }
 }
 `;
 
@@ -274,7 +325,7 @@ async function startInstallHandoff({
   // another attempt's files.
   const attemptId = crypto.randomUUID();
   const attemptDir = fsImpl.mkdtempSync(path.join(tempDir, "uuuclass-handoff-"));
-  const logFile = path.join(tempDir, "uuuclass-install.log");
+  const logFile = path.join(userDataDir, "logs", "update-install.log");
   pruneHandoffAttempts(tempDir, { fsImpl, keep: attemptDir });
   const config = buildHandoffConfig({
     attemptDir,

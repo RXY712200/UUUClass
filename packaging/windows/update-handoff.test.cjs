@@ -85,7 +85,6 @@ test("a post-handoff failure records the package and relaunches the installed ap
   assert.match(HANDOFF_SCRIPT, /function Start-AppRelaunch/);
   assert.match(HANDOFF_SCRIPT, /function Stop-WithFailure/);
   for (const call of [
-    'Stop-WithFailure "installer-timeout"',
     'Stop-WithFailure "installer-exit"',
     'Stop-WithFailure "version-mismatch"',
     'Stop-WithFailure "handoff-error"',
@@ -94,9 +93,10 @@ test("a post-handoff failure records the package and relaunches the installed ap
   assert.equal(
     (HANDOFF_SCRIPT.match(/Start-AppRelaunch/g) || []).length >= 3,
     true,
-    "success and every failure path relaunch the app",
+    "success and known completed failure paths relaunch the app",
   );
-  assert.equal(/exit (20|21|22)\b/.test(HANDOFF_SCRIPT), false, "a failed installer never exits silently");
+  assert.match(HANDOFF_SCRIPT, /Write-FailureState "installer-timeout"/);
+  assert.match(HANDOFF_SCRIPT, /\$cleanupSafe = \$false/);
 });
 
 test("the helper script implements the bounded, shell-free, attempt-labeled protocol", () => {
