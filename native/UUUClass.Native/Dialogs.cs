@@ -408,3 +408,125 @@ internal static class ThumbnailRenderer
 
     private static CoreClient? CurrentCore() => CoreClient.Last;
 }
+
+/// <summary>
+/// Student settings surface: identity and join state, classroom media receiver
+/// state, local folders, diagnostics export and the student-local maintenance
+/// entry. Everything shown is read from the core, nothing is a placeholder.
+/// </summary>
+public sealed class StudentSettingsWindow : Window
+{
+    private readonly CoreClient _core;
+    private readonly TextBlock _join = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink };
+    private readonly TextBlock _media = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 4, 0, 8) };
+    private readonly TextBlock _paths = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted };
+    private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
+
+    public StudentSettingsWindow(CoreClient core, JsonNode? state, JsonNode? join, JsonNode? media)
+    {
+        _core = core;
+        Title = "学生端设置";
+        Width = 600;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = Brushes.White;
+
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
+        root.Children.Add(Ui.Heading("学生端设置"));
+        root.Children.Add(_join);
+        root.Children.Add(_media);
+        root.Children.Add(Ui.Label("本机数据"));
+        root.Children.Add(_paths);
+        var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        actions.Children.Add(Ui.Button("打开资料缓存文件夹", () => OpenFolder(Path.Combine(_core.DataDirectory, "materials"))));
+        actions.Children.Add(Ui.Button("打开诊断日志文件夹", async () => await OpenDiagnosticsAsync()));
+        actions.Children.Add(Ui.Button("导出诊断日志", async () => await ExportDiagnosticsAsync()));
+        actions.Children.Add(Ui.Button("测试维护…", () => { DialogResult = true; }));
+        root.Children.Add(actions);
+        root.Children.Add(_status);
+        var footer = Ui.Actions();
+        footer.Children.Add(Ui.Button("关闭", () => Close()));
+        root.Children.Add(footer);
+        Content = root;
+
+        Fill(state, join, media);
+    }
+
+    private void Fill(JsonNode? state, JsonNode? join, JsonNode? media)
+    {
+        var identity = state.Get("identity");
+        var phase = join.Str("phase", "idle");
+        var joined = !string.IsNullOrEmpty(identity.Str("id"));
+        _join.Text = joined
+            ? $"已加入课堂：{identity.Str("studentId", identity.Str("id"))} {identity.Str("name")}（连接状态：{PhaseLabel(phase)}）"
+            : $"尚未加入课堂（连接状态：{PhaseLabel(phase)}）。加入课堂需要教师发出的课堂加入文本。";
+        var mode = media.Str("mode", "no-room");
+        var mediaState = media.Str("state", "stopped");
+        _media.Text = "屏幕广播：" + (mediaState switch
+        {
+            "starting" => "正在连接",
+            "ingress-ready" => "正在播放",
+            "stopped" => "未播放" + (media.Str("reason") is { Length: > 0 } reason ? "（" + reason + "）" : ""),
+            "media-failed" => "播放失败（" + media.Str("reason") + "）",
+            _ => mediaState,
+        }) + $" · 媒体模式：{(mode == "formal" ? "正式媒体" : "未配置正式媒体")}";
+        _paths.Text = "数据目录：" + _core.DataDirectory + "\n课堂图片缓存：materials 子目录（自动下载，点击查看）";
+        _status.Text = "";
+    }
+
+    private static string PhaseLabel(string phase) => phase switch
+    {
+        "ready" => "已连接",
+        "connecting" => "连接中",
+        "reconnecting" => "重连中",
+        "expired" => "连接已过期",
+        _ => "未连接",
+    };
+
+    private void OpenFolder(string path)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch (Exception error)
+        {
+            _status.Text = "打开文件夹失败：" + MainWindow.MapError(error.Message);
+        }
+    }
+
+    private async Task OpenDiagnosticsAsync()
+    {
+        try
+        {
+            var folder = (await _core.CallAsync("diagnostics-folder"))?.GetValue<string>() ?? "";
+            if (folder.Length > 0) OpenFolder(folder);
+        }
+        catch (CoreException error)
+        {
+            _status.Text = "打开日志文件夹失败：" + MainWindow.MapError(error.Message);
+        }
+    }
+
+    private async Task ExportDiagnosticsAsync()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "导出诊断日志",
+            FileName = "uuuclass-student-diagnostics.json",
+            Filter = "诊断日志|*.json",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            await _core.CallAsync("diagnostics-export", new JsonObject { ["filePath"] = dialog.FileName });
+            _status.Text = "诊断日志已导出：" + dialog.FileName;
+        }
+        catch (CoreException error)
+        {
+            _status.Text = "导出诊断日志失败：" + MainWindow.MapError(error.Message);
+        }
+    }
+}

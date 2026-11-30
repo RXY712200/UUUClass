@@ -95,7 +95,8 @@ function startCore(args) {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-native-update-"));
 const dataDir = path.join(dir, "data");
 fs.mkdirSync(dataDir, { recursive: true });
-const artifact = crypto.randomBytes(512 * 1024);
+// A real MSI compound-file signature so the type sniffing exercises the MSI branch.
+const artifact = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), crypto.randomBytes(512 * 1024)]);
 const artifactPath = path.join(dir, "teacher-0.3.0.msi");
 fs.writeFileSync(artifactPath, artifact);
 const publicKeyPath = path.join(dir, "public.pem");

@@ -35,6 +35,22 @@ function loadConfig(dataDir) {
   };
 }
 
+// Installer type from the file signature: MSI compound file vs PE executable (§267 bundles).
+function sniffInstaller(file) {
+  try {
+    const handle = fs.openSync(file, "r");
+    try {
+      const header = Buffer.alloc(2);
+      fs.readSync(handle, header, 0, 2, 0);
+      return header[0] === 0xd0 && header[1] === 0xcf ? "msi" : "bundle";
+    } finally {
+      fs.closeSync(handle);
+    }
+  } catch {
+    return "bundle";
+  }
+}
+
 function safeRead(file) {
   try {
     return fs.readFileSync(file, "utf8");
@@ -82,12 +98,17 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
           }
         },
         applyUpdate: async ({ filePath, manifest }) => {
-          // The gate names the verified download with an installer suffix; the
-          // native client installs an MSI, so the verified bytes are renamed first.
-          const target = /\.msi$/i.test(filePath) ? filePath : filePath.replace(/\.exe$/i, ".msi");
+          // The verified artifact is either the complete offline setup bundle
+          // (recommended, one click for end users) or a bare MSI. The type is read
+          // from the bytes, never from a user-supplied name.
+          const kind = sniffInstaller(filePath);
+          const target = kind === "msi" && !/\.msi$/i.test(filePath)
+            ? filePath.replace(/\.exe$/i, ".msi")
+            : filePath;
           if (target !== filePath) fs.renameSync(filePath, target);
           pending = {
             path: target,
+            kind,
             version: String(manifest?.version || ""),
             size: Number(manifest?.size || 0),
             sha512: String(manifest?.sha512 || ""),

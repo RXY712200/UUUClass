@@ -245,13 +245,18 @@ public partial class MainWindow : Window
         view.Items.Add(Item("全屏", (_, _) => ToggleFullscreen()));
         AppMenu.Items.Add(view);
 
+        var settings = new MenuItem { Header = "设置" };
         if (IsTeacher)
         {
-            var settings = new MenuItem { Header = "设置" };
             settings.Items.Add(Item("服务器配置…", (_, _) => ShowServerProfileDialog()));
             settings.Items.Add(Item("测试维护模式…", async (_, _) => await ShowTeacherMaintenanceAsync()));
-            AppMenu.Items.Add(settings);
         }
+        else
+        {
+            settings.Items.Add(Item("学生端设置…", async (_, _) => await ShowStudentSettingsAsync()));
+            settings.Items.Add(Item("测试维护…", async (_, _) => await ShowStudentMaintenanceAsync()));
+        }
+        AppMenu.Items.Add(settings);
 
         var diagnostics = new MenuItem { Header = "诊断" };
         diagnostics.Items.Add(Item("打开日志文件夹", async (_, _) => await OpenLogFolderAsync()));

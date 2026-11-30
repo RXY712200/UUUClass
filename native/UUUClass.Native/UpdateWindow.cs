@@ -76,7 +76,7 @@ public sealed class UpdateWindow : Window
             }
             if (result.Str("action") == "restart" && result.Get("installer") != null)
             {
-                _status.Text = "已下载并校验 v" + result.Str("version") + " 的完整安装包。安装会关闭当前窗口并在完成后重新打开。";
+                _status.Text = "已下载并校验 v" + result.Str("version") + " 的完整安装包。安装会关闭当前窗口并在完成后重新打开。" + LastAttemptNote();
                 _install.IsEnabled = true;
                 return;
             }
@@ -98,47 +98,123 @@ public sealed class UpdateWindow : Window
         }
     }
 
+    /// <summary>
+    /// Standard Windows install handoff. A complete offline Setup bundle raises its
+    /// own UAC prompt; a bare MSI is started through msiexec with the runas verb so
+    /// the per-machine install gets its normal elevation instead of failing with
+    /// 1603. The result is recorded, the previous version stays usable on failure,
+    /// and the same role is restarted only after a successful install.
+    /// </summary>
     private async Task InstallAsync()
     {
         var installer = _result?.Get("installer");
         var path = installer?.Str("path") ?? "";
+        var kind = installer?.Str("kind") == "msi" ? "msi" : "bundle";
+        var version = installer?.Str("version") ?? "";
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             await _owner.ShowOperationErrorAsync("更新安装包不可用", "请重新检查更新以下载完整安装包。");
             return;
         }
-        try
-        {
-            var process = Process.Start(new ProcessStartInfo
+        var start = kind == "msi"
+            ? new ProcessStartInfo
             {
                 FileName = "msiexec.exe",
                 Arguments = $"/i \"{path}\" /qb /norestart",
-                UseShellExecute = false,
-            });
-            if (process == null) throw new InvalidOperationException("无法启动 Windows Installer");
-            _progress.Visibility = Visibility.Visible;
-            _status.Text = "正在安装更新，请不要关闭电脑…";
-            await process.WaitForExitAsync();
-            if (process.ExitCode != 0 && process.ExitCode != 3010)
+                UseShellExecute = true,
+                Verb = "runas",
+            }
+            : new ProcessStartInfo
             {
-                _progress.Visibility = Visibility.Collapsed;
-                _status.Text = "安装未完成（msiexec 退出码 " + process.ExitCode + "）。当前版本仍可使用，可稍后重试。";
-                await _owner.ShowOperationErrorAsync("更新安装未完成",
-                    "Windows Installer 返回 " + process.ExitCode + "。当前版本仍可继续使用。");
+                FileName = path,
+                Arguments = "/quiet /norestart",
+                UseShellExecute = true,
+            };
+        try
+        {
+            _progress.Visibility = Visibility.Visible;
+            _status.Text = kind == "msi"
+                ? "正在请求管理员权限并安装更新，请不要关闭电脑…"
+                : "正在安装更新，请不要关闭电脑…";
+            var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动安装程序");
+            await process.WaitForExitAsync();
+            var code = process.ExitCode;
+            RecordAttempt(version, code, kind, path);
+            if (code is 0 or 3010 or 1641)
+            {
+                _status.Text = "更新已安装，正在重新启动客户端…";
+                StartedUpdate = true;
+                var executable = Environment.ProcessPath;
+                if (!string.IsNullOrWhiteSpace(executable) && File.Exists(executable))
+                {
+                    await Task.Delay(600);
+                    Process.Start(new ProcessStartInfo { FileName = executable, UseShellExecute = true });
+                }
+                Application.Current.Shutdown();
                 return;
             }
-            StartedUpdate = true;
-            var executable = Environment.ProcessPath;
-            if (!string.IsNullOrWhiteSpace(executable) && File.Exists(executable))
-            {
-                Process.Start(new ProcessStartInfo { FileName = executable, UseShellExecute = true });
-            }
-            Application.Current.Shutdown();
+            _progress.Visibility = Visibility.Collapsed;
+            var cancelled = code is 1602 or 1223;
+            _status.Text = cancelled
+                ? "已取消安装（未取得管理员权限或用户取消）。当前版本仍可正常使用。"
+                : "安装未完成（退出码 " + code + "）。当前版本仍可正常使用，可稍后重试。";
+            await _owner.ShowOperationErrorAsync(
+                cancelled ? "已取消更新安装" : "更新安装未完成",
+                cancelled
+                    ? "更新需要管理员授权。取消后当前版本和服务端课堂都不受影响。"
+                    : "安装程序返回 " + code + "。Windows Installer 已回滚本次安装，当前版本仍可使用；如需修复可运行同一安装包的修复选项。");
+        }
+        catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
+        {
+            _progress.Visibility = Visibility.Collapsed;
+            RecordAttempt(version, 1223, kind, path);
+            _status.Text = "已取消管理员授权，当前版本继续可用。";
         }
         catch (Exception error)
         {
             _progress.Visibility = Visibility.Collapsed;
+            RecordAttempt(version, -1, kind, path);
             await _owner.ShowOperationErrorAsync("更新安装失败", MainWindow.MapError(error.Message));
+        }
+    }
+
+    private string LastAttemptNote()
+    {
+        try
+        {
+            var file = Path.Combine(_core.DataDirectory, "update-state.json");
+            if (!File.Exists(file)) return "";
+            var node = JsonNode.Parse(File.ReadAllText(file));
+            if (node == null || node.Bool("success")) return "";
+            return "\n上次安装 v" + node.Str("version") + " 未完成（退出码 " + node.Long("exitCode") + "），可重试。";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Records the attempt so the next start can report it honestly.</summary>
+    private void RecordAttempt(string version, int code, string kind, string path)
+    {
+        try
+        {
+            var directory = _core.DataDirectory;
+            Directory.CreateDirectory(directory);
+            var record = new JsonObject
+            {
+                ["at"] = DateTimeOffset.UtcNow.ToString("O"),
+                ["version"] = version,
+                ["kind"] = kind,
+                ["exitCode"] = code,
+                ["success"] = code is 0 or 3010 or 1641,
+                ["installer"] = path,
+            };
+            File.WriteAllText(Path.Combine(directory, "update-state.json"), record.ToJsonString());
+        }
+        catch
+        {
+            /* bookkeeping must not mask the install result */
         }
     }
 }

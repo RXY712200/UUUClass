@@ -1,7 +1,10 @@
 # Native client parity matrix (teacher and student)
 
 Reference: PR #42 baseline `662991e2936cb4585a90e464f2ae5a39db7f39b3` (the Electron
-product) and the binding owner requirements in `PROJECT_ROADMAP.md` §266–§269.
+product) and the binding owner requirements in main `PROJECT_ROADMAP.md` §266–§274.
+The statuses below are reconciled against the actual current implementation and
+the evidence files named next to them; rows marked partial/blocked/missing are the
+honest remaining gaps, not a claim of completion.
 Status values: **implemented** = real code path wired to the authoritative
 classroom core; **tested** = exercised with actual running code in this branch;
 **partial** = present but deliberately narrower than the original;
@@ -17,11 +20,11 @@ the rows below.
 
 | Requirement | Native implementation | Status |
 |---|---|---|
-| Only the teacher owns the authoritative Classroom/Gateway | `native/core/teacher.cjs` composes `Classroom`, `Gateway`, `createClassroomAuthority`, `startTeacherTransport`, frp lifecycle and join-bundle issuance | implemented, tested (e2e) |
+| Media control plane (teacher authority, student views) | `native/core/media-teacher.cjs`, `media-student.cjs`, `MainWindow.Media.cs` wire the portable `ClassroomMedia` authority, teacher server link, screen source, student receiver, idle rule and allowance/loss lifecycle into the framed core | implemented, tested (`media-control.json`); real capture/RTC blocked on packaged FFmpeg + provider profile |\n| Only the teacher owns the authoritative Classroom/Gateway | `native/core/teacher.cjs` composes `Classroom`, `Gateway`, `createClassroomAuthority`, `startTeacherTransport`, frp lifecycle and join-bundle issuance | implemented, tested (e2e) |
 | Student uses the original remote proxy, credentials, reconnection | `native/core/student.cjs` instantiates `createStudentTransportProxy` (scoped credential store, pending store, resume, revocation) and has no local Classroom | implemented, tested (e2e) |
 | No fabricated join JSON | `join-bundle` is produced by `service.issueJoinCapability` + `createJoinBundle`; the WPF copy/export uses that op only | implemented, tested |
 | Single source of truth for portable modules | `native/stage-core.mjs` stages the original repo files and the production dependency closure; no divergent copies remain | implemented |
-| Framed stdio with correlation, errors, bounds | `native/core/main.cjs` (newline JSON, 32 MiB guard, explicit error codes) | implemented |
+| Framed stdio with correlation, errors, bounds | `native/core/main.cjs` (newline JSON, 64 MiB guard, explicit error codes, `ui.respond`/read-only bypass, contained rejection reporting) | implemented, tested (`core-host-roundtrip.json`) |
 | Role separation enforced by build | `Role` MSBuild constant, separate publish directories, student build cannot act as teacher | implemented |
 
 ## Teacher classroom operations
@@ -100,4 +103,12 @@ the rows below.
    verified here.
 4. Gallery thumbnail queue behaviour at 120 submissions has not been measured.
 5. Student-side profile/settings parity still needs a pass against the original
-   `ui.js` panels.
+   `ui.js` panels.## Distribution status after this pass
+
+| Item | State | Evidence |
+| --- | --- | --- |
+| Role MSI (teacher/student) | built from current HEAD, perMachine, WixUI_InstallDir, per-role UpgradeCode, icon/shortcuts/ARP | `native/dist/UUUCLASS-Native-*.msi`, hashes in the completion report |
+| Complete offline Setup bundle | WiX Burn chains signature-verified WebView2 Evergreen standalone + VC++ 2015-2022 x64 redistributable + role MSI; prerequisites are skipped when already installed | `native/installer/bundle.wxs`, `fetch-prereqs.ps1`, `native/dist/UUUCLASS-Native-Setup-*.exe` |
+| Prerequisite payloads | fetched from official Microsoft endpoints, Authenticode-verified, manifest with SHA-256 in `native/installer/prereq/manifest.json`; not committed | `native/installer/fetch-prereqs.ps1` |
+| Update handoff | Setup bundle self-elevates; bare MSI starts through `msiexec` with the `runas` verb; cancel (1223/1602) keeps the current version; 0/3010/1641 restart the same role; every attempt is recorded in `update-state.json` | `native/UUUClass.Native/UpdateWindow.cs` |
+| Real elevated install/upgrade/uninstall | **blocked in this environment**: the harness shell is not elevated and approval prompts are disabled, so UAC cannot be completed here. Installer build, payload verification, bundle assembly and administrative extraction are verified. | environment limitation, owner/Codex host needed |

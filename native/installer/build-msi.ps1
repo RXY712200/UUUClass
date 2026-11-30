@@ -1,14 +1,17 @@
-# Builds the complete role-specific MSI packages from a clean stage:
+# Builds the complete role-specific packages from a clean stage:
 #   1. stage the authoritative portable modules into native/core/app
 #   2. publish the native client as normal multi-file self-contained win-x64
 #   3. harvest the actual published file tree into WiX components
-#   4. build teacher and student MSI with WiX 5
+#   4. build the teacher and student MSI with WiX 5
+#   5. build the complete offline Setup.exe bundle per role when the official
+#      prerequisite payloads are present (see fetch-prereqs.ps1)
 #
-# Usage: pwsh -File native/installer/build-msi.ps1 [-SkipStage] [-DotnetRoot <dir>]
+# Usage: pwsh -File native/installer/build-msi.ps1 [-SkipStage] [-SkipBundle] [-DotnetRoot <dir>]
 param(
   [switch]$SkipStage,
-  # Directory containing dotnet.exe and tools\wix.exe. Defaults to the
-  # DOTNET_ROOT environment variable, then the developer-local install path.
+  [switch]$SkipBundle,
+  # Directory containing dotnet.exe and tools\wix.exe. Defaults to
+  # UUUCLASS_DOTNET_ROOT, then DOTNET_ROOT, then the developer-local path.
   [string]$DotnetRoot = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -32,6 +35,11 @@ if (-not $SkipStage) {
   if ($LASTEXITCODE -ne 0) { throw 'core staging failed' }
 }
 
+$prereqDir = Join-Path $here 'prereq'
+$vcRedist = Join-Path $prereqDir 'VC_redist.x64.exe'
+$webView2 = Join-Path $prereqDir 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+$havePrereqs = (Test-Path $vcRedist) -and (Test-Path $webView2)
+
 foreach ($role in @('teacher', 'student')) {
   $out = Join-Path $native "publish\$role"
   if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -48,6 +56,28 @@ foreach ($role in @('teacher', 'student')) {
   $info = Get-Item $msi
   $hash = (Get-FileHash $msi -Algorithm SHA256).Hash.ToLowerInvariant()
   Write-Output "$role MSI: $($info.FullName) $($info.Length) bytes sha256=$hash"
+
+  if ($SkipBundle) { continue }
+  if (-not $havePrereqs) {
+    Write-Output "bundle skipped for ${role}: missing official prerequisite payloads (run native/installer/fetch-prereqs.ps1)"
+    continue
+  }
+  $setup = Join-Path $native "dist\UUUCLASS-Native-Setup-$role-x64.exe"
+  $bundleUpgrade = if ($role -eq 'teacher') { '{7C4C1F3B-9A21-4B0E-9E7B-1B6C1A0B1001}' } else { '{7C4C1F3B-9A21-4B0E-9E7B-1B6C1A0B1002}' }
+  $productName = if ($role -eq 'teacher') { 'UUUCLASS Teacher' } else { 'UUUCLASS Student' }
+  $folderName = if ($role -eq 'teacher') { 'UUUCLASS Teacher' } else { 'UUUCLASS Student' }
+  $iconFile = Join-Path $here '..\UUUClass.Native\app.ico'
+  # Bundle payload paths are relative to the project directory.
+  Push-Location $here
+  & $wix build (Join-Path $here 'bundle.wxs') `
+    -ext WixToolset.Util.wixext -ext WixToolset.BootstrapperApplications.wixext `
+    -d "ProductName=$productName" -d "Version=0.2.0" -d "InstallFolderName=$folderName" `
+    -d "BundleUpgradeCode=$bundleUpgrade" -d "IconFile=$iconFile" `
+    -d "MsiPath=$msi" -o $setup -nologo
+  $bundleExit = $LASTEXITCODE
+  Pop-Location
+  if ($bundleExit -ne 0) { throw "bundle build failed for $role" }
+  $setupInfo = Get-Item $setup
+  $setupHash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+  Write-Output "$role Setup: $($setupInfo.FullName) $($setupInfo.Length) bytes sha256=$setupHash"
 }
-
-

@@ -45,6 +45,15 @@ public partial class MainWindow
         dialog.ShowDialog();
     }
 
+    private async Task ShowStudentSettingsAsync()
+    {
+        if (_core == null) return;
+        var join = await _core.CallAsync("join-status");
+        var media = await _core.CallAsync("media-state");
+        var dialog = new StudentSettingsWindow(_core, _state, join, media) { Owner = this };
+        if (dialog.ShowDialog() == true) await ShowStudentMaintenanceAsync();
+    }
+
     private async Task ShowTeacherMaintenanceAsync()
     {
         var status = await MaintenanceStatusAsync();

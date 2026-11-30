@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  One complete offline setup package per role.
+
+  The bundle chains the role MSI with the official Microsoft redistributables that
+  the native client needs, so an ordinary teacher or student only downloads the
+  setup, double-clicks it and opens the application: no separate .NET, Node,
+  WebView2, VC++ or FFmpeg installation, and no network requirement while
+  installing.
+
+  The payloads are Microsoft redistributables fetched and signature-verified by
+  fetch-prereqs.ps1; they are not committed. The bundle is built only when those
+  verified payloads are present.
+
+  Order: VC++ runtime -> WebView2 runtime -> role MSI. Each prerequisite is skipped
+  when the supported version is already installed.
+
+  Installation directory: the bundle installs to the role's Program Files folder by
+  default. A different location can be preselected without any manual runtime step:
+      UUUCLASS-Native-Setup-teacher-x64.exe INSTALLFOLDER="D:\UUUCLASS Teacher"
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Bundle Name="$(var.ProductName)"
+          Version="$(var.Version)"
+          Manufacturer="UUUCLASS"
+          UpgradeCode="$(var.BundleUpgradeCode)"
+          IconSourceFile="$(var.IconFile)"
+          Compressed="yes">
+
+    <WixVariable Id="WixStdbaLicenseUrl" Value="" />
+    <Variable Name="INSTALLFOLDER" Type="string" Value="[ProgramFiles64Folder]$(var.InstallFolderName)" bal:Overridable="yes" />
+
+    <BootstrapperApplication>
+      <bal:WixStandardBootstrapperApplication
+          Theme="hyperlinkLicense"
+          LicenseFile="license.rtf"
+          SuppressOptionsUI="yes"
+          ShowVersion="yes" />
+    </BootstrapperApplication>
+
+    <!-- Microsoft Visual C++ 2015-2022 x64 runtime: required by the native
+         components. Installed only when the supported version is absent. -->
+    <util:RegistrySearch Id="VCRedistInstalledSearch"
+                         Root="HKLM"
+                         Key="SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+                         Value="Installed"
+                         Result="value"
+                         Variable="VCRedistInstalled"
+                         Bitness="always64" />
+
+    <!-- WebView2 Evergreen runtime: needed only for authored HTML/CSS preview. -->
+    <util:RegistrySearch Id="WebView2InstalledSearch"
+                         Root="HKLM"
+                         Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                         Value="pv"
+                         Result="value"
+                         Variable="WebView2Version"
+                         Bitness="always64" />
+
+    <Chain>
+      <ExePackage Id="VCRedist"
+                  SourceFile="prereq\VC_redist.x64.exe"
+                  Name="VC_redist.x64.exe"
+                  Vital="yes"
+                  Permanent="yes"
+                  DetectCondition="VCRedistInstalled = 1"
+                  InstallSize="26000000"
+                  Compressed="yes">
+        <CommandLine Condition="VCRedistInstalled != 1" InstallArgument="/install /quiet /norestart"
+                     RepairArgument="/repair /quiet /norestart"
+                     UninstallArgument="/uninstall /quiet /norestart" />
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Value="1638" Behavior="success" />
+        <ExitCode Value="3010" Behavior="scheduleReboot" />
+      </ExePackage>
+
+      <ExePackage Id="WebView2Runtime"
+                  SourceFile="prereq\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+                  Name="MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
+                  Vital="no"
+                  Permanent="yes"
+                  DetectCondition="WebView2Version"
+                  InstallSize="180000000"
+                  Compressed="yes">
+        <CommandLine Condition="NOT WebView2Version" InstallArgument="/silent /install"
+                     UninstallArgument="/silent /uninstall" />
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Value="3010" Behavior="scheduleReboot" />
+      </ExePackage>
+
+      <MsiPackage Id="RoleMsi"
+                  SourceFile="$(var.MsiPath)"
+                  Vital="yes"
+                  Compressed="yes">
+        <MsiProperty Name="INSTALLFOLDER" Value="[INSTALLFOLDER]" />
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>
