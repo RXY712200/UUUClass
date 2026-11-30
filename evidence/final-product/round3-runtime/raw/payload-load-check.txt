@@ -1,0 +1,28 @@
+﻿--- ffmpeg -version (exit 0)
+ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers
+built with gcc 16.2.0 (Rev4, Built by MSYS2 project)
+configuration: --prefix=/c/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/.local/shipping-runtime/ffmpeg --target-os=mingw32 --arch=x86_64 --disable-autodetect --disable-everything --disable-gpl --disable-nonfree --disable-version3 --disable-x86asm --disable-debug --disable-doc --disable-network --disable-pthreads --enable-w32threads --enable-shared --disable-static --disable-ffplay --disable-ffprobe --enable-ffmpeg --enable-avcodec --enable-avformat --enable-avfilter --enable-avdevice --enable-swscale --enable-mediafoundation --enable-d3d11va --enable-protocol='pipe,file' --enable-encoder='h264_mf,rawvideo,wrapped_avframe' --enable-decoder='h264,bmp,rawvideo,wrapped_avframe' --enable-parser=h264 --enable-demuxer=h264 --enable-muxer='h264,rawvideo,null' --enable-indev='gdigrab,lavfi' --enable-filter='ddagrab,hwdownload,format,scale,pad,setsar,realtime,testsrc2,color' --enable-bsf='h264_mp4toannexb,h264_metadata' --extra-ldflags=-static-libgcc
+libavutil      61.  1.102 / 61.  1.102
+libavcodec     63.  1.102 / 63.  1.102
+libavformat    63.  1.102 / 63.  1.102
+libavdevice    63.  1.102 / 63.  1.102
+libavfilter    12.  1.102 / 12.  1.102
+libswscale     10.  1.102 / 10.  1.102
+libswresample   7.  1.102 /  7.  1.102
+
+Exiting with exit code 0
+
+--- ffmpeg -L (exit 0)
+ffmpeg is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+ffmpeg is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with ffmpeg; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA

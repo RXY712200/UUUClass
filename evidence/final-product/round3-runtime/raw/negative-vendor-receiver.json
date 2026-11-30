@@ -1,0 +1,37 @@
+﻿{
+  "schema": "uuuclass.windows-runtime-preflight/1",
+  "final": false,
+  "source": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\vendor",
+    "files": 24,
+    "bytes": 27442974
+  },
+  "stagedRuntime": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-runtime",
+    "present": false,
+    "media": {
+      "claim": "none"
+    }
+  },
+  "stagedApp": {
+    "root": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-runtime-verify-dc00e232\\no-app",
+    "present": false,
+    "modulesScanned": 0,
+    "contract": {
+      "staged": [],
+      "pending": []
+    }
+  },
+  "media": {
+    "encodeDecode": true,
+    "rtcReceiver": false,
+    "claim": "local-encode-decode"
+  },
+  "problems": [
+    "excluded vendor/private file in runtime payload: native/rtc-receiver.exe"
+  ],
+  "warnings": [],
+  "ok": false,
+  "claim": "local-encode-decode"
+}
+

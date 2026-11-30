@@ -1,0 +1,94 @@
+{
+  "schema": "uuuclass.windows-media-runtime-layout/1",
+  "description": "Installer payload contract for the Windows media runtime. Packaging owns the payload shape and rights gating; D2 owns the native source and the runtime adapter that reads it; D1/D2 wire the installed path.",
+  "installedRoot": "media-runtime",
+  "resourcesRelative": "resources/media-runtime",
+  "stagingDir": "packaging/windows/runtime/media-runtime",
+  "sourceEnv": "UUUCLASS_MEDIA_RUNTIME_SRC",
+  "finalEnv": "UUUCLASS_FINAL_BUILD",
+  "discovery": {
+    "productModule": "modules/local-screen-media/src/runtime.mjs",
+    "modeEnv": "UUUB_RUNTIME_MODE",
+    "modeValue": "shipping",
+    "rootEnv": "UUUB_MEDIA_RUNTIME_ROOT",
+    "manifest": "runtime-manifest.json",
+    "manifestProfile": "lgpl-mf",
+    "requiredEncoders": ["h264_mf_software"],
+    "serverAdapter": "integration/media/runtime-assets.mjs",
+    "serverAdapterInput": "discoverWindowsRuntime({ root: <install dir>/resources/media-runtime })"
+  },
+  "profiles": {
+    "local-media": {
+      "bundled": true,
+      "claim": "local-encode-decode",
+      "rights": "lgpl-with-corresponding-source",
+      "note": "Owned LGPL FFmpeg build plus owned native presenter/capturer. No vendor SDK, no GPL/nonfree, no network. Distribution is lawful while the pinned corresponding source, configure log and notices ship inside the payload.",
+      "required": [
+        "ffmpeg/bin/ffmpeg.exe",
+        "ffmpeg/bin/avcodec-63.dll",
+        "ffmpeg/bin/avdevice-63.dll",
+        "ffmpeg/bin/avfilter-12.dll",
+        "ffmpeg/bin/avformat-63.dll",
+        "ffmpeg/bin/avutil-61.dll",
+        "ffmpeg/bin/libwinpthread-1.dll",
+        "ffmpeg/bin/swresample-7.dll",
+        "ffmpeg/bin/swscale-10.dll",
+        "native/surface.exe",
+        "runtime-manifest.json",
+        "notices/FFmpeg-LGPL-2.1.txt",
+        "notices/FFmpeg-LICENSE.md",
+        "notices/GCC-GPL-3.txt",
+        "notices/GCC-RUNTIME-EXCEPTION.txt",
+        "notices/libwinpthread-COPYING.txt",
+        "source/ffmpeg-946fcce07b6dcd0331c8cc609192aeff5e1924f8.tar.gz",
+        "source/ffmpeg-config.log",
+        "source/build-runtime.sh",
+        "source/build.ps1",
+        "source/prepare-runtime.ps1",
+        "source/native.cpp"
+      ]
+    },
+    "rtc-receiver": {
+      "bundled": false,
+      "claim": "rtc-receive",
+      "approval": "vendor-redistribution-unresolved",
+      "note": "rtc-receiver.exe is SDK-linked against Volcengine VolcEngineRTC.dll. It must not be bundled until the vendor redistribution approval is recorded in packaging/windows/vendor-approval.json. Operators with their own approved SDK provision it at the documented path.",
+      "required": ["native/rtc-receiver.exe"]
+    }
+  },
+  "roles": {
+    "teacher": ["local-media"],
+    "student": ["local-media"]
+  },
+  "allowedTopLevel": [
+    "ffmpeg",
+    "native",
+    "notices",
+    "source",
+    "runtime-manifest.json",
+    "README.txt"
+  ],
+  "excluded": {
+    "names": [
+      "VolcEngineRTC.dll",
+      "bytertc_fdk-aac_extension.dll",
+      "bytertc_ffmpeg_audio_extension.dll",
+      "bytertc_nico_extension.dll",
+      "bytertc_vp8codec_extension.dll",
+      "bdaudioeffect-mt.dll",
+      "effect.dll",
+      "libEGL.dll",
+      "libGLESv2.dll",
+      "openh264-4.dll",
+      "pthreadVC2.dll",
+      "RTCFFmpeg.dll",
+      "rtc-receiver.exe",
+      "frpc.exe",
+      "frps.exe",
+      "frpc.toml",
+      "frps.toml"
+    ],
+    "prefixes": ["appkey-"],
+    "suffixes": [".uuuconfig", ".pfx", ".p12"]
+  }
+}
