@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("classroom", {
   cancelServerProfileFile: () => ipcRenderer.invoke("server-profiles-cancel"),
   joinBundle: () => ipcRenderer.invoke("join-bundle"),
   exportJoin: () => ipcRenderer.invoke("export-join"),
+  copyJoinText: () => ipcRenderer.invoke("copy-join-text"),
   importJoin: (value) => ipcRenderer.invoke("import-join", value),
   joinStatus: () => ipcRenderer.invoke("join-status"),
   pendingArchive: () => ipcRenderer.invoke("pending-archive"),

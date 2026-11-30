@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, nativeImage, powerMonitor, clipboard } = require("electron");
 const { createDiagnostics } = require("./diagnostics.cjs");
 const { createMaintenance } = require("./maintenance.cjs");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
@@ -587,7 +587,13 @@ app.whenReady().then(async () => {
     ipcMain.handle("retrieve-material", async (event, material) => {
       if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
         throw Error("Student only");
-      if (!material || typeof material.id !== "string" || typeof material.type !== "string") throw Error("Invalid material");
+      // The authenticated material id is the only required retrieval key. A missing
+      // or stale type must not fail before the authoritative payload is fetched;
+      // the canonical type is taken from the getMaterial response instead and is
+      // still validated against the existing format whitelist before saving.
+      if (!material || typeof material.id !== "string") throw Error("Invalid material");
+      const MATERIAL_TYPES = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
+      if (material.type !== undefined && !MATERIAL_TYPES.includes(material.type)) throw Error("Unsupported material");
       const dir = path.join(app.getPath("userData"), "materials");
       const file = materialFile(dir, material);
       if (fs.existsSync(file)) return { ok: true, path: file, cached: true, dataUrl: "data:image/png;base64," + fs.readFileSync(file).toString("base64") };
@@ -1003,6 +1009,21 @@ if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-mani
     )
       throw Error("Teacher only");
     return currentJoinBundle();
+  });
+  // Copies the existing authoritative join bundle as compact JSON; no extra
+  // credential or non-JSON wrapping is introduced.
+  ipcMain.handle("copy-join-text", async (event) => {
+    if (
+      event.senderFrame !== event.sender.mainFrame ||
+      roles.get(event.sender.id) !== "teacher"
+    )
+      throw Error("Teacher only");
+    const bundle = await currentJoinBundle();
+    const text = JSON.stringify(bundle);
+    clipboard.writeText(text);
+    // Read back so the caller can verify the clipboard actually holds the
+    // authoritative bundle; the text itself stays out of logs/evidence.
+    return { ok: true, length: text.length, copied: clipboard.readText() === text };
   });
   ipcMain.handle("export-join", async (event) => {
     if (

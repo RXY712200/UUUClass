@@ -1331,7 +1331,16 @@ if (teacher) {
       studentJoinDialog = studentModal("studentJoinDialog", "加入课堂");
       const intro = document.createElement("p");
       intro.textContent =
-        "向教师索取课堂加入信息文件（.json）并在此导入；该文件只含课堂连接与限时加入凭据，不含教师服务器私密配置。";
+        "把老师发来的课堂加入文本粘贴到下面，确认后核对学号与姓名即可加入；加入文本只含课堂连接与限时加入凭据，不含教师服务器私密配置。";
+      const joinText = document.createElement("textarea");
+      joinText.id = "joinText";
+      joinText.rows = 6;
+      joinText.autocomplete = "off";
+      joinText.placeholder = "粘贴教师发来的课堂加入文本（完整 JSON）";
+      joinText.setAttribute("aria-label", "粘贴课堂加入文本");
+      const applyJoinText = document.createElement("button");
+      applyJoinText.id = "applyJoinText";
+      applyJoinText.textContent = "确认加入信息";
       const idLabel = document.createElement("label");
       idLabel.htmlFor = "joinStudentId";
       idLabel.textContent = "学号";
@@ -1385,6 +1394,24 @@ if (teacher) {
           joinInfoFile.value = "";
         }
       };
+      applyJoinText.onclick = async () => {
+        const raw = joinText.value.trim();
+        if (!raw) {
+          joinStatus.textContent = "请先粘贴老师发来的课堂加入文本。";
+          return;
+        }
+        try {
+          await classroom.importJoin(raw);
+          joinStatus.textContent = "已识别课堂加入信息。请核对学号与姓名后加入。";
+          joinText.value = "";
+          await update();
+        } catch (error) {
+          joinStatus.textContent =
+            Object.entries(errorMessages).find(([key]) =>
+              error.message.includes(key),
+            )?.[1] || "课堂加入文本无效：" + error.message;
+        }
+      };
       joinInfoFile.onchange = async () => {
         if (!joinInfoFile.files[0]) return;
         try { await importJoinFile(joinInfoFile.files[0]); }
@@ -1424,6 +1451,7 @@ if (teacher) {
           joinStatus.textContent = joined.identity?.label
             ? "未匹配名单，已作为" + joined.identity.label + "加入。作答和签到会保留。"
             : "已加入课堂。";
+          joinText.value = "";
           studentJoinDialog.close();
           await update();
         } catch (err) {
@@ -1457,15 +1485,20 @@ if (teacher) {
             )?.[1] || "恢复失败，请重新加入";
         }
       };
+      const otherMethods = document.createElement("details");
+      otherMethods.id = "otherJoinMethods";
+      const otherSummary = document.createElement("summary");
+      otherSummary.textContent = "其他加入方式（JSON/TXT 文件导入或拖放）";
+      otherMethods.append(otherSummary, joinDrop, importJoin, joinInfoFile);
       studentJoinDialog.append(
         intro,
-        joinDrop,
+        joinText,
+        applyJoinText,
+        otherMethods,
         idLabel,
         studentId,
         nameLabel,
         studentName,
-        importJoin,
-        joinInfoFile,
         joinStatus,
         actions,
       );
@@ -2555,6 +2588,19 @@ if (teacher) {
         Object.entries(errorMessages).find(([key]) =>
           error.message.includes(key),
         )?.[1] || "导出课堂加入信息失败：" + error.message;
+    }
+  });
+  button(tools, "复制课堂加入文本", async () => {
+    try {
+      const result = await classroom.copyJoinText();
+      $("error").textContent = result?.ok
+        ? "已复制课堂加入文本，可直接粘贴到班级群。请只发给本班学生，勿公开发布；课堂结束后邀请即失效。"
+        : "复制课堂加入文本失败。";
+    } catch (error) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "复制课堂加入文本失败：" + error.message;
     }
   });
   button(tools, "结束签到", () => {
