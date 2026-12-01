@@ -152,7 +152,8 @@ async function createTeacherMedia({
     }),
     "media-start": async ({ sourceToken } = {}) => {
       if (usingRealSource && !runtime.present) throw Error(runtime.reason);
-      await refreshSources();
+      // The catalog is refreshed by media-sources; refreshing here would invalidate
+      // the very token the caller selected. A stale token fails explicitly instead.
       const snapshot = await media.start(sourceToken);
       return { ok: true, media: { ...snapshot, sources: cachedSources } };
     },

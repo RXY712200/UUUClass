@@ -19,7 +19,8 @@ test('main/helper private session is bounded, contains no AppKey field, and reje
   const c={appId:'test-app',roomId:'test-room',userId:'test-user',token:'test-token-not-real',streamId:'test-stream',maxSeconds:20,appKey:'NEVER_SERIALIZE_THIS'};
   assert.equal(privateSession(c).includes(Buffer.from(c.appKey)),false);
   assert.throws(()=>privateSession({...c,token:'x'.repeat(8193)}),/bound/);
-  assert.throws(()=>privateSession({...c,maxSeconds:61}),/duration/);
+  assert.doesNotThrow(()=>privateSession({...c,maxSeconds:3600}));
+  assert.throws(()=>privateSession({...c,maxSeconds:3601}),/duration/);
 });
 test('SDK mode requires literal main-process opt-in before creating a native helper',async()=>{
   const bridge=new WindowsRTCBridge({helperPath:'not-used.exe'});bridge.on('fault',()=>{});

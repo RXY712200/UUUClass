@@ -80,7 +80,10 @@ export class LinuxMediaAgent extends EventEmitter {
   }
   persist(endedClass,stopped){if(!this.config.fenceFile)return;const path=this.config.fenceFile;writeFileSync(path+'.tmp',JSON.stringify({...this.scope,endedClass,stopped}),{mode:0o600});renameSync(path+'.tmp',path);}
   lost(teacherLost=true){
-    if(this.stopped)return;this.persist(teacherLost,true);this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Media host retired'));this.ready=null;
+    if(this.stopped)return;
+    // Losing the authenticated host never proves the classroom ended; the teacher
+    // authority owns that lifecycle. The retired broadcast id itself stays fenced.
+    this.persist(false,true);this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Media host retired'));this.ready=null;
     void this.command({op:'stop'}).catch(()=>{});
     // Local independent lease expiry fences server authority even if teacher is dead.
     this.emit('event',{...this.scope,data:{event:teacherLost?'teacherLeaseExpired':'mediaHostFailed'}});

@@ -11,9 +11,15 @@ export class TeacherServerLink extends EventEmitter {
     super();if(typeof hostCapability!=='string'||hostCapability.length<43)throw Error('Protected host capability required');
     this.ingressConfig=ingressConfig;this.pending=0;
     this.ns=transport.io.of(NS);
-    this.ns.use((s,next)=>next(equal(s.handshake.auth?.capability,hostCapability)&&!this.socket?undefined:Error('Unauthorized media host')));
+    // A host reconnects with the same authenticated capability after its transport
+    // restarts. The newest authorized session becomes the only live host; a stale
+    // or duplicate socket is retired explicitly instead of being silently adopted.
+    this.ns.use((s,next)=>next(equal(s.handshake.auth?.capability,hostCapability)?undefined:Error('Unauthorized media host')));
     this.ns.on('connection',s=>{
-      this.socket=s;s.on('disconnect',()=>{if(this.socket===s){this.socket=null;this.emit('lost');}});
+      const previous=this.socket;
+      this.socket=s;
+      if(previous&&previous!==s)previous.disconnect(true);
+      s.on('disconnect',()=>{if(this.socket===s){this.socket=null;this.emit('lost');}});
       s.on('media:event',e=>{if(this.socket===s&&bounded(e))this.emit('event',e);});
     });
   }
@@ -38,15 +44,38 @@ export class TeacherServerLink extends EventEmitter {
   stop(body){return this.socket?.connected?this.rpc('stop',body):Promise.reject(Error('Server cleanup unconfirmed; server lease must expire'));}
 }
 
-export function connectServerAgent({endpoint,ca,hostCapability,agent,allowLoopbackHttp=false}){
+export function connectServerAgent({endpoint,ca,hostCapability,agent,allowLoopbackHttp=false,reconnect=true,reconnectDelayMs=500,reconnectDelayMaxMs=5000}){
   const url=new URL(endpoint);
   if(url.protocol!=='https:'&&!(allowLoopbackHttp&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)))throw Error('Authenticated teacher TLS route required');
-  const socket=io(endpoint+NS,{transports:['websocket'],auth:{capability:hostCapability},ca,rejectUnauthorized:true,reconnection:false});
+  const socket=io(endpoint+NS,{
+    transports:['websocket'],auth:{capability:hostCapability},ca,rejectUnauthorized:true,
+    reconnection:reconnect!==false,reconnectionAttempts:Infinity,
+    reconnectionDelay:reconnectDelayMs,reconnectionDelayMax:reconnectDelayMaxMs,randomizationFactor:0.5,timeout:10000,
+  });
+  // The teacher may not be listening yet, or its media namespace may not exist for a
+  // few hundred milliseconds after a transport restart. Socket.IO treats a denied
+  // namespace handshake as terminal (socket.active=false), so retry it explicitly
+  // with the same bounded backoff the manager uses for transport failures.
+  let retryTimer=null,delay=reconnectDelayMs,closed=false,established=false;
+  const schedule=()=>{
+    if(closed||reconnect===false||retryTimer)return;
+    retryTimer=setTimeout(()=>{retryTimer=null;if(!closed)socket.connect();},delay);
+    delay=Math.min(Math.round(delay*2),reconnectDelayMaxMs);
+  };
+  socket.on('connect',()=>{established=true;delay=reconnectDelayMs;clearTimeout(retryTimer);retryTimer=null;});
+  socket.on('connect_error',()=>{if(!socket.active)schedule();});
   socket.on('media:control',async(q,ack)=>{
     if(!bounded(q)||typeof q?.request!=='string')return ack({ok:false,reason:'Invalid host frame'});
     try{ack(await agent.handle(q));}catch(e){ack({ok:false,reason:e.message});}
   });
-  socket.on('disconnect',()=>agent.lost());
+  socket.on('disconnect',()=>{
+    // The retired scope must never be resurrected by a later reconnect.
+    if(established){established=false;agent.lost();}
+  });
   agent.on('event',e=>{if(socket.connected&&bounded(e))socket.emit('media:event',e);});
+  socket.stopReconnect=()=>{
+    closed=true;clearTimeout(retryTimer);retryTimer=null;
+    if(socket.io?.opts)socket.io.opts.reconnection=false;
+  };
   return socket;
 }

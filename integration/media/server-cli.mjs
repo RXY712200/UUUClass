@@ -16,9 +16,11 @@ if(config.mode==='formal'){
 }
 const socket=connectServerAgent({...config,ca:readFileSync(config.caFile,'utf8'),agent});
 const readyFile=config.readyFile||process.env.UUUCLASS_READY_FILE||'';
+// A stale readiness marker from an earlier owned process must never authorise a start.
+if(readyFile){try{unlinkSync(readyFile);}catch{}}
 if(readyFile){
   socket.on('connect',()=>writeFileSync(readyFile,String(process.pid),{mode:0o600}));
   socket.on('disconnect',()=>{try{unlinkSync(readyFile);}catch{}});
 }
-const shutdown=()=>{try{agent.lost();}catch{};try{socket.close();}catch{};if(readyFile){try{unlinkSync(readyFile);}catch{}};setTimeout(()=>process.exit(0),250);};
+const shutdown=()=>{try{agent.lost();}catch{};try{socket.stopReconnect?.();socket.close();}catch{};if(readyFile){try{unlinkSync(readyFile);}catch{}};setTimeout(()=>process.exit(0),250);};
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

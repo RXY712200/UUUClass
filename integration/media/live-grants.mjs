@@ -32,8 +32,10 @@ export class LiveGrantAuthority {
     if(typeof context.isCurrent!=='function'||!context.isCurrent())throw Error('Current authenticated scope required');
     if(context.classroomActive!==true||context.broadcastActive!==true||context.teacherApproved!==true)throw Error('Active teacher classroom/broadcast required');
     if(!['viewer','publisher'].includes(context.role)||!bounded(context.workerId)||!Number.isSafeInteger(context.authorityUntilMs)||context.authorityUntilMs<=now+3000)throw Error('Role/worker/authority lease invalid');
-    // One outstanding interval per participant/role; uncertainty is never a free slot.
-    for(const e of this.#entries.values())if(e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired')throw Error('Previous grant retirement unconfirmed');
+    // One outstanding interval per participant/role; uncertainty is never a free
+    // slot. Once the previous grant's token has expired it can no longer authorise
+    // anything, so a fresh grant may proceed instead of blocking the student forever.
+    for(const e of this.#entries.values())if(e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired'&&now<e.expiresAtMs)throw Error('Previous grant retirement unconfirmed');
     if(this.#entries.size>=1024)throw Error('Grant retention bound');
     const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+this.capMs);
     if(!Number.isSafeInteger(now)||!Number.isSafeInteger(expiresAtMs+40000))throw Error('Grant clock/deadline invalid');
@@ -76,7 +78,10 @@ export class LiveGrantAuthority {
       const expected=entry.role==='viewer'?['subscribe']:['publish'];
       if(token?.appId!==r.appId||!bounded(token.roomId)||token.roomId==='*'||!bounded(token.userId)||!bounded(token.streamId)||!bounded(token.token,8192)||token.expiresAtMs!==expiresAtMs||JSON.stringify(token.privileges)!==JSON.stringify(expected))throw Error('Issuer returned mismatched role/room/expiry');
       current();
-      entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,token:token.token,maxSeconds:Math.min(Math.floor(this.capMs/1000),Math.floor((expiresAtMs-this.now())/1000))});entry.state='issued';
+      // Leave a margin so the receiver's own clock, which runs later than the
+      // server's, never sees a maxSeconds bound beyond the token deadline.
+      const maxSeconds=Math.max(1,Math.min(Math.floor(this.capMs/1000),Math.floor((expiresAtMs-this.now()-5000)/1000)));
+      entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,token:token.token,maxSeconds});entry.state='issued';
       return this.delivery(id);
     }catch(error){
       entry.state='uncertain';if(entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});

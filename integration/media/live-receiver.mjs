@@ -32,7 +32,9 @@ export class GrantedReceiver {
       await this.startBridge(grant,binding,epoch);
     }catch(error){
       this.lastFailure=error instanceof Error?error.message:'Receiver failure';
-      await this.retire();throw Error('Private media receiver start refused');
+      // Keep the concrete refusal reason; retirement uncertainty must not mask it.
+      try{await this.retire();}catch{}
+      throw Error('Private media receiver start refused: '+String(this.lastFailure).slice(0,180));
     }
   }
   async startBridge(grant,binding,epoch){

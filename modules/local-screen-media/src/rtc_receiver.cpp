@@ -99,8 +99,9 @@ struct RoomEvents final:bytertc::IRTCRoomEventHandler {
   void onRoomStateChanged(const char*,const char*,int state,const char*)override {roomState=state;inbox.roomStatus=state==0?1:2;if(state<0)inbox.fault=true;}
   void onLeaveRoom(const bytertc::RtcRoomStats&)override {left=true;}
   void onUserPublishStreamVideo(const char* id,const bytertc::StreamInfo&,bool publish)override {
-    if(!id || inbox.expected!=id)return;
+    if(!id || !*id)return;
     if(!publish){std::lock_guard<std::mutex> lock(inbox.mutex);inbox.active=false;inbox.waiting=true;inbox.generation++;inbox.pending.clear();inbox.queuedBytes=0;return;}
+    inbox.expected=id;
     inbox.bind(1,inbox.generation+1);
     if(engine->setVideoDecoderConfig(id,bytertc::kVideoDecoderConfigEncode)!=0 || room->subscribeStreamVideo(id,true)!=0 || engine->requestRemoteVideoKeyFrame(id)!=0)inbox.fault=true;
   }
@@ -110,12 +111,12 @@ Session session(const Bytes& bytes){
   Session s;size_t at=0;
   auto field=[&](size_t max){if(at+4>bytes.size())throw std::runtime_error("private config truncated");uint32_t n=u32(bytes.data()+at);at+=4;if(!n || n>max || at+n>bytes.size())throw std::runtime_error("private config field bound");std::string v(reinterpret_cast<const char*>(bytes.data()+at),n);at+=n;if(v.find('\0')!=std::string::npos)throw std::runtime_error("private config NUL");return v;};
   s.app=field(256);s.room=field(256);s.user=field(256);s.token=field(8192);s.stream=field(256);
-  if(at+4!=bytes.size())throw std::runtime_error("private config size");s.seconds=u32(bytes.data()+at);if(!s.seconds || s.seconds>60)throw std::runtime_error("private config duration");return s;
+  if(at+4!=bytes.size())throw std::runtime_error("private config size");s.seconds=u32(bytes.data()+at);if(!s.seconds || s.seconds>3600)throw std::runtime_error("private config duration");return s;
 }
 int main(int argc,char** argv){
   bool live=false,allow=false;uint64_t maxMs=12000;unsigned fixtureDelay=0;std::string sdkDirectory;
   for(int i=1;i<argc;++i){std::string a=argv[i];if(a=="--sdk-receiver")live=true;else if(a=="--allow-room-join")allow=true;else if(a=="--fixture"){}else if(a=="--sdk-dir" && i+1<argc)sdkDirectory=argv[++i];else if(a=="--max-ms" && i+1<argc)maxMs=std::stoull(argv[++i]);else if(a=="--fixture-writer-delay-ms" && i+1<argc)fixtureDelay=std::stoul(argv[++i]);else return 2;}
-  if(maxMs<500 || maxMs>60000 || fixtureDelay>500)return 2;
+  if(maxMs<500 || maxMs>3600000 || fixtureDelay>500)return 2;
   if(live && (!allow || sdkDirectory.empty())){std::cerr<<"{\"event\":\"refused\",\"sdkInitialized\":false}"<<std::endl;return 3;}
   SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32|LOAD_LIBRARY_SEARCH_USER_DIRS);
   Inbox inbox;Observer observer(inbox);HANDLE input=GetStdHandle(STD_INPUT_HANDLE),output=GetStdHandle(STD_OUTPUT_HANDLE);

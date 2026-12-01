@@ -8,6 +8,13 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'modules/server-media/src'))
 from s5_runtime import protected
 
+def env_value(path,key):
+    try:
+        for line in Path(path).read_text().splitlines():
+            if line.startswith(key+'='):return line.split('=',1)[1].strip()
+    except OSError:pass
+    return ''
+
 def main():
     ap=argparse.ArgumentParser();ap.add_argument('--config',required=True)
     for field in ('classroom','broadcast','broadcast-generation'):ap.add_argument('--'+field,required=True)
@@ -22,8 +29,20 @@ def main():
     if formal:
         if cfg.get('allowLive') is not True:raise ValueError('Formal live gate not authorized')
         if not cfg.get('credentialMap'):raise ValueError('Formal credential map required')
+        # The native supervisor refuses a live worker unless the exact provisioned
+        # AppIds are listed in its environment. Derive them from the freshly written
+        # protected credential map instead of trusting a stale launch-script export.
+        try:credentials=json.loads(protected(str(cfg['credentialMap'])).read_text())
+        except (OSError,ValueError):raise ValueError('Formal credential map unreadable')
+        allowed=sorted({env_value(path,'APP_ID') for path in credentials.values() if env_value(path,'APP_ID')})
+        if not allowed:raise ValueError('Provisioned AppIds unavailable')
+        os.environ['UUUCLASS_S4_ALLOWED_APP_IDS']=','.join(allowed)
         command+=['--allow-live','--formal','--credential-map',str(cfg['credentialMap'])]
         if cfg.get('seconds') is not None:command+=['--seconds',str(cfg['seconds'])]
+    ingress_port=cfg.get('ingressPort',0)
+    if ingress_port:
+        if type(ingress_port) is not int or not 1024<=ingress_port<=65535:raise ValueError('Ingress port out of range')
+        command+=['--ingress-port',str(ingress_port)]
     command+=['--classroom',a.classroom,'--broadcast',a.broadcast,'--broadcast-generation',a.broadcast_generation]
     for key in ('config','ledger','supervisor','worker-binary','cert','key','ca','trace','seconds'):
         command+=['--'+key,str(cfg[key])]

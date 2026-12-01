@@ -38,6 +38,7 @@ def main():
     ap.add_argument('--formal-total-budget',type=int,default=int(os.environ.get('UUUCLASS_FORMAL_TOTAL_BUDGET','100000')))
     ap.add_argument('--credential-map')
     ap.add_argument('--s6-break-before-make',action='store_true')
+    ap.add_argument('--ingress-port',type=int,default=0)
     ap.add_argument('--classroom');ap.add_argument('--broadcast');ap.add_argument('--broadcast-generation',type=int)
     args=ap.parse_args()
     cfg=ConfigStore(args.config).load()
@@ -52,6 +53,7 @@ def main():
         if not 10<=args.seconds<=args.formal_max_seconds:raise ValueError('formal session duration out of policy')
         if sum(a['budget_minutes'] for a in provisioned)>args.formal_total_budget:raise ValueError('formal total allowance above policy')
     elif not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
+    if args.ingress_port and not 1024<=args.ingress_port<=65535:raise ValueError('ingress port out of range')
     if args.formal:
         os.environ['UUUCLASS_FORMAL']='1'
         os.environ['UUUCLASS_FORMAL_MAX_SECONDS']=str(args.formal_max_seconds)
@@ -82,7 +84,7 @@ def main():
     parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
     run=uuid.uuid4().hex
     command=[args.supervisor,'--s5-control-fd',str(child.fileno()),'--run',run,'--worker-binary',args.worker_binary,
-             '--cert',args.cert,'--key',args.key,'--ca',args.ca,'--seconds',str(args.seconds),'--port','0']
+             '--cert',args.cert,'--key',args.key,'--ca',args.ca,'--seconds',str(args.seconds),'--port',str(args.ingress_port)]
     if args.allow_live: command+=['--allow-live']
     if args.formal: command+=['--formal']
     control=WorkerControl(parent,run)
