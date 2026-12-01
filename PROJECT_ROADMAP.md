@@ -4189,3 +4189,120 @@ Read canonical main PROJECT_HANDOFF.md and PROJECT_ROADMAP.md, especially §§29
 ### English replacement assignment — complete the remaining whole-product block
 
 Read the latest main PROJECT_HANDOFF.md and PROJECT_ROADMAP.md, especially §§298–302. Continue Draft PR43 from actual latest HEAD. Replace the teacher sidebar Open Student Client action with View Student Information opening the existing members table. Add the same whole-class fullscreen/maximize-and-topmost toggle to the sidebar, sharing authoritative state with the existing members-window toggle and preserving per-student overrides. Complete the confirmed ordinary core defects from §301 (actual forced collection including unfinished HTML, password-free teacher record editing UI, correct normal resource recovery and hard allowance protection). Complete practical representative whole-classroom verification and remaining feasible product work; do not chase theoretical perfection, minor speculative issues or repeat accepted latency experiments. Prepare the actual two-version, two-role signed AtomGit/Quiveld startup-update verification plan and build readiness, preserving the existing channel and installer architecture. Do not change public update pointers, publicly upload private media artifacts, publish/tag/merge or incur new charges without specific owner authorization. Rebuild/hash the private trial packages, return one complete English report with exact SHA, CI, real evidence and genuinely remaining gates. No Codex dependency; subsequent independent final review is ChatGPT plus a separate DeepSeek window. This supersedes the unsent §301 command.
+
+
+## 303. 所有者撤销 DeepSeek 后续施工安排：Codex 全产品纠错及完整源码复查（2026-12-01）
+
+本节覆盖 §§299–302 中与人员分工、第三整块交付及后续验收冲突的部分。所有者原拟取消第二次独立审查，直接实际试用；随后 1.0.0 私有试用安装版暴露基本操作故障，撤销此前交付接受结论。所有者现明确由 Codex 单独承担完整综合修复，再从头到尾自行审查全部项目自有源码，发现实际问题直接修复，不继续由 DeepSeek 施工、不拆成数十个独立任务、不以已发现清单为范围上限。ChatGPT 保留中央协调与独立最终验收，所有者保留最终授权。已接受的 1.5–1.6 s 延迟及其余有效需求不变。禁止两个执行者并发写同一分支；所有者须停止原 DeepSeek 写入后再启动 Codex，检查远端及本机未提交工作，不擅自覆盖、丢弃或强推。
+
+审查基线为 Draft PR43 / integration/native-windows-client 提交 6fbcbfad61644e7c8e9b33c30646ec50df38c425。协调者核实 PR43 仍 open/draft、当前远端 HEAD 同基线。执行者报告 private-trial 1.0.0 两包及 0.2.0 baseline，native-windows-client push 46659251530 / PR 46659260714 success，报告同机强制收卷及资源回收修改；实际本地安装包、Windows/VPS 状态未独立复验。所有者实际反馈：教师端正常安装于 D:\Teacher 后已显示服务器资料、导入出现重复、配置选择/连接检查不可用、关窗口卡死、创建课堂无明确成功提示、复制加入信息失败；网页预览报 0x800700AA (ERROR_BUSY) 却声称 WebView2 未安装或损坏。禁止把配置重复直接当成安装包泄密已证实；可能来自残留 AppData、fixture 污染或包内数据，须分别查证。禁止无依据重装 WebView2。正式候选 NOT PASS，不得公开发布旧包。卸载前保护自定义安装目录内用户文件。
+
+协调者连续阅读约59个源码及构建脚本（非全仓），源码树共1310文件，初筛333个源码/测试/构建文件约2.81MB，含历史 Electron、参考研究与测试。下列94条为源码发现、需求差异、用户可见故障线索及待确认风险的混合清单，不是94项均经实测复现，更不是完整源码审查。此前分批报告对第16、40、44、45、84项等有进一步限定，已纳入下列英文合同。以实际调用链、最新有效需求及可复现证据判定，禁止为凑数或理论完美改动正确代码。原先发送给 DeepSeek 的修复指令由本节取代。
+
+### English assignment — Codex complete corrective delivery, then independent whole-source review and repair
+
+**Scope and authority.** Read canonical main PROJECT_HANDOFF.md and the entire PROJECT_ROADMAP.md, especially the latest decisions, §§92, 138, 198–200, 275–277, 280–303. Continue existing Draft PR43, branch integration/native-windows-client, from the actual latest remote head; audit baseline 6fbcbfad61644e7c8e9b33c30646ec50df38c425. Confirm exclusive write ownership, preserve any existing local or remote work, and stop/report a genuine conflicting writer rather than discarding changes. Codex is the sole implementation agent for this corrective block. Work in the existing branch/PR, do not merge into main, force-push, tag or release. Do not restart the project or redesign its architecture. Preserve source-backed historical decisions, normal classroom UX, 120 students / 121 participants target, server distribution, 15-AppId pool, hard allowance fences, and accepted latency. No extra charges, security bypass, public SDK redistribution, public upload or public update pointer change. Do not expose secrets or owner private values in repository, logs or reports.
+
+**Phase A — independently verify and correct all 94 existing review entries.** These are observations at the frozen baseline, not an instruction to blindly patch or a proof of 94 reproduced failures. Recheck each against actual current source and requirements, distinguish confirmed defect, conditional risk, already fixed, intended behavior, or unsupported finding, and provide a concrete evidence-backed disposition. Fix every real product defect, not merely the first failing test. The numbered register is permanent; do not drop entries or claim a fix without evidence.
+
+1. native/core/teacher.cjs: registerServerProfileIpc omits runtimeStatus; connect to authenticated actual host status and bounded non-billable checks.
+2. teacher.cjs / MainWindow.Dialogs.cs: startup-only profile application; consume restartRequired or implement safe application flow with accurate feedback.
+3. Core/CoreClient.cs DisposeAsync: sets _closed before CallAsync("shutdown"), blocking its own shutdown.
+4. CoreClient.cs: _pending Dictionary Remove outside lock; consistent concurrency and lifecycle ownership.
+5. CoreClient.cs: synchronous WaitForExit(3000) and synchronous UI dispatch risks; bounded async shutdown and diagnose actual freeze.
+6. MainWindow.Editor.cs: all WebView2 initialization errors mislabeled runtime missing/corrupt; detect runtime via official API and distinguish ERROR_BUSY (0x800700AA), permissions and other faults.
+7. Editor.cs: _previewInit retained after failed initialization; safe bounded retry and genuine user recovery.
+8. native/stage-core.mjs, csproj, build-setup.ps1, Inno recursive staging: final artifact lacks robust owner-data exclusion; inspect actual old and new extracted installers, distinguish embedded data from inherited AppData.
+9. MainWindow.Dialogs.cs Payload omits original profile id when editing.
+10. server-profile-ipc.cjs / server-profiles.cjs: id-only merge and generated UUID can create equivalent duplicate profiles; stable idempotence without silently merging distinct credentials.
+11. Dialogs.cs boolean clearProtected versus backend array; preserve protected fields unless explicitly cleared.
+12. Dialogs.cs: raw escaped JSON displayed rather than readable Chinese status.
+13. Core/Json.cs At(-1) returns last item; audit unselected-list handling, preserve legitimate last-element calls.
+14. native/core/main.cjs: shutdown schedules exit even if handler returns quit:false.
+15. native/core/teacher.cjs: classroom timer stopped before cancel-exit decision; cancellation must preserve active operation.
+16. teacher.cjs / student.cjs / transport / GUI: inconsistent material size bounds and approved 25MB requirement. GUI currently compresses to 900000 Base64 characters (~675KB), so do not claim ordinary 800KB source image necessarily fails. Reconcile actual approved image workflow, transport bounds and validation, not just change a number.
+17. student.cjs retrieveMaterial: existing cached bytes trusted without validation; verify integrity/atomic recovery.
+18. student.cjs update canInstall always true: verify existing effective startup/manual update policy and active classroom constraints, avoid interruption.
+19. native/installer/verify-setup.ps1: hardcoded 0.2* artifact version check.
+20. MainWindow.Teacher.cs 273–282: no explicit creation success feedback; verify actual state and communicate usable next steps.
+21. Teacher.cs 372–386: clipboard exception detail swallowed; diagnose actual ordinary copy failure, verify copied join text end to end.
+22. MainWindow.xaml.cs 350–362: fullscreen exit early return may prevent restoring chrome; verify actual window lifecycle.
+23. Editor.cs versus teacher.cjs: visible teacher Save/Save As calls missing corresponding core operations.
+24. Editor.cs 552–569: open empty HTML or HTML without external CSS may retain previous contents.
+25. MainWindow.xaml.cs 465–494 / Editor.cs 680–692: ActAsync return contract may confuse non-null failure with success; reconcile all callers.
+26. Same error handling: quiet draft/save failure can surface modal interruptions; preserve truthful status and nonblocking retry.
+27. Editor.cs 510–530: draft deduplication key omits exercise identity/CSS mode; ensure scope and version.
+28. native/core/main.cjs / WPF: read-only whitelist contains top-level state but actual polling uses command/state; prevent safe reads from queuing behind UI round trips while preserving serialization of genuine mutations.
+29. MainWindow.xaml.cs 379–396: periodic async refresh lacks in-flight guard; bound queue and prevent stale snapshots.
+30. MainWindow.xaml.cs 662–694: repeated closing can initiate concurrent shutdowns.
+31. CoreClient.cs / MainWindow.xaml.cs: Ready event may race subscription; startup watchdog itself depends on Ready. Validate normal startup and failure.
+32. Teacher.cs 339–356, 785–862: loading library/review/correction exercise overwrites unsaved editor contents; protect legitimate work.
+33. Editor.cs 91–103: recovery comment claims recreating WebView2 but actual control not recreated; implement real recovery where needed.
+34. MainWindow.Dialogs.cs / server-profiles.cjs: AppID comma-separated string versus required array, potentially clearing all 15 AppIds during save.
+35. local-source.cjs / Editor.cs: HTML open result content versus expected html field.
+36. Same contract for CSS open; load actual file and clear unrelated stale fields.
+37. Student.cs 146–193: exercise switching may retain previous local save path; prevent unintended overwrite.
+38. css-policy.cjs / local-source.cjs: inconsistent CSS filename rules, including accepted Chinese filenames; preserve valid references.
+39. Editor.cs 704–725: collection-state refresh may re-enable buttons that other authority state disabled.
+40. Student.cs 342–372: non-null join result treated as success; main network proxy generally throws on rejection, so confirm reachable bad path and enforce correct contract rather than assert all rejected joins display success.
+41. MainWindow.xaml.cs 81–94: student default preview open versus approved default folded.
+42. Student.cs 415–435: policy recorded as applied before asynchronous execution, failure may prevent retry.
+43. local-document.cjs / Editor.cs: local editing after final collection may be incorrectly locked; preserve authority submission immutability but allow local work.
+44. student.cjs submit-thumbnail ignores nonthrowing failure result; network proxy generally throws on refusal, so verify contract and reachable cases.
+45. media-teacher.cjs: overlapping 500ms async ticks; coordinator already guards renewing, so do not equate this with duplicate renewals or charges. Verify other races and bound lifecycle.
+46. MainWindow.Media.cs 313–395: repeated large frame array allocation and synchronous diagnostics; validate actual responsiveness; fix material waste without gratuitous optimization.
+47. teacher.cjs / frp-lifecycle.cjs: frpc stop uncertainty followed by dropping controller ownership.
+48. EvidenceTools.cs versus Media.cs: rendering self-test uses old raw BGRA layout rather than current marker framing; update evidence path, not production semantics to fit fixture.
+49. MainWindow.Dialogs.cs / server-profile-ipc.cjs: select profile sends object {id} but backend handler expects string ID; verify actual adapter and correct boundary.
+50. Same mismatch for profile deletion; report actual effect, no false success.
+51. Dialogs.cs 134–175: pasted join text not assigned to JoinText on direct join path.
+52. Dialogs.cs: confirm join info closes dialog without complete identity; verify intended unified admission workflow.
+53. Dialogs.cs 225–230: deadline stops timer but does not close/disable challenge dialog; authoritative frozen results remain intact.
+54. Dialogs.cs: image viewer fit and actual-size controls use identical zoom operation.
+55. MainWindow.Dialogs.cs: direct WPF Key enum-to-character conversion may not detect QUIVELD sequence; preserve authorized local maintenance, no universal shipped password.
+56. Dialogs.cs 387–447: thumbnail WebView2 shared temp user data across roles/processes; isolate where required.
+57. Dialogs.cs: thumbnail navigation failure/timeout followed by screenshot; never claim invalid capture success.
+58. Dialogs.cs 308–327: statistics WebView2 init exception can reach application fatal handler; recover without losing classroom.
+59. student-maintenance-ipc.cjs / MainWindow.Dialogs.cs: maintenance release response field mismatch.
+60. MainWindow.Dialogs.cs 789–829 / domain.cjs: one record correction entry omits required reason; MembersWindow separate path supplies reason, so preserve working entry.
+61. MembersWindow.cs 528–546: check counts derived from timestamps instead of authoritative frozen outcomes; unknown may also count missed.
+62. MembersWindow.cs 344–351,457–485: names only set when rows built, not updated on same-ID refresh.
+63. Dialogs.cs / student-client.mjs: pending archive HTML/CSS read from wrong level rather than actual entry/envelope structure.
+64. Dialogs.cs: archive dismissal does not refresh actual entry list.
+65. domain.cjs 661–696: roster replacement during active participation may remove identity records; verify allowed workflow and prevent loss, without breaking legitimate reimport.
+66. domain.cjs save: synchronous whole-state serialization/flush/backup; assess representative history and 120-seat operation, correct actual bottlenecks without redesign.
+67. MainWindow.Dialogs.cs: profile mode/trust fields not faithfully loaded, save may overwrite values.
+68. server-profiles.cjs: readiness does not check actual applicable frpc/TLS prerequisites and files; preserve protected fields and distinguish structural vs runtime readiness.
+69. CoreClient.cs / main.cjs: caller timeout does not cancel queued operation; prevent late unwanted effects or accurately report uncertain outcomes; preserve durable retry semantics.
+70. UpdateWindow.cs: installer handoff start failure may still exit main app; fail open and safe restart.
+71. UpdateWindow.cs: fixed temp script path collision between role updates; isolate.
+72. UpdateWindow.cs: different failures recorded as 1223; preserve actual error semantics.
+73. build-setup.ps1 / csproj: Version passed to Inno but not dotnet publish, default assembly 0.2.0; verify actual installed role and version against manifest.
+74. native/stage-core.mjs --check: hashes source but does not compare staged files; verify actual staged bytes and inventory.
+75. integration/student-client.mjs 338–344: fallback rejoin omits joinCapability and route; secure ordinary reconnection.
+76. modules/classroom-transport/src/transport.mjs 640–694: session-change rules may reject valid recovered session; verify actual scope and credentials.
+77. transport.mjs 704–772: media grant/retirement operations treated as durable classroom writes, blocked by pending/archive limits; preserve safe settlement even when draft archive full; assess retries separately.
+78. student-client.mjs / coordinator.mjs grantRetire: proof.localStopped versus args.localStopped mismatch; use actual verified owned stop, never synthesize true.
+79. live-receiver.mjs renew: clears bridge reference before stop, failed stop lacks pendingBridge ownership; preserve cleanup proof and no false retirement.
+80. media-student.cjs / student.cjs: receiver tick defined but no corresponding student-core periodic invocation; enforce local authority loss timeout without interrupting normal playback.
+81. student.cjs / media-student.cjs shutdown: exception can skip proxy/frame bridge cleanup; use safe finally/ownership, preserve uncertain liabilities.
+82. coordinator.mjs command mediaDemand: sets local active intent before remote request, failure may block retry; ensure idempotent outcomes and correct refusal handling.
+83. student-client.mjs / authority.mjs / domain.cjs: activity hints sent by poll; verify they do not count as meaningful user activity or indefinitely protect idle seats.
+84. domain.cjs / gateway.cjs: number-only roster entries have no name, and exact-name match requires nonempty name. This is explicitly intended historical behavior per §301, not authority to change identity semantics. Verify user-facing clarity and normal Excel identity matching.
+85. media-student.cjs: callback reads mutable current receiver grant instead of frame-origin binding; ensure old frames cannot be labeled new generation.
+86. linux-agent.mjs reclaimResources: guard returns whenever current controller exists, but command requires a controller. Scheduled post-spawn call may be a no-op. Implement positively evidenced previous-scope recovery with exact process/credential ownership, preserve remote viewer grants and all hard blocks/accounting per §§300–301.
+87. linux-agent.mjs handle: receipts Map permanently rejects after 4096 requests; no eviction. At 500ms renew cadence the bound may be reached in about 34 minutes if these calls traverse that path. Verify formal routing and practical duration, fix bounded retention/idempotency without weakening stale-scope fencing or financial controls; no paid long-duration test required just to reach count.
+88. media-teacher.cjs: headless core refreshes its own teacher heartbeat; cannot by itself prove WPF responsiveness. Verify actual teacher loss and independent host lease behavior, avoid false shutdown during normal operation.
+89. coordinator.mjs grantRetire: ignores supplied ID/binding and current session in some paths; fence retirement to exact authorized grant and allow safe old-grant cleanup only.
+90. Inno TestMode separates installer identity/path but CoreClient ResolveDataDirectory may reuse production AppData; isolate test data from actual user installation.
+91. Inno [UninstallDelete] recursively deletes entire {app}; protect unrelated files in user-chosen directories while cleaning app-owned artifacts.
+92. build-setup.ps1 Test-PackagedCore blocking ReadLine / stderr ReadToEnd bypass practical deadline; enforce bounded real checks.
+93. Inno production accepts test WebView2 overrides and parameters; restrict to actual test builds and preserve legitimate production detection.
+94. media-teacher.cjs / formal-client-runtime.mjs: structural readiness defaults transport object and sdkReady true; distinguish actual authorized host/receiver readiness and no fake success.
+
+**Phase B — independent complete source review after Phase A.** Read every project-owned source file from beginning to end, including all WPF/XAML, Node business and IPC modules, transport, local media C/C++, server C/C++/Python/JS, packaging/install/update, deployment, configuration schemas, relevant workflows and tests, and legacy product implementation for parity. Build an exact file inventory from the actual Git tree; record each file read in full and its status. Do not substitute keyword searches, selected snippets, sample audits, CI, or prior implementation reports for this review. Exclude only identified generated binaries/build outputs and unmodified third-party dependencies/reference copies, with explicit reasons; inspect integration and license obligations. Read project-owned historical/retired paths sufficiently to establish whether they are still shipped/reachable, do not resurrect permanently deferred P2P/LAN approaches. Review actual interface contracts, error paths, lifecycle, permissions, state consistency, persistence, basic user actions and cross-role interactions. Cross-check effective requirements, including requirements outside the outline and previously implemented functionality. Fix additional confirmed defects directly in this same bounded delivery. Do not report merely an expanded list or ask for separate authorization for each ordinary repair. Do not chase cosmetic theoretical perfection, unrelated optimizations or infinite review loops. Perform one full post-fix pass and targeted rechecks of subsequent changes; disclose any actual unread or unverified scope rather than claim exhaustive success.
+
+**Phase C — genuine installed-user verification and packages.** First reproduce and diagnose the owner's original installed 1.0.0 failures at D:\Teacher with read-only runtime/payload inspection where accessible; never silently overwrite/uninstall that installation or alter private data. Inspect both old installers by exact hashes against owner-reported delivery, scan extracted payload for owner-specific settings and credentials locally without logging private values. Preserve user files. Build both corrected role installers from clean staging with reviewed allowlist and version-consistent signed metadata preparation. Validate the exact final artifacts using ordinary installation, launch and GUI on the owner's Windows environment or a genuine separate clean-user environment. No installed-layout/development launcher, hidden startup arguments, UUUCLASS_TEST_USER_DATA override, preseeded profile or manual injection may substitute for normal installation evidence. Actual UAC or other unavailable external prerequisites must be explicitly reported rather than bypassed. Verify empty private settings for clean install, preserved legitimate configuration on upgrade, importing the existing owner .uuuconfig through the GUI, repeat import idempotence, selection/save/delete and actual non-chargeable connection status, normal restart and close/cancel, classroom creation and copy/paste/import join bundle, teacher and student concurrent normal operation, roster/admission/unknown/reconnect, attendance and manual/automatic checks, fullscreen/topmost overrides and release, editor open/save/save-as/HTML/CSS, preview initialization/retry, materials/cache, library/exercises, ordinary and forced collection including deliberately incomplete HTML, immutable submissions, offline fallback, thumbnails/gallery, statistics/ZIP/history, maintenance boundaries, real authorized broadcast/reception/stop/rejoin/cleanup and quota/resource safety. Do not substitute passing unit tests for actual user-facing flows. Use ordinary proportionate tests, no repeated accepted latency optimization or unrelated historical experiments. Existing development allowance only; do not add charges, reset ledger, clear uncertain charges or relax hard limits. Prepare and test feasible two-role 0.2.0 -> 1.0.0 signed AtomGit/Quiveld update lifecycle and failure-open; preserve actual owner signing, external release/pointer authorization, physical-PC/UAC and redistribution gates; no public changes without permission. Never reinstall unrelated system runtime, terminate unrelated browser processes, disable security software or edit security policies.
+
+**Delivery.** One consolidated English report, with exact starting/final SHA and draft PR, 94-item disposition register including source lines and tests, full-source file coverage manifest including exclusions/unread scope, additional issues/fixes, actual installer names/paths/hashes and extracted-payload evidence, CI links and raw reproducible evidence, real installed-user results separated from fixture/source-only results, server cleanup/accounting evidence and genuine remaining gates. Store actual sanitized evidence in the existing repository evidence structure and link immutable revisions. Update canonical PROJECT_ROADMAP.md using its established append-only continuation mechanism under coordinator/owner document authorization; do not overwrite historical sections. No product merge, release or public upload. Report actual limitations, no fabricated PASS. Do not stop after a single patch or only after unit tests. Complete the whole corrective block, the subsequent full-source review and correction, and practical installed-product verification in one assignment; stop only on completion or a genuine evidenced blocker, with useful intermediate progress and no unbounded repetition.
+
