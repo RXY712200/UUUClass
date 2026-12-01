@@ -33,7 +33,7 @@ test('default and incomplete account/provider configuration remain disabled',asy
 test('private authenticated grant drives actual B start options; readiness is not playback',async()=>{
   const f=fixture();await f.receiver.start(binding);
   assert.equal(f.receiver.status,'helper-ready');
-  assert.deepEqual(f.bridges[0].options,{mode:'sdk',allowRoomJoin:true,sdkDirectory:'NONEXISTENT-SYNTHETIC-SDK',sessionConfig:{appId:'synthetic-app',roomId:'synthetic-room',userId:'synthetic-user',streamId:'synthetic-stream',token:'NOT-A-VALID-RTC-TOKEN',maxSeconds:60}});
+  assert.deepEqual(f.bridges[0].options,{mode:'sdk',allowRoomJoin:true,sdkDirectory:'NONEXISTENT-SYNTHETIC-SDK',sessionConfig:{appId:'synthetic-app',roomId:'synthetic-room',userId:'synthetic-user',streamId:'synthetic-stream',token:'NOT-A-VALID-RTC-TOKEN',maxSeconds:55}});
   f.bridges[0].emit('nativeState',{code:101});assert.equal(f.receiver.status,'room-joined');
   f.bridges[0].emit('nativeStream',{active:true});assert.equal(f.receiver.status,'stream-bound');
   f.bridges[0].emit('presented');assert.equal(f.receiver.status,'playing-synthetic');
