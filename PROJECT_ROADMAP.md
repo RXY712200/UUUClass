@@ -3976,3 +3976,15 @@ Actual acceptance requires the full existing and owner-approved functions/UI, pr
 - **协作责任不变**：中央协调者负责实际架构思考、功能/边界设计与验收；Codex/DeepSeek Harness 负责实现、自测、提交 Draft PR 与真实证据。重要英文任务合同放唯一 main PROJECT_ROADMAP.md，已有 PROJECT_HANDOFF.md 只写短摘要；不新增平行路线图/交接文件，避免多窗口同改共享源文件。项目所有者只需贴交付报告，不必重复说继续。
 
 **本节从下一次自然任务交接起生效；当前已在执行的 PR43 D.2 指令不因本节被强行取消。下一新任务不得再默认按单个 §92 小编号或单个 Bug 发包。**
+
+
+## 284. 所有者确认原生安装测试先复制产物到正常 Windows 目录，不能直接把 Harness 沙盒限制当成安装包缺陷（2026-12-01）
+
+**业主最新操作要求：适用于今后所有 WPF/Windows 安装器、UAC、升级/卸载、首次启动测试及审查指令。** 先识别测试是在 DeepSeek Harness 的工作区、构建目录、沙盒/受管会话或受限制临时文件夹执行；若原位执行碰到权限、Windows 安全上下文、UAC UI 不可见或无法访问普通桌面的问题，**不要直接断言安装包坏了、设计存在根本权限障碍或无条件列为需要业主另机验证的 external blocker**。首先复制已构建的同一角色 Setup.exe（如需要 MSI 也同时复制）到授权 Windows 用户正常访问的非沙盒目录，例如当前交互用户的 Desktop 下专门临时测试文件夹，然后**从真实交互式 Windows 用户桌面**双击或由该用户正常启动安装程序，观察标准 UAC 和向导，继续实际安装/首次运行/升级/卸载等已授权的普通测试；必要时亦可用 Downloads 之类非保护目录。不可从受限 Shell 子进程调用“桌面路径”就假装已脱离沙盒限制。
+
+- **复制不是重建/重新打包/解除安全策略**：从 Git 原提交中可追踪的构建产物复制到外部正常目录；记录源/目标路径、 SHA-256 是否一致、角色/版本/字节数。采用 Windows 正常安装及 UAC 同意流程，不得绕过 UAC、禁用杀毒软件、清除文件来源安全标志或提升常规教师/学生客户端权限；安装器仍需依规定申请管理员批准。
+- **先做简单实际尝试，后报告受限阻塞**：在同一授权测试电脑上优先验证普通目录运行，再判断 UAC/安装功能是否真有问题。若仍不能弹出 UAC/完成授权，应记录：是否为非交互 session、UAC 策略/凭据限制、目录 ACL、文件阻止提示、实际错误码以及已尝试步骤。只有实证确认普通路径 + 正常交互桌面仍受限或无权进行时才报告确切的 owner-machine/external gate，不以“这个 Harness 工作区不允许提权”作为跳过所有安装测试的理由。
+- **不作无条件保证**：复制到桌面可排除一类目录/沙盒问题，但不能保证解除系统策略、凭据限制或无交互会话造成的 UAC 限制。优先用可复现的最简单正确方法识别原因，不因这类实验引入新的框架、广泛安全配置更改或繁复自动化。
+- **任务/报告要求**：下一次自然施工与后续每次交付的英文实施合同，都明确加入一句 “For installer/UAC validation, copy the exact built Setup artifacts out of Harness-managed/sandbox/build folders to the interactive Windows user's Desktop (or another ordinary writable location), verify hashes, then run the normal installer from the interactive user session before claiming an elevation blocker. Do not bypass security controls.” 记录真实测试结果，不把命令行无法弹出 UAC 等同于真正 UAC 失败。沿用 §283 整块交付与普通课堂适度测试标准，不为此新建微任务。
+
+**本节为测试执行规范更新，不表示已经独立完成任何 UAC/升级/卸载真实实验，也不要求在所有者未授权的生产机器上偷偷安装软件。**
