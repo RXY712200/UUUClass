@@ -108,6 +108,7 @@ public partial class MainWindow
         {
             PreviewUnavailable.Text = "预览组件不可用：" + error.Message + "（编辑、保存与课堂功能不受影响）";
             PreviewUnavailable.Visibility = Visibility.Visible;
+            await ShowWebView2RepairAsync(error.Message);
         }
     }
 
@@ -366,6 +367,40 @@ public partial class MainWindow
         {
             App.Trace("preview self-test failed: " + error);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// WebView2 failure isolation: the classroom keeps working and the teacher gets a
+    /// native dialog with the official Microsoft repair entry point.
+    /// </summary>
+    private async Task ShowWebView2RepairAsync(string reason)
+    {
+        if (_bridge == null) return;
+        var dialog = new MessageDialogWindow(
+            "网页预览组件不可用",
+            "Microsoft Edge WebView2 Runtime 不可用或已损坏，网页预览无法显示。",
+            reason + "\n课堂、签到、编辑与保存不受影响。可前往微软官网安装或修复该运行库后重新打开预览。",
+            new[] { "前往微软官网", "继续使用" },
+            1,
+            1,
+            MessageBoxImage.Warning);
+        var answer = dialog.ShowDialog();
+        if (answer == true && dialog.Response == 0)
+        {
+            try
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section",
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception error)
+            {
+                await ShowOperationErrorAsync("无法打开浏览器", error.Message,
+                    "请手动访问 https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section");
+            }
         }
     }
 

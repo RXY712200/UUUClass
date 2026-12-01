@@ -47,8 +47,14 @@ if (-not $SkipStage) {
 
 $prereqDir = Join-Path $here 'prereq'
 $vcRedist = Join-Path $prereqDir 'VC_redist.x64.exe'
-$webView2 = Join-Path $prereqDir 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
-$havePrereqs = (Test-Path $vcRedist) -and (Test-Path $webView2)
+# WebView2 is deliberately not bundled; only the VC++ runtime payload is required.
+$havePrereqs = Test-Path $vcRedist
+$baProject = Join-Path $here 'ba\UuuClassSetupBa.csproj'
+$baExe = Join-Path $here 'ba\bin\Release\net48\win-x64\UUUClass.Setup.Ba.exe'
+if (-not $SkipBundle) {
+  & $dotnet build $baProject -c Release -v q --nologo
+  if ($LASTEXITCODE -ne 0) { throw 'setup bootstrapper build failed' }
+}
 
 foreach ($role in @('teacher', 'student')) {
   $out = Join-Path $native "publish\$role"
@@ -69,7 +75,7 @@ foreach ($role in @('teacher', 'student')) {
 
   if ($SkipBundle) { continue }
   if (-not $havePrereqs) {
-    Write-Output "bundle skipped for ${role}: missing official prerequisite payloads (run native/installer/fetch-prereqs.ps1)"
+    Write-Output "bundle skipped for ${role}: missing VC++ prerequisite payload (run native/installer/fetch-prereqs.ps1)"
     continue
   }
   $setup = Join-Path $native "dist\UUUCLASS-Native-Setup-$role-x64.exe"
@@ -83,7 +89,7 @@ foreach ($role in @('teacher', 'student')) {
     -ext WixToolset.Util.wixext -ext WixToolset.BootstrapperApplications.wixext `
     -d "ProductName=$productName" -d "Version=0.2.0" -d "InstallFolderName=$folderName" `
     -d "BundleUpgradeCode=$bundleUpgrade" -d "IconFile=$iconFile" `
-    -d "MsiPath=$msi" -o $setup -nologo
+    -d "BaExe=$baExe" -d "MsiPath=$msi" -o $setup -nologo
   $bundleExit = $LASTEXITCODE
   Pop-Location
   if ($bundleExit -ne 0) { throw "bundle build failed for $role" }

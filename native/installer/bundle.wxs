@@ -30,10 +30,14 @@
           IconSourceFile="$(var.IconFile)"
           Compressed="yes">
 
-    <!-- The bootstrapper shows the role MSI's own WixUI_InstallDir pages, so an
-         ordinary user gets the normal Windows setup wizard including the graphical
-         installation-directory page, with the prerequisites installed silently
-         before it. -->
+    <!-- Custom native bootstrapper: it performs the WebView2 preflight before any
+         write, requests the normal Windows UAC elevation early, asks for the
+         installation directory and then drives the role MSI. -->
+    <!-- Standard WiX bootstrapper: it shows the role MSI's own WixUI wizard
+         (installation directory page included) and chains the VC++ runtime. The
+         WebView2 runtime is neither bundled nor installed here; the MSI launch
+         condition stops an installation on a machine without a usable runtime and
+         points at the official Microsoft page. -->
     <BootstrapperApplication>
       <bal:WixInternalUIBootstrapperApplication />
     </BootstrapperApplication>
@@ -46,15 +50,6 @@
                          Value="Installed"
                          Result="value"
                          Variable="VCRedistInstalled"
-                         Bitness="always64" />
-
-    <!-- WebView2 Evergreen runtime: needed only for authored HTML/CSS preview. -->
-    <util:RegistrySearch Id="WebView2InstalledSearch"
-                         Root="HKLM"
-                         Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
-                         Value="pv"
-                         Result="value"
-                         Variable="WebView2Version"
                          Bitness="always64" />
 
     <Chain>
@@ -74,20 +69,10 @@
         <ExitCode Value="3010" Behavior="scheduleReboot" />
       </ExePackage>
 
-      <ExePackage Id="WebView2Runtime"
-                  SourceFile="prereq\MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
-                  Name="MicrosoftEdgeWebView2RuntimeInstallerX64.exe"
-                  Vital="no"
-                  Permanent="yes"
-                  DetectCondition="WebView2Version"
-                  InstallSize="180000000"
-                  Compressed="yes">
-        <CommandLine Condition="NOT WebView2Version" InstallArgument="/silent /install"
-                     UninstallArgument="/silent /uninstall" />
-        <ExitCode Value="0" Behavior="success" />
-        <ExitCode Value="3010" Behavior="scheduleReboot" />
-      </ExePackage>
-
+      <!-- The Microsoft Edge WebView2 Runtime is deliberately NOT bundled and is
+           never installed or downloaded by UUUCLASS. The bootstrapper detects it
+           and, when missing, points the user at the official Microsoft page and
+           asks them to rerun this same setup. -->
       <MsiPackage Id="RoleMsi"
                   SourceFile="$(var.MsiPath)"
                   Vital="yes"

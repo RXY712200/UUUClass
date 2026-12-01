@@ -22,6 +22,22 @@
     <Property Id="ARPPRODUCTICON" Value="AppIcon" />
     <Property Id="MSIFASTINSTALL" Value="1" />
 
+    <!-- WebView2 Evergreen runtime preflight. UUUCLASS never bundles, downloads or
+         installs the Microsoft runtime: the installation stops before any write when
+         neither the machine-wide nor the invoking user's runtime is registered, and
+         points the user at the official Microsoft page. -->
+    <Property Id="WEBVIEW2MACHINE">
+      <RegistrySearch Id="WebView2MachineSearch" Root="HKLM"
+                      Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WEBVIEW2USER">
+      <RegistrySearch Id="WebView2UserSearch" Root="HKCU"
+                      Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv" Type="raw" />
+    </Property>
+    <Launch Condition="WEBVIEW2MACHINE OR WEBVIEW2USER"
+                     Message="未检测到 UUUCLASS 所需的 Microsoft Edge WebView2 Runtime。请前往微软官网 https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section 下载并安装，完成后重新运行本安装程序。UUUCLASS 不会自动下载或安装该运行库。" />
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
 
