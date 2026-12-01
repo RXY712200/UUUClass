@@ -40,6 +40,29 @@ public partial class MainWindow
                 await Task.Delay(900);
                 await CaptureAsync(members, Path.Combine(directory, "members-window.png"));
                 members.Close();
+
+                // Maintenance UI: the correction panel is part of the same gated
+                // dialog; a synthetic active status only drives the evidence render.
+                var maintenance = new TeacherMaintenanceWindow(
+                    this, JsonNode.Parse("""{"provisioned":true,"active":true}""")) { Owner = this };
+                maintenance.Show();
+                await Task.Delay(600);
+                await CaptureAsync(maintenance, Path.Combine(directory, "maintenance-window.png"));
+                maintenance.Close();
+
+                // The classroom business lifecycle (attendance, check, publish,
+                // student join/submit, materials, review, end and the next class)
+                // is certified by core-e2e with the real teacher and student cores.
+            }
+            else
+            {
+                var join = await _core!.CallAsync("join-status");
+                var media = await _core!.CallAsync("media-state");
+                var settings = new StudentSettingsWindow(_core, _state, join, media) { Owner = this };
+                settings.Show();
+                await Task.Delay(600);
+                await CaptureAsync(settings, Path.Combine(directory, "student-settings.png"));
+                settings.Close();
             }
             return true;
         }

@@ -2,21 +2,21 @@
   "schema": "uuuclass.native-core-e2e/1",
   "node": "v22.23.5",
   "transport": "TLS relay fixture over 127.0.0.1",
-  "teacherData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-cqZW80",
-  "studentData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-student-EVAnNa",
+  "teacherData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-1n1OQj",
+  "studentData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-student-pP5uim",
   "checks": [
     {
       "name": "teacher core owns the teacher role",
       "role": "teacher",
       "version": "0.1.0",
-      "dataDir": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-cqZW80",
+      "dataDir": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-1n1OQj",
       "remote": false
     },
     {
       "name": "teacher transport with TLS is live",
       "enabled": true,
-      "endpoint": "https://127.0.0.1:61294",
-      "classroomId": "fcc3a2fc-e3c2-4184-9366-f8f226b7a40c",
+      "endpoint": "https://127.0.0.1:65508",
+      "classroomId": "30cd3d85-df4c-4a68-95b2-cd110fe4ab9a",
       "tls": true,
       "relay": {
         "requested": false,
@@ -28,8 +28,8 @@
     },
     {
       "name": "teacher issues a scoped join bundle",
-      "endpoint": "https://127.0.0.1:61294",
-      "classroomId": "fcc3a2fc-e3c2-4184-9366-f8f226b7a40c",
+      "endpoint": "https://127.0.0.1:65508",
+      "classroomId": "30cd3d85-df4c-4a68-95b2-cd110fe4ab9a",
       "hasCapability": true
     },
     {
@@ -40,7 +40,7 @@
     {
       "name": "student connects to the teacher authority",
       "phase": "connecting",
-      "endpoint": "https://127.0.0.1:61294"
+      "endpoint": "https://127.0.0.1:65508"
     },
     {
       "name": "student admission becomes ready through the real join capability",
@@ -70,7 +70,7 @@
     {
       "name": "draft then immutable submit reaches the teacher authority",
       "version": 2,
-      "at": 1796094670214
+      "at": 1796097034961
     },
     {
       "name": "thumbnail upload rejects invalid dimensions",
@@ -83,7 +83,7 @@
     },
     {
       "name": "diagnostic log directory exists",
-      "folder": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-cqZW80\\logs"
+      "folder": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-1n1OQj\\logs"
     }
   ]
 }

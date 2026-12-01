@@ -165,14 +165,13 @@ public sealed class UpdateWindow : Window
     /// <summary>
     /// Verified update handoff.
     ///
-    /// The installer is started first; only when the process really started (the
-    /// UAC prompt was accepted or the setup bundle accepted the silent arguments)
-    /// does the client stop its core and exit, so the installation can replace the
-    /// binaries. The setup is asked to relaunch the same role after success
-    /// (/LAUNCHAFTER=1); a failed or cancelled start keeps this version running and
-    /// re-enables the classroom entry, so an update can never trap the user in the
-    /// gate. The next start verifies the installed version against the recorded
-    /// pending version and marks the attempt complete.
+    /// The installer is started first. A small detached helper (PowerShell) waits
+    /// for the installer to exit, checks its exit code and the installed role
+    /// version in Windows Installer/Inno registration, and relaunches the new
+    /// version on success or the still-intact old executable on failure/cancellation.
+    /// The current window then stops its core and exits so the installer can replace
+    /// the binaries. A failed or cancelled *start* (UAC 1223, exception) keeps this
+    /// window usable instead.
     /// </summary>
     private async Task InstallAsync()
     {
@@ -196,7 +195,7 @@ public sealed class UpdateWindow : Window
             : new ProcessStartInfo
             {
                 FileName = path,
-                Arguments = "/SILENT /NORESTART /LAUNCHAFTER=1 /SUPPRESSMSGBOXES",
+                Arguments = "/SILENT /NORESTART /SUPPRESSMSGBOXES",
                 UseShellExecute = true,
             };
         _progress.Visibility = Visibility.Visible;
@@ -218,6 +217,14 @@ public sealed class UpdateWindow : Window
             return;
         }
 
+        try
+        {
+            StartHandoffHelper(process.Id, path, kind, version);
+        }
+        catch (Exception error)
+        {
+            App.Trace("update handoff helper failed: " + error.Message);
+        }
         RecordAttempt(version, 0, kind, path, pending: true);
         StartedUpdate = true;
         _decided = true;
@@ -233,6 +240,109 @@ public sealed class UpdateWindow : Window
         await Task.Delay(400);
         Application.Current.Shutdown();
     }
+
+    /// <summary>
+    /// Writes and starts the detached handoff helper. This is one small PowerShell
+    /// file, not a general updater framework: wait for the installer, read the
+    /// installed role version, relaunch the right executable and record the result.
+    /// </summary>
+    private void StartHandoffHelper(int installerPid, string installerPath, string kind, string version)
+    {
+        var executable = Environment.ProcessPath ?? "";
+        var role = _owner.IsTeacher ? "teacher" : "student";
+        var data = _core.DataDirectory;
+        var script = Path.Combine(Path.GetTempPath(), "uuuclass-update-handoff.ps1");
+        File.WriteAllText(script, HandoffScript);
+        var arguments =
+            $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{script}\" " +
+            $"-InstallerPid {installerPid} -Installer \"{installerPath}\" -Kind {kind} -Role {role} " +
+            $"-TargetVersion \"{version}\" -AppPath \"{executable}\" -DataDir \"{data}\"";
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+    }
+
+    private const string HandoffScript = """
+        param(
+          [Parameter(Mandatory=$true)][int]$InstallerPid,
+          [Parameter(Mandatory=$true)][string]$Installer,
+          [string]$Kind = 'setup',
+          [string]$Role = 'teacher',
+          [string]$TargetVersion = '',
+          [string]$AppPath = '',
+          [string]$DataDir = ''
+        )
+        $log = Join-Path $DataDir 'update-handoff.log'
+        function Note([string]$text) {
+          try { Add-Content -Path $log -Value ((Get-Date).ToString('o') + ' ' + $text) -Encoding UTF8 } catch { }
+        }
+        try {
+          $process = Get-Process -Id $InstallerPid -ErrorAction SilentlyContinue
+          $code = $null
+          if ($process) {
+            $process.WaitForExit(1800000) | Out-Null
+            try { $code = $process.ExitCode } catch { $code = $null }
+          }
+          Note "installer exited code=$code kind=$Kind target=$TargetVersion role=$Role"
+
+          $installedVersion = ''
+          $installLocation = ''
+          $roots = @(
+            'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          )
+          foreach ($root in $roots) {
+            foreach ($entry in (Get-ItemProperty $root -ErrorAction SilentlyContinue)) {
+              if ($entry.DisplayName -notlike '*UUU课堂*') { continue }
+              if ($Role -eq 'teacher' -and ($entry.InstallLocation -match 'Teacher' -or $entry.DisplayName -match '教师')) {
+                $installedVersion = [string]$entry.DisplayVersion
+                $installLocation = [string]$entry.InstallLocation
+              } elseif ($Role -eq 'student' -and ($entry.InstallLocation -match 'Student' -or $entry.DisplayName -match '学生')) {
+                $installedVersion = [string]$entry.DisplayVersion
+                $installLocation = [string]$entry.InstallLocation
+              }
+            }
+          }
+
+          $success = ($code -in @(0, 3010, 1641)) -and $installLocation -and ($installedVersion -ne '')
+          if ($success) {
+            try { $success = ([version]$installedVersion -ge [version]$TargetVersion) } catch { $success = $false }
+          }
+          $candidate = ''
+          if ($installLocation) { $candidate = Join-Path $installLocation 'UUUClass.Native.exe' }
+          if (-not (Test-Path $candidate)) { $candidate = $AppPath }
+          if (Test-Path $candidate) {
+            Start-Process -FilePath $candidate -WorkingDirectory (Split-Path -Parent $candidate)
+            Note "relaunched $candidate success=$success installed=$installedVersion"
+          } else {
+            Note "no executable to relaunch success=$success installed=$installedVersion"
+          }
+
+          $stateFile = Join-Path $DataDir 'update-state.json'
+          $state = @{}
+          if (Test-Path $stateFile) {
+            try { $state = Get-Content $stateFile -Raw | ConvertFrom-Json -AsHashtable } catch { $state = @{} }
+          }
+          $state['success'] = [bool]$success
+          $state['pending'] = $false
+          $state['installedVersion'] = $installedVersion
+          $state['installedLocation'] = $installLocation
+          $state['handoffExitCode'] = $code
+          $state['relaunched'] = $candidate
+          $state['at'] = (Get-Date).ToUniversalTime().ToString('o')
+          try { $state | ConvertTo-Json -Depth 4 | Set-Content -Path $stateFile -Encoding UTF8 } catch { }
+        } catch {
+          Note ("handoff failed: " + $_.Exception.Message)
+          if ($AppPath -and (Test-Path $AppPath)) {
+            try { Start-Process -FilePath $AppPath } catch { }
+          }
+        }
+        """;
 
     private async Task FailInstallAsync(string title, string detail, string version, string kind, string path)
     {

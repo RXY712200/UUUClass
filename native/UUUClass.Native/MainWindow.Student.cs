@@ -21,6 +21,9 @@ public partial class MainWindow
     // The exercise id whose switch the student declined: keep showing the current
     // unsaved document without repeatedly prompting, and never claim it is loaded.
     private string _declinedExerciseId = "";
+
+    private string _pendingExerciseId = "";
+    private Button? _switchExercise;
     private string _shownAttendance = "";
     private string _shownCheck = "";
     private string _shownChallenge = "";
@@ -93,65 +96,36 @@ public partial class MainWindow
         var identityId = _state.Get("identity").Str("id");
         var submission = exercise?.Get("submissions").Get(identityId);
         var draft = exercise?.Get("drafts").Get(identityId);
-        var source = submission ?? draft;
         var exerciseId = exercise?.Str("id") ?? "";
         if (exerciseId != _loadedExerciseId)
         {
-            if (exerciseId == _declinedExerciseId)
+            _pendingExerciseId = exerciseId;
+            if (exerciseId != _declinedExerciseId)
             {
-                _renderEditorBusy = false;
-                return;
-            }
-            _renderEditorBusy = true;
-            try
-            {
-                // Replacing the document must never silently discard unsaved work.
-                if (IsLocalDirty)
+                _renderEditorBusy = true;
+                try
                 {
-                    var decision = await AskUnsavedLocalAsync();
-                    if (decision == "cancel")
-                    {
-                        _declinedExerciseId = exerciseId;
-                        ShowInfo("已保留尚未保存的内容，未切换到新的练习文档。");
-                        return;
-                    }
-                    if (decision == "save" && !await SaveLocalAsync(false))
-                    {
-                        _declinedExerciseId = exerciseId;
-                        return;
-                    }
+                    var applied = await TryApplyExerciseAsync(exercise, exerciseId, submission ?? draft);
+                    if (!applied) return;
                 }
-                _declinedExerciseId = "";
-                _loadedExerciseId = exerciseId;
-            _suppressCssEvents = true;
-            if (source != null)
-            {
-                HtmlEditor.Text = source.Str("html");
-                CssEditor.Text = source.Str("css");
-                CssFilename.Text = source.Str("cssFilename");
-                SelectCssMode(source.Str("cssMode") == "external");
-                // Work saved before cssMode existed keeps its saved stylesheet visible.
-                _legacyPreviewCss = source.Get("cssMode") == null && !string.IsNullOrWhiteSpace(source.Str("css"));
+                finally
+                {
+                    _renderEditorBusy = false;
+                }
             }
             else
             {
-                HtmlEditor.Text = exercise.Str("html");
-                CssEditor.Text = exercise.Str("css");
-                CssFilename.Text = exercise.Str("cssFilename");
-                var policy = exercise.Str("cssPolicy", "choice");
-                SelectCssMode(policy == "external");
-                _legacyPreviewCss = false;
+                // The student declined once. Keep showing the document they are
+                // editing and expose an explicit action instead of prompting again.
+                UpdateSwitchAction();
+                return;
             }
-            _suppressCssEvents = false;
-                _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
-                IsLocalDirty = false;
-                ApplyCssLayout();
-                RenderPreview(true);
-            }
-            finally
-            {
-                _renderEditorBusy = false;
-            }
+        }
+        else
+        {
+            _pendingExerciseId = "";
+            _declinedExerciseId = "";
+            UpdateSwitchAction();
         }
         var networkEnabled = !IsTeacher && exercise != null && !exercise.Bool("closed") && submission == null && !string.IsNullOrEmpty(identityId);
         if (_draftButton != null) _draftButton.IsEnabled = networkEnabled;
@@ -164,6 +138,89 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Applies the exercise document only when the unsaved-work decision allows it.
+    /// Returns false when the student cancelled or the save failed; the caller keeps
+    /// the current document and the pending exercise stays visible as an action.
+    /// </summary>
+    private async Task<bool> TryApplyExerciseAsync(JsonNode? exercise, string exerciseId, JsonNode? source)
+    {
+        if (IsLocalDirty)
+        {
+            var decision = await AskUnsavedLocalAsync();
+            if (decision == "cancel")
+            {
+                _declinedExerciseId = exerciseId;
+                ShowInfo("已保留尚未保存的内容，未切换到新的练习文档。可在编辑区上方随时切换到新练习。");
+                UpdateSwitchAction();
+                return false;
+            }
+            if (decision == "save" && !await SaveLocalAsync(false))
+            {
+                _declinedExerciseId = exerciseId;
+                UpdateSwitchAction();
+                return false;
+            }
+        }
+        _suppressCssEvents = true;
+        if (source != null)
+        {
+            HtmlEditor.Text = source.Str("html");
+            CssEditor.Text = source.Str("css");
+            CssFilename.Text = source.Str("cssFilename");
+            SelectCssMode(source.Str("cssMode") == "external");
+            // Work saved before cssMode existed keeps its saved stylesheet visible.
+            _legacyPreviewCss = source.Get("cssMode") == null && !string.IsNullOrWhiteSpace(source.Str("css"));
+        }
+        else if (exercise != null)
+        {
+            HtmlEditor.Text = exercise.Str("html");
+            CssEditor.Text = exercise.Str("css");
+            CssFilename.Text = exercise.Str("cssFilename");
+            SelectCssMode(exercise.Str("cssPolicy", "choice") == "external");
+            _legacyPreviewCss = false;
+        }
+        _suppressCssEvents = false;
+        _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+        IsLocalDirty = false;
+        _declinedExerciseId = "";
+        _pendingExerciseId = "";
+        _loadedExerciseId = exerciseId;
+        ApplyCssLayout();
+        RenderPreview(true);
+        UpdateSwitchAction();
+        return true;
+    }
+
+    /// <summary>Explicit escape hatch after a declined prompt; never auto-prompts.</summary>
+    private async void SwitchToPendingExerciseAsync()
+    {
+        var exercise = CurrentExercise();
+        var exerciseId = exercise?.Str("id") ?? "";
+        if (exerciseId.Length == 0 || exerciseId == _loadedExerciseId) return;
+        var identityId = _state.Get("identity").Str("id");
+        var source = exercise.Get("submissions").Get(identityId) ?? exercise.Get("drafts").Get(identityId);
+        _declinedExerciseId = "";
+        _renderEditorBusy = true;
+        try
+        {
+            await TryApplyExerciseAsync(exercise, exerciseId, source);
+        }
+        finally
+        {
+            _renderEditorBusy = false;
+        }
+    }
+
+    private void UpdateSwitchAction()
+    {
+        if (_switchExercise == null) return;
+        var pending = !string.IsNullOrEmpty(_pendingExerciseId) && _pendingExerciseId != _loadedExerciseId;
+        _switchExercise.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+        if (!pending) return;
+        var title = CurrentExercise()?.Str("title", "");
+        _switchExercise.Content = string.IsNullOrWhiteSpace(title) ? "切换到当前练习" : "切换到当前练习：" + title;
+    }
     // ------------------------------------------------------- student bar
 
     private void BuildStudentBar()

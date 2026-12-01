@@ -585,6 +585,10 @@ public partial class MainWindow
         AnswerActions.Children.Add(Button2("保存到本地", async () => await SaveLocalAsync(false)));
         AnswerActions.Children.Add(Button2("另存为", async () => await SaveLocalAsync(true)));
         AnswerActions.Children.Add(Button2("未确认内容", () => ShowPendingArchiveAsync()));
+        // Explicit switch action after a declined prompt; it never auto-prompts.
+        _switchExercise = Button2("切换到当前练习", async () => SwitchToPendingExerciseAsync());
+        _switchExercise.Visibility = Visibility.Collapsed;
+        EditorTools.Children.Add(_switchExercise);
     }
 
     private async Task SaveAnswerAsync(string operation)
@@ -593,6 +597,13 @@ public partial class MainWindow
         if (exercise == null || exercise.Bool("closed"))
         {
             ShowError("练习已结束，无法提交");
+            return;
+        }
+        if (!IsTeacher && _loadedExerciseId.Length > 0 && exercise.Str("id") != _loadedExerciseId)
+        {
+            // Never send the previous exercise document as the new exercise answer.
+            ShowError("编辑区当前仍是上一份练习的内容，请先点击“切换到当前练习”再保存或提交。");
+            UpdateSwitchAction();
             return;
         }
         if (!await ValidateAuthoredHtmlAsync()) return;

@@ -27,3 +27,6 @@ native/installer/prereq/*.exe
 
 # Build smoke-test data directories.
 native/pkgtest-*/
+
+# Isolated UI self-test data directories.
+.testdata-*/

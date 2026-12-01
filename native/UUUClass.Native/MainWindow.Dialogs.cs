@@ -647,20 +647,29 @@ public sealed class TeacherMaintenanceWindow : Window
     private readonly MainWindow _owner;
     private readonly TextBlock _status = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink };
     private readonly TextBlock _detail = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly TextBlock _correctionResult = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
     private readonly PasswordBox _password = new() { Width = 240 };
     private readonly Button _toggle;
+    private readonly ComboBox _action = new() { Width = 190 };
+    private readonly ComboBox _student = new() { Width = 220 };
+    private readonly ComboBox _scope = new() { Width = 220 };
+    private readonly ComboBox _value = new() { Width = 190 };
+    private readonly Button _apply;
+    private readonly StackPanel _scopeRow;
+    private readonly StackPanel _correctionPanel;
     private bool _active;
 
     public TeacherMaintenanceWindow(MainWindow owner, JsonNode? status)
     {
         _owner = owner;
         Title = "测试维护模式";
-        Width = 560;
+        Width = 620;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.White;
         _toggle = Ui.Button("启用维护模式", async () => await ToggleAsync());
+        _apply = Ui.Button("应用更正", async () => await ApplyCorrectionAsync(), primary: true);
 
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
         root.Children.Add(Ui.Heading("测试维护模式"));
@@ -672,11 +681,42 @@ public sealed class TeacherMaintenanceWindow : Window
         row.Children.Add(_toggle);
         root.Children.Add(row);
         root.Children.Add(_detail);
+
+        _correctionPanel = new StackPanel { Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
+        _correctionPanel.Children.Add(Ui.Label("更正课堂记录（维护模式已启用时可用）"));
+        foreach (var action in new[]
+                 {
+                     ("签到记录", "attendance"), ("课堂抽查", "check"), ("窗口策略", "window"),
+                     ("连接记录", "connection"), ("作答记录", "submission"),
+                 })
+            _action.Items.Add(new ComboBoxItem { Content = action.Item1, Tag = action.Item2 });
+        _action.SelectedIndex = 0;
+        _action.SelectionChanged += (_, _) => RefreshCorrectionTargets();
+        var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        actionRow.Children.Add(_action);
+        actionRow.Children.Add(Ui.Note("  对象："));
+        actionRow.Children.Add(_student);
+        _correctionPanel.Children.Add(actionRow);
+
+        _scopeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        _scopeRow.Children.Add(Ui.Note("记录："));
+        _scopeRow.Children.Add(_scope);
+        _correctionPanel.Children.Add(_scopeRow);
+
+        var valueRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+        valueRow.Children.Add(Ui.Note("更正为："));
+        valueRow.Children.Add(_value);
+        valueRow.Children.Add(_apply);
+        _correctionPanel.Children.Add(valueRow);
+        _correctionPanel.Children.Add(_correctionResult);
+        root.Children.Add(_correctionPanel);
+
         var actions = Ui.Actions();
         actions.Children.Add(Ui.Button("关闭", () => Close()));
         root.Children.Add(actions);
         Content = root;
         Apply(status);
+        RefreshCorrectionTargets();
     }
 
     private void Apply(JsonNode? status)
@@ -692,6 +732,114 @@ public sealed class TeacherMaintenanceWindow : Window
         _detail.Text = provisioned
             ? "维护状态与本课堂绑定；课堂结束后自动失效。学生端无法使用教师维护权限。"
             : "未配置维护密码时，任何更正操作都会被核心拒绝；这不是界面上的隐藏开关。";
+        _correctionPanel.Visibility = _active ? Visibility.Visible : Visibility.Collapsed;
+        if (_active) RefreshCorrectionTargets();
+    }
+
+    private string SelectedTag(ComboBox box) =>
+        (box.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+
+    private void RefreshCorrectionTargets()
+    {
+        var classroom = _owner.Classroom;
+        _student.Items.Clear();
+        foreach (var (id, record) in _owner.StudentKeys(classroom))
+        {
+            var name = record.Str("name", id);
+            _student.Items.Add(new ComboBoxItem { Content = name + "（" + id + "）", Tag = id });
+        }
+        if (_student.Items.Count > 0 && _student.SelectedIndex < 0) _student.SelectedIndex = 0;
+
+        var action = SelectedTag(_action);
+        _scope.Items.Clear();
+        _value.Items.Clear();
+        _scopeRow.Visibility = Visibility.Visible;
+        void AddScope(string text, string tag) => _scope.Items.Add(new ComboBoxItem { Content = text, Tag = tag });
+        void AddValue(string text, string tag) => _value.Items.Add(new ComboBoxItem { Content = text, Tag = tag });
+
+        if (action == "attendance")
+        {
+            foreach (var round in classroom.Get("attendance").Arr())
+                AddScope("签到 " + round.Str("id"), round.Str("id"));
+            AddValue("已签到", "true");
+            AddValue("未签到", "false");
+        }
+        else if (action == "check")
+        {
+            foreach (var check in classroom.Get("checks").Arr())
+                AddScope("抽查 " + check.Str("id"), check.Str("id"));
+            AddValue("已确认", "confirmed");
+            AddValue("已拒绝", "declined");
+            AddValue("未响应", "missed");
+            AddValue("未知", "unknown");
+        }
+        else if (action == "submission")
+        {
+            foreach (var exercise in classroom.Get("exercises").Arr())
+                AddScope("练习 " + exercise.Str("title", exercise.Str("id")), exercise.Str("id"));
+            AddValue("按已提交计", "submitted");
+            AddValue("按未提交计", "none");
+            AddValue("清除更正", "clear");
+        }
+        else if (action == "window")
+        {
+            _scopeRow.Visibility = Visibility.Collapsed;
+            AddValue("跟随教师", "follow");
+            AddValue("强制启用", "enable");
+            AddValue("豁免", "exempt");
+        }
+        else
+        {
+            _scopeRow.Visibility = Visibility.Collapsed;
+            AddValue("已连接", "connected");
+            AddValue("已断开", "disconnected");
+            AddValue("清除记录", "clear");
+        }
+        if (_scope.Items.Count > 0) _scope.SelectedIndex = 0;
+        if (_value.Items.Count > 0) _value.SelectedIndex = 0;
+    }
+
+    private async Task ApplyCorrectionAsync()
+    {
+        if (!_active)
+        {
+            _correctionResult.Text = "请先在维护密码验证后启用维护模式。";
+            return;
+        }
+        var action = SelectedTag(_action);
+        var studentId = SelectedTag(_student);
+        var payload = new JsonObject { ["studentId"] = studentId };
+        string value;
+        if (action == "attendance")
+        {
+            payload["check"] = SelectedTag(_scope);
+            value = SelectedTag(_value);
+            payload["value"] = value == "true";
+        }
+        else if (action == "check")
+        {
+            payload["check"] = SelectedTag(_scope);
+            payload["outcome"] = SelectedTag(_value);
+        }
+        else if (action == "submission")
+        {
+            payload["exercise"] = SelectedTag(_scope);
+            payload["status"] = SelectedTag(_value);
+        }
+        else if (action == "window")
+        {
+            payload["mode"] = SelectedTag(_value);
+        }
+        else
+        {
+            payload["status"] = SelectedTag(_value);
+        }
+        var result = await _owner.CorrectRecordAsync(action, payload);
+        if (result == null) return;
+        var audit = result.Get("audit");
+        _correctionResult.Text = "已更正：" + action + " " + studentId + " → " +
+            (audit.Get("after")?.ToString() ?? "（已记录）");
+        RefreshCorrectionTargets();
     }
 
     private async Task ToggleAsync()
