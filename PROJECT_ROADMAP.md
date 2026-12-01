@@ -3953,3 +3953,26 @@ Actual acceptance requires the full existing and owner-approved functions/UI, pr
 **Repository hygiene and cross-stage findings:** Remove accidental duplicate root .roadmap-r.md and reconcile any new decision into existing main PROJECT_ROADMAP.md only under coordinator ownership; no new parallel roadmap/handoff file. Record cross-stage defects in §282.2 (student windowPolicy.active mismatch, student dirty-exercise cancellation ID corruption) as pending D.1/A.3 integration issues; **do not start a second independent phase concurrently or turn them into two new microtasks**. Do not silently treat them as PASS. Continue full-project risk-weighted review after each submission according to §§277.1–277.3; if stage D2 passes source/CI but owner-host true elevated tests remain inaccessible, report scoped completion and pending real UAC gate accurately rather than falsely release Stable.
 
 **Exit:** Push code, tests and evidence to existing Draft PR43, don't merge or publish. Report full stage verdict (source PASS vs true owner-device pending), exact final SHA and CI run URLs, both role Setup sizes/hashes, UAC/preflight/user context behavior, uninstaller VC++ persistence, actual mode-aware WebView2 logic, update install/recovery, installer UI screenshot, real evidence quality and remaining hard external blockers. This is **one complete D.2 stage**, not piecemeal work.
+
+
+## 283. 所有者再修订任务颗粒度：以整块可交付产品能力施工，避免微步骤和极小概率过度设计（2026-12-01）
+
+**业主最新明确决定，高于与之冲突的 §279.2“每次一个 A.3/B.3/D.2 正式小阶段”、§282.3 以及更早分阶段/微任务管理约束。** 此处更正的是**任务如何打包、施工、汇报和验收**，不是撤销 §92 的正式功能大纲、已批准需求、真实安全/数据/额度约束或历史有效测试。§186 的“四轮整体交付、不额外细分”的原则重新成为指导；因后续实际工程进展与已执行 PR43 D.2，未来任务以**下述三个剩余产品交付大块**安排，不机械恢复 §186 的历史施工先后和旧 SHA。**一个产品交付大块就是给实施者的一次完整任务，允许任务内多模块编码、多次普通 Git checkpoint 与必要测试，不因为一次提交/一处 Bug 修完就结束或重新领取任务。**
+
+### 283.1 以真实使用成果界定大块施工
+
+1. **完整 Windows 课堂客户端大块（A/C 的仍需整合部分 + D.1/D.2 的剩余客户端施工和迁移修复）：** 教师和学生能正常完成从打开软件、首次配置/加入、名单/签到/抽查、编辑/预览/练习/交卷/批阅、图片、统计/本地保存、权限/窗口策略、结束课堂与第二堂课的完整教学流程；安装、更新、卸载、版本/数据保留同属这个交付大块。完整回查 PR33/PR42 旧 Electron 实际功能、§92 正式大纲及大纲外所有生效业主决定；把已发现的 student windowPolicy.active 字段错误、取消 dirty 练习切换错误、WebView2 官网弹窗、UAC/VC++/升级恢复和其他新发现普通缺陷一并修正。**这块不以实际 RTC 实播作为完成自身课堂业务的前提**，但不能假称屏幕广播已完成。当前 PR43 既有 D.2 实施任务允许自然完成/交付后，在其现有工程成果基础上安排下一整块；不得强制打断、重置、丢弃在途工作或同时让新执行窗口碰撞同一文件。
+2. **完整真实媒体大块（B.1–B.4/S.5/S.6 与既有 C.6 等媒体集成）：** 以已有合法服务器分发/RTC/Quota 架构完成真实教师选屏/采集→一次 H.264 编码→VPS/RTC→学生真实首帧/解码/显示、停止/恢复、40 秒 idle 警告停止、教师失联和额度硬停止、正常课堂业务独立可用。复用已通过的服务器实验，不重复做 P2P/校园网直连，不为无关极小概率故障改造分发架构。真实授权/凭据/媒体许可/owner 机器无法提供时，完成全部不依赖外部授权的可实现部分，明确仅剩的外部试验门禁，不伪造真实流验收。
+3. **真实完整产品验收与发行准备大块（D.3–D.5 及 A/C/S 相关交互联测）：** 完成一次普通课堂全程：正常教师/学生独立安装和更新、跨网络加入、真实屏幕、练习与交卷、图片、统计、断开重连、课堂结束与下一堂；安排约 3–8 台真实 Windows 设备的代表性试用，修复使用中真实发生的错误；整理必要许可/文档/发布清单，形成正式版候选。合并、tag、正式 Release、真实部署/改变 Quiveld 公共版本指针、签名申请/收费资源采购依然需要所有者明确授权，不因为整块验收准备就自动执行。
+
+三个大块是**剩余工作管理单位**，不是新增的三个 §92 正式阶段，也不是宣称现有代码必须从头施工。一个大块内功能可以跨多个原编号，并利用已有已通过成果。已实现但未充分验证的子功能应做对应闭环，不能在报告里全部当成“未做”。永久停止的 C.3–C.5/P.1–P.6 继续排除。
+
+### 283.2 精简施工与验收：普通课堂足够，不作无限极端可靠性研究
+
+- **大任务中的小步骤只是实施者内部工作顺序**，无需每修一个函数/控件/条件都停止请求下一条命令；一次任务要完成大块目标内所有合理可实现功能、正常集成与同一轮发现的相关 Bug，最后一次综合交付。普通 Git commit/CI 用于保护工作，不是新的验收阶段。
+- **只强制与课堂真实可用性有关的测试**：核心业务正确性（尤其归属、未保存数据、交卷）、正常断线/重连与权限释放、安装更新失败正常恢复、已批准的额度/计费硬停止、真实 UI/安装/媒体关键可达性。优先少量代表性端到端场景和已存在的快速单测；已多次有强证据且没受变更影响的模块不反复重跑无关压力/灾难矩阵。
+- **反对为极小概率边界引进新框架/复杂异常层、反复扩充 fixture、无穷重试、不断升级设计合同**。如果发现真实问题，优先局部最小正确修正；只有可重现的长期架构性问题或明确会影响普通课堂才需要协调者重新设计。普通偶发风险应登记、评估、允许明确延期；不得拿理论绝对无错、银行级/金融级/军工级审计做发布门槛。**但不能以“概率低”为由弱化数据不丢失、身份/会话权限、安装更新可信来源及绝不自动收费的硬底线。**
+- **协调者每次交付仍须作全项目新鲜的双向风险分层核查（§§277.1–277.3）**，包括上一次没发现的迁移/逻辑/功能漏项；但应凭完整需求映射和重点抽样发现问题，不逐轮把历史高置信代码、日志或遥远风险当成重新执行长篇研究。判定时分开“当前大块可用性”和“整个正式产品仍缺哪些大块”，直接给同一大块的综合返工或下一个整块实施命令。
+- **协作责任不变**：中央协调者负责实际架构思考、功能/边界设计与验收；Codex/DeepSeek Harness 负责实现、自测、提交 Draft PR 与真实证据。重要英文任务合同放唯一 main PROJECT_ROADMAP.md，已有 PROJECT_HANDOFF.md 只写短摘要；不新增平行路线图/交接文件，避免多窗口同改共享源文件。项目所有者只需贴交付报告，不必重复说继续。
+
+**本节从下一次自然任务交接起生效；当前已在执行的 PR43 D.2 指令不因本节被强行取消。下一新任务不得再默认按单个 §92 小编号或单个 Bug 发包。**
