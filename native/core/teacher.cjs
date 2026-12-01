@@ -190,7 +190,20 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         },
       });
       await relayController.start();
-      await verifyRouteTls(url.hostname, remotePort);
+      // frpc logs in before the remote proxy is registered; verify with a bounded
+      // retry instead of failing the whole route on the first race.
+      let lastError;
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        try {
+          await verifyRouteTls(url.hostname, remotePort);
+          lastError = null;
+          break;
+        } catch (error) {
+          lastError = error;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      }
+      if (lastError) throw lastError;
       relayState.ready = true;
       diagnostics.log("info", "relay", "ready", { relayReady: true });
     } catch (error) {
