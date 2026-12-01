@@ -157,22 +157,29 @@ public sealed class UpdateWindow : Window
         _status.Text += " 可点击“" + label + "”继续。";
     }
 
+    private bool _installFailed;
+
     /// <summary>
-    /// Standard Windows install handoff. A complete offline Setup bundle raises its
-    /// own UAC prompt; a bare MSI is started through msiexec with the runas verb so
-    /// the per-machine install gets its normal elevation instead of failing with
-    /// 1603. The result is recorded, the previous version stays usable on failure,
-    /// and the same role is restarted only after a successful install.
+    /// Verified update handoff.
+    ///
+    /// The installer is started first; only when the process really started (the
+    /// UAC prompt was accepted or the setup bundle accepted the silent arguments)
+    /// does the client stop its core and exit, so the installation can replace the
+    /// binaries. The setup is asked to relaunch the same role after success
+    /// (/LAUNCHAFTER=1); a failed or cancelled start keeps this version running and
+    /// re-enables the classroom entry, so an update can never trap the user in the
+    /// gate. The next start verifies the installed version against the recorded
+    /// pending version and marks the attempt complete.
     /// </summary>
     private async Task InstallAsync()
     {
         var installer = _result?.Get("installer");
         var path = installer?.Str("path") ?? "";
-        var kind = installer?.Str("kind") == "msi" ? "msi" : "bundle";
+        var kind = installer?.Str("kind") == "msi" ? "msi" : "setup";
         var version = installer?.Str("version") ?? "";
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
-            await _owner.ShowOperationErrorAsync("更新安装包不可用", "请重新检查更新以下载完整安装包。");
+            await FailInstallAsync("更新安装包不可用", "请重新检查更新以下载完整安装包。", version, kind, path);
             return;
         }
         var start = kind == "msi"
@@ -186,55 +193,54 @@ public sealed class UpdateWindow : Window
             : new ProcessStartInfo
             {
                 FileName = path,
-                Arguments = "/quiet /norestart",
+                Arguments = "/SILENT /NORESTART /LAUNCHAFTER=1 /SUPPRESSMSGBOXES",
                 UseShellExecute = true,
             };
+        _progress.Visibility = Visibility.Visible;
+        _status.Text = "正在请求管理员授权并启动更新安装程序…";
+        Process? process;
         try
         {
-            _progress.Visibility = Visibility.Visible;
-            _status.Text = kind == "msi"
-                ? "正在请求管理员权限并安装更新，请不要关闭电脑…"
-                : "正在安装更新，请不要关闭电脑…";
-            var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动安装程序");
-            await process.WaitForExitAsync();
-            var code = process.ExitCode;
-            RecordAttempt(version, code, kind, path);
-            if (code is 0 or 3010 or 1641)
-            {
-                _status.Text = "更新已安装，正在重新启动客户端…";
-                StartedUpdate = true;
-                var executable = Environment.ProcessPath;
-                if (!string.IsNullOrWhiteSpace(executable) && File.Exists(executable))
-                {
-                    await Task.Delay(600);
-                    Process.Start(new ProcessStartInfo { FileName = executable, UseShellExecute = true });
-                }
-                Application.Current.Shutdown();
-                return;
-            }
-            _progress.Visibility = Visibility.Collapsed;
-            var cancelled = code is 1602 or 1223;
-            _status.Text = cancelled
-                ? "已取消安装（未取得管理员权限或用户取消）。当前版本仍可正常使用。"
-                : "安装未完成（退出码 " + code + "）。当前版本仍可正常使用，可稍后重试。";
-            await _owner.ShowOperationErrorAsync(
-                cancelled ? "已取消更新安装" : "更新安装未完成",
-                cancelled
-                    ? "更新需要管理员授权。取消后当前版本和服务端课堂都不受影响。"
-                    : "安装程序返回 " + code + "。Windows Installer 已回滚本次安装，当前版本仍可使用；如需修复可运行同一安装包的修复选项。");
+            process = Process.Start(start);
+            if (process == null) throw new InvalidOperationException("无法启动安装程序");
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
         {
-            _progress.Visibility = Visibility.Collapsed;
-            RecordAttempt(version, 1223, kind, path);
-            _status.Text = "已取消管理员授权，当前版本继续可用。";
+            await FailInstallAsync("已取消管理员授权", "更新需要 Windows 管理员授权。取消后当前版本继续可用，课堂数据不受影响。", version, kind, path);
+            return;
         }
         catch (Exception error)
         {
-            _progress.Visibility = Visibility.Collapsed;
-            RecordAttempt(version, -1, kind, path);
-            await _owner.ShowOperationErrorAsync("更新安装失败", MainWindow.MapError(error.Message));
+            await FailInstallAsync("无法启动更新安装程序", MainWindow.MapError(error.Message), version, kind, path);
+            return;
         }
+
+        RecordAttempt(version, 0, kind, path, pending: true);
+        StartedUpdate = true;
+        _decided = true;
+        _status.Text = "安装程序已启动，客户端将退出以完成更新；安装完成后会自动重新打开。";
+        try
+        {
+            if (_core != null) await _core.CallAsync("shutdown", new JsonObject { ["promptStatistics"] = false }, 30);
+        }
+        catch (CoreException)
+        {
+            /* the installer can close the core process itself */
+        }
+        await Task.Delay(400);
+        Application.Current.Shutdown();
+    }
+
+    private async Task FailInstallAsync(string title, string detail, string version, string kind, string path)
+    {
+        _installFailed = true;
+        _progress.Visibility = Visibility.Collapsed;
+        _status.Text = title + "。当前版本仍可正常使用。";
+        RecordAttempt(version, 1223, kind, path);
+        Decide("进入课堂");
+        _enter.IsEnabled = true;
+        if (_startup) _install.IsEnabled = false;
+        await _owner.ShowOperationErrorAsync(title, detail, "安装失败不会影响已安装的版本和课堂数据。");
     }
 
     private string LastAttemptNote()
@@ -254,7 +260,7 @@ public sealed class UpdateWindow : Window
     }
 
     /// <summary>Records the attempt so the next start can report it honestly.</summary>
-    private void RecordAttempt(string version, int code, string kind, string path)
+    private void RecordAttempt(string version, int code, string kind, string path, bool pending = false)
     {
         try
         {
@@ -266,7 +272,8 @@ public sealed class UpdateWindow : Window
                 ["version"] = version,
                 ["kind"] = kind,
                 ["exitCode"] = code,
-                ["success"] = code is 0 or 3010 or 1641,
+                ["success"] = !pending && code is 0 or 3010 or 1641,
+                ["pending"] = pending,
                 ["installer"] = path,
             };
             File.WriteAllText(Path.Combine(directory, "update-state.json"), record.ToJsonString());
