@@ -3988,3 +3988,21 @@ Actual acceptance requires the full existing and owner-approved functions/UI, pr
 - **任务/报告要求**：下一次自然施工与后续每次交付的英文实施合同，都明确加入一句 “For installer/UAC validation, copy the exact built Setup artifacts out of Harness-managed/sandbox/build folders to the interactive Windows user's Desktop (or another ordinary writable location), verify hashes, then run the normal installer from the interactive user session before claiming an elevation blocker. Do not bypass security controls.” 记录真实测试结果，不把命令行无法弹出 UAC 等同于真正 UAC 失败。沿用 §283 整块交付与普通课堂适度测试标准，不为此新建微任务。
 
 **本节为测试执行规范更新，不表示已经独立完成任何 UAC/升级/卸载真实实验，也不要求在所有者未授权的生产机器上偷偷安装软件。**
+
+
+## 285. PR43 ae17ca5 安装体验与整块 Windows 客户端收尾（2026-12-01）
+
+**业主直接试用反馈：安装完成后没有默认勾选的立即运行，程序安装到了用户目录而非标准 Program Files，面向用户显示的名称奇怪、不明显。** 这是普通正式版的真实可用性缺陷，不应被当作罕见安全边界或拆成三轮微任务。按 §283 将其并入同一次**完整 Windows 客户端交付大块**，包含必要旧 Electron→WPF 功能迁移回归、普通安装更新与最少真实课堂操作验证。
+
+### 源码已证实的根因与技术取舍
+
+- 现行 PR #43 远程 HEAD ae17ca527884e9c42aed2059b644618d86d5d298，native/installer/inno/uuuclass-setup.iss 的 [Run] 虽配置 postinstall 勾选入口，却有 Check: ShouldLaunchAfterInstall；该函数仅在命令行 /LAUNCHAFTER=1 时放行。普通手动安装不会传此参数，因此“安装完成立即运行”不出现。**正式 GUI 成功完成页要显示可取消且默认勾选的“运行 UUU课堂（教师端）”或“运行 UUU课堂（学生端）”**，按角色启动真实安装 EXE，用户取消后不启动；启动客户端仍为普通非管理员进程。静默升级与 GUI 正常安装分开处理，避免启动两次和在错误进程权限下运行。
+- Inno 正式构建 PrivilegesRequired=admin、DefaultDirName={autopf}/<role> 原则上默认到系统 64 位 Program Files。非管理员 TestMode=1 构建使用 PrivilegesRequired=lowest，使 {autopf} 解析成用户级 Programs 目录；另 UsePreviousAppDir=yes 可能继承先前相同 AppId 的安装位置。因此**不能无证据认定当前正式包的路径硬编码错误，也不能忽略业主实测的用户目录**。正式全新安装默认 Program Files 下 UUUCLASS/Teacher 或 UUUCLASS/Student（64 位程序，Windows 实际 Program Files 盘符按系统配置）；可在标准向导中自行更改。应隔离测试/fixture 与正式产品 AppId/卸载注册，避免非管理员 fixture 污染正式默认路径。真正的同角色旧版升级应保留用户合法选过的安装目录；若旧测试版误装用户目录，应明确识别处理而非默默继承。不要通过改系统 Program Files ACL、关闭 UAC、防病毒或重构普通应用权限来解决。
+- 当前 ProductName/AppName/AppVerName/UninstallDisplayName、桌面和开始菜单快捷方式仍为 UUUCLASS Teacher / UUUCLASS Student，运行窗口产品名称又叫 UUU课堂；属于用户可见命名不统一。**人能看见的名称统一为“UUU课堂（教师端）”“UUU课堂（学生端）”**：安装程序标题、安装后运行勾选、快捷方式、系统已安装应用/卸载列表、应用标题、图标提示和最终对外两个角色 Setup 文件名；对外明确角色、内部技术名称 Native 不展示。内部实际 exe 和 Node 内核文件名若改动会破坏更新/引用，则可以保留内部技术名，不为表面一致性重新设计内部架构。两个角色仍有独立稳定身份和安装目录。
+- 本次报告称真实桌面启动发现 Node 打包缺 setimmediate/process-nextick-args，native/stage-core.mjs 已更新传递依赖处理；这是实际安装检测优于沙盒空谈的证据。后续至少做一次从桌面安装的角色启动、hello 和典型实际编辑/加入课堂/保存功能路径，不能仅拿发布树中的 core-ok 当已装产品通过。按 §284 把完全相同的 Setup 构建产物复制出 Harness 工作区到普通交互式桌面，核对 SHA-256，再实际启动检查 UAC/目录/完成运行/卸载/升级；若仍不可授权，记录真正阻塞，而不是直接报告沙盒无权限。
+- 检查 Inno 两角色生产构建可重现性：当前仓库只有 inno/uuuclass-setup.iss 作为主要源码，现有原生 CI 主要构建 MSI 而不是交付的 Inno Setup；需提供稳定有版本可追溯的两角色构建入口和最小 CI/构建验证，核实不同 AppId、图标、显示名称、默认目录、应用资源、role exe、两个 Setup 实际 bytes/hash 与更新器角色。可保留 MSI 内部对照，但不让普通用户选择工程中间产物。
+- 之前跨阶段发现的 WPF 学生端 windowPolicy.active/global 错接、dirty 新练习取消时提前赋值 loaded ID 等仍属于同一完整 Windows 客户端大块内的真实逻辑问题，不能被安装器问题遮蔽；对照现行 §92 全大纲和大纲外需求做风险分层综合修复。真实 RTC 另属媒体大块，不以假帧计入首轮视频实播完成。
+
+### 大块英文施工指令（不再拆单问题）
+
+Continue existing Draft PR #43. Verify latest remote HEAD; read current main PROJECT_HANDOFF.md and complete PROJECT_ROADMAP.md, especially §§283–285. Finish the **whole Windows client / ordinary user installer delivery block**, not isolated UI fixes. Repair the Inno completion page with a checked-by-default role-specific Launch option for successful interactive installs, preserve cancel/silent update behavior and launch unelevated. Make clean production admin installs default to 64-bit Program Files/UUUCLASS/Teacher or /Student; preserve genuine custom upgrade paths while isolating fixtures/test AppId and correcting prior mistaken user-level defaults. Use clear consistent Chinese human-facing product names on installer, Start menu, desktop, Windows Installed Apps, app window and role-specific Setup. Provide reproducible builds and appropriately bounded CI for both final Inno packages. Verify real binary closure and basic teacher/student install and classroom use by copying unchanged-hash Setup files to an ordinary interactive Windows desktop folder first, per §284. Fold known student windowPolicy/dirty exercise regressions and other concrete parity failures into the same client delivery. Test ordinary relevant scenarios, not theoretical disaster cases. Submit source, evidence, exact SHA and original result to the same Draft PR; no merge, production endpoints, cloud changes, paid actions or release.
