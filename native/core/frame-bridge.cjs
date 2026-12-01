@@ -42,22 +42,31 @@ class FrameBridge {
     const height = Number(frame.height) || this.height;
     if (width !== this.width || height !== this.height) return false;
     if (frame.bgra.length !== this.bytes) return false;
+    const seq = this.seq + 1;
     try {
       const fd = this.ensureFile();
       fs.writeSync(fd, frame.bgra, 0, this.bytes, 0);
+      // Trailer written after the pixels: the window can prove the buffer it read
+      // belongs to the announced sequence instead of a torn write of the next frame.
+      const trailer = Buffer.alloc(4);
+      trailer.writeUInt32LE(seq >>> 0, 0);
+      fs.writeSync(fd, trailer, 0, 4, this.bytes);
     } catch {
       return false;
     }
-    this.seq += 1;
+    this.seq = seq;
     try {
       this.send({
         event: "media.frame",
         data: {
-          seq: this.seq,
+          seq,
           file: this.file,
           width: this.width,
           height: this.height,
           stride: this.width * 4,
+          bytes: this.bytes,
+          broadcast: typeof frame.broadcast === "string" ? frame.broadcast.slice(0, 128) : "",
+          broadcastGeneration: Number(frame.broadcastGeneration) || 0,
           generation: Number(frame.generation) || 0,
           ordinal: Number(frame.decodedOrdinal) || 0,
         },

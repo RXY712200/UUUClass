@@ -20,6 +20,9 @@ export class ClassroomMedia extends EventEmitter {
     const c=this.current();if(this.openClass!==c.id)throw Error('Explicit teacher classroom open required');
     if(!this.server||!this.source)throw Error('Server media is not provisioned; RTC remains disabled');
     this.classId=c.id;this.broadcast=randomUUID();++this.generation;this.teacherBeat=this.now();this.idleReset=this.now();this.idleBase=this.idleSeconds();
+    // A new broadcast starts a fresh idle epoch: an earlier warning deadline must
+    // never stop the next broadcast immediately.
+    this.idleDeadline=null;this.warningAt=null;this.previousIdle=this.idleBase;this.lastRenewOkAt=Date.now();
     const generation=this.generation;
     this.publish('starting',{...this.scope(),mode:this.mode,reason:this.mode==='formal'?'正在连接正式媒体服务器':'无RTC组合验证：等待服务器',firstFrame:false});
     this.startTask=(async()=>{
@@ -50,7 +53,7 @@ export class ClassroomMedia extends EventEmitter {
     if(this.stopTask)return this.stopTask;
     if(!this.broadcast&&!this.startTask)return this.snapshot;
     clearTimeout(this.lossTimer);this.lossTimer=null;clearTimeout(this.promptTimer);this.promptTimer=null;this.promptQueue?.clear();
-    const scope=this.scope();++this.generation;this.broadcast=null;this.warningAt=null;
+    const scope=this.scope();++this.generation;this.broadcast=null;this.warningAt=null;this.idleDeadline=null;
     for(const v of this.viewers.values()){v.stopped=true;v.assignment=null;}
     this.publish('stopping',{reason,firstFrame:false});
     this.stopTask=(async()=>{
@@ -99,8 +102,14 @@ export class ClassroomMedia extends EventEmitter {
       this.lastRenewLog=started;
     }
     catch(error){
-      this.log({event:'renew',ok:false,ms:Date.now()-started,generation,error:String(error?.message||error).slice(0,160)});
-      if(generation===this.generation)await this.stop('media-host-renew-failed');
+      const message=String(error?.message||error).slice(0,160);
+      this.log({event:'renew',ok:false,ms:Date.now()-started,generation,error:message});
+      // A transient ACK deadline is retried on the next tick while the independently
+      // enforced host lease still holds; an authoritative refusal, or a lease that is
+      // genuinely stale, fails the broadcast closed.
+      const transient=/deadline|timeout/i.test(message);
+      const leaseExpired=Date.now()-(this.lastRenewOkAt||started)>this.leaseMs;
+      if(generation===this.generation&&(!transient||leaseExpired))await this.stop('media-host-renew-failed');
     }
     finally{this.renewing=false;}
   }

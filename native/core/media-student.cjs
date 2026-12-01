@@ -40,7 +40,13 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       presented.frames += 1;
       presented.lastAt = Date.now();
       if (!resolvedHelper) throw new Error("媒体播放组件未随包安装");
-      if (!bridge.write(frame)) throw new Error("解码帧格式不符合播放边界");
+      // Tag the frame with the authoritative broadcast it belongs to so the window
+      // can reject a frame whose scope changed while the file was being read.
+      if (!bridge.write({
+        ...frame,
+        broadcast: lastView.broadcast || "",
+        broadcastGeneration: lastView.broadcastGeneration || 0,
+      })) throw new Error("解码帧格式不符合播放边界");
       return undefined;
     },
     helperPath: resolvedHelper,

@@ -48,7 +48,9 @@ export class StudentMedia {
       // Never abandon while the owned helper's local stop is unconfirmed.
       const ended=["stopping","stopped","cleanup-uncertain","media-failed"].includes(view?.state);
       if(this.live?.retirementPending){
-        if(ended) this.live.abandon();
+        // Only a confirmed local stop (or the absence of any owned helper) permits
+        // dropping the pending grant; otherwise the helper may still be running.
+        if(ended && (!this.live.grantHadBridge || this.live.localStopConfirmed===true)) this.live.abandon();
         await this.stop();return;
       }
       try{await this.stop();}

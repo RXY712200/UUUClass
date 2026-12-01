@@ -20,7 +20,7 @@ the rows below.
 
 | Requirement | Native implementation | Status |
 |---|---|---|
-| Media control plane (teacher authority, student views) | `native/core/media-teacher.cjs`, `media-student.cjs`, `MainWindow.Media.cs` wire the portable `ClassroomMedia` authority, teacher server link, screen source, student receiver, idle rule and allowance/loss lifecycle into the framed core; `media-runtime.cjs` locates the packaged LGPL capture runtime beside the installed app (explicit host layout from WPF, no PATH fallback) and the student receiver derives its transport-backed grant port and real SDK DLL directory from the student session | implemented; the pinned LGPL 0.2s capture runtime and the private SDK receiver were rebuilt locally and a real owned-window capture -> h264_mf_software encode -> decode -> FrameBridge -> WPF 16:9 surface run passed (`media-runtime-build.json`, `local-media-runtime.json`, `student-real-media-frame.png`); a live RTC room still needs current owner authorization, operator profile and VPS entitlement |\n| Only the teacher owns the authoritative Classroom/Gateway | `native/core/teacher.cjs` composes `Classroom`, `Gateway`, `createClassroomAuthority`, `startTeacherTransport`, frp lifecycle and join-bundle issuance | implemented, tested (e2e) |
+| Media control plane (teacher authority, student views) | `native/core/media-teacher.cjs`, `media-student.cjs`, `MainWindow.Media.cs` wire the portable `ClassroomMedia` authority, teacher server link, screen source, student receiver, idle rule and allowance/loss lifecycle into the framed core; `media-runtime.cjs` locates the packaged LGPL capture runtime beside the installed app (explicit host layout from WPF, no PATH fallback) and the student receiver derives its transport-backed grant port and real SDK DLL directory from the student session | implemented and tested over the real VPS/RTC path: owned-window capture → h264_mf encode → ingress/worker → decode → FrameBridge → WPF 16:9 surface; WPF teacher/student live playback reached 773 and 410 frames with continuously changing screenshots; the current private runtime now fails closed with `insufficient-allowance` because every app slot holds an unconfirmed-retirement block (see Current gaps), so new live sessions need reconciliation before more live runs |\n| Only the teacher owns the authoritative Classroom/Gateway | `native/core/teacher.cjs` composes `Classroom`, `Gateway`, `createClassroomAuthority`, `startTeacherTransport`, frp lifecycle and join-bundle issuance | implemented, tested (e2e) |
 | Student uses the original remote proxy, credentials, reconnection | `native/core/student.cjs` instantiates `createStudentTransportProxy` (scoped credential store, pending store, resume, revocation) and has no local Classroom | implemented, tested (e2e) |
 | No fabricated join JSON | `join-bundle` is produced by `service.issueJoinCapability` + `createJoinBundle`; the WPF copy/export uses that op only | implemented, tested |
 | Single source of truth for portable modules | `native/stage-core.mjs` stages the original repo files and the production dependency closure; no divergent copies remain | implemented |
@@ -39,8 +39,8 @@ the rows below.
 | Classroom check | `check` manual, configurable duration | `课堂抽查` + duration input | implemented, tested (e2e) |
 | Exercise publish/stop | HTML+CSS definition, minutes, CSS policy | `发布练习` / `提前结束练习` | implemented, tested (e2e) |
 | Library (prepare/load/delete) | `prepare`, `deleteDefinition` | 保存到题库 / 载入选中练习 / 删除选中练习 | implemented |
-| Join bundle copy/export | clipboard + save dialog | `复制课堂加入文本` / `导出课堂加入信息` via core | implemented |
-| Gallery + review + correction | thumbnails, review diagnostics, copy as correction exercise | `作品墙` cards with uploaded thumbnails, WebView2 fallback rendering when a student upload is missing, `查看源码与网页` review and `复制为纠错练习` | implemented |
+| Join bundle copy/export | clipboard + save dialog | `复制课堂加入文本` / `导出课堂加入信息` via core; the UI request is dispatched on the window STA thread, so the clipboard actually receives the bundle (verified: 1922-byte join JSON + success notice) | implemented, tested (WPF clipboard) |
+| Gallery + review + correction | thumbnails, review diagnostics, copy as correction exercise | `作品墙` cards with uploaded thumbnails, WebView2 fallback rendering when a student upload is missing, `查看源码与网页` review and `复制为纠错练习`; uploaded thumbnails refresh through the server `thumbnailRevision`, fallbacks/failures are not cached, one bounded retry | implemented |
 | Materials (images) | nativeImage packaging, `addMaterial` | `发送课堂图片` → PNG data URL → core `send-image` | implemented |
 | Statistics save/open | JSON snapshot + read-only viewer | menu 统计 + `StatisticsWindow` | implemented |
 | Diagnostics log/export | log folder + export | menu 诊断 via core ops | implemented |
@@ -56,7 +56,7 @@ the rows below.
 | Attendance confirm | dialog with countdown | `CountdownWindow` + `confirm` | implemented |
 | Classroom check respond | confirm/decline + ack | `CountdownWindow` + `checkRespond` (the student transport has no separate ack operation) | implemented |
 | Presence challenge | `present` | dialog + `present` | implemented |
-| Draft / submit | autosave draft, immutable submit, thumbnail upload | `保存草稿` / `提交作答` + version fencing | implemented, tested (e2e) |
+| Draft / submit | autosave draft, immutable submit, thumbnail upload | `保存草稿` / `提交作答` with version fencing; the legacy product only reports the pending-save hint (`activity.pendingSave`) and has no timer autosave, which the native editor preserves; after an acknowledged submit the thumbnail is rendered from the immutable submission's html/css/CSS mode/filename and uploaded with that version | implemented, tested (e2e) |
 | Local document open/save/save-as | `local-open`, `local-save`, dirty prompt | editor + native dialogs, Ctrl+S/Ctrl+Shift+S | implemented |
 | Materials list with retry | retrieve + cache + viewer | materials bar + `retrieve-material` + viewer | implemented |
 | Pending archive | list/copy/delete unconfirmed operations | `PendingArchiveWindow` | implemented |
@@ -96,20 +96,35 @@ artifact and is not presented to ordinary users.
 | Materials | automatic download on arrival/join/rejoin with downloading/available/failed-retry states and the core cache | source |
 | Classroom ZIP | verified archive with manifest and per-entry SHA-256, history import that keeps the live classroom current and refuses duplicates/tampering | `classroom-zip.test.cjs` |
 | Update | signed-manifest download gate reused unchanged, SHA-512 verification, MSI handoff, native update window with msiexec/relaunch, silent entry when unconfigured or offline | `native/evidence/core-update-check.json` |
+| Real WPF live media, both roles concurrently on one PC | WPF teacher broadcast an owned window over the VPS/RTC path while the WPF student joined, watched and painted continuously; screenshots `wpf-live-1.png`, `wpf-live-2.png` differ and the painted sequence advanced past 700 frames; separate data directories, no port/lock conflict | `native/evidence/screens/wpf-live-1.png`, `wpf-live-2.png` |
+| Idle warning countdown | the teacher warning dialog updates 10 → 1 every second and the broadcast stops at zero; the authority enforces the same 10 s deadline independently of UI telemetry | observed live; `MainWindow.Media.cs`, `coordinator.mjs` |
+| Clipboard/file dialog dispatch | UI requests now run on the window STA dispatcher; join-text copy produced the 1922-byte bundle and the success notice, and export/save dialogs use the same path | live teacher run |
+| Frame coherence and stale scope | the frame file carries a trailing sequence word and the broadcast/generation scope; the WPF drops torn or out-of-scope frames after the async read | `frame-bridge.cjs`, `MainWindow.Media.cs` |
+| Renewal bounded retry | transient ACK deadlines retry inside the independent 6 s host lease (2.5 s per attempt); authoritative refusals or a stale lease still stop the broadcast | `coordinator.mjs`, `server-link.mjs` |
 
 ## Current gaps and gates
 
-1. Real RTC capture/encode/decode/display: the media control plane and frame
-   presentation bridge are implemented, but a licensed encoder runtime and owner
-   credentials are still required for a real screen broadcast.
-2. Elevated install, in-place upgrade and uninstall on the owner host: the
+1. Live media after the current server state: the private runtime blocks all 15 app
+   slots with `retirement-unconfirmed`/`restart-unconfirmed` records left by
+   interrupted development sessions; the scheduler therefore refuses new viewer
+   demands and reports the generic `insufficient-allowance`. The provider usage
+   sync returns no rows (`refreshedApps: 0`), so provider-verified reconciliation
+   cannot clear them here. This is the product's fail-closed design; a clean
+   provider observation (or a freshly reconciled deployment) is required before
+   further live sessions. The ledger itself is not reset and uses only 6666-minute
+   budgets with tiny actual usage.
+2. End-to-end latency measurement over the real path is prepared but not obtained:
+   the harness (owned colour-flash source window, same-PC wall clock, WPF video
+   centre pixel sampling at ~2 ms) is ready, but the blocked app slots above
+   prevented a new live broadcast/student demand cycle.
+3. Elevated install, in-place upgrade and uninstall on the owner host: the
    production Setup raises the standard Windows UAC prompt; completing it needs an
    interactive owner click. The unelevated fixture installer covers the full
    install → launch → upgrade → uninstall lifecycle.
-3. Authenticode signing and the 3–8 PC classroom trial remain owner actions.
-4. Gallery thumbnail queue behaviour at 120 submissions has not been load-measured;
+4. Authenticode signing and the 3–8 PC classroom trial remain owner actions.
+5. Gallery thumbnail queue behaviour at 120 submissions has not been load-measured;
    ordinary class sizes work through the upload path and the render fallback.
-5. Student window policy, maintenance release and reconnect handling are covered by
+6. Student window policy, maintenance release and reconnect handling are covered by
    `classroom-window-policy.test.cjs` and the core e2e; observing them across real
    multiple hosts belongs to the classroom trial.
 

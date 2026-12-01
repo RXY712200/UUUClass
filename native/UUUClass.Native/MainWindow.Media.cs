@@ -256,6 +256,8 @@ public partial class MainWindow
         if (media == null) return;
         var state = media.Str("state", "stopped");
         _mediaState = state;
+        _frameBroadcast = media.Str("broadcast");
+        _frameGeneration = media.Long("broadcastGeneration");
         var rawReason = media.Str("reason");
         var label = MediaStateLabel(state, MediaReasonLabel(rawReason));
         MediaStatus.Text = label;
@@ -300,6 +302,8 @@ public partial class MainWindow
     private long _lastFrameSeq;
     private bool _frameReading;
     private string _mediaState = "stopped";
+    private string _frameBroadcast = "";
+    private long _frameGeneration;
 
     /// <summary>
     /// Paints one decoded frame announced by the core. The frame bytes stay in the
@@ -317,12 +321,16 @@ public partial class MainWindow
         var height = (int)frame.Long("height");
         var stride = (int)frame.Long("stride");
         if (file.Length == 0 || width <= 0 || height <= 0 || stride < width * 4) return;
+        var broadcast = frame.Str("broadcast");
+        var broadcastGeneration = frame.Long("broadcastGeneration");
         _frameReading = true;
         try
         {
             App.Trace($"media frame: seq={seq} file={file} {width}x{height} stride={stride}");
             var expected = (long)stride * height;
-            var buffer = new byte[expected];
+            // Pixels plus a trailing sequence word written after the pixels; the
+            // trailer proves this read is not a torn mix of two frames.
+            var buffer = new byte[expected + 4];
             await using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
             {
                 var read = 0;
@@ -334,16 +342,23 @@ public partial class MainWindow
                 }
                 if (read < buffer.Length) return;
             }
+            var trailer = BitConverter.ToUInt32(buffer, (int)expected);
             // The frame event is raised on a reader thread; every WPF object and every
             // bitmap property below is touched on the window dispatcher only, and the
-            // frame is dropped if a newer sequence was painted or playback stopped
+            // frame is dropped if its sequence/scope is stale or playback stopped
             // while the asynchronous read was in flight.
             await Dispatcher.InvokeAsync(() =>
             {
                 try
                 {
                     if (seq <= _lastFrameSeq) return;
+                    if (trailer != (uint)seq)
+                    {
+                        App.Trace($"media frame torn: announced={seq} trailer={trailer}");
+                        return;
+                    }
                     if (_mediaState is not ("starting" or "ingress-ready" or "idle-warning")) return;
+                    if (broadcast.Length > 0 && (broadcast != _frameBroadcast || broadcastGeneration != _frameGeneration)) return;
                     if (_frameBitmap == null || _frameBitmap.PixelWidth != width || _frameBitmap.PixelHeight != height)
                     {
                         _frameBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);

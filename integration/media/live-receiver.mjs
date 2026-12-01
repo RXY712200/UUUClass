@@ -21,8 +21,10 @@ export class GrantedReceiver {
     const epoch=++this.epoch;
     // A token past its own expiry can no longer authorise anything. Releasing it
     // here unblocks an ordinary new session; the server keeps the reservation
-    // charged because no confirmed retirement exists (no false settlement).
-    if(this.grant&&this.retirementPending&&this.now()>=(this.grant.expiresAtMs||0)){
+    // charged because no confirmed retirement exists (no false settlement). This is
+    // never allowed while an owned helper with an unconfirmed local stop is pending.
+    if(this.grant&&this.retirementPending&&this.now()>=(this.grant.expiresAtMs||0)
+      &&(!this.grantHadBridge||this.localStopConfirmed===true)){
       this.grant=null;this.retirementPending=false;this.grantHadBridge=false;this.localStopConfirmed=undefined;this.pendingBridge=null;
     }
     await this.retire();

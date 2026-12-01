@@ -627,16 +627,27 @@ public partial class MainWindow
         if (operation == "submit")
         {
             ShowInfo("已提交作答。提交后不会再覆盖。");
-            await UploadThumbnailAsync(exercise);
+            // Use the acknowledged immutable submission from the refreshed state; the
+            // pre-submit local exercise snapshot has no submission yet.
+            var acknowledged = CurrentExercise();
+            if (acknowledged != null) await UploadThumbnailAsync(acknowledged);
         }
         else ShowInfo("草稿已保存。");
     }
 
     private async Task UploadThumbnailAsync(JsonNode exercise)
     {
-        var submission = exercise.Get("submissions").Get(_state.Get("identity").Str("id"));
+        var identity = _state.Get("identity").Str("id");
+        var submission = exercise.Get("submissions").Get(identity);
         if (submission == null) return;
-        var png = await ThumbnailRenderer.CaptureAsync(_core!, HtmlEditor.Text, CssEditor.Text, "external");
+        // The thumbnail must depict the immutable submitted snapshot with its exact CSS
+        // mode/filename, not the live editor contents or a hard-coded mode.
+        var png = await ThumbnailRenderer.CaptureAsync(
+            _core!,
+            submission.Str("html"),
+            submission.Str("css"),
+            submission.Str("cssMode", "external"),
+            submission.Str("cssFilename"));
         if (png == null) return;
         await _core!.CallAsync("submit-thumbnail", new JsonObject
         {

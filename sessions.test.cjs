@@ -7,7 +7,7 @@ const { Classroom } = require("./domain.cjs"),
   { Gateway } = require("./gateway.cjs");
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-a-close-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   let now = 1000;
   const file = path.join(dir, "data.json"),
     d = new Classroom(file, () => now, { inactiveMs: 300000, confirmMs: 100 });

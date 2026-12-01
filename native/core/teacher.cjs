@@ -32,6 +32,41 @@ const { previewOps } = require("./preview-ops.cjs");
 const { createUpdateOps } = require("./update-ops.cjs");
 const { createTeacherMedia, createUnavailableMedia } = require("./media-teacher.cjs");
 
+// Picks the loopback port of the classroom business proxy from an frpc config.
+// The endpoint's published port (or a teacher-named tcp proxy) identifies it; the
+// first localPort in the file is not assumed to be the classroom route.
+function relayTransportPort(configText, endpoint) {
+  let endpointPort = 0;
+  try {
+    endpointPort = Number(new URL(endpoint).port) || 0;
+  } catch {
+    endpointPort = 0;
+  }
+  const blocks = [];
+  let current = null;
+  for (const raw of String(configText).split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "[[proxies]]") {
+      current = {};
+      blocks.push(current);
+      continue;
+    }
+    if (line.startsWith("[")) {
+      current = null;
+      continue;
+    }
+    if (!current || !line || line.startsWith("#")) continue;
+    const match = /^([A-Za-z0-9_.-]+)\s*=\s*(.+)$/.exec(line);
+    if (match) current[match[1]] = match[2].replace(/^["']|["']$/g, "");
+  }
+  const tcp = blocks.filter((block) => block.type === "tcp" && Number(block.localPort) > 0);
+  const byPublishedPort = endpointPort ? tcp.find((block) => Number(block.remotePort) === endpointPort) : null;
+  const byName = tcp.find((block) => /teacher/i.test(String(block.name || "")));
+  const chosen = byPublishedPort || byName || tcp[0];
+  const port = Number(chosen?.localPort);
+  return Number.isSafeInteger(port) && port > 0 && port < 65536 ? port : 0;
+}
+
 async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const host = createHost({ role: "teacher", dataDir, version, send });
   const event = () => eventFor("teacher");
@@ -85,12 +120,13 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
 
   // The relay proxies a fixed loopback port declared in its own configuration.
   // The transport must listen on that exact port, otherwise frpc has a route with
-  // nothing behind it and no media host can ever connect.
+  // nothing behind it and no media host can ever connect. With multiple proxies the
+  // classroom business proxy is selected by its published remote port (or name),
+  // never blindly by the first localPort in the file.
   if (!(Number.isFinite(options.transportPort) && options.transportPort > 0) && relayConfigPath) {
     try {
       const relayConfig = fs.readFileSync(relayConfigPath, "utf8");
-      const localPort = /^\s*localPort\s*=\s*(\d+)\s*$/m.exec(relayConfig);
-      if (localPort) options = { ...options, transportPort: Number(localPort[1]) };
+      options = { ...options, transportPort: relayTransportPort(relayConfig, publicEndpoint) };
     } catch {
       /* unreadable relay config: keep the ephemeral transport port */
     }

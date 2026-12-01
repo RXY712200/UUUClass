@@ -678,11 +678,13 @@ public partial class MainWindow
         }
     }
 
-    private async Task LoadThumbnailAsync(JsonNode classroom, JsonNode exercise, string studentId, Image image, TextBlock note)
+    private async Task LoadThumbnailAsync(JsonNode classroom, JsonNode exercise, string studentId, Image image, TextBlock note, int attempt = 0)
     {
         try
         {
-            var cacheKey = $"{classroom.Str("id")}:{exercise.Str("id")}:{studentId}:{exercise.Get("submissions").Get(studentId).Long("version")}";
+            var submission = exercise.Get("submissions").Get(studentId);
+            var cacheKey = $"{classroom.Str("id")}:{exercise.Str("id")}:{studentId}:{submission.Long("version")}";
+            var uploaded = false;
             if (!_thumbnailCache.TryGetValue(cacheKey, out var dataUrl))
             {
                 var result = await _core!.CallAsync("thumbnail", new JsonObject
@@ -694,24 +696,36 @@ public partial class MainWindow
                 if (result.Str("status") == "uploaded")
                 {
                     dataUrl = result.Str("image");
+                    uploaded = true;
                     note.Text = "学生端缩略图已接收";
                 }
                 else
                 {
-                    var submission = exercise.Get("submissions").Get(studentId);
                     var rendered = await ThumbnailRenderer.RenderAsync(
                         HtmlEditor, Preview, submission.Str("html"), submission.Str("css"),
                         submission.Str("cssMode"), submission.Str("cssFilename"));
                     dataUrl = rendered ?? "";
                     note.Text = dataUrl.Length > 0 ? "网页缩略图已渲染" : "缩略图生成失败；仍可查看源码与网页";
                 }
-                _thumbnailCache[cacheKey] = dataUrl;
+                // Only a real upload is cached. A rendered fallback or a failure must not
+                // hide a later uploaded thumbnail for the same submission version.
+                if (uploaded) _thumbnailCache[cacheKey] = dataUrl;
             }
             if (dataUrl.Length > 0) image.Source = ImageSourceFromDataUrl(dataUrl);
+            else if (attempt < 1 && !uploaded)
+            {
+                await Task.Delay(2500);
+                await LoadThumbnailAsync(classroom, exercise, studentId, image, note, attempt + 1);
+            }
         }
         catch
         {
             note.Text = "缩略图生成失败；仍可查看源码与网页";
+            if (attempt < 1)
+            {
+                await Task.Delay(2500);
+                await LoadThumbnailAsync(classroom, exercise, studentId, image, note, attempt + 1);
+            }
         }
     }
 
