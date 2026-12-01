@@ -87,7 +87,18 @@ public sealed class CoreClient : IAsyncDisposable
         var dataDirectory = ResolveDataDirectory(role);
         Directory.CreateDirectory(dataDirectory);
 
-        var arguments = new List<string> { mainScript, $"--role={role}", $"--data={dataDirectory}", $"--version={version}" };
+        var installedLayout = string.Equals(coreDir, Path.Combine(directory, "core"), StringComparison.OrdinalIgnoreCase);
+        var arguments = new List<string>
+        {
+            mainScript,
+            $"--role={role}",
+            $"--data={dataDirectory}",
+            $"--version={version}",
+            // The core runs as core/node.exe, so it cannot infer the application
+            // layout from process.execPath; the host states it explicitly.
+            $"--app-root={directory}",
+            $"--host-mode={(installedLayout ? "installed" : "dev")}",
+        };
         if (extraArguments != null) arguments.AddRange(extraArguments);
 
         var info = new ProcessStartInfo

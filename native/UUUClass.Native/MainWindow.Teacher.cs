@@ -632,7 +632,7 @@ public partial class MainWindow
             var draft = exercise.Get("drafts").Get(studentId);
             var card = new Border
             {
-                Width = 240,
+                Width = 248,
                 Margin = new Thickness(0, 0, 16, 16),
                 Padding = new Thickness(12),
                 Background = Brushes.White,
@@ -658,7 +658,7 @@ public partial class MainWindow
                     Margin = new Thickness(0, 6, 0, 4),
                 };
                 stack.Children.Add(note);
-                var image = new Image { Height = 135, Stretch = Stretch.Uniform };
+                var image = new Image { Width = 224, Height = 126, Stretch = Stretch.Uniform };
                 stack.Children.Add(image);
                 var buttons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
                 buttons.Children.Add(Button2("查看源码与网页", async () =>

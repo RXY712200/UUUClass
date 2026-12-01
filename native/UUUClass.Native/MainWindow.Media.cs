@@ -238,6 +238,16 @@ public partial class MainWindow
         }
     }
 
+    private void ScreenFrameHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // The screen broadcast is always shown in the mainstream 16:9 frame; the
+        // decoded BGRA frame is 1920x1080 and is letterboxed, never stretched.
+        var width = ScreenFrameHost.ActualWidth > 0 ? ScreenFrameHost.ActualWidth : e.NewSize.Width;
+        if (width <= 0) return;
+        var height = Math.Round(width * 9.0 / 16.0);
+        if (Math.Abs(ScreenFrameHost.Height - height) > 1) ScreenFrameHost.Height = height;
+    }
+
     internal bool MediaFrameSelfTest;
     private WriteableBitmap? _frameBitmap;
     private long _lastFrameSeq;

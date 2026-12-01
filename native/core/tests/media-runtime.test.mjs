@@ -33,7 +33,7 @@ function makeRuntime({ manifest = null, ffmpeg = true, surface = true, receiver 
   if (ffmpeg) write(path.join(dir, "ffmpeg/bin/ffmpeg.exe"));
   if (surface) write(path.join(dir, "native/surface.exe"));
   if (receiver) write(path.join(dir, "native/rtc-receiver.exe"));
-  if (sdk) write(path.join(dir, "sdk/lib/libVolcEngineRTC.dll"));
+  if (sdk) write(path.join(dir, "sdk/bin/x64/VolcEngineRTC.dll"));
   return dir;
 }
 
@@ -47,7 +47,12 @@ try {
   const installed = prepareRuntime({ execPath: path.join(os.tmpdir(), "UUUClass.Native.exe"), env: envInstalled });
   check("installed runtime absent is strict", installed.present === false && envInstalled.UUUB_RUNTIME_MODE === "shipping", String(installed.reason));
 
-  // 3. A complete LGPL capture runtime is discovered and prepares the environment.
+  // 2b. Installed mode may be stated explicitly by the WPF host even though the
+  //     core process is core/node.exe.
+  const envStated = { UUUCLASS_HOST_MODE: "installed" };
+  const stated = prepareRuntime({ execPath: path.join(os.tmpdir(), "node.exe"), env: envStated });
+  check("stated installed mode is strict without runtime", stated.present === false && envStated.UUUB_RUNTIME_MODE === "shipping", String(stated.reason));
+
   const good = makeRuntime();
   const envGood = {};
   const found = prepareRuntime({ execPath: path.join(good, "..", "UUUClass.Native.exe"), env: envGood, roots: [good] });
@@ -103,7 +108,7 @@ try {
   });
   check("student receiver constructed", captured !== null);
   check("grant port comes from the student transport", captured.privateLive?.port && typeof captured.privateLive.port.acquire === "function");
-  check("private sdk directory passed", captured.privateLive?.sdkDirectory === path.join(privateRuntime, "sdk"));
+  check("private sdk directory is the real DLL directory", captured.privateLive?.sdkDirectory === path.join(privateRuntime, "sdk", "bin", "x64"), captured.privateLive?.sdkDirectory);
   check("approved live receiver only", captured.privateLive?.approved === true && captured.privateLive?.fixture === false);
   const binding = { classroomId: "c1", sessionId: "s1", participantId: "p1", broadcastId: "b1", broadcastGeneration: 1, subscriptionGeneration: 1, workerGeneration: 1 };
   const grant = await captured.privateLive.port.acquire(binding);

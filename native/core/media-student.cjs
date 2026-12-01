@@ -24,7 +24,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
   const bridge = new FrameBridge({ dataDir: dataDir || overrides.dataDir || path.dirname(process.execPath), send });
   const resolvedHelper =
     helperPath || overrides.helperPath || (runtime.hasReceiver ? runtime.receiver : "") || resolveHelper();
-  const grantPort = !privateLive && runtime.hasSdk && resolvedHelper && typeof proxy?.claimMediaGrant === "function"
+  const grantPort = !privateLive && runtime.hasSdk && runtime.hasReceiver && resolvedHelper && typeof proxy?.claimMediaGrant === "function"
     ? {
         ready: () => proxy.info?.().phase === "ready",
         acquire: (binding) => proxy.claimMediaGrant(binding),
@@ -32,7 +32,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
         retire: (id, binding, proof) => proxy.retireMediaGrant(id, binding, proof),
       }
     : null;
-  const live = privateLive || (grantPort ? { sdkDirectory: runtime.sdk, approved: true, fixture: false, port: grantPort } : null);
+  const live = privateLive || (grantPort ? { sdkDirectory: runtime.sdkDirectory, approved: true, fixture: false, port: grantPort } : null);
   const receiver = new StudentMedia({
     present: async (frame) => {
       // The decoded BGRA frame goes to the native window through the bounded
@@ -83,6 +83,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       runtimeRoot: runtime.root,
       runtimeReason: runtime.reason,
       sdkAvailable: runtime.hasSdk,
+      sdkDirectory: runtime.sdkDirectory,
       grantPort: grantPort ? "transport" : "missing",
     };
   }

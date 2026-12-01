@@ -105,7 +105,16 @@ public partial class MainWindow
         var directory = _core.DataDirectory;
         Directory.CreateDirectory(directory);
         var file = Path.Combine(directory, "media-frame.bin");
+        var realFrame = Environment.GetEnvironmentVariable("UUUCLASS_MEDIA_FRAME_FILE");
         var frame = new byte[width * height * 4];
+        if (!string.IsNullOrWhiteSpace(realFrame) && File.Exists(realFrame) && new FileInfo(realFrame).Length == frame.Length)
+        {
+            // Evidence from an actual packaged capture -> encode -> decode run, not
+            // a synthetic pattern: the WPF surface still paints through the same
+            // FrameBridge/BGRA path the student receiver uses.
+            frame = File.ReadAllBytes(realFrame);
+        }
+        else
         for (var y = 0; y < height; y++)
         {
             var row = y * width * 4;

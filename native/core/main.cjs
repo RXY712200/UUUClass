@@ -60,6 +60,10 @@ async function main() {
   if (!dataDir) fail("--data is required");
   fs.mkdirSync(dataDir, { recursive: true });
   const version = String(args.version || "0.0.0");
+  // The WPF host knows the real application layout; the core runs as core/node.exe
+  // and cannot infer it from process.execPath.
+  if (args["app-root"]) process.env.UUUCLASS_APP_ROOT = path.resolve(String(args["app-root"]));
+  if (args["host-mode"]) process.env.UUUCLASS_HOST_MODE = String(args["host-mode"]);
 
   let writeChain = Promise.resolve();
   function send(message) {

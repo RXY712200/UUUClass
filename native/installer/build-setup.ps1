@@ -143,6 +143,11 @@ if ($MediaRuntimeRoot) {
     }
     Write-Output "staged media runtime into publish\$role (private receiver: $([bool]$IncludePrivateReceiver))"
   }
+} else {
+  # Public/generic builds must never inherit a previously staged private runtime.
+  foreach ($role in @('teacher','student')) {
+    Remove-Item (Join-Path $native "publish\$role\media-runtime") -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 if (-not $SkipPublish) {

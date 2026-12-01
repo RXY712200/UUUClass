@@ -1,122 +1,122 @@
 {
-  "profile": "lgpl-mf",
-  "ffmpegVersion": "9.0.2",
-  "sourceRevision": "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
-  "gpl": false,
-  "nonfree": false,
-  "encoders": [
-    "h264_mf",
-    "h264_mf_software"
-  ],
-  "nvencIncluded": false,
-  "sdkIncluded": false,
-  "runtimeRequirements": "Windows 10/11 x64, UCRT and supported Windows Media Foundation H.264 codec; tested Windows 11 only",
-  "dependency": "libwinpthread 14.0.0.r426.g4564ee4b5-1, MIT/BSD, bundled notice",
-  "files": [
-    {
-      "sha256": "800b9be09c63925418a96592874dd40a25c7e61d26589b08501f7d61d3362628",
-      "bytes": 2081792,
-      "path": "ffmpeg/bin/avcodec-63.dll"
-    },
-    {
-      "sha256": "64f772c2efd9de46ee4bbe0cbd9e2c20a6255f2058fe193fe9b60511e2c2a95d",
-      "bytes": 77824,
-      "path": "ffmpeg/bin/avdevice-63.dll"
-    },
-    {
-      "sha256": "9cf4b274dcc9dcdca9d80ddd84ef79868faa1a35f6c553a018bf92aedcc57502",
-      "bytes": 280064,
-      "path": "ffmpeg/bin/avfilter-12.dll"
-    },
-    {
-      "sha256": "9af6989278039afda37fabff01a7eb8d7e70f2353770d66ae4641e8ef240d543",
-      "bytes": 363008,
-      "path": "ffmpeg/bin/avformat-63.dll"
-    },
-    {
-      "sha256": "10844f2676e0cb26abde7f97b219b1e82f4aea05024079e1e73c2e4b41590e20",
-      "bytes": 925184,
-      "path": "ffmpeg/bin/avutil-61.dll"
-    },
-    {
-      "sha256": "ce512fa03d0fded2e604d6cab24b5af4508ca61b3ef28ea205e05963e98496ab",
-      "bytes": 473088,
-      "path": "ffmpeg/bin/ffmpeg.exe"
-    },
-    {
-      "sha256": "76cc52adfcdb8c800813b2ae8da42a908934eb1ee54ce8e9744fc8d703c76ee1",
-      "bytes": 64574,
-      "path": "ffmpeg/bin/libwinpthread-1.dll"
-    },
-    {
-      "sha256": "c3a985bf80d0651852f06889a8616c20285751006a0cbd8ea8be9f877fef3e4f",
-      "bytes": 146944,
-      "path": "ffmpeg/bin/swresample-7.dll"
-    },
-    {
-      "sha256": "721db6951e2f671cbd6fba1df1a1585f39a5baceb4c804e29702a4371333cdee",
-      "bytes": 1804800,
-      "path": "ffmpeg/bin/swscale-10.dll"
-    },
-    {
-      "sha256": "b55f1e07a3bf1fa0ecfa7c4fe5f287c018d9fa9210b4fbf49255284290763066",
-      "bytes": 2916672,
-      "path": "native/surface.exe"
-    },
-    {
-      "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
-      "bytes": 26517,
-      "path": "notices/FFmpeg-LGPL-2.1.txt"
-    },
-    {
-      "sha256": "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
-      "bytes": 4346,
-      "path": "notices/FFmpeg-LICENSE.md"
-    },
-    {
-      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
-      "bytes": 35147,
-      "path": "notices/GCC-GPL-3.txt"
-    },
-    {
-      "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
-      "bytes": 3324,
-      "path": "notices/GCC-RUNTIME-EXCEPTION.txt"
-    },
-    {
-      "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
-      "bytes": 2883,
-      "path": "notices/libwinpthread-COPYING.txt"
-    },
-    {
-      "sha256": "58f8b40fa61d8798d5e0907b1f6c58fa1ddb409ce6b195ea47e2955ff71cdd4b",
-      "bytes": 1332,
-      "path": "source/build-runtime.sh"
-    },
-    {
-      "sha256": "81f6d43a894b3179015c841c56f70bdb97a7c5cc90b2905009d6501493453b68",
-      "bytes": 363,
-      "path": "source/build.ps1"
-    },
-    {
-      "sha256": "0aa2b1de2a5698b20a23e93d539a9a8e82ca0117496c5bdf05d198805f42bb3b",
-      "bytes": 17333895,
-      "path": "source/ffmpeg-946fcce07b6dcd0331c8cc609192aeff5e1924f8.tar.gz"
-    },
-    {
-      "sha256": "0abe5008f0d2b7a8978373f510a6f3d92da841e67527385909397f5042c4f108",
-      "bytes": 577471,
-      "path": "source/ffmpeg-config.log"
-    },
-    {
-      "sha256": "9528d95889f4525c676ecede3c59c7896d7d1353bfb33da095e2fb7bc4de82f7",
-      "bytes": 14637,
-      "path": "source/native.cpp"
-    },
-    {
-      "sha256": "f7620dfe5639e7955bf60cb7538615f7e0eb4fe20a0186af97088834bcbabd47",
-      "bytes": 1443,
-      "path": "source/prepare-runtime.ps1"
-    }
-  ]
+    "profile":  "lgpl-mf",
+    "ffmpegVersion":  "9.0.2",
+    "sourceRevision":  "946fcce07b6dcd0331c8cc609192aeff5e1924f8",
+    "gpl":  false,
+    "nonfree":  false,
+    "encoders":  [
+                     "h264_mf",
+                     "h264_mf_software"
+                 ],
+    "nvencIncluded":  false,
+    "sdkIncluded":  false,
+    "runtimeRequirements":  "Windows 10/11 x64, UCRT and supported Windows Media Foundation H.264 codec; tested Windows 11 only",
+    "dependency":  "libwinpthread 14.0.0.r426.g4564ee4b5-1, MIT/BSD, bundled notice",
+    "files":  [
+                  {
+                      "path":  "ffmpeg/bin/avcodec-63.dll",
+                      "sha256":  "822b9854889e555e73b8a10fb58a65a8001e64ad4d9df5872f84ce58fdb8dab9",
+                      "bytes":  2079744
+                  },
+                  {
+                      "path":  "ffmpeg/bin/avdevice-63.dll",
+                      "sha256":  "5e7819e66174d41221e27742aa4338ef3caafaf91fc1bc57801c12ccb1228b08",
+                      "bytes":  77312
+                  },
+                  {
+                      "path":  "ffmpeg/bin/avfilter-12.dll",
+                      "sha256":  "fa0047eed0ef4236c8a52e2aef9911327077e3e31fe11867c0e4d86cd69c9b12",
+                      "bytes":  279552
+                  },
+                  {
+                      "path":  "ffmpeg/bin/avformat-63.dll",
+                      "sha256":  "ed74028aa24de20b28ec4257000177094778bacdb8c89f8dd7967dc72ade76f0",
+                      "bytes":  362496
+                  },
+                  {
+                      "path":  "ffmpeg/bin/avutil-61.dll",
+                      "sha256":  "d4135535fd3536857015ff0c40e32154db0bb66f15754f1a11a0b60e1011ca2e",
+                      "bytes":  924160
+                  },
+                  {
+                      "path":  "ffmpeg/bin/ffmpeg.exe",
+                      "sha256":  "51e65aa28e2eccb61d2425012c9002c3cf595b760728115c058b8dae2d06a11e",
+                      "bytes":  472064
+                  },
+                  {
+                      "path":  "ffmpeg/bin/libwinpthread-1.dll",
+                      "sha256":  "76cc52adfcdb8c800813b2ae8da42a908934eb1ee54ce8e9744fc8d703c76ee1",
+                      "bytes":  64574
+                  },
+                  {
+                      "path":  "ffmpeg/bin/swresample-7.dll",
+                      "sha256":  "4d6a04e3ada61d51cf02e4250714e09c9fcfca027b428f4064a3644b3099e464",
+                      "bytes":  146432
+                  },
+                  {
+                      "path":  "ffmpeg/bin/swscale-10.dll",
+                      "sha256":  "2deb2cb30cdd5089de7973e971fa0322d2b174ba522d3bf863f0166d47de71cf",
+                      "bytes":  1803776
+                  },
+                  {
+                      "path":  "native/surface.exe",
+                      "sha256":  "3f3a56d04971f8eeb8e071eb5042a29f0da7b1ddc0e5ed6e1ac6c0fea843fc40",
+                      "bytes":  2916672
+                  },
+                  {
+                      "path":  "notices/FFmpeg-LGPL-2.1.txt",
+                      "sha256":  "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+                      "bytes":  26517
+                  },
+                  {
+                      "path":  "notices/FFmpeg-LICENSE.md",
+                      "sha256":  "2e1d16c72fd74e12063776371da757322f8b77589386532f4fd8634bde7de1af",
+                      "bytes":  4346
+                  },
+                  {
+                      "path":  "notices/GCC-GPL-3.txt",
+                      "sha256":  "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+                      "bytes":  35147
+                  },
+                  {
+                      "path":  "notices/GCC-RUNTIME-EXCEPTION.txt",
+                      "sha256":  "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+                      "bytes":  3324
+                  },
+                  {
+                      "path":  "notices/libwinpthread-COPYING.txt",
+                      "sha256":  "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
+                      "bytes":  2883
+                  },
+                  {
+                      "path":  "source/build-runtime.sh",
+                      "sha256":  "58f8b40fa61d8798d5e0907b1f6c58fa1ddb409ce6b195ea47e2955ff71cdd4b",
+                      "bytes":  1332
+                  },
+                  {
+                      "path":  "source/build.ps1",
+                      "sha256":  "0e3fd89df9a080d3a6e808c5f510bdd16e6c7c70a3cf093fd9fb72aa6b3a10df",
+                      "bytes":  370
+                  },
+                  {
+                      "path":  "source/ffmpeg-946fcce07b6dcd0331c8cc609192aeff5e1924f8.tar.gz",
+                      "sha256":  "0aa2b1de2a5698b20a23e93d539a9a8e82ca0117496c5bdf05d198805f42bb3b",
+                      "bytes":  17333895
+                  },
+                  {
+                      "path":  "source/ffmpeg-config.log",
+                      "sha256":  "0796b47b896b0e495289f08741df3930a1a41a811f4337be62ea598c7c231d6f",
+                      "bytes":  524403
+                  },
+                  {
+                      "path":  "source/native.cpp",
+                      "sha256":  "4b1548275bdccff415f40a1501c7b8a238fb7317dda39966813f285cf52a404b",
+                      "bytes":  14888
+                  },
+                  {
+                      "path":  "source/prepare-runtime.ps1",
+                      "sha256":  "c2278046906ad38f576dfb220f1ae79d3bf3224a53182648b2a28f6b081568e6",
+                      "bytes":  1676
+                  }
+              ]
 }

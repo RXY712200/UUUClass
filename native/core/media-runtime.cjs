@@ -20,6 +20,7 @@ const path = require("node:path");
 const MANIFEST = "runtime-manifest.json";
 const PUBLIC_REQUIRED = ["ffmpeg/bin/ffmpeg.exe", "native/surface.exe", MANIFEST];
 const RECEIVER = "native/rtc-receiver.exe";
+const SDK_DLL = "VolcEngineRTC.dll";
 const SDK = "sdk";
 
 function exists(file) {
@@ -53,6 +54,9 @@ function inspect(root) {
       reason = "媒体运行库清单缺少 h264_mf_software 编码器";
   }
   if (!reason && missing.length) reason = "媒体运行库不完整：缺少 " + missing.join("、");
+  // The receiver loads VolcEngineRTC.dll from the directory passed to --sdk-dir, so
+  // the SDK directory must be the actual DLL directory, not merely the sdk folder.
+  const sdkDll = findSdkDll(path.join(root, SDK));
   return {
     root,
     present: !reason,
@@ -62,9 +66,30 @@ function inspect(root) {
     surface: path.join(root, "native/surface.exe"),
     receiver: path.join(root, RECEIVER),
     sdk: path.join(root, SDK),
+    sdkDll: sdkDll || "",
+    sdkDirectory: sdkDll ? path.dirname(sdkDll) : "",
     hasReceiver: exists(path.join(root, RECEIVER)),
-    hasSdk: exists(path.join(root, SDK)),
+    hasSdk: !!sdkDll,
   };
+}
+
+function findSdkDll(sdkRoot, depth = 0) {
+  if (!exists(sdkRoot) || depth > 4) return "";
+  let entries;
+  try {
+    entries = fs.readdirSync(sdkRoot, { withFileTypes: true });
+  } catch {
+    return "";
+  }
+  for (const entry of entries) {
+    const full = path.join(sdkRoot, entry.name);
+    if (entry.isFile() && entry.name.toLowerCase() === SDK_DLL.toLowerCase()) return full;
+    if (entry.isDirectory()) {
+      const nested = findSdkDll(full, depth + 1);
+      if (nested) return nested;
+    }
+  }
+  return "";
 }
 
 function candidateRoots(execPath = process.execPath, env = process.env) {
@@ -72,6 +97,7 @@ function candidateRoots(execPath = process.execPath, env = process.env) {
   for (const key of ["UUUCLASS_MEDIA_RUNTIME_ROOT", "UUUB_MEDIA_RUNTIME_ROOT"]) {
     if (env[key]) roots.push(env[key]);
   }
+  if (env.UUUCLASS_APP_ROOT) roots.push(path.join(env.UUUCLASS_APP_ROOT, "media-runtime"));
   const appDir = path.dirname(execPath || "");
   if (appDir) {
     roots.push(path.join(appDir, "media-runtime"));
@@ -103,7 +129,10 @@ function prepareRuntime({ execPath = process.execPath, env = process.env, roots 
   }
   // Installed binaries are shipped strict even when the runtime folder is absent:
   // capture then fails visibly instead of using an arbitrary PATH FFmpeg.
-  const installed = path.basename(execPath || "").toLowerCase() === "uuuclass.native.exe";
+  const installed =
+    env.UUUCLASS_HOST_MODE === "installed" ||
+    !!env.UUUCLASS_APP_ROOT ||
+    path.basename(execPath || "").toLowerCase() === "uuuclass.native.exe";
   if (installed && !env.UUUB_RUNTIME_MODE) env.UUUB_RUNTIME_MODE = "shipping";
   return {
     root: "",
@@ -119,4 +148,4 @@ function prepareRuntime({ execPath = process.execPath, env = process.env, roots 
   };
 }
 
-module.exports = { prepareRuntime, inspect, candidateRoots, MANIFEST, PUBLIC_REQUIRED, RECEIVER, SDK };
+module.exports = { prepareRuntime, inspect, candidateRoots, findSdkDll, MANIFEST, PUBLIC_REQUIRED, RECEIVER, SDK, SDK_DLL };
