@@ -110,8 +110,12 @@ export class ClassroomMedia extends EventEmitter {
     await this.server.request({...this.scope(),op:'demand',...binding});return this.view(record);
   }
   formalBinding(record,v){
-    return {classroomId:record.classroomId,sessionId:record.sessionId,participantId:record.participantId,broadcastId:v.grantBinding?.broadcastId||this.broadcast,
-      broadcastGeneration:v.grantBinding?.broadcastGeneration||this.generation,subscriptionGeneration:v.mediaGeneration||1,workerGeneration:v.workerGeneration||1};
+    // The private binding must stay identical to the binding of the issued grant.
+    // Recomputing generations after the assignment event would make the receiver
+    // treat the same broadcast as a new binding and restart/retire in a loop.
+    if(v?.grantBinding)return {...v.grantBinding};
+    return {classroomId:record.classroomId,sessionId:record.sessionId,participantId:record.participantId,broadcastId:v?.grantBinding?.broadcastId||this.broadcast,
+      broadcastGeneration:v?.grantBinding?.broadcastGeneration||this.generation,subscriptionGeneration:v?.mediaGeneration||1,workerGeneration:v?.workerGeneration||1};
   }
   view(record){
     const v=this.viewers.get(record.participantId);

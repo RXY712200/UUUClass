@@ -112,7 +112,7 @@ int s5_main(int argc,char**argv) {
         std::cout<<"LISTENER_READY "<<ntohs(addr.sin_port)<<"\n"<<std::flush;
         pollfd p{listener,POLLIN,0};if(poll(&p,1,10000)<=0)return false;
         client=accept4(listener,nullptr,nullptr,SOCK_CLOEXEC);if(client<0)return false;ingress_fd.store(client);
-        timeval tv{2,0};setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof(tv));
+        timeval tv{10,0};setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof(tv));
         ssl=SSL_new(ctx);SSL_set_fd(ssl,client);if(SSL_accept(ssl)!=1)return false;
         X509* peer=SSL_get1_peer_certificate(ssl);char cn[256]{};
         if(!peer)return false;X509_NAME_get_text_by_NID(X509_get_subject_name(peer),NID_commonName,cn,sizeof(cn));X509_free(peer);

@@ -76,12 +76,13 @@ export class LiveGrantAuthority {
       // Internal assertions, not invented vendor privilege constants. Provider
       // subscription privileges are stream-level; video-only is receiver policy.
       const expected=entry.role==='viewer'?['subscribe']:['publish'];
-      if(token?.appId!==r.appId||!bounded(token.roomId)||token.roomId==='*'||!bounded(token.userId)||!bounded(token.streamId)||!bounded(token.token,8192)||token.expiresAtMs!==expiresAtMs||JSON.stringify(token.privileges)!==JSON.stringify(expected))throw Error('Issuer returned mismatched role/room/expiry');
+      const publisherOk=entry.role!=='viewer'||bounded(token.publisherUserId);
+      if(token?.appId!==r.appId||!bounded(token.roomId)||token.roomId==='*'||!bounded(token.userId)||!bounded(token.streamId)||!publisherOk||!bounded(token.token,8192)||token.expiresAtMs!==expiresAtMs||JSON.stringify(token.privileges)!==JSON.stringify(expected))throw Error('Issuer returned mismatched role/room/expiry');
       current();
       // Leave a margin so the receiver's own clock, which runs later than the
       // server's, never sees a maxSeconds bound beyond the token deadline.
       const maxSeconds=Math.max(1,Math.min(Math.floor(this.capMs/1000),Math.floor((expiresAtMs-this.now()-5000)/1000)));
-      entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,token:token.token,maxSeconds});entry.state='issued';
+      entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,publisherUserId:entry.role==='viewer'?token.publisherUserId:undefined,token:token.token,maxSeconds});entry.state='issued';
       return this.delivery(id);
     }catch(error){
       entry.state='uncertain';if(entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
@@ -131,7 +132,7 @@ export function receiverGrant(delivery,expected,now=Date.now(),capMs=LIVE_CAP_MS
   checkedBinding(expected);
   if(!delivery||delivery.role!=='viewer'||!bounded(delivery.id)||!sameBinding(delivery.binding,expected)||!Number.isSafeInteger(delivery.expiresAtMs)||!Number.isSafeInteger(delivery.stopAtMs)||delivery.stopAtMs<=now||delivery.expiresAtMs-now>capMs||delivery.stopAtMs>delivery.expiresAtMs-2000)throw Error('Receiver grant scope/expiry invalid');
   const rtc=delivery.rtc;
-  if(!rtc||['appId','roomId','userId','streamId','token'].some(k=>!bounded(rtc[k],k==='token'?8192:256))||rtc.roomId==='*'||!Number.isInteger(rtc.maxSeconds)||rtc.maxSeconds<1||rtc.maxSeconds>Math.floor(capMs/1000)||rtc.maxSeconds*1000>delivery.expiresAtMs-now)throw Error('Receiver RTC grant invalid');
+  if(!rtc||['appId','roomId','userId','streamId','publisherUserId','token'].some(k=>!bounded(rtc[k],k==='token'?8192:256))||rtc.roomId==='*'||!Number.isInteger(rtc.maxSeconds)||rtc.maxSeconds<1||rtc.maxSeconds>Math.floor(capMs/1000)||rtc.maxSeconds*1000>delivery.expiresAtMs-now)throw Error('Receiver RTC grant invalid');
   return delivery;
 }
 

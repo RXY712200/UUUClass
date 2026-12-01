@@ -46,7 +46,11 @@ export class StudentMedia {
     // Never silently substitute the synthetic fixture for teacher video.
     if(view.mode==='no-room'){await this.live?.stop();this.status='assigned-no-room';return;}
     if(this.live){
-      if(this.live.bridge&&sameBinding(this.live.grant?.binding,view.privateBinding))return;
+      // Generation-only differences describe the same live subscription; tearing
+      // the receiver down for them would retire an already-issued grant in a loop.
+      const current=this.live.grant?.binding,next=view.privateBinding;
+      const sameSubscription=current&&next&&["classroomId","sessionId","participantId","broadcastId"].every(k=>current[k]===next[k]);
+      if(this.live.bridge&&sameSubscription)return;
       await this.live.start(view.privateBinding);return;
     }
     throw Error('Live receiver grant provisioning not established');

@@ -17,8 +17,12 @@ export class TeacherServerLink extends EventEmitter {
     this.ns.use((s,next)=>next(equal(s.handshake.auth?.capability,hostCapability)?undefined:Error('Unauthorized media host')));
     this.ns.on('connection',s=>{
       const previous=this.socket;
+      const replaced=!!previous&&previous!==s&&previous.connected;
       this.socket=s;
       if(previous&&previous!==s)previous.disconnect(true);
+      // A live host replacement is a loss for the old scope: the teacher stops the
+      // broadcast instead of continuing it on a host that never started that scope.
+      if(replaced)this.emit('lost');
       s.on('disconnect',()=>{if(this.socket===s){this.socket=null;this.emit('lost');}});
       s.on('media:event',e=>{if(this.socket===s&&bounded(e))this.emit('event',e);});
     });

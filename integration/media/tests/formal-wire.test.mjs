@@ -77,7 +77,7 @@ function mediaHost(endpoint, capability, state) {
           fixture: false,
           expiresAtMs: now + 3600000,
           stopAtMs: now + 3598000,
-          rtc: {appId: body.appId, roomId: "room-1", userId: "receiver-" + state.grantSerial, streamId: "stream-1", token: "t".repeat(64), maxSeconds: 3598},
+          rtc: {appId: body.appId, roomId: "room-1", userId: "receiver-" + state.grantSerial, streamId: "stream-1", publisherUserId: "publisher-1", token: "t".repeat(64), maxSeconds: 3598},
         };
         state.grants.set(grant.id, grant);
         return ack({v: "uuuclass.media-host/2", ok: true, result: grant});
@@ -96,7 +96,7 @@ function mediaHost(endpoint, capability, state) {
           fixture: false,
           expiresAtMs: now + 3600000,
           stopAtMs: now + 3598000,
-          rtc: {appId: body.appId, roomId: "room-1", userId: "receiver-" + state.grantSerial, streamId: "stream-1", token: "t".repeat(64), maxSeconds: 3598},
+          rtc: {appId: body.appId, roomId: "room-1", userId: "receiver-" + state.grantSerial, streamId: "stream-1", publisherUserId: "publisher-1", token: "t".repeat(64), maxSeconds: 3598},
         };
         state.grants.set(grant.id, grant);
         return ack({v: "uuuclass.media-host/2", ok: true, result: grant});

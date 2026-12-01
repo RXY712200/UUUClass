@@ -24,6 +24,7 @@ public partial class MainWindow
     private Button? _mediaStop;
     private Button? _mediaContinue;
     private Button? _mediaRefresh;
+    private Button? _studentWatch;
     private DispatcherTimer? _mediaIdleTimer;
     private bool _mediaWarningOpen;
 
@@ -63,6 +64,8 @@ public partial class MainWindow
         if (!IsTeacher)
         {
             MediaPanel.Visibility = Visibility.Visible;
+            _studentWatch = Ui.Button("观看教师屏幕", async () => await WatchTeacherAsync(), primary: true);
+            MediaControls.Children.Add(_studentWatch);
             return;
         }
 
@@ -183,6 +186,43 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>
+    /// Student-side explicit request for the current teacher broadcast. The teacher
+    /// authority derives the assignment, grant and receiver from this demand; the
+    /// window never fabricates a media assignment of its own.
+    /// </summary>
+    private async Task WatchTeacherAsync()
+    {
+        if (_core == null || IsTeacher) return;
+        var media = _state?.Get("media");
+        var broadcast = media.Str("broadcast");
+        if (string.IsNullOrEmpty(broadcast))
+        {
+            MediaStatus.Text = "教师尚未开始屏幕广播";
+            return;
+        }
+        if (media.Get("assignment") != null)
+        {
+            await RefreshAsync();
+            return;
+        }
+        MediaStatus.Text = "正在请求观看教师屏幕…";
+        try
+        {
+            var result = await ActAsync("mediaDemand", new JsonObject
+            {
+                ["broadcast"] = broadcast,
+                ["broadcastGeneration"] = media.Long("broadcastGeneration"),
+            }, quiet: true);
+            ApplyMediaState(result?.Get("media"));
+            await RefreshAsync();
+        }
+        catch (CoreException error)
+        {
+            MediaStatus.Text = "无法观看教师屏幕：" + MapError(error.Message);
+        }
+    }
+
     private static string MediaStateLabel(string state, string reason) => state switch
     {
         "starting" => "正在连接媒体服务器…",
@@ -227,6 +267,12 @@ public partial class MainWindow
         if (!IsTeacher)
         {
             MediaStatus.Text = label + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
+            if (_studentWatch != null)
+            {
+                var playing = media.Get("assignment") != null && !media.Bool("mustStop");
+                _studentWatch.Content = playing ? "正在观看教师屏幕" : "观看教师屏幕";
+                _studentWatch.IsEnabled = !playing && !string.IsNullOrEmpty(media.Str("broadcast"));
+            }
             // The window owns the actual surface: keep the last painted frame while
             // playback continues, and clear it as soon as playback stops or fails.
             if (!MediaFrameSelfTest && state is ("stopped" or "media-failed" or "cleanup-uncertain"))

@@ -83,6 +83,19 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     tlsKeyPath ||= startupProfile.tlsKeyPath;
   }
 
+  // The relay proxies a fixed loopback port declared in its own configuration.
+  // The transport must listen on that exact port, otherwise frpc has a route with
+  // nothing behind it and no media host can ever connect.
+  if (!(Number.isFinite(options.transportPort) && options.transportPort > 0) && relayConfigPath) {
+    try {
+      const relayConfig = fs.readFileSync(relayConfigPath, "utf8");
+      const localPort = /^\s*localPort\s*=\s*(\d+)\s*$/m.exec(relayConfig);
+      if (localPort) options = { ...options, transportPort: Number(localPort[1]) };
+    } catch {
+      /* unreadable relay config: keep the ephemeral transport port */
+    }
+  }
+
   const { createClassroomAuthority } = await import("./app/integration/authority.mjs");
   const { startTeacherTransport } = await import("./app/integration/teacher-host.mjs");
   const { createJoinBundle } = await import("./app/integration/join-bundle.mjs");

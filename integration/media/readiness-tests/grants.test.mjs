@@ -11,7 +11,7 @@ function fixture(overrides={}){
   let time=100000,current=true;const calls=[];
   const profile={mode:'synthetic-fixture',ownerApproved:true,providerContractApproved:true,accountPolicyApproved:true,assetRightsApproved:true,approvalId:'OFFLINE-ONLY'};
   const allowance={async reserve(r){calls.push(['reserve',r]);return {...r,id:'reservation',appId:'synthetic-app',approved:true,uncertain:false};},async uncertain(id){calls.push(['uncertain',id]);},async settle(id){calls.push(['settle',id]);}};
-  const provider={kind:'synthetic-fixture',async issue(r){calls.push(['issue',r]);return {appId:r.appId,roomId:'synthetic-room',userId:'synthetic-user',streamId:'synthetic-stream',token:'NOT-A-VALID-RTC-TOKEN',expiresAtMs:r.expiresAtMs,privileges:r.role==='viewer'?['subscribe']:['publish']};},async retire(r){calls.push(['retire',r]);return {operationId:r.operationId,confirmed:true,reentryBlockedUntilMs:r.banUntilMs};}};
+  const provider={kind:'synthetic-fixture',async issue(r){calls.push(['issue',r]);return {appId:r.appId,roomId:'synthetic-room',userId:'synthetic-user',streamId:'synthetic-stream',publisherUserId:'synthetic-publisher',token:'NOT-A-VALID-RTC-TOKEN',expiresAtMs:r.expiresAtMs,privileges:r.role==='viewer'?['subscribe']:['publish']};},async retire(r){calls.push(['retire',r]);return {operationId:r.operationId,confirmed:true,reentryBlockedUntilMs:r.banUntilMs};}};
   Object.assign(provider,overrides.provider);Object.assign(allowance,overrides.allowance);Object.assign(profile,overrides.profile);
   const authority=new LiveGrantAuthority({profile,provider,allowance,now:()=>time});
   const context=()=>({binding:{...binding},role:'viewer',workerId:'worker',classroomActive:true,broadcastActive:true,teacherApproved:true,authorityUntilMs:time+60000,isCurrent:()=>current});
@@ -33,7 +33,7 @@ test('default and incomplete account/provider configuration remain disabled',asy
 test('private authenticated grant drives actual B start options; readiness is not playback',async()=>{
   const f=fixture();await f.receiver.start(binding);
   assert.equal(f.receiver.status,'helper-ready');
-  assert.deepEqual(f.bridges[0].options,{mode:'sdk',allowRoomJoin:true,sdkDirectory:'NONEXISTENT-SYNTHETIC-SDK',sessionConfig:{appId:'synthetic-app',roomId:'synthetic-room',userId:'synthetic-user',streamId:'synthetic-stream',token:'NOT-A-VALID-RTC-TOKEN',maxSeconds:55}});
+  assert.deepEqual(f.bridges[0].options,{mode:'sdk',allowRoomJoin:true,sdkDirectory:'NONEXISTENT-SYNTHETIC-SDK',sessionConfig:{appId:'synthetic-app',roomId:'synthetic-room',userId:'synthetic-user',streamId:'synthetic-stream',publisherUserId:'synthetic-publisher',token:'NOT-A-VALID-RTC-TOKEN',maxSeconds:55}});
   f.bridges[0].emit('nativeState',{code:101});assert.equal(f.receiver.status,'room-joined');
   f.bridges[0].emit('nativeStream',{active:true});assert.equal(f.receiver.status,'stream-bound');
   f.bridges[0].emit('presented');assert.equal(f.receiver.status,'playing-synthetic');

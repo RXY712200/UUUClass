@@ -56,6 +56,12 @@ class Inbox {
   std::atomic<uint32_t> roomStatus{0};
   std::atomic<uint64_t> generation{1},stream{1},copied{0},dropped{0},stale{0},written{0},peakBytes{0},peakFrames{0},writeStarted{0};
   std::string expected="fixture.teacher";size_t queuedBytes=0;std::atomic<uint64_t> callbackSequence{0};
+  // Assigned publisher identity and the SDK stream id bound only after it matches.
+  std::mutex identityMutex;std::string expectedPublisher;
+  void setExpected(const std::string& stream,const std::string& publisher){std::lock_guard<std::mutex> lock(identityMutex);expected=stream;expectedPublisher=publisher;}
+  std::string expectedStream(){std::lock_guard<std::mutex> lock(identityMutex);return expected;}
+  std::string publisherUser(){std::lock_guard<std::mutex> lock(identityMutex);return expectedPublisher;}
+  bool publisherMatches(const char* user){if(!user||!*user)return false;std::lock_guard<std::mutex> lock(identityMutex);return !expectedPublisher.empty() && expectedPublisher==user;}
   void bind(uint64_t token,uint64_t epoch){std::lock_guard<std::mutex> lock(mutex);dropped+=pending.size();pending.clear();queuedBytes=0;stream=token;generation=epoch;waiting=true;active=true;callbackSequence=0;needKeyframe=true;wake.notify_all();}
   void receive(const char* id,const bytertc::IEncodedVideoFrame& frame){
     // No wait on SDK threads: contention/drop requests independent recovery.
@@ -64,7 +70,7 @@ class Inbox {
     if(!lock.owns_lock()){dropped++;waiting=true;discardQueued=true;needKeyframe=true;return;}
     if(discardQueued.exchange(false)){dropped+=pending.size();pending.clear();queuedBytes=0;waiting=true;}
     if(capturedGeneration!=generation || capturedStream!=stream){stale++;return;}
-    if(closed || !active || !id || expected!=id){stale++;return;}
+    if(closed || !active || !id || expectedStream()!=id){stale++;return;}
     int size=frame.dataSize();
     if(size<=0 || static_cast<size_t>(size)>MaxAU || !frame.data() || frame.codecType()!=bytertc::kVideoCodecTypeH264 || frame.width()<2 || frame.width()>1920 || frame.height()<2 || frame.height()>1080 || frame.timestampUs()<0){fault=true;wake.notify_all();return;}
     const bool key=frame.pictureType()==bytertc::kVideoPictureTypeI;
@@ -98,19 +104,26 @@ struct RoomEvents final:bytertc::IRTCRoomEventHandler {
   RoomEvents(Inbox& q,bytertc::IRTCEngine* e,bytertc::IRTCRoom* r):inbox(q),engine(e),room(r){}
   void onRoomStateChanged(const char*,const char*,int state,const char*)override {roomState=state;inbox.roomStatus=state==0?1:2;if(state<0)inbox.fault=true;}
   void onLeaveRoom(const bytertc::RtcRoomStats&)override {left=true;}
-  void onUserPublishStreamVideo(const char* id,const bytertc::StreamInfo&,bool publish)override {
+  void onUserPublishStreamVideo(const char* id,const bytertc::StreamInfo& info,bool publish)override {
     if(!id || !*id)return;
-    if(!publish){std::lock_guard<std::mutex> lock(inbox.mutex);inbox.active=false;inbox.waiting=true;inbox.generation++;inbox.pending.clear();inbox.queuedBytes=0;return;}
-    inbox.expected=id;
+    // The room may contain other publishers; only the authenticated assigned
+    // publisher carried in the private grant is adopted. Unrelated publish or
+    // unpublish events are ignored, including their stream ids.
+    if(!info.user_id || !inbox.publisherMatches(info.user_id))return;
+    if(!publish){
+      if(inbox.expectedStream()!=id)return;
+      std::lock_guard<std::mutex> lock(inbox.mutex);inbox.active=false;inbox.waiting=true;inbox.generation++;inbox.pending.clear();inbox.queuedBytes=0;return;
+    }
+    inbox.setExpected(id,info.user_id);
     inbox.bind(1,inbox.generation+1);
     if(engine->setVideoDecoderConfig(id,bytertc::kVideoDecoderConfigEncode)!=0 || room->subscribeStreamVideo(id,true)!=0 || engine->requestRemoteVideoKeyFrame(id)!=0)inbox.fault=true;
   }
 };
-struct Session {std::string app,room,user,token,stream;uint32_t seconds=0;};
+struct Session {std::string app,room,user,token,stream,publisher;uint32_t seconds=0;};
 Session session(const Bytes& bytes){
   Session s;size_t at=0;
   auto field=[&](size_t max){if(at+4>bytes.size())throw std::runtime_error("private config truncated");uint32_t n=u32(bytes.data()+at);at+=4;if(!n || n>max || at+n>bytes.size())throw std::runtime_error("private config field bound");std::string v(reinterpret_cast<const char*>(bytes.data()+at),n);at+=n;if(v.find('\0')!=std::string::npos)throw std::runtime_error("private config NUL");return v;};
-  s.app=field(256);s.room=field(256);s.user=field(256);s.token=field(8192);s.stream=field(256);
+  s.app=field(256);s.room=field(256);s.user=field(256);s.token=field(8192);s.stream=field(256);s.publisher=field(256);
   if(at+4!=bytes.size())throw std::runtime_error("private config size");s.seconds=u32(bytes.data()+at);if(!s.seconds || s.seconds>3600)throw std::runtime_error("private config duration");return s;
 }
 int main(int argc,char** argv){
@@ -162,9 +175,9 @@ int main(int argc,char** argv){
       const auto checkedHash=digest(bytes);if(!std::equal(checkedHash.begin(),checkedHash.end(),h.begin()+48))throw std::runtime_error("IPC digest mismatch");
       if(type==5){if(size)throw std::runtime_error("STOP payload");explicitStop=true;break;}
       if(type==2){if(live || size || !u64(h.data()+8) || !u64(h.data()+32) || u64(h.data()+8)<=inbox.generation)throw std::runtime_error("fixture binding invalid");inbox.bind(u64(h.data()+32),u64(h.data()+8));previousSeq=0;hasStamp=false;continue;}
-      if(type==4){if(size)throw std::runtime_error("keyframe payload");if(engine && engine->requestRemoteVideoKeyFrame(inbox.expected.c_str())!=0)throw std::runtime_error("SDK keyframe request failed");continue;}
+      if(type==4){if(size)throw std::runtime_error("keyframe payload");if(engine && engine->requestRemoteVideoKeyFrame(inbox.expectedStream().c_str())!=0)throw std::runtime_error("SDK keyframe request failed");continue;}
       if(type==7){
-        config=session(bytes);if(static_cast<uint64_t>(config.seconds)*1000>maxMs)throw std::runtime_error("session exceeds native lifetime");lifetimeDeadline=std::min<uint64_t>(lifetimeDeadline.load(),starts+static_cast<uint64_t>(config.seconds)*1000);inbox.expected=config.stream;
+        config=session(bytes);if(static_cast<uint64_t>(config.seconds)*1000>maxMs)throw std::runtime_error("session exceeds native lifetime");lifetimeDeadline=std::min<uint64_t>(lifetimeDeadline.load(),starts+static_cast<uint64_t>(config.seconds)*1000);inbox.setExpected(config.stream,config.publisher);
         int count=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,sdkDirectory.c_str(),-1,nullptr,0);if(!count)throw std::runtime_error("SDK directory encoding");
         std::wstring directory(count,L'\0');MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,sdkDirectory.c_str(),-1,directory.data(),count);directory.resize(count-1);
         if(directory.size()<3 || directory[1]!=L':')throw std::runtime_error("SDK directory must be absolute");

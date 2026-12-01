@@ -67,6 +67,7 @@ class FormalPoolRuntime {
     this.scopeState = "idle";
     this.issuance = 0;
     this.publisherStreams = new Map();
+    this.publisherUsers = new Map();
     this.workers = new Set();
     this.assignments = new Map();
     this.pendingStart = null;
@@ -173,8 +174,10 @@ class FormalPoolRuntime {
     });
     if (request.role === "viewer") {
       const publisherStream = this.publisherStreams.get(slot.appId);
-      if (!publisherStream) throw new Error("Publisher stream identity unavailable");
-      return Object.freeze({ ...grant, streamId: publisherStream });
+      const publisherUserId = this.publisherUsers.get(slot.appId);
+      if (!publisherStream || !publisherUserId) throw new Error("Publisher stream identity unavailable");
+      // The receiver may only adopt this exact publisher user identity.
+      return Object.freeze({ ...grant, streamId: publisherStream, publisherUserId });
     }
     return grant;
   }
@@ -203,6 +206,7 @@ class FormalPoolRuntime {
       if (grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
         throw new Error("publisher credential issuance refused " + slot.slot);
       if (grant.streamId) this.publisherStreams.set(slot.appId, grant.streamId);
+      if (grant.userId) this.publisherUsers.set(slot.appId, grant.userId);
       const file = path.join(this.credentialDir, "publisher-" + slot.slot + ".env");
       fs.writeFileSync(
         file,

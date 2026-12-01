@@ -16,8 +16,10 @@ test('corrupt, oversize and truncated receiver IPC fail before being delivered',
   const tail=new RTCReader(()=>{});tail.push(rtcPacket({payload:Buffer.from('abc')}).subarray(0,81));assert.throws(()=>tail.end(),/Truncated/);
 });
 test('main/helper private session is bounded, contains no AppKey field, and rejects unbounded duration',()=>{
-  const c={appId:'test-app',roomId:'test-room',userId:'test-user',token:'test-token-not-real',streamId:'test-stream',maxSeconds:20,appKey:'NEVER_SERIALIZE_THIS'};
+  const c={appId:'test-app',roomId:'test-room',userId:'test-user',token:'test-token-not-real',streamId:'test-stream',publisherUserId:'test-publisher',maxSeconds:20,appKey:'NEVER_SERIALIZE_THIS'};
   assert.equal(privateSession(c).includes(Buffer.from(c.appKey)),false);
+  assert.equal(privateSession(c).includes(Buffer.from('test-publisher')),true);
+  assert.throws(()=>privateSession({...c,publisherUserId:''}),/invalid/);
   assert.throws(()=>privateSession({...c,token:'x'.repeat(8193)}),/bound/);
   assert.doesNotThrow(()=>privateSession({...c,maxSeconds:3600}));
   assert.throws(()=>privateSession({...c,maxSeconds:3601}),/duration/);
