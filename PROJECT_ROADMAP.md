@@ -3801,3 +3801,31 @@ Actual acceptance requires the full existing and owner-approved functions/UI, pr
 
 - 截至本节记录，唯一正在延续的原生迁移 Draft PR 是 #43 `integration/native-windows-client`，最近已知 HEAD `6f6b4873c30fcc0489742eba7097f018f9668f7c`，上次全项目验收 PARTIAL；不因上述管理规则修订而重开旧任务或假称 PR43 已完成。新的实际提交、CI 与执行状态必须在下次任务前再次查询。
 - Inno Setup / SignPath Foundation 的批准边界沿用 §278。最新产品要求仍以全部有效决策为准；本节只更正接管文档维护、任务尺度和思考责任。
+
+## 280. 所有者修改 WebView2 安装分发策略：只检测并跳转微软官网（2026-12-01）
+
+**最新业主决定：覆盖 §§198–200、278 及历史文档中与本节相冲突的“常规安装包必须自带 WebView2 离线运行时、无该运行时也能完全离线安装”要求。** 本节涉及 Microsoft Edge WebView2 Runtime（与 V2Ray 无关），不更改已确定的 C#/.NET 10 WPF、Headless Node、WebView2 只负责 HTML/CSS/作品渲染的客户端架构。**它属于正式大纲 §92 的 D.2 安装与更新完整阶段，不能拆成新的微任务；已施工 PR43 不为此单独中断。**
+
+### 280.1 事实和取舍
+
+- 当前 PR43 的 native/installer/prereq/manifest.json 记载微软 WebView2 Evergreen Standalone Installer **294,302,984 bytes**、VC++ x64 redistributable **25,635,768 bytes**；客户端角色 MSI 约 91 MB，当前 WiX Burn Bundle 总计约 411 MB。主要大头来自微软 WebView2 完整离线前置安装包，不是 UUUCLASS HTML/CSS 功能本身。
+- 微软官方：https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution （Windows 11 默认具备 Runtime，Windows 10 已广泛部署，推荐检测方法）；WebView2 官网下载页面：https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section。
+- **正式普通发行时，两个角色各一个标准安装入口，不再把约 294 MB WebView2 安装程序捆绑进每份软件安装包，也不由 UUUCLASS 自动下载或代装 Runtime。** 本节取代完全离线零先决条件的旧绝对要求：对大部分已安装 WebView2 的电脑仍可离线安装 UUUCLASS，但少数缺少 WebView2 的电脑要用户从微软官网自行安装一次，再重新执行 UUUCLASS 安装包。不得继续宣称对没有 WebView2 的全新机器“单包纯离线安装”。
+- MSI 可继续作为内部构建/安装组件，不要求普通用户从不同功能版本中自行选择。未来 Inno Setup 仍按 §278 与 WiX 实际测试比较，不能为减小体积而删功能。包大小以最终真实构建数据为准，不能承诺一定 90/100 MB。VC++、RTC/FFmpeg 及合法媒体运行库的必要性、交付授权应单独核验，不因取消 WebView2 捆绑而默认为可删。
+
+### 280.2 必须实现的安装与异常 UX
+
+1. 用户双击教师/学生安装程序，**安装应用之前**检测本机当前用户是否存在可供程序使用的 WebView2 Evergreen Runtime。正确检测 HKLM/HKCU 两种可能的安装及其有效非零版本（微软文档及 Runtime API），兼顾机器级与用户级安装。不能只检查 Windows 10/11 版本、Microsoft Edge 浏览器是否存在、或当前 WiX Burn 单一 HKLM 键。
+2. 检测到可用 Runtime 时，**无多余提示**地进入标准 UUUCLASS 安装，支持正常 UAC、图形安装目录、快捷方式、用户数据保留及后续安全更新。
+3. 缺失或不可用时，显示清楚的原生中文提示框，例如：“当前电脑未检测到 UUUCLASS 所需的 Microsoft Edge WebView2 Runtime。请点击下方按钮前往微软官方网站下载并安装。完成后，请重新运行 UUUCLASS 安装程序。” 按钮为“前往微软官网下载”和“退出安装”；前者调用默认浏览器打开 **https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section**，后者正常退出，不留下半安装。无法打开页面要给出完整可复制 HTTPS 地址与原因。
+4. **UUUCLASS 不负责下载、解压、静默运行或内置微软 WebView2 Runtime 安装器。** 用户从微软官网安装 Evergreen Runtime 后重新双击相同 UUUCLASS 安装程序，重新检测，通过后继续。通常不要求重启 Windows；如果微软安装器明确要求系统重启，则遵循其提示。
+5. 不应将浏览器 Edge 或 Preview channel 的存在等同于正式可用 Runtime；注册表存在但版本不合法/Runtime 损坏时不能假称可用。应用启动后若 WebView2 被卸载或渲染初始化失败，给出官方安装修复入口与诊断，不让故障静默吞掉教学功能。检测实现应轻量，直接使用成熟 Windows/WebView2 API，不引入独立通用依赖管理系统。
+6. 构建脚本 native/installer/bundle.wxs、build-msi.ps1、fetch-prereqs.ps1（或最终 Inno 安装脚本）必须移除 WebView2 Standalone Payload 的常规发行强制依赖，保留并验证其他确实需要的组件、合法权限、媒体功能、升级/卸载和签名链。
+
+### 280.3 D.2 同阶段验收
+
+- 正常 Win10/Win11 已装 WebView2：单包双击直接安装，不重复下载/安装 WebView2；教师/学生应用能实际渲染 HTML/CSS，完整业务和安装升级不受影响。
+- 受控缺失 Runtime 测试：安装前中文拦截、官方 URL 正确、点击浏览器及退出状态正确；重新运行前不静默安装，不产生部分安装；用户从微软安装后重新打开原安装包成功。
+- HKLM/HKCU、错误注册表信息与 Runtime 实际损坏/启动失败均有合理处理；官方链接不可用能显示/复制地址。
+- 提供同功能真实包体积、内部 payload 构成与对比，验证新常规安装包**不含** WebView2 Standalone/Fixed Runtime；VC++及RTC/FFmpeg 等正常必要运行组件仍须合法可用。验证常规 Windows UAC、选目录、升级、卸载、角色隔离、数据保留及更新交接。
+- 继续 §279 的责任制：技术方案由中央协调者完整确定，执行者在同一 D.2 阶段实施、测试、提交证据；全项目独立验收按 §§275–277。**此记录仅是业主决策，不声称 PR43 源码已修改、安装包已瘦身或完成安装测试。**
