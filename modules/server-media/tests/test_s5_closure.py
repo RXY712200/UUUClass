@@ -111,4 +111,17 @@ class Closure(unittest.TestCase):
         self.assertTrue(self.s.request(dict(op='grantSettle',id='grant',operationId='grant',confirmedRetirement=True)));self.assertTrue(migration['old_stopped'])
         self.advance(48);self.assertEqual(self.s.viewers['v']['generation'],2);self.assertEqual(self.s.viewers['v']['worker'],'b')
 
+    def test_graceful_worker_stop_retires_publisher_and_keeps_slot_schedulable(self):
+        self.ready();before=self.l.remaining('a',20);self.assertTrue(self.s.request(self.grant(role='publisher')))
+        w=self.s.workers['a'];self.s._rpc('DRAIN',w,'test');time.sleep(.01);self.s._finish()
+        self.assertNotIn('a',self.s.workers);self.assertNotIn('a',self.l.blocked())
+        self.assertEqual(self.l.grant_state(w['reservation']),'retired')
+        self.assertEqual(before,self.l.remaining('a',20))
+
+    def test_resource_verification_clears_stale_retirement_block_without_freeing_charge(self):
+        self.ready();self.l.block('a','retirement-unconfirmed');before=self.l.remaining('a',20)
+        self.assertTrue(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=True)))
+        self.assertNotIn('a',self.l.blocked());self.assertEqual(before,self.l.remaining('a',20))
+        self.assertFalse(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=False)))
+
 if __name__=='__main__':unittest.main(verbosity=2)

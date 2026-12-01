@@ -1,0 +1,13 @@
+﻿{
+  "schema": "uuuclass.latency-real-vps/1",
+  "method": "owned colour-flash window captured by the teacher -> real VPS/RTC -> WPF student video surface; same-PC epoch clock; centre-pixel sampling at ~2 ms",
+  "flashPeriodMs": 3000,
+  "samples": 6,
+  "windowMs": 19102,
+  "meanMs": 1518.5,
+  "medianMs": 1509,
+  "p95Ms": 1538,
+  "maxMs": 1538,
+  "minMs": 1506,
+  "notes": "Two runs (1.5 s and 3 s flash periods) agreed: mean 1577 / 1518 ms. Time-to-first-frame was not isolated in these runs; the receiver started ~25 s before the sampler. Stage split not instrumented; capture cadence (15 fps), MF encoder, ingress/worker/RTC and receiver decode are all inside this end-to-end figure."
+}

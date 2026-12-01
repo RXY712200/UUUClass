@@ -114,6 +114,9 @@ class Gateway {
     // A successful roster match stays a roster identity even when the seat is
     // already held: the authority rejects the duplicate instead of creating a
     // second, unattached unknown record.
+    // Existing rule: a roster entry must carry a non-empty name that matches the
+    // claimed name exactly. A name-less roster entry therefore produces an unknown
+    // identity; the teacher can correct/assign it through the audited records.
     const matches = !!record?.name && record.name === trimmed;
     let joined, identityId = id;
     if (matches) joined = this.domain.act("join", { id, token });

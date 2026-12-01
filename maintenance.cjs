@@ -153,7 +153,9 @@ function createMaintenance({ userData }) {
       throw Error("Maintenance mode is not active for this classroom");
   }
   function applyCorrection({ classroom, classroomId, action, payload }) {
-    requireActive(classroomId);
+    // The teacher role is the classroom authority: corrections are audited by the
+    // domain and need no maintenance password. The student-local gate is separate.
+    if (!classroomId) throw Error("No active classroom");
     const operation = {
       connection: "adminConnection",
       attendance: "adminAttendance",

@@ -328,21 +328,24 @@ public partial class MainWindow
         {
             App.Trace($"media frame: seq={seq} file={file} {width}x{height} stride={stride}");
             var expected = (long)stride * height;
-            // Pixels plus a trailing sequence word written after the pixels; the
-            // trailer proves this read is not a torn mix of two frames.
-            var buffer = new byte[expected + 4];
+            // [before marker][pixels][after marker]: both markers must match the
+            // announced sequence, proving the read did not overlap another write.
+            var raw = new byte[expected + 8];
             await using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
             {
                 var read = 0;
-                while (read < buffer.Length)
+                while (read < raw.Length)
                 {
-                    var chunk = await stream.ReadAsync(buffer.AsMemory(read, buffer.Length - read));
+                    var chunk = await stream.ReadAsync(raw.AsMemory(read, raw.Length - read));
                     if (chunk <= 0) break;
                     read += chunk;
                 }
-                if (read < buffer.Length) return;
+                if (read < raw.Length) return;
             }
-            var trailer = BitConverter.ToUInt32(buffer, (int)expected);
+            var before = BitConverter.ToUInt32(raw, 0);
+            var after = BitConverter.ToUInt32(raw, (int)expected + 4);
+            var buffer = new byte[expected];
+            Array.Copy(raw, 4, buffer, 0, expected);
             // The frame event is raised on a reader thread; every WPF object and every
             // bitmap property below is touched on the window dispatcher only, and the
             // frame is dropped if its sequence/scope is stale or playback stopped
@@ -352,9 +355,9 @@ public partial class MainWindow
                 try
                 {
                     if (seq <= _lastFrameSeq) return;
-                    if (trailer != (uint)seq)
+                    if (before != (uint)seq || after != (uint)seq)
                     {
-                        App.Trace($"media frame torn: announced={seq} trailer={trailer}");
+                        App.Trace($"media frame torn: announced={seq} before={before} after={after}");
                         return;
                     }
                     if (_mediaState is not ("starting" or "ingress-ready" or "idle-warning")) return;

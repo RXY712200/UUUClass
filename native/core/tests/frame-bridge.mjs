@@ -37,10 +37,11 @@ try {
   check("valid frame is accepted", bridge.write({ width: 64, height: 32, bgra: frame, generation: 2, decodedOrdinal: 7 }) === true);
   const file = path.join(dir, "media-frame.bin");
   check("frame file exists", fs.existsSync(file));
-  check("frame file has exactly one frame plus the sequence trailer", fs.statSync(file).size === bytes + 4, String(fs.statSync(file).size));
+  check("frame file has one frame between two sequence markers", fs.statSync(file).size === bytes + 8, String(fs.statSync(file).size));
   const written = fs.readFileSync(file);
-  check("frame bytes are the decoded pixels", written.subarray(0, bytes).equals(frame));
-  check("trailer carries the announced sequence", written.readUInt32LE(bytes) === 1, String(written.readUInt32LE(bytes)));
+  check("frame bytes are the decoded pixels", written.subarray(4, 4 + bytes).equals(frame));
+  check("before marker carries the announced sequence", written.readUInt32LE(0) === 1, String(written.readUInt32LE(0)));
+  check("after marker carries the announced sequence", written.readUInt32LE(4 + bytes) === 1, String(written.readUInt32LE(4 + bytes)));
   const event = events.at(-1);
   check("one frame notification is sent", events.length === 1);
   check("notification carries the bounded file descriptor", event?.event === "media.frame" && event.data.file === file);

@@ -1,5 +1,5 @@
 import {EventEmitter} from 'node:events';
-import {readFileSync,writeFileSync,renameSync,existsSync,appendFileSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,existsSync,appendFileSync,readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -35,6 +35,10 @@ export class LinuxMediaAgent extends EventEmitter {
       let stderrTail="";
       try{appendFileSync(controllerLog,"spawn config="+String(this.config.controllerConfig)+" cwd="+process.cwd()+" keys="+Object.keys(this.config).join(",")+String.fromCharCode(10),{mode:0o600});}catch{}
       const p=this.process=this.spawnProcess(this.config.python||'python3',[AGENT,'--config',this.config.controllerConfig,'--classroom',body.classroom,'--broadcast',body.broadcast,'--broadcast-generation',String(body.broadcastGeneration)],{windowsHide:true,detached:process.platform!=="win32",stdio:['pipe','pipe','pipe']});
+      // Reclaim slots whose previous controller is gone: a fresh controller owns no
+      // worker, so any app without a live worker process has a reusable resource.
+      // The ledger charges stay untouched; this is only the scheduling proof.
+      setTimeout(()=>this.reclaimResources(),400).unref?.();
       this.exit=new Promise(resolve=>p.once('close',(code)=>{if(this.process===p)this.process=null;this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Controller ended before ingress readiness'));this.ready=null;for(const task of this.pending.values()){clearTimeout(task.timer);task.reject(Error('Controller ended'));}this.pending.clear();try{if(stderrTail)appendFileSync(controllerLog,'--- controller exit code='+code+' ---'+String.fromCharCode(10)+stderrTail,{mode:0o600});}catch{} this.emit('event',{...this.scope,data:{event:'serverEnded',code,stderrBytes:Buffer.byteLength(stderrTail)}});resolve(code);}));
       // Controller stderr stays private: bounded tail to an owner-only log.
       p.stderr.on('data',b=>{stderrTail=(stderrTail+b.toString()).slice(-16384);});
@@ -82,6 +86,19 @@ export class LinuxMediaAgent extends EventEmitter {
       const timer=setTimeout(()=>{this.pending.delete(request);reject(Error('Controller ACK deadline'));},4000);
       this.pending.set(request,{resolve,reject,timer});this.process.stdin.write(JSON.stringify({...q,request})+'\n',e=>{if(e){clearTimeout(timer);this.pending.delete(request);reject(e);}});
     });
+  }
+  reclaimResources(){
+    try{
+      const cfg=JSON.parse(readFileSync(this.config.controllerConfig,'utf8'));
+      const appsPath=typeof cfg.config==='string'&&cfg.config?cfg.config:this.config.controllerConfig;
+      const appsCfg=appsPath===this.config.controllerConfig?cfg:JSON.parse(readFileSync(appsPath,'utf8'));
+      const apps=Array.isArray(appsCfg.apps)?appsCfg.apps:Array.isArray(cfg.apps)?cfg.apps:[];
+      if(!apps.length)return;
+      const binary=String(cfg.workerBinary||this.config.workerBinary||'');
+      const running=[];
+      for(const pid of readdirSync('/proc')){if(!/^\d+$/.test(pid))continue;try{const cmd=readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0').join(' ');if(binary&&cmd.includes(binary))running.push(cmd);}catch{}}
+      for(const app of apps){const id=app&&app.app_id;if(typeof id!=='string'||!id)continue;if(running.some(cmd=>cmd.includes(id)))continue;this.command({op:'resourceVerified',app_id:id,workerProcessGone:true}).catch(()=>{});}
+    }catch{}
   }
   persist(endedClass,stopped){if(!this.config.fenceFile)return;const path=this.config.fenceFile;writeFileSync(path+'.tmp',JSON.stringify({...this.scope,endedClass,stopped}),{mode:0o600});renameSync(path+'.tmp',path);}
   lost(teacherLost=true){

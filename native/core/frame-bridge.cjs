@@ -45,12 +45,14 @@ class FrameBridge {
     const seq = this.seq + 1;
     try {
       const fd = this.ensureFile();
-      fs.writeSync(fd, frame.bgra, 0, this.bytes, 0);
-      // Trailer written after the pixels: the window can prove the buffer it read
-      // belongs to the announced sequence instead of a torn write of the next frame.
-      const trailer = Buffer.alloc(4);
-      trailer.writeUInt32LE(seq >>> 0, 0);
-      fs.writeSync(fd, trailer, 0, 4, this.bytes);
+      // Layout: [before marker][pixels][after marker]. The writer publishes the
+      // sequence before it touches the pixels and again after them, so a reader that
+      // overlaps a newer write sees a marker mismatch instead of a torn frame.
+      const marker = Buffer.alloc(4);
+      marker.writeUInt32LE(seq >>> 0, 0);
+      fs.writeSync(fd, marker, 0, 4, 0);
+      fs.writeSync(fd, frame.bgra, 0, this.bytes, 4);
+      fs.writeSync(fd, marker, 0, 4, 4 + this.bytes);
     } catch {
       return false;
     }

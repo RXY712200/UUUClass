@@ -295,7 +295,7 @@ test("explicit attendance round cannot confirm another round; deadline only coll
     css: "",
     version: 2,
   });
-  assert.equal(d.current().exercises[0].submissions[id].html, "saved");
+  assert.equal(d.current().exercises[0].submissions[id].html, "unsynced");
   d.act("end");
   assert.equal(Object.keys(d.s.classes[0].sessions).length, 0);
   assert.ok(d.s.classes[0].unmatched[id]);
@@ -343,7 +343,7 @@ test("crash restart fences previous active token while allowing legitimate crede
 });
 
 test("teacher initial content choices preserve full authored documents and custom library templates", (t) => {
-  const { d } = fixture(t),
+  const { d, advance } = fixture(t),
     { BUILTIN_HTML } = require("./preview.js");
   d.act("publish", {
     title: "Blank",
@@ -354,6 +354,8 @@ test("teacher initial content choices preserve full authored documents and custo
   });
   assert.equal(d.current().exercises.at(-1).html, "");
   d.act("stop", { exercise: d.current().exercises.at(-1).id });
+  advance(5001);
+  d.tick();
   d.act("publish", {
     title: "Builtin",
     minutes: 1,
@@ -505,4 +507,19 @@ test("failed admission persistence rolls back both eviction and the replacement 
   };
   assert.throws(() => unknown(d, 999), /Disk unavailable/);
   assert.deepEqual(d.s, before);
+});
+
+test("an ID-only roster keeps the documented unknown-identity rule; a named roster needs the exact trimmed name", (t) => {
+  const { d, g } = fixture(t);
+  d.act("roster", { text: "001\n002" });
+  const joined = g.command("student", "s", "join", { id: "001", name: "", token: "t" });
+  assert.notEqual(joined.identity.id, "001"); // missing roster name -> unknown identity
+  const unknown = g.command("student", "u", "join", { id: "003", name: "X", token: "t" });
+  assert.notEqual(unknown.identity.id, "003");
+  const named = fixture(t);
+  named.d.act("importRoster", { records: [{ id: "010", name: "Alice" }] });
+  const wrong = named.g.command("student", "w", "join", { id: "010", name: "Bob", token: "t" });
+  assert.notEqual(wrong.identity.id, "010");
+  const right = named.g.command("student", "v", "join", { id: "010", name: "Alice", token: "t" });
+  assert.equal(right.identity.id, "010");
 });

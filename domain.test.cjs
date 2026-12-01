@@ -48,6 +48,8 @@ test("120 logical sessions, attendance, immutable snapshots, deadlines and resta
   assert.equal(e.submissions["001"].html, "immutable");
   now += 60001;
   d.tick();
+  now += 5001;
+  d.tick();
   assert.equal(Object.keys(e.submissions).length, 120);
   d = new Classroom(file, () => now);
   assert.equal(d.current().roster[0], "001");

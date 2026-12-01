@@ -670,7 +670,7 @@ public sealed class MemberRecordWindow : Window
     {
         var classroom = _owner.MembersClassroom();
         var status = await _owner.MaintenanceStatusAsync();
-        _active = status.Bool("active");
+        _active = true; // Teacher authority: direct record corrections, audited.
         UpdateMaintenanceText(status);
         if (classroom == null)
         {
@@ -735,7 +735,7 @@ public sealed class MemberRecordWindow : Window
             ("清除更正（以实际记录为准）", "clear"),
         });
 
-        SetApplyEnabled(_active);
+        SetApplyEnabled(true);
     }
 
     private void UpdateMaintenanceText(JsonNode? status)

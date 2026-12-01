@@ -94,6 +94,17 @@ class Scheduler:
                     if self.ledger.unblock_verified(app_id):self.provider_blocked.discard(app_id)
                     return True # Never clears stopping or resumes a retired broadcast.
             return self.request({'op':'quotaStop','app_id':app_id})
+        if op=='resourceVerified':
+            # The agent confirms no owned worker process remains for this app. That is
+            # positive resource-reuse evidence: retire the stale grant rows and clear
+            # the scheduling block. All unsettled charges stay in the ledger.
+            app_id=q.get('app_id')
+            if app_id not in self.config.apps or q.get('workerProcessGone') is not True:return False
+            charges=self.ledger.grant_charges_for_app(app_id)
+            self.ledger.retire_grants(charges)
+            if self.ledger.unblock_resource(app_id):
+                self.provider_blocked.discard(app_id);self.event('resourceReclaimed',app=app_id)
+            return True
         if op=='quotaStop':
             app_id=q.get('app_id')
             if app_id and app_id not in self.config.apps:return False
@@ -143,6 +154,10 @@ class Scheduler:
             if result and q['op']=='grantSettle':
                 for v in self.migrations.values():
                     if v.get('local_stopped') and self.ledger.grant_state(v['reservation'])=='retired':v['old_stopped']=True
+                # A confirmed retirement completes the resource proof for this slot;
+                # the charge itself stays in the ledger exactly as settled above.
+                app_id=self.ledger.grant_app(q.get('id'))
+                if app_id and self.ledger.unblock_resource(app_id):self.provider_blocked.discard(app_id)
             return result
         if self.stopping or self.clock()>=self.deadline or not self.scope:self.last_grant_refusal="stopping-clock-scope";return False
         b=q.get('binding',{});w=self.workers.get(q.get('workerId'))
@@ -222,8 +237,19 @@ class Scheduler:
                 w.update(state='rollback' if w.get('cancel_start') else 'observing',ready_at=self.clock(),pid=r['pid'])
                 self.policy.ready_at=self.clock()
         else:
+            # A graceful STOPPED receipt proves the owned process exited. Its worker
+            # resource and every subscription bound to it are therefore reusable;
+            # retire those grant rows before judging uncertainty. The full reserved
+            # interval stays charged (commit), so this is never a refund.
+            occupants=list(self._occupants(w))
+            graceful=r['ok'] and r.get('exit',-1)>=0
+            # A graceful exit retires the worker's own publisher resource. Viewer
+            # grants stay conservative until their receiver confirms retirement.
+            viewer_grants={v['reservation']:self.ledger.grant_state(v['reservation']) for v in occupants}
+            if graceful:
+                self.ledger.retire_grants([w['reservation']])
             # STOPPED requires exit0; forced/crashed removal still cleaned but is a failure.
-            uncertain=not r['ok'] or self.ledger.grant_state(w['reservation']) not in (None,'retired') or self.live and self.ledger.grant_state(w['reservation'])!='retired'
+            uncertain=not r['ok']
             self.ledger.commit(w['id'],w['reservation'],uncertain=uncertain)
             if uncertain:
                 self.provider_blocked.add(w['id']);self.ledger.block(w['id'],'retirement-unconfirmed')
@@ -233,14 +259,18 @@ class Scheduler:
                 self.stopping=True # Unknown process outcome -> terminate owner, never reuse.
                 return
             viewer_uncertain=False
-            for v in list(self._occupants(w)):
-                v['leave_uncertain']=not r['ok'] or self.ledger.grant_state(v['reservation']) not in (None,'retired') or self.live and self.ledger.grant_state(v['reservation'])!='retired'
+            for v in occupants:
+                v['leave_uncertain']=not r['ok'] or viewer_grants.get(v['reservation']) not in (None,'retired')
                 viewer_uncertain=viewer_uncertain or v['leave_uncertain']
                 self._release(v,'interrupted-'+reason)
                 if v['leave_uncertain']:
                     self.provider_blocked.add(w['id']);self.ledger.block(w['id'],'viewer-retirement-unconfirmed')
                 if v['viewer'] in self.migrations:
                     self.migrations[v['viewer']].update(local_stopped=r['ok'],old_stopped=r['ok'] and not v['leave_uncertain'])
+            if graceful and not uncertain and not viewer_uncertain:
+                # Normal stop: the owned worker is gone and every viewer grant is
+                # confirmed; the slot is schedulable again under the same ledger.
+                if self.ledger.unblock_resource(w['id']):self.provider_blocked.discard(w['id'])
             self.workers.pop(w['id'],None)
             self.event('workerRetired',worker=w['id'],reason=reason,graceful=r['ok'],retirementUncertain=uncertain or viewer_uncertain)
     def tick(self,sample,now=None):

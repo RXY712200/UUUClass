@@ -25,7 +25,6 @@ function registerMaintenanceIpc({ ipcMain, roles, classroom, maintenance, diagno
     },
     "maintenance-correct"(event, action, payload) {
       const current = teacher(event);
-      maintenance.requireActive(current.id);
       const result = maintenance.correct({ classroom, classroomId: current.id, action, payload });
       diagnostics?.log("info", "maintenance", "correction", { operation: action, ok: true });
       return result;

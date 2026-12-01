@@ -312,6 +312,30 @@ class UsageLedger:
             # Local stop/retirement never refunds the original full interval.
             self.db.execute("UPDATE s5_ops SET state=CASE WHEN ? THEN CASE WHEN state='uncertain' THEN 'uncertain' ELSE 'committed' END ELSE 'uncertain' END WHERE op=?",(confirmed,charge))
             return True
+    def retire_grants(self,charges):
+        """Resource-reuse proof: retire grant rows of confirmed-stopped workers/viewers.
+
+        This never changes the financial liability of the op: the full reserved
+        interval stays committed/uncertain. A missing grant row is not an active
+        resource, so callers only need to check for rows that still say otherwise.
+        """
+        if not charges:return 0
+        marks=','.join('?' for _ in charges)
+        with self.tx():
+            rows=self.db.execute('SELECT id FROM s5_grants WHERE charge IN (%s) AND state!=\'retired\''%marks,tuple(charges)).fetchall()
+            for (gid,) in rows:self.db.execute("UPDATE s5_grants SET state='retired' WHERE id=?",(gid,))
+            return len(rows)
+    def unblock_resource(self,app):
+        """Clear retirement blocks once no active grant remains; charges persist."""
+        with self.tx():
+            if self.db.execute("SELECT 1 FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired' LIMIT 1",(app,)).fetchone():return False
+            self.db.execute("DELETE FROM s5_blocks WHERE app=? AND reason IN ('retirement-unconfirmed','restart-unconfirmed','grant-restart-unconfirmed','viewer-retirement-unconfirmed')",(app,));return True
+    def grant_app(self,gid):
+        with self.tx():
+            row=self.db.execute('SELECT o.app FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE g.id=?',(gid,)).fetchone()
+            return row[0] if row else None
+    def grant_charges_for_app(self,app):
+        with self.tx(): return [r[0] for r in self.db.execute("SELECT DISTINCT g.charge FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired'",(app,)).fetchall()]
 
 @dataclass
 class Challenge:

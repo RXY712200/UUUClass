@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T10:56:55.726Z",
+  "at": "2026-12-01T11:33:36.449Z",
   "suite": "native/core/tests/frame-bridge.mjs",
   "checks": [
     {
@@ -13,9 +13,9 @@
       "detail": ""
     },
     {
-      "name": "frame file has exactly one frame plus the sequence trailer",
+      "name": "frame file has one frame between two sequence markers",
       "ok": true,
-      "detail": "8196"
+      "detail": "8200"
     },
     {
       "name": "frame bytes are the decoded pixels",
@@ -23,7 +23,12 @@
       "detail": ""
     },
     {
-      "name": "trailer carries the announced sequence",
+      "name": "before marker carries the announced sequence",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "after marker carries the announced sequence",
       "ok": true,
       "detail": "1"
     },

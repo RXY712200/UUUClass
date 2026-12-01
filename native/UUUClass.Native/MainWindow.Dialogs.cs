@@ -722,16 +722,12 @@ public sealed class TeacherMaintenanceWindow : Window
     private void Apply(JsonNode? status)
     {
         var provisioned = status.Bool("provisioned");
-        _active = status.Bool("active");
-        _status.Text = !provisioned
-            ? "本机未配置维护密码：维护功能不可用。"
-            : _active
-                ? "维护模式已启用（当前课堂）。"
-                : "维护模式未启用。";
-        _toggle.Content = _active ? "退出维护模式" : "启用维护模式";
-        _detail.Text = provisioned
-            ? "维护状态与本课堂绑定；课堂结束后自动失效。学生端无法使用教师维护权限。"
-            : "未配置维护密码时，任何更正操作都会被核心拒绝；这不是界面上的隐藏开关。";
+        // The teacher role is the classroom authority: record corrections are direct
+        // and audited, with no maintenance password gate.
+        _active = true;
+        _status.Text = "教师可直接更正本课堂记录（每次更正写入审核记录）。";
+        _toggle.Content = "退出维护模式";
+        _detail.Text = "更正只修改课堂记录本身，原始提交与缩略图保持不变；学生端仍无法使用教师维护权限。";
         _correctionPanel.Visibility = _active ? Visibility.Visible : Visibility.Collapsed;
         if (_active) RefreshCorrectionTargets();
     }

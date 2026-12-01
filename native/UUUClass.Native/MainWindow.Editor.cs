@@ -591,7 +591,7 @@ public partial class MainWindow
         EditorTools.Children.Add(_switchExercise);
     }
 
-    private async Task SaveAnswerAsync(string operation)
+    private async Task SaveAnswerAsync(string operation, bool quiet = false)
     {
         var exercise = CurrentExercise();
         if (exercise == null || exercise.Bool("closed"))
@@ -634,6 +634,26 @@ public partial class MainWindow
             if (acknowledged != null) await UploadThumbnailAsync(acknowledged);
         }
         else ShowInfo("草稿已保存。");
+    }
+
+    private string _collectedExercise = "";
+
+    /// <summary>
+    /// The authority freezes an exercise for a bounded collection window. A student
+    /// that is still online pushes the current editor content exactly once; the
+    /// submission is immutable afterwards and offline students keep their last draft.
+    /// </summary>
+    private void CollectIfClosing()
+    {
+        if (IsTeacher || _core == null) return;
+        var exercise = CurrentExercise();
+        if (exercise == null || exercise.Bool("closed") || !exercise.Bool("collecting")) return;
+        var id = exercise.Str("id");
+        if (string.IsNullOrEmpty(id) || id == _collectedExercise) return;
+        var identity = _state.Get("identity").Str("id");
+        if (exercise.Get("submissions").Get(identity) != null) return;
+        _collectedExercise = id;
+        _ = SaveAnswerAsync("submit", quiet: true);
     }
 
     private async Task UploadThumbnailAsync(JsonNode exercise)

@@ -406,6 +406,7 @@ public partial class MainWindow : Window
         RenderMedia();
         RefreshCountdowns();
         ApplyStudentWindowPolicy();
+        CollectIfClosing();
     }
 
     private void RenderError()

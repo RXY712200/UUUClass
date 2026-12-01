@@ -40,12 +40,13 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       presented.frames += 1;
       presented.lastAt = Date.now();
       if (!resolvedHelper) throw new Error("媒体播放组件未随包安装");
-      // Tag the frame with the authoritative broadcast it belongs to so the window
-      // can reject a frame whose scope changed while the file was being read.
+      // Tag the frame with the binding of the receiver that actually produced it,
+      // not a mutable last-view snapshot; a frame from a retired scope is dropped.
+      const binding = receiver.live?.grant?.binding || {};
       if (!bridge.write({
         ...frame,
-        broadcast: lastView.broadcast || "",
-        broadcastGeneration: lastView.broadcastGeneration || 0,
+        broadcast: binding.broadcastId || "",
+        broadcastGeneration: binding.broadcastGeneration || 0,
       })) throw new Error("解码帧格式不符合播放边界");
       return undefined;
     },

@@ -484,18 +484,29 @@ class Classroom {
     if (checksChanged) this.save();
     if (
       !this.s.classes.some((c) =>
-        c.exercises.some((e) => !e.closed && this.clock() >= e.deadline),
+        c.exercises.some(
+          (e) =>
+            !e.closed &&
+            (this.clock() >= e.deadline ||
+              (e.collecting && this.clock() >= e.collectDeadline)),
+        ),
       )
     )
       return;
     const before = structuredClone(this.s);
     let changed = false;
     for (const c of this.s.classes)
-      for (const e of c.exercises)
-        if (!e.closed && this.clock() >= e.deadline) {
+      for (const e of c.exercises) {
+        if (e.closed) continue;
+        if (!e.collecting && this.clock() >= e.deadline) {
+          this.beginCollect(e, e.deadline);
+          changed = true;
+        }
+        if (e.collecting && this.clock() >= e.collectDeadline) {
           this.close(e);
           changed = true;
         }
+      }
     if (changed) {
       try {
         this.save();
@@ -504,6 +515,14 @@ class Classroom {
         throw error;
       }
     }
+  }
+  // Freeze the answer window and give online students a short, bounded transport
+  // window to push the editor content they already typed. This never extends the
+  // answer time: the exercise deadline/early stop still governs the content.
+  beginCollect(e, start = this.clock()) {
+    if (e.closed || e.collecting) return;
+    e.collecting = start;
+    e.collectDeadline = start + 5000;
   }
   close(e) {
     for (const [id, d] of Object.entries(e.drafts))
@@ -1058,7 +1077,7 @@ class Classroom {
       } else {
         const e = c.exercises.find((x) => x.id === a.exercise);
         if (!e) throw Error("Exercise unavailable");
-        if (op === "stop") this.close(e);
+        if (op === "stop") this.beginCollect(e);
         else {
           if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
           if (e.submissions[a.id]) {
