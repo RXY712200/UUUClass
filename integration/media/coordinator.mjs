@@ -110,12 +110,15 @@ export class ClassroomMedia extends EventEmitter {
     await this.server.request({...this.scope(),op:'demand',...binding});return this.view(record);
   }
   formalBinding(record,v){
-    // The private binding must stay identical to the binding of the issued grant.
-    // Recomputing generations after the assignment event would make the receiver
-    // treat the same broadcast as a new binding and restart/retire in a loop.
-    if(v?.grantBinding)return {...v.grantBinding};
-    return {classroomId:record.classroomId,sessionId:record.sessionId,participantId:record.participantId,broadcastId:v?.grantBinding?.broadcastId||this.broadcast,
-      broadcastGeneration:v?.grantBinding?.broadcastGeneration||this.generation,subscriptionGeneration:v?.mediaGeneration||1,workerGeneration:v?.workerGeneration||1};
+    // The binding is the authoritative assignment of this viewer. It stays stable
+    // for repeated views of the same assignment and changes exactly when the server
+    // assigns a new worker/subscription generation; the receiver then retires the
+    // old grant and acquires the new scoped one.
+    const computed={classroomId:record.classroomId,sessionId:record.sessionId,participantId:record.participantId,broadcastId:this.broadcast,
+      broadcastGeneration:this.generation,subscriptionGeneration:v?.mediaGeneration||1,workerGeneration:v?.workerGeneration||1};
+    const g=v?.grantBinding;
+    const same=g&&["classroomId","sessionId","participantId","broadcastId","broadcastGeneration","subscriptionGeneration","workerGeneration"].every(k=>g[k]===computed[k]);
+    return same?{...g}:computed;
   }
   view(record){
     const v=this.viewers.get(record.participantId);
@@ -156,8 +159,14 @@ export class ClassroomMedia extends EventEmitter {
     if(typeof this.server?.grantIssue!=='function')throw Error('Media grant issuer unavailable');
     const binding=this.formalBinding(record,v);
     const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
-    const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
-      v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
+    const current=()=>{
+      const live=this.viewers.get(record.participantId);
+      if(live!==v)return false;
+      if(this.broadcast!==scope.broadcast||this.generation!==scope.generation)return false;
+      if(v.session!==record.sessionId||v.stopped||v.worker!==scope.worker||v.appId!==scope.appId)return false;
+      const now=this.formalBinding(record,v);
+      return ["classroomId","sessionId","participantId","broadcastId","broadcastGeneration","subscriptionGeneration","workerGeneration"].every(k=>now[k]===binding[k]);
+    };
     const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
     const authorityUntilMs=Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs);
     const issued=await this.server.grantIssue({binding,workerId:v.worker,appId:v.appId,role:'viewer',authorityUntilMs});
@@ -175,8 +184,14 @@ export class ClassroomMedia extends EventEmitter {
     const binding=this.formalBinding(record,v);
     if(args.localStopped!==true)throw Error('Local receiver stop proof required for renewal');
     const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
-    const current=()=>this.broadcast===scope.broadcast&&this.generation===scope.generation&&
-      v.session===record.sessionId&&!v.stopped&&v.worker===scope.worker&&v.appId===scope.appId;
+    const current=()=>{
+      const live=this.viewers.get(record.participantId);
+      if(live!==v)return false;
+      if(this.broadcast!==scope.broadcast||this.generation!==scope.generation)return false;
+      if(v.session!==record.sessionId||v.stopped||v.worker!==scope.worker||v.appId!==scope.appId)return false;
+      const now=this.formalBinding(record,v);
+      return ["classroomId","sessionId","participantId","broadcastId","broadcastGeneration","subscriptionGeneration","workerGeneration"].every(k=>now[k]===binding[k]);
+    };
     const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
     const issued=await this.server.grantRenew({id:v.grantId,binding,workerId:v.worker,appId:v.appId,localStopped:true,authorityUntilMs:Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs)});
     if(!issued)throw Error('Media grant renewal refused');

@@ -89,16 +89,23 @@ export class GrantedReceiver {
   async stop(){++this.epoch;return this.retire();}
   async retire(){
     if(this.retiring)return this.retiring;
-    const bridge=this.bridge,grant=this.grant;this.bridge=null;this.grant=null;
-    clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
+    const bridge=this.bridge,grant=this.grant;this.bridge=null;clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
     this.retiring=(async()=>{
       let localStopped=true;
       try{if(bridge)await bridge.stop({abort:true});}catch{localStopped=false;}
       if(grant){
         let confirmed=false;
         try{confirmed=(await this.port.retire(grant.id,grant.binding,{localStopped}))?.confirmed===true;}catch{}
-        if(!confirmed){this.approved=false;this.statusChanged('retirement-uncertain');throw Error('Media retirement unconfirmed; explicit reconciliation required');}
+        if(!confirmed){
+          // Keep the grant and stay retryable: a later retirement may confirm once
+          // the provider observes the user out of the room. Accounting is unchanged
+          // and a new acquisition is blocked until this one is settled or expired.
+          this.grant=grant;this.retirementPending=true;
+          this.statusChanged('retirement-uncertain');
+          throw Error('Media retirement unconfirmed; explicit reconciliation required');
+        }
       }
+      this.grant=null;this.retirementPending=false;
       this.statusChanged('stopped');
     })();
     try{return await this.retiring;}finally{this.retiring=null;}

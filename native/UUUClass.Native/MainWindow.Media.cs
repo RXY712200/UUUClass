@@ -334,14 +334,31 @@ public partial class MainWindow
             }
             if (_frameBitmap == null || _frameBitmap.PixelWidth != width || _frameBitmap.PixelHeight != height)
             {
-                _frameBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
-                ScreenFrame.Source = _frameBitmap;
+                _frameBitmap = null;
             }
-            _frameBitmap.WritePixels(new Int32Rect(0, 0, width, height), buffer, stride, 0);
-            _lastFrameSeq = seq;
-            ScreenFrameHost.Visibility = Visibility.Visible;
-            MediaStatus.Text = "正在接收教师屏幕画面（第 " + seq + " 帧）";
-            App.Trace("media frame painted: " + seq);
+            // The frame event is raised on a reader thread; every WPF object below
+            // must be touched on the window dispatcher.
+            await Dispatcher.InvokeAsync(() =>
+            {
+                try
+                {
+                    if (_frameBitmap == null)
+                    {
+                        _frameBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+                        ScreenFrame.Source = _frameBitmap;
+                    }
+                    _frameBitmap.WritePixels(new Int32Rect(0, 0, width, height), buffer, stride, 0);
+                    _lastFrameSeq = seq;
+                    ScreenFrameHost.Visibility = Visibility.Visible;
+                    MediaStatus.Text = "正在接收教师屏幕画面（第 " + seq + " 帧）";
+                    App.Trace("media frame painted: " + seq);
+                }
+                catch (Exception error)
+                {
+                    App.Trace("media frame paint failed: " + error);
+                    ShowError("显示教师画面失败：" + error.Message);
+                }
+            });
         }
         catch (IOException error)
         {
@@ -350,7 +367,7 @@ public partial class MainWindow
         catch (Exception error)
         {
             App.Trace("media frame paint failed: " + error);
-            ShowError("显示教师画面失败：" + error.Message);
+            await Dispatcher.InvokeAsync(() => ShowError("显示教师画面失败：" + error.Message));
         }
         finally
         {

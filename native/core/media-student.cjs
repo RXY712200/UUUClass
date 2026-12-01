@@ -48,6 +48,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       live ||
       (process.env.UUUCLASS_MEDIA_PRIVATE_LIVE ? JSON.parse(process.env.UUUCLASS_MEDIA_PRIVATE_LIVE) : null),
     onStatus: (status) => {
+      diag({ event: "status", status, lastFailure: receiver.lastFailure || "" });
       try {
         send({ event: "media.status", data: { status, frames: presented.frames } });
       } catch {
@@ -58,17 +59,44 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
 
   let lastView = { state: "stopped", mode: "no-room", reason: "尚未加入课堂" };
   let lastError = "";
+  const diagFile = dataDir ? path.join(dataDir, "media-diag.jsonl") : "";
+  function diag(entry) {
+    if (!diagFile) return;
+    try {
+      fs.appendFileSync(diagFile, JSON.stringify({ t: Date.now(), ...entry }) + "\n", { mode: 0o600 });
+    } catch {
+      /* diagnostics must never break playback */
+    }
+  }
 
   async function apply(result) {
     if (!result || typeof result !== "object" || !result.media) return result;
     const view = { ...result.media };
     lastView = view;
+    diag({
+      event: "apply",
+      state: view.state,
+      mode: view.mode,
+      mustStop: view.mustStop === true,
+      broadcast: view.broadcast || "",
+      broadcastGeneration: view.broadcastGeneration,
+      assignment: view.assignment || null,
+      privateBinding: view.privateBinding || null,
+      receiverStatus: receiver.status || "",
+      retirementPending: receiver.retirementPending === true,
+    });
     try {
       await receiver.apply(view);
       lastError = "";
     } catch (error) {
       lastError = String(error?.message || error);
       lastView = { ...view, state: "media-failed", reason: lastError };
+      diag({
+        event: "apply-failed",
+        error: lastError,
+        receiverStatus: receiver.status || "",
+        lastFailure: receiver.lastFailure || "",
+      });
     }
     return { ...result, media: viewForWindow() };
   }
