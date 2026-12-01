@@ -3,9 +3,10 @@ import {randomUUID} from 'node:crypto';
 
 // Teacher authority owns classroom identity. This object owns ephemeral media only.
 export class ClassroomMedia extends EventEmitter {
-  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000,appIdPool=[]}){
-    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[]});
+  constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000,appIdPool=[],log=()=>{}}){
+    super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[],log});
     this.generation=0;this.viewers=new Map();this.hostReadiness=null;this.broadcastDeadlineMs=null;this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
+    this.renewing=false;this.lastRenewLog=0;
     server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
     server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
   }
@@ -73,21 +74,36 @@ export class ClassroomMedia extends EventEmitter {
     if(this.openClass && this.now()-this.teacherBeat>this.leaseMs)return this.teacherLost();
     if(this.startTask)return;
     if(!this.broadcast)return;
+    // The 10 s idle countdown is enforced by the authority clock, so a stalled UI
+    // telemetry report (for example a modal warning) can never postpone the stop.
+    if(this.idleDeadline&&this.now()>=this.idleDeadline)return this.stop('teacher-system-idle');
     const idle=this.idleSeconds();
     if(!Number.isFinite(idle)||idle<0)return this.stop('idle-telemetry-unavailable');
     const elapsed=this.now()-this.idleReset;
     // A decrease is actual system input. Explicit continue resets the same idle epoch.
-    if(idle<this.previousIdle){this.idleReset=this.now();this.idleBase=idle;this.warningAt=null;this.publish('ingress-ready',{idleWarning:false});}
+    if(idle<this.previousIdle){this.idleReset=this.now();this.idleBase=idle;this.warningAt=null;this.idleDeadline=null;this.publish('ingress-ready',{idleWarning:false});}
     this.previousIdle=idle;
     const effective=Math.min(idle*1000,elapsed);
     if(effective>=40000)return this.stop('teacher-system-idle');
-    if(effective>=30000&&!this.warningAt){this.warningAt=this.now();this.publish('idle-warning',{idleWarning:true,seconds:10});}
+    if(effective>=30000&&!this.warningAt){this.warningAt=this.now();this.idleDeadline=this.now()+10000;this.publish('idle-warning',{idleWarning:true,seconds:10});}
     this.flushPrompts();
-    const generation=this.generation;
-    try{await this.server.renew?.({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});}
-    catch(error){if(generation===this.generation)await this.stop('media-host-renew-failed');}
+    if(this.renewing)return;
+    const generation=this.generation,started=Date.now();
+    this.renewing=true;
+    try{
+      await this.server.renew?.({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});
+      // Bounded private evidence: only slow or failing renewals are recorded, so
+      // the record stays small and never contains tokens.
+      if(Date.now()-started>1000||started-this.lastRenewLog>10000)this.log({event:'renew',ok:true,ms:Date.now()-started,generation});
+      this.lastRenewLog=started;
+    }
+    catch(error){
+      this.log({event:'renew',ok:false,ms:Date.now()-started,generation,error:String(error?.message||error).slice(0,160)});
+      if(generation===this.generation)await this.stop('media-host-renew-failed');
+    }
+    finally{this.renewing=false;}
   }
-  continueBroadcast(){if(!this.broadcast)throw Error('Explicit broadcast start required');this.idleReset=this.now();this.warningAt=null;return this.publish('ingress-ready',{idleWarning:false});}
+  continueBroadcast(){if(!this.broadcast)throw Error('Explicit broadcast start required');this.idleReset=this.now();this.warningAt=null;this.idleDeadline=null;return this.publish('ingress-ready',{idleWarning:false});}
   bound(record){return {viewer:record.participantId,classroom:record.classroomId,session:record.sessionId,generation:record.generation};}
   async command(record,op,args={}){
     this.current();if(record.classroomId!==this.classId)throw Error('Media classroom mismatch');

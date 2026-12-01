@@ -269,6 +269,12 @@ public sealed class CoreClient : IAsyncDisposable
             await _process.StandardInput.WriteAsync("\n");
             await _process.StandardInput.FlushAsync();
         }
+        catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The classroom core process is gone; report a recoverable closed session
+            // instead of letting an unhandled IO exception terminate the window.
+            throw new CoreException("课堂核心已退出或连接中断", "CLOSED");
+        }
         finally
         {
             _writeLock.Release();

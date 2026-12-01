@@ -7,6 +7,9 @@ export class GrantedReceiver {
   constructor({port,bridgeFactory,sdkDirectory,approved=false,fixture=false,now=Date.now,onStatus=()=>{}}={}){
     Object.assign(this,{port,bridgeFactory,sdkDirectory,approved,fixture,now,onStatus});
     this.epoch=0;this.used=new Set();this.status='disabled';
+    // Real local-stop bookkeeping for retirement retries: never infer a successful
+    // local stop merely because the bridge reference was cleared.
+    this.grantHadBridge=false;this.localStopConfirmed=undefined;this.pendingBridge=null;
   }
   statusChanged(status){this.status=status;this.onStatus(status);}
   async start(binding){
@@ -16,6 +19,12 @@ export class GrantedReceiver {
   }
   async begin(binding){
     const epoch=++this.epoch;
+    // A token past its own expiry can no longer authorise anything. Releasing it
+    // here unblocks an ordinary new session; the server keeps the reservation
+    // charged because no confirmed retirement exists (no false settlement).
+    if(this.grant&&this.retirementPending&&this.now()>=(this.grant.expiresAtMs||0)){
+      this.grant=null;this.retirementPending=false;this.grantHadBridge=false;this.localStopConfirmed=undefined;this.pendingBridge=null;
+    }
     await this.retire();
     if(epoch!==this.epoch)throw Error('Receiver start retired');
     if(!this.approved||!this.port||this.port.ready?.()!==true||typeof this.bridgeFactory!=='function'||!this.sdkDirectory)throw Error('Approved private media grant path unavailable');
@@ -39,6 +48,7 @@ export class GrantedReceiver {
   }
   async startBridge(grant,binding,epoch){
     const bridge=this.bridge=this.bridgeFactory({maxMs:Math.min(3600000,grant.stopAtMs-this.now())});
+    this.grantHadBridge=true;this.localStopConfirmed=false;this.pendingBridge=null;
     const current=()=>epoch===this.epoch&&this.bridge===bridge&&sameBinding(this.grant?.binding,binding);
     bridge.on('nativeState',e=>{if(current())this.statusChanged(e.code===101?'room-joined':'helper-ready');});
     bridge.on('nativeStream',e=>{if(current())this.statusChanged(e.active?'stream-bound':'stream-unbound');});
@@ -87,12 +97,30 @@ export class GrantedReceiver {
     return this.renewing;
   }
   async stop(){++this.epoch;return this.retire();}
+  // The authoritative broadcast ended, so the grant can no longer be retired on the
+  // server. Drop the local reference without claiming settlement: the reservation
+  // stays charged server-side, and the helper has already been stopped by the view.
+  abandon(){
+    this.retirementPending=false;this.grant=null;this.grantHadBridge=false;
+    this.localStopConfirmed=undefined;this.pendingBridge=null;
+    this.statusChanged('stopped');
+  }
   async retire(){
     if(this.retiring)return this.retiring;
-    const bridge=this.bridge,grant=this.grant;this.bridge=null;clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
+    const bridge=this.bridge||this.pendingBridge,grant=this.grant;
+    this.bridge=null;clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
+    const hadBridge=!!bridge||this.grantHadBridge===true;
     this.retiring=(async()=>{
-      let localStopped=true;
-      try{if(bridge)await bridge.stop({abort:true});}catch{localStopped=false;}
+      // The local-stop proof comes from a real stop of the owned helper (or from
+      // the absence of any owned helper). A missing reference after a failed stop
+      // is unknown, never a success.
+      let localStopped=hadBridge?this.localStopConfirmed===true:true;
+      if(bridge){
+        try{await bridge.stop({abort:true});localStopped=true;this.localStopConfirmed=true;this.pendingBridge=null;}
+        catch{localStopped=false;this.localStopConfirmed=false;this.pendingBridge=bridge;}
+      }else if(hadBridge&&this.localStopConfirmed!==true){
+        localStopped=false;
+      }
       if(grant){
         let confirmed=false;
         try{confirmed=(await this.port.retire(grant.id,grant.binding,{localStopped}))?.confirmed===true;}catch{}
@@ -100,12 +128,12 @@ export class GrantedReceiver {
           // Keep the grant and stay retryable: a later retirement may confirm once
           // the provider observes the user out of the room. Accounting is unchanged
           // and a new acquisition is blocked until this one is settled or expired.
-          this.grant=grant;this.retirementPending=true;
+          this.grant=grant;this.retirementPending=true;this.grantHadBridge=hadBridge;
           this.statusChanged('retirement-uncertain');
           throw Error('Media retirement unconfirmed; explicit reconciliation required');
         }
       }
-      this.grant=null;this.retirementPending=false;
+      this.grant=null;this.retirementPending=false;this.grantHadBridge=false;this.localStopConfirmed=undefined;this.pendingBridge=null;
       this.statusChanged('stopped');
     })();
     try{return await this.retiring;}finally{this.retiring=null;}

@@ -41,7 +41,23 @@ export class StudentMedia {
   }
   async update(view){
     this.lastAt=performance.now();
-    if(view?.mustStop||!view?.assignment){await this.stop();return;}
+    if(view?.mustStop||!view?.assignment){
+      // A teacher-ended broadcast can no longer be retired on the server. Attempt the
+      // normal stop once; if the scope is already gone, drop the local reference
+      // without claiming settlement (the reservation stays charged server-side).
+      // Never abandon while the owned helper's local stop is unconfirmed.
+      const ended=["stopping","stopped","cleanup-uncertain","media-failed"].includes(view?.state);
+      if(this.live?.retirementPending){
+        if(ended) this.live.abandon();
+        await this.stop();return;
+      }
+      try{await this.stop();}
+      catch(error){
+        if(ended && this.live && (!this.live.grantHadBridge || this.live.localStopConfirmed===true)) this.live.abandon();
+        else throw error;
+      }
+      return;
+    }
     // No real RTC grant/credentials exist in the initial composition contract.
     // Never silently substitute the synthetic fixture for teacher video.
     if(view.mode==='no-room'){await this.live?.stop();this.status='assigned-no-room';return;}

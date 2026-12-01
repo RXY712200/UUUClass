@@ -15,6 +15,10 @@ if(config.mode==='formal'){
   agent=new FormalMediaAgent({runtime,agent:native});
 }
 const socket=connectServerAgent({...config,ca:readFileSync(config.caFile,'utf8'),agent});
+// Bounded private socket lifecycle evidence next to the agent lifecycle log.
+socket.on('connect',()=>native.logEvent('socket-connect'));
+socket.on('disconnect',(reason)=>native.logEvent('socket-disconnect',{reason:String(reason).slice(0,80)}));
+socket.on('connect_error',(error)=>native.logEvent('socket-error',{error:String(error?.message||error).slice(0,160)}));
 const readyFile=config.readyFile||process.env.UUUCLASS_READY_FILE||'';
 // A stale readiness marker from an earlier owned process must never authorise a start.
 if(readyFile){try{unlinkSync(readyFile);}catch{}}

@@ -8,7 +8,11 @@ import {schedulerAllowance} from './s5-allowance.mjs';
 const AGENT=fileURLToPath(new URL('./server_agent.py',import.meta.url));
 // Existing trusted transport terminates here. Python alone creates the private fd.
 export class LinuxMediaAgent extends EventEmitter {
-  constructor(config,{spawnProcess=spawn,now=()=>performance.now()}={}){super();this.config=config;this.spawnProcess=spawnProcess;this.now=now;this.receipts=new Map();}
+  constructor(config,{spawnProcess=spawn,now=()=>performance.now()}={}){super();this.config=config;this.spawnProcess=spawnProcess;this.now=now;this.receipts=new Map();this.lastRenewAt=0;}
+  // Bounded private lifecycle evidence; never tokens or credentials.
+  logEvent(event,data={}){
+    try{const file=this.config.agentLog||join(this.config.runtimeDir||"/tmp","media-agent.log");appendFileSync(file,JSON.stringify({t:Date.now(),event,...data})+"\n",{mode:0o600});}catch{}
+  }
   validScope(body){return this.scope&&body.classroom===this.scope.classroom&&body.broadcast===this.scope.broadcast&&body.broadcastGeneration===this.scope.broadcastGeneration;}
   allowance(){return schedulerAllowance(q=>this.command(q));}
   async handle(q){
@@ -25,7 +29,8 @@ export class LinuxMediaAgent extends EventEmitter {
       if(this.config.fenceFile&&existsSync(this.config.fenceFile)){const old=JSON.parse(readFileSync(this.config.fenceFile,'utf8'));if((old.classroom===body.classroom&&old.endedClass)||old.broadcast===body.broadcast)throw Error('Persisted retired/uncertain broadcast');}
       this.workers=new Set();this.stopped=false;this.scope={classroom:body.classroom,broadcast:body.broadcast,broadcastGeneration:body.broadcastGeneration};
       this.persist(false,false);
-      this.expires=this.now()+Math.min(6000,body.leaseMs||0);this.pending=new Map();
+      this.expires=this.now()+Math.min(6000,body.leaseMs||0);this.lastRenewAt=Date.now();this.pending=new Map();
+      this.logEvent('start',{classroom:body.classroom,broadcast:body.broadcast,generation:body.broadcastGeneration,leaseMs:body.leaseMs});
       const controllerLog=this.config.controllerLog||join(this.config.runtimeDir||"/tmp","controller.stderr.log");
       let stderrTail="";
       try{appendFileSync(controllerLog,"spawn config="+String(this.config.controllerConfig)+" cwd="+process.cwd()+" keys="+Object.keys(this.config).join(",")+String.fromCharCode(10),{mode:0o600});}catch{}
@@ -36,11 +41,11 @@ export class LinuxMediaAgent extends EventEmitter {
       p.on('error',()=>this.lost(false));
       let buffer='';
       p.stdout.on('data',b=>{buffer+=b.toString();if(buffer.length>65536){this.lost(false);return;}let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n);buffer=buffer.slice(n+1);try{this.event(JSON.parse(line));}catch{this.lost(false);}}});
-      this.guard=setInterval(()=>{if(this.now()>this.expires)this.lost();},250);this.guard.unref?.();
+      this.guard=setInterval(()=>{if(this.now()>this.expires){this.logEvent('lease-expired',{expiresAt:Math.round(this.expires),now:Math.round(this.now()),sinceRenewMs:Date.now()-this.lastRenewAt});this.lost();}},250);this.guard.unref?.();
       return await new Promise((resolve,reject)=>{this.ready={resolve,reject};this.readyTimer=setTimeout(()=>{reject(Error('Native ingress startup deadline'));this.lost(false);},5000);});
     }
     if(!this.validScope(body))throw Error('Retired classroom/broadcast generation');
-    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');this.expires=this.now()+6000;return {ok:true,leaseExpiresAt:Date.now()+6000};}
+    if(op==='renew'){if(this.stopped)throw Error('Retired broadcast');const gap=Date.now()-this.lastRenewAt;this.lastRenewAt=Date.now();if(gap>2000)this.logEvent('renew-gap',{gapMs:gap});this.expires=this.now()+6000;return {ok:true,leaseExpiresAt:Date.now()+6000};}
     if(op==='stop'){
       this.stopped=true;this.persist(false,true);clearInterval(this.guard);
       try{
@@ -81,6 +86,7 @@ export class LinuxMediaAgent extends EventEmitter {
   persist(endedClass,stopped){if(!this.config.fenceFile)return;const path=this.config.fenceFile;writeFileSync(path+'.tmp',JSON.stringify({...this.scope,endedClass,stopped}),{mode:0o600});renameSync(path+'.tmp',path);}
   lost(teacherLost=true){
     if(this.stopped)return;
+    this.logEvent('lost',{teacherLost:teacherLost===true,hadProcess:!!this.process,sinceRenewMs:this.lastRenewAt?Date.now()-this.lastRenewAt:null});
     // Losing the authenticated host never proves the classroom ended; the teacher
     // authority owns that lifecycle. The retired broadcast id itself stays fenced.
     this.persist(false,true);this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Media host retired'));this.ready=null;

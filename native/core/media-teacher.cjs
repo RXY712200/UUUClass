@@ -90,6 +90,13 @@ async function createTeacherMedia({
     mode,
     now: overrides.now,
     appIdPool: profile?.appIdPool || [],
+    log: (entry) => {
+      try {
+        diagnostics.log(entry.ok === false ? "warn" : "info", "media", entry.event || "media", entry);
+      } catch {
+        /* diagnostics never block media */
+      }
+    },
   });
   if (reason && media.snapshot.state === "stopped") {
     media.snapshot = { ...media.snapshot, mode, reason };
@@ -111,7 +118,12 @@ async function createTeacherMedia({
 
   let timer = null;
   const tickMs = overrides.tickMs === undefined ? 500 : overrides.tickMs;
+  let lastTickAt = Date.now();
   async function tick() {
+    const now = Date.now();
+    if (now - lastTickAt > 2000)
+      diagnostics.log("warn", "media", "tick-gap", { ms: now - lastTickAt });
+    lastTickAt = now;
     media.heartbeat();
     try {
       await media.tick();

@@ -134,7 +134,9 @@ public partial class MainWindow : Window
             return;
         }
         _core.UiHandler = (_, kind, options) =>
-            _bridge.HandleAsync(kind, options as JsonObject ?? new JsonObject());
+            // Clipboard and dialog APIs require the window's STA dispatcher; the core
+            // reader thread must never call them directly.
+            Dispatcher.InvokeAsync(() => _bridge.HandleAsync(kind, options as JsonObject ?? new JsonObject())).Task.Unwrap();
         _core.Log += line => Debug.WriteLine("[core] " + line);
         _core.Event += OnCoreEvent;
         _core.Fatal += message => Dispatcher.Invoke(() => ShowError("课堂核心异常：" + message));

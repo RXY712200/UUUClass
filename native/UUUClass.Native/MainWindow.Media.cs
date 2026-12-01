@@ -255,6 +255,7 @@ public partial class MainWindow
     {
         if (media == null) return;
         var state = media.Str("state", "stopped");
+        _mediaState = state;
         var rawReason = media.Str("reason");
         var label = MediaStateLabel(state, MediaReasonLabel(rawReason));
         MediaStatus.Text = label;
@@ -298,6 +299,7 @@ public partial class MainWindow
     private WriteableBitmap? _frameBitmap;
     private long _lastFrameSeq;
     private bool _frameReading;
+    private string _mediaState = "stopped";
 
     /// <summary>
     /// Paints one decoded frame announced by the core. The frame bytes stay in the
@@ -332,17 +334,17 @@ public partial class MainWindow
                 }
                 if (read < buffer.Length) return;
             }
-            if (_frameBitmap == null || _frameBitmap.PixelWidth != width || _frameBitmap.PixelHeight != height)
-            {
-                _frameBitmap = null;
-            }
-            // The frame event is raised on a reader thread; every WPF object below
-            // must be touched on the window dispatcher.
+            // The frame event is raised on a reader thread; every WPF object and every
+            // bitmap property below is touched on the window dispatcher only, and the
+            // frame is dropped if a newer sequence was painted or playback stopped
+            // while the asynchronous read was in flight.
             await Dispatcher.InvokeAsync(() =>
             {
                 try
                 {
-                    if (_frameBitmap == null)
+                    if (seq <= _lastFrameSeq) return;
+                    if (_mediaState is not ("starting" or "ingress-ready" or "idle-warning")) return;
+                    if (_frameBitmap == null || _frameBitmap.PixelWidth != width || _frameBitmap.PixelHeight != height)
                     {
                         _frameBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
                         ScreenFrame.Source = _frameBitmap;
@@ -396,7 +398,10 @@ public partial class MainWindow
             return;
         }
         if (name != "media.state" || data == null) return;
-        Dispatcher.Invoke(() =>
+        // Never block the core stdout reader on UI work: a modal dialog opened here
+        // would stop draining the pipe, stall the core event loop and expire the
+        // host lease. Post the UI update and return to the reader immediately.
+        Dispatcher.BeginInvoke(new Action(() =>
         {
             ApplyMediaState(data);
             if (data.Str("state") == "idle-warning" && !_mediaWarningOpen)
@@ -404,7 +409,7 @@ public partial class MainWindow
                 _mediaWarningOpen = true;
                 _ = PromptIdleWarningAsync(data.Long("seconds") > 0 ? (int)data.Long("seconds") : 10);
             }
-        });
+        }));
         await Task.CompletedTask;
     }
 
@@ -412,9 +417,10 @@ public partial class MainWindow
     {
         try
         {
+            var remaining = Math.Max(1, seconds);
             var dialog = new MessageDialogWindow(
                 "屏幕广播即将停止",
-                $"电脑已 30 秒无操作，{seconds} 秒后将停止广播。课堂和作业会保留。",
+                IdleWarningText(remaining),
                 "继续广播会重新开始闲置计时。",
                 new[] { "继续广播", "立即停止广播" },
                 0,
@@ -423,7 +429,22 @@ public partial class MainWindow
             {
                 Owner = IsLoaded && IsVisible ? this : null,
             };
+            // Live countdown: the authority also enforces the same 10 s deadline, so
+            // the broadcast stops even if this window is left untouched.
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) =>
+            {
+                remaining -= 1;
+                if (remaining <= 0)
+                {
+                    timer.Stop();
+                    if (dialog.IsVisible) dialog.Close();
+                }
+                else dialog.SetMessage(IdleWarningText(remaining));
+            };
+            timer.Start();
             var answer = dialog.ShowDialog();
+            timer.Stop();
             if (answer == true && dialog.Response == 0) await ContinueBroadcastAsync();
             else await StopBroadcastAsync();
         }
@@ -432,4 +453,7 @@ public partial class MainWindow
             _mediaWarningOpen = false;
         }
     }
+
+    private static string IdleWarningText(int seconds) =>
+        $"电脑已 30 秒无操作，{seconds} 秒后将停止广播。课堂和作业会保留。";
 }

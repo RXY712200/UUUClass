@@ -238,6 +238,10 @@ public sealed class UiBridge
 public sealed class MessageDialogWindow : Window
 {
     public int Response { get; private set; }
+    private readonly TextBlock _message;
+
+    /// <summary>Updates the main message text (used by the idle countdown).</summary>
+    public void SetMessage(string text) => _message.Text = text;
 
     public MessageDialogWindow(string title, string message, string detail, IReadOnlyList<string> buttons,
         int defaultId, int cancelId, MessageBoxImage icon)
@@ -260,7 +264,7 @@ public sealed class MessageDialogWindow : Window
             Foreground = icon == MessageBoxImage.Error ? Brushes.Firebrick : new SolidColorBrush(Color.FromRgb(0x38, 0x5C, 0x65)),
         };
         heading.Children.Add(glyph);
-        heading.Children.Add(new TextBlock
+        heading.Children.Add(_message = new TextBlock
         {
             Text = message,
             TextWrapping = TextWrapping.Wrap,
