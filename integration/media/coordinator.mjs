@@ -92,6 +92,7 @@ export class ClassroomMedia extends EventEmitter {
     this.renewing=true;
     try{
       await this.server.renew?.({...this.scope(),leaseMs:this.leaseMs,mode:this.mode});
+      this.lastRenewOkAt=Date.now();
       // Bounded private evidence: only slow or failing renewals are recorded, so
       // the record stays small and never contains tokens.
       if(Date.now()-started>1000||started-this.lastRenewLog>10000)this.log({event:'renew',ok:true,ms:Date.now()-started,generation});
