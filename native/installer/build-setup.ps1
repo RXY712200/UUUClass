@@ -37,6 +37,28 @@ if (-not (Test-Path (Join-Path $prereq 'VC_redist.x64.exe'))) {
   throw 'missing Microsoft VC++ payload; run native/installer/fetch-prereqs.ps1 first'
 }
 
+# The shipped core runtime is the official Windows x64 Node.js build. It is not
+# committed (87 MB); fetch it deterministically and verify the published hash.
+$nodeVersion = '22.23.5'
+$nodeExe = Join-Path $native 'core\node.exe'
+if (-not (Test-Path $nodeExe)) {
+  Write-Output "fetching Node.js $nodeVersion for the packaged core"
+  $base = "https://nodejs.org/dist/v$nodeVersion"
+  $zip = Join-Path $env:RUNNER_TEMP "node-v$nodeVersion-win-x64.zip"
+  if (-not $zip) { $zip = Join-Path ([System.IO.Path]::GetTempPath()) "node-v$nodeVersion-win-x64.zip" }
+  Invoke-WebRequest "$base/node-v$nodeVersion-win-x64.zip" -OutFile $zip
+  $sums = (Invoke-WebRequest "$base/SHASUMS256.txt").Content
+  $line = ($sums -split "`n") | Where-Object { $_ -match "node-v$nodeVersion-win-x64.zip" } | Select-Object -First 1
+  if (-not $line) { throw 'Node.js checksum line not found' }
+  $expected = ($line.Trim() -split '\s+')[0]
+  $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $expected) { throw "Node.js archive hash mismatch: $actual != $expected" }
+  $extract = Join-Path ([System.IO.Path]::GetTempPath()) "node-v$nodeVersion-win-x64"
+  Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
+  Expand-Archive $zip -DestinationPath (Split-Path -Parent $extract) -Force
+  Copy-Item (Join-Path $extract 'node.exe') $nodeExe -Force
+  Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
+}
 Push-Location $repo
 try {
   Write-Output 'staging classroom core with its production dependency closure'
