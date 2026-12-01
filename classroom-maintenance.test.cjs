@@ -1,4 +1,4 @@
-﻿const test = require("node:test");
+const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -137,22 +137,22 @@ test("production maintenance IPC boundary denies, persists and revokes", () => {
     registerMaintenanceIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom: domain, maintenance: createMaintenance({ userData: dir }) });
     const frame = {};
     const event = (id) => ({ senderFrame: frame, sender: { id, mainFrame: frame } });
-    assert.throws(() => handlers.get("maintenance-correct")(event(9), "attendance", { studentId: "001", check: round.id, value: true, reason: "x" }), /not active|not provisioned|provisioning was removed/);
+    // Owner decision: the teacher role is the classroom authority, so a record
+    // correction is direct and audited; no maintenance password is required.
+    const confirm = maintenancePayload("attendance", { studentId: "001", reason: "ipc", value: round.id, decision: "confirm" });
+    const direct = handlers.get("maintenance-correct")(event(9), "attendance", confirm);
+    assert.equal(direct.ok, true);
+    assert.equal(direct.audit.after, true);
+    assert.throws(() => handlers.get("maintenance-correct")(event(10), "attendance", confirm), /Teacher only/);
     assert.throws(() => handlers.get("maintenance-toggle")(event(9), "x", true), /not provisioned/);
     provision(dir, "owner-test-password");
     assert.throws(() => handlers.get("maintenance-toggle")(event(9), "wrong", true), /authentication failed/);
     const active = handlers.get("maintenance-toggle")(event(9), "owner-test-password", true);
     assert.equal(active.active, true);
-    const confirm = maintenancePayload("attendance", { studentId: "001", reason: "ipc", value: round.id, decision: "confirm" });
-    const result = handlers.get("maintenance-correct")(event(9), "attendance", confirm);
-    assert.equal(result.ok, true);
-    assert.equal(result.audit.after, true);
     const undo = maintenancePayload("attendance", { studentId: "001", reason: "ipc", value: round.id, decision: "undo" });
     assert.equal(handlers.get("maintenance-correct")(event(9), "attendance", undo).audit.after, false);
-    assert.throws(() => handlers.get("maintenance-correct")(event(10), "attendance", confirm), /Teacher only/);
     fs.unlinkSync(configPath(dir));
-    assert.throws(() => handlers.get("maintenance-correct")(event(9), "attendance", confirm), /provisioning was removed/);
-    assert.equal(handlers.get("maintenance-toggle")(event(9), "owner-test-password", false).active, false);
+    assert.equal(handlers.get("maintenance-correct")(event(9), "attendance", confirm).ok, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
