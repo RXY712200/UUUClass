@@ -89,15 +89,23 @@ export class LinuxMediaAgent extends EventEmitter {
   }
   reclaimResources(){
     try{
+      // Only after the previous controller is confirmed gone (this.process is null
+      // before a new start). Without that evidence a worker could still belong to an
+      // active scope, so nothing is reclaimed.
+      if(this.process)return;
       const cfg=JSON.parse(readFileSync(this.config.controllerConfig,'utf8'));
       const appsPath=typeof cfg.config==='string'&&cfg.config?cfg.config:this.config.controllerConfig;
       const appsCfg=appsPath===this.config.controllerConfig?cfg:JSON.parse(readFileSync(appsPath,'utf8'));
       const apps=Array.isArray(appsCfg.apps)?appsCfg.apps:Array.isArray(cfg.apps)?cfg.apps:[];
       if(!apps.length)return;
       const binary=String(cfg.workerBinary||this.config.workerBinary||'');
+      const ids=apps.map(a=>a&&a.app_id).filter(id=>typeof id==='string'&&id);
       const running=[];
       for(const pid of readdirSync('/proc')){if(!/^\d+$/.test(pid))continue;try{const cmd=readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0').join(' ');if(binary&&cmd.includes(binary))running.push(cmd);}catch{}}
-      for(const app of apps){const id=app&&app.app_id;if(typeof id!=='string'||!id)continue;if(running.some(cmd=>cmd.includes(id)))continue;this.command({op:'resourceVerified',app_id:id,workerProcessGone:true}).catch(()=>{});}
+      // A matching worker whose argv does not name a known app is not safely
+      // attributable; skip reclamation rather than guessing.
+      if(running.some(cmd=>!ids.some(id=>cmd.includes(id))))return;
+      for(const app of apps){const id=app&&app.app_id;if(!id)continue;if(running.some(cmd=>cmd.includes(id)))continue;this.command({op:'resourceVerified',app_id:id,workerProcessGone:true,previousControllerExited:true}).catch(()=>{});}
     }catch{}
   }
   persist(endedClass,stopped){if(!this.config.fenceFile)return;const path=this.config.fenceFile;writeFileSync(path+'.tmp',JSON.stringify({...this.scope,endedClass,stopped}),{mode:0o600});renameSync(path+'.tmp',path);}

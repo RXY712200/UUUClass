@@ -648,8 +648,6 @@ public sealed class TeacherMaintenanceWindow : Window
     private readonly TextBlock _status = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink };
     private readonly TextBlock _detail = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _correctionResult = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly PasswordBox _password = new() { Width = 240 };
-    private readonly Button _toggle;
     private readonly ComboBox _action = new() { Width = 190 };
     private readonly ComboBox _student = new() { Width = 220 };
     private readonly ComboBox _scope = new() { Width = 220 };
@@ -662,28 +660,22 @@ public sealed class TeacherMaintenanceWindow : Window
     public TeacherMaintenanceWindow(MainWindow owner, JsonNode? status)
     {
         _owner = owner;
-        Title = "测试维护模式";
+        Title = "记录更正";
         Width = 620;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.White;
-        _toggle = Ui.Button("启用维护模式", async () => await ToggleAsync());
         _apply = Ui.Button("应用更正", async () => await ApplyCorrectionAsync(), primary: true);
 
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
-        root.Children.Add(Ui.Heading("测试维护模式"));
-        root.Children.Add(Ui.Note("维护模式用于按校本要求更正签到、抽查、作答与连接记录，可随时退出；生产环境可整项关闭。更正只改课堂记录本身，原始提交与缩略图保持可查，并且每次更正都会写入审核记录。"));
+        root.Children.Add(Ui.Heading("记录更正"));
+        root.Children.Add(Ui.Note("教师可直接更正签到、抽查、作答与连接记录，无需维护模式或密码。更正只改课堂记录本身，原始提交与缩略图保持可查，每次更正都会写入审核记录。"));
         root.Children.Add(_status);
-        root.Children.Add(Ui.Label("维护密码（由本机维护负责人配置）"));
-        var row = new StackPanel { Orientation = Orientation.Horizontal };
-        row.Children.Add(_password);
-        row.Children.Add(_toggle);
-        root.Children.Add(row);
         root.Children.Add(_detail);
 
-        _correctionPanel = new StackPanel { Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Collapsed };
-        _correctionPanel.Children.Add(Ui.Label("更正课堂记录（维护模式已启用时可用）"));
+        _correctionPanel = new StackPanel { Margin = new Thickness(0, 14, 0, 0), Visibility = Visibility.Visible };
+        _correctionPanel.Children.Add(Ui.Label("更正课堂记录（教师权限，写入审核记录）"));
         foreach (var action in new[]
                  {
                      ("签到记录", "attendance"), ("课堂抽查", "check"), ("窗口策略", "window"),
@@ -726,7 +718,6 @@ public sealed class TeacherMaintenanceWindow : Window
         // and audited, with no maintenance password gate.
         _active = true;
         _status.Text = "教师可直接更正本课堂记录（每次更正写入审核记录）。";
-        _toggle.Content = "退出维护模式";
         _detail.Text = "更正只修改课堂记录本身，原始提交与缩略图保持不变；学生端仍无法使用教师维护权限。";
         _correctionPanel.Visibility = _active ? Visibility.Visible : Visibility.Collapsed;
         if (_active) RefreshCorrectionTargets();
@@ -838,16 +829,5 @@ public sealed class TeacherMaintenanceWindow : Window
         RefreshCorrectionTargets();
     }
 
-    private async Task ToggleAsync()
-    {
-        if (string.IsNullOrEmpty(_password.Password))
-        {
-            await _owner.ShowOperationErrorAsync("需要维护密码", "请输入维护密码后再启用或退出维护模式。");
-            return;
-        }
-        var status = await _owner.ToggleMaintenanceAsync(_password.Password, !_active);
-        if (status == null) return;
-        _password.Clear();
-        Apply(status);
-    }
+
 }

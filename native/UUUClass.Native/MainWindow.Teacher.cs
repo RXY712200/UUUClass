@@ -25,13 +25,16 @@ public partial class MainWindow
     private readonly List<string> _libraryTitles = new();
     private JsonNode? _correctionSource;
 
+    private readonly ToggleSwitch _classWindowToggle = new("全班全屏加置顶", false);
+    private bool _syncingClassWindow;
+
     private void BuildTeacherSidebar()
     {
         var sidebar = SidebarPanel;
         sidebar.Children.Clear();
 
         // Group 1: 课堂与名单
-        var group1 = Group("课堂与名单", "名称、时长、名单、创建与打开学生端");
+        var group1 = Group("课堂与名单", "名称、时长、名单、创建与查看学生信息");
         _titleInput = Field("课堂名称 / 练习要求");
         group1.Children.Add(_titleInput);
         group1.Children.Add(Caption("练习时长（分钟）"));
@@ -40,8 +43,17 @@ public partial class MainWindow
         _minutesInput.TextAlignment = TextAlignment.Right;
         group1.Children.Add(_minutesInput);
         group1.Children.Add(Button2("创建课堂", async () => await CreateClassroomAsync()));
-        group1.Children.Add(Button2("打开学生端", async () => await OpenStudentWindowAsync()));
+        group1.Children.Add(Button2("查看学生信息", () => { ShowMembersDialog(); return Task.CompletedTask; }));
+        group1.Children.Add(Caption("全班窗口限制（与学生信息窗口同步）"));
+        group1.Children.Add(_classWindowToggle);
         sidebar.Children.Add(group1);
+
+        _classWindowToggle.Click += async (_, _) =>
+        {
+            if (_syncingClassWindow) return;
+            await SetMemberFullscreenTopmostAsync(_classWindowToggle.IsChecked == true);
+            await RefreshAsync();
+        };
 
         // Group 2: 练习与模板
         var group2 = Group("练习与模板", "题库、起始代码、CSS 要求、发布与结束");
@@ -534,6 +546,12 @@ public partial class MainWindow
     {
         var classroom = Classroom;
         var exercise = CurrentExercise();
+        // One authoritative state: the sidebar switch mirrors the members-window switch.
+        var windowPolicy = classroom?.Get("windowPolicy");
+        _syncingClassWindow = true;
+        _classWindowToggle.IsChecked = windowPolicy != null && windowPolicy.Bool("global") && windowPolicy.Bool("onTop");
+        _syncingClassWindow = false;
+        _classWindowToggle.IsEnabled = classroom != null && !classroom.Bool("ended");
         if (classroom == null)
         {
             ExerciseTitle.Text = _state.Bool("recoveryWarning") ? "上一课堂已结束；可在“浏览课堂历史”查看" : "请先创建课堂";

@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "publishedAt": "2026-12-01T13:24:05.938Z",
+  "manifest": {
+    "version": "1.0.0",
+    "role": "student",
+    "arch": "x64",
+    "url": "https://atomgit.com/OWNER/UUUClass/releases/download/1.0.0/student-setup-1.0.0.exe",
+    "size": 159974803,
+    "sha512": "JQDLwfjNM3f63iX+q6IPBgyeHKAep+DNX/ff0jfongnVvUQEbfd7lQ9TKj0+O1Q02Nf/VTnOwrK0b79RL/Zqnw=="
+  },
+  "signature": "ePKzHn7lN8iKNAqvIuaSv/gGk9g/96sWKMyQTIFINN9ex+qsUOJrV30lXQBO0kKggKrFMvwpmC4YdeTxo1NZCw=="
+}

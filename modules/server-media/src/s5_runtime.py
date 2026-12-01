@@ -326,10 +326,29 @@ class UsageLedger:
             for (gid,) in rows:self.db.execute("UPDATE s5_grants SET state='retired' WHERE id=?",(gid,))
             return len(rows)
     def unblock_resource(self,app):
-        """Clear retirement blocks once no active grant remains; charges persist."""
+        """Clear retirement blocks only when no active grant and no other block remains."""
         with self.tx():
             if self.db.execute("SELECT 1 FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired' LIMIT 1",(app,)).fetchone():return False
-            self.db.execute("DELETE FROM s5_blocks WHERE app=? AND reason IN ('retirement-unconfirmed','restart-unconfirmed','grant-restart-unconfirmed','viewer-retirement-unconfirmed')",(app,));return True
+            self.db.execute("DELETE FROM s5_blocks WHERE app=? AND reason IN ('retirement-unconfirmed','restart-unconfirmed','grant-restart-unconfirmed','viewer-retirement-unconfirmed')",(app,))
+            # Never report success while an allowance/credential block is still stored:
+            # the caller would otherwise drop the in-memory hard limit.
+            return not self.db.execute('SELECT 1 FROM s5_blocks WHERE app=? LIMIT 1',(app,)).fetchone()
+    def retire_resource_grants(self,app,now_ms=None):
+        """Retire only resource-proven grants: stopped publishers and expired viewers.
+
+        The local absence of a worker process proves the publisher session ended; a
+        viewer is retired only when its coverage window has already expired, so no
+        remote viewer right is discarded merely because the VPS has no worker.
+        """
+        import time
+        now = int(time.time()*1000) if now_ms is None else int(now_ms)
+        with self.tx():
+            rows=self.db.execute("SELECT g.id,g.role,g.coverage_ms FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired'",(app,)).fetchall()
+            retired=0
+            for gid,role,coverage in rows:
+                if role=='publisher' or int(coverage or 0)<now:
+                    self.db.execute("UPDATE s5_grants SET state='retired' WHERE id=?",(gid,));retired+=1
+            return retired
     def grant_app(self,gid):
         with self.tx():
             row=self.db.execute('SELECT o.app FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE g.id=?',(gid,)).fetchone()

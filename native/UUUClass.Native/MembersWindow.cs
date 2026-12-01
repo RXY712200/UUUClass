@@ -557,8 +557,6 @@ public sealed class MemberRecordWindow : Window
     private readonly string _studentId;
     private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted };
     private readonly TextBlock _maintenance = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink };
-    private readonly PasswordBox _password = new() { Width = 220, Margin = new Thickness(0, 4, 8, 8) };
-    private readonly Button _toggle;
     private readonly TextBox _reason = new() { Text = "课堂记录更正", Margin = new Thickness(0, 4, 0, 10) };
     private readonly ChoicePicker _connection = new();
     private readonly ChoicePicker _attendanceRound = new();
@@ -582,9 +580,6 @@ public sealed class MemberRecordWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = new SolidColorBrush(Color.FromRgb(0xF8, 0xF9, 0xF8));
 
-        _toggle = Ui.Button("启用维护模式", async () => await ToggleAsync());
-        _toggle.Margin = new Thickness(0, 0, 0, 0);
-
         var root = new StackPanel { Margin = new Thickness(24, 20, 24, 18) };
         root.Children.Add(Ui.Heading("编辑学生记录"));
         var classroom = _owner.MembersClassroom();
@@ -595,13 +590,8 @@ public sealed class MemberRecordWindow : Window
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 8),
         });
-        root.Children.Add(Ui.Note("更正只修改课堂记录本身，原始提交源码与缩略图保持不变；每次更正都要求维护密码并记录原因、修改前后值与审核时间。未启用维护模式时不能更正。"));
+        root.Children.Add(Ui.Note("更正只修改课堂记录本身，原始提交源码与缩略图保持不变；教师可直接更正，系统记录原因、修改前后值与审核时间。"));
         root.Children.Add(_maintenance);
-
-        var passwordRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
-        passwordRow.Children.Add(_password);
-        passwordRow.Children.Add(_toggle);
-        root.Children.Add(passwordRow);
 
         root.Children.Add(Ui.Label("更正原因（写入审核记录）"));
         root.Children.Add(_reason);
@@ -740,36 +730,16 @@ public sealed class MemberRecordWindow : Window
 
     private void UpdateMaintenanceText(JsonNode? status)
     {
-        var provisioned = status.Bool("provisioned");
-        var active = status.Bool("active");
-        _active = active;
-        _maintenance.Text = !provisioned
-            ? "本机未配置维护密码：不能编辑记录。请由维护负责人在本机配置后再试。"
-            : active
-                ? "维护模式已启用（本课堂），可以更正记录。"
-                : "维护模式未启用：请先输入维护密码并启用。";
-        _toggle.Content = active ? "退出维护模式" : "启用维护模式";
-        SetApplyEnabled(active);
+        _ = status;
+        // Teacher authority: corrections are direct and audited, no password gate.
+        _active = true;
+        _maintenance.Text = "教师可直接更正本课堂记录，每次更正写入审核记录。";
+        SetApplyEnabled(true);
     }
 
     private void SetApplyEnabled(bool enabled)
     {
         foreach (var button in _apply) button.IsEnabled = enabled;
-    }
-
-    private async Task ToggleAsync()
-    {
-        var password = _password.Password;
-        if (string.IsNullOrEmpty(password))
-        {
-            await _owner.ShowOperationErrorAsync("需要维护密码", "请输入维护密码后再启用或退出维护模式。");
-            return;
-        }
-        var status = await _owner.ToggleMaintenanceAsync(password, !_active);
-        if (status == null) return;
-        _password.Clear();
-        UpdateMaintenanceText(status);
-        _status.Text = _active ? "维护模式已启用。" : "维护模式已退出。";
     }
 
     private JsonObject Payload()

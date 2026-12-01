@@ -479,6 +479,54 @@ public partial class MainWindow
     {
         if (_core == null) return;
         Observe(_core.CommandAsync("activity", new JsonObject { ["pendingSave"] = IsLocalDirty }));
+        QueueNetworkDraft();
+    }
+
+    private DispatcherTimer? _draftTimer;
+    private bool _draftSaving;
+    private string _lastAutoDraft = "";
+
+    /// <summary>
+    /// Bounded classroom draft synchronization (separate from local disk saving).
+    /// A short debounce pushes the current answer to the authoritative classroom so a
+    /// teacher collection or a reconnect still has the acknowledged draft.
+    /// </summary>
+    private void QueueNetworkDraft()
+    {
+        if (IsTeacher || _core == null || _state == null) return;
+        if (_draftTimer == null)
+        {
+            _draftTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _draftTimer.Tick += async (_, _) =>
+            {
+                _draftTimer!.Stop();
+                await AutoDraftAsync();
+            };
+        }
+        _draftTimer.Stop();
+        _draftTimer.Start();
+    }
+
+    private async Task AutoDraftAsync()
+    {
+        if (IsTeacher || _core == null || _state == null || _draftSaving || _collectingSubmit) return;
+        var exercise = CurrentExercise();
+        if (exercise == null || exercise.Bool("closed") || exercise.Get("collecting") != null) return;
+        if (exercise.Str("id") != _loadedExerciseId) return;
+        var identity = _state.Get("identity")?.Str("id");
+        if (string.IsNullOrEmpty(identity)) return;
+        if (exercise.Get("submissions").Get(identity) != null) return;
+        var snapshot = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+        if (snapshot == _lastAutoDraft) return;
+        _draftSaving = true;
+        try
+        {
+            if (await SaveAnswerAsync("draft", quiet: true)) _lastAutoDraft = snapshot;
+        }
+        finally
+        {
+            _draftSaving = false;
+        }
     }
 
     public async Task OpenLocalDocumentAsync(string? path)
@@ -591,69 +639,97 @@ public partial class MainWindow
         EditorTools.Children.Add(_switchExercise);
     }
 
-    private async Task SaveAnswerAsync(string operation, bool quiet = false)
+    private async Task<bool> SaveAnswerAsync(string operation, bool quiet = false, string? html = null, string? css = null, bool? external = null, string? filename = null)
     {
         var exercise = CurrentExercise();
         if (exercise == null || exercise.Bool("closed"))
         {
-            ShowError("练习已结束，无法提交");
-            return;
+            if (!quiet) ShowError("练习已结束，无法提交");
+            return false;
         }
         if (!IsTeacher && exercise.Str("id") != _loadedExerciseId)
         {
             // Never send the previous exercise document as the new exercise answer.
-            ShowError("编辑区当前仍是上一份练习的内容，请先点击“切换到当前练习”再保存或提交。");
+            if (!quiet) ShowError("编辑区当前仍是上一份练习的内容，请先点击“切换到当前练习”再保存或提交。");
             UpdateSwitchAction();
-            return;
+            return false;
         }
-        if (!await ValidateAuthoredHtmlAsync()) return;
+        // Collection must not reject unfinished HTML; ordinary saves still validate.
+        if (!quiet && !await ValidateAuthoredHtmlAsync()) return false;
         var version = Math.Max(1, (exercise.Get("drafts").Get(_state.Get("identity").Str("id"))?.Long("version") ?? 0) + 1);
+        var isExternal = external ?? ExternalCssRadio.IsChecked == true;
+        var cssName = (filename ?? CssFilename.Text).Trim();
+        if (isExternal && cssName.Length == 0) cssName = "style.css";
         var arguments = new JsonObject
         {
             ["exercise"] = exercise.Str("id"),
-            ["html"] = HtmlEditor.Text,
-            ["css"] = CssEditor.Text,
-            ["cssMode"] = ExternalCssRadio.IsChecked == true ? "external" : "internal",
-            ["cssFilename"] = CssFilename.Text.Trim(),
+            ["html"] = html ?? HtmlEditor.Text,
+            ["css"] = css ?? CssEditor.Text,
+            ["cssMode"] = isExternal ? "external" : "internal",
+            ["cssFilename"] = cssName,
             ["version"] = version,
         };
-        await _core!.CommandAsync("activity", new JsonObject
+        if (!quiet)
         {
-            ["pendingSave"] = operation == "draft",
-            ["submitting"] = operation == "submit",
-        });
-        var result = await ActAsync(operation, arguments);
-        if (result == null) return;
+            await _core!.CommandAsync("activity", new JsonObject
+            {
+                ["pendingSave"] = operation == "draft",
+                ["submitting"] = operation == "submit",
+            });
+        }
+        var result = await ActAsync(operation, arguments, quiet);
+        if (result == null) return false;
         if (operation == "submit")
         {
-            ShowInfo("已提交作答。提交后不会再覆盖。");
+            if (!quiet) ShowInfo("已提交作答。提交后不会再覆盖。");
             // The submit response is the submission record, not a full classroom
             // snapshot; pull the authoritative state before using its version.
             await RefreshAsync();
             var acknowledged = CurrentExercise();
             if (acknowledged != null) await UploadThumbnailAsync(acknowledged);
         }
-        else ShowInfo("草稿已保存。");
+        else if (!quiet) ShowInfo("草稿已保存。");
+        return true;
     }
 
     private string _collectedExercise = "";
+    private bool _collectingSubmit;
 
     /// <summary>
     /// The authority freezes an exercise for a bounded collection window. A student
-    /// that is still online pushes the current editor content exactly once; the
+    /// that is still online pushes a snapshot of the current editor exactly once; the
     /// submission is immutable afterwards and offline students keep their last draft.
+    /// Failure is retried on the next state refresh while the grace is still open.
     /// </summary>
     private void CollectIfClosing()
     {
         if (IsTeacher || _core == null) return;
         var exercise = CurrentExercise();
-        if (exercise == null || exercise.Bool("closed") || !exercise.Bool("collecting")) return;
-        var id = exercise.Str("id");
-        if (string.IsNullOrEmpty(id) || id == _collectedExercise) return;
+        var collecting = exercise != null && !exercise.Bool("closed") && exercise.Get("collecting") != null;
+        if (_submitButton != null) _submitButton.IsEnabled = !collecting;
+        if (_draftButton != null) _draftButton.IsEnabled = !collecting;
+        if (!collecting)
+        {
+            _collectingSubmit = false;
+            return;
+        }
+        var id = exercise!.Str("id");
+        if (string.IsNullOrEmpty(id) || id == _collectedExercise || _collectingSubmit) return;
         var identity = _state.Get("identity").Str("id");
         if (exercise.Get("submissions").Get(identity) != null) return;
-        _collectedExercise = id;
-        _ = SaveAnswerAsync("submit", quiet: true);
+        var html = HtmlEditor.Text;
+        var css = CssEditor.Text;
+        var external = ExternalCssRadio.IsChecked == true;
+        var filename = CssFilename.Text.Trim();
+        _collectingSubmit = true;
+        _ = CollectSnapshotAsync(id, html, css, external, filename);
+    }
+
+    private async Task CollectSnapshotAsync(string id, string html, string css, bool external, string filename)
+    {
+        var ok = await SaveAnswerAsync("submit", quiet: true, html, css, external, filename);
+        _collectingSubmit = false;
+        if (ok) _collectedExercise = id;
     }
 
     private async Task UploadThumbnailAsync(JsonNode exercise)

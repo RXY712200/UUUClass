@@ -120,8 +120,14 @@ class Closure(unittest.TestCase):
 
     def test_resource_verification_clears_stale_retirement_block_without_freeing_charge(self):
         self.ready();self.l.block('a','retirement-unconfirmed');before=self.l.remaining('a',20)
-        self.assertTrue(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=True)))
+        self.assertTrue(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=True,previousControllerExited=True)))
         self.assertNotIn('a',self.l.blocked());self.assertEqual(before,self.l.remaining('a',20))
-        self.assertFalse(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=False)))
+        self.assertFalse(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=False,previousControllerExited=True)))
+
+    def test_resource_verification_keeps_a_live_remote_viewer_grant(self):
+        self.ready();self.assertTrue(self.s.request(self.grant()));self.l.block('a','retirement-unconfirmed')
+        self.assertTrue(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=True,previousControllerExited=True)))
+        self.assertIn('a',self.l.blocked())
+        self.assertEqual(self.l.grant_state(self.s.viewers['v']['reservation']),'reserved')
 
 if __name__=='__main__':unittest.main(verbosity=2)

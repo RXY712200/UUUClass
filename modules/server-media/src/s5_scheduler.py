@@ -95,13 +95,13 @@ class Scheduler:
                     return True # Never clears stopping or resumes a retired broadcast.
             return self.request({'op':'quotaStop','app_id':app_id})
         if op=='resourceVerified':
-            # The agent confirms no owned worker process remains for this app. That is
-            # positive resource-reuse evidence: retire the stale grant rows and clear
-            # the scheduling block. All unsettled charges stay in the ledger.
+            # The agent confirms no owned worker process remains for this app. Only
+            # resource-proven grants are retired (the stopped publisher, or viewers
+            # whose coverage already expired); a remote viewer's live right is never
+            # discarded from a VPS process scan. Unsettled charges stay in the ledger.
             app_id=q.get('app_id')
-            if app_id not in self.config.apps or q.get('workerProcessGone') is not True:return False
-            charges=self.ledger.grant_charges_for_app(app_id)
-            self.ledger.retire_grants(charges)
+            if app_id not in self.config.apps or q.get('workerProcessGone') is not True or q.get('previousControllerExited') is not True:return False
+            self.ledger.retire_resource_grants(app_id,int(self.wall()*1000))
             if self.ledger.unblock_resource(app_id):
                 self.provider_blocked.discard(app_id);self.event('resourceReclaimed',app=app_id)
             return True
