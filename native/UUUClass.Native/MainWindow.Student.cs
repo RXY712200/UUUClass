@@ -389,12 +389,8 @@ public partial class MainWindow
     {
         if (check == null) return;
         var id = check.Str("id");
-        if (_ackedChecks.Add(id))
-        {
-            try { await _core!.CommandAsync("checkAck", new JsonObject { ["check"] = id }); }
-            catch { _ = 0; }
-        }
         var trigger = check.Str("trigger") == "automatic" ? "随机课堂抽查：" : "教师课堂抽查：";
+        _ackedChecks.Add(id);
         var dialog = new CountdownWindow("课堂抽查",
             trigger + "请确认你仍在课堂。超时未确认会按“未应”记录。", check.Long("until"),
             new[] { ("我在课堂", "confirm"), ("无法确认", "decline"), ("稍后", "later") })
