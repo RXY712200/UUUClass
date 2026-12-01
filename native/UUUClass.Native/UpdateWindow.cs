@@ -40,14 +40,17 @@ public sealed class UpdateWindow : Window
         _owner = owner;
         _core = core;
         _startup = startup;
-        _status.MaxWidth = 512;
-        _version.MaxWidth = 512;
-        _progress.MaxWidth = 512;
+        _status.MaxWidth = 560;
+        _status.TextWrapping = TextWrapping.Wrap;
+        _version.MaxWidth = 560;
+        _version.TextWrapping = TextWrapping.Wrap;
+        _progress.MaxWidth = 560;
         _progress.MinWidth = 420;
-        Title = startup ? "UUUCLASS 启动检查" : "UUUCLASS 更新";
-        Width = 588;
-        SizeToContent = startup ? SizeToContent.Manual : SizeToContent.Height;
-        if (startup) Height = 300;
+        Title = startup ? "UUU课堂 启动检查" : "UUU课堂 更新";
+        Width = 640;
+        MinWidth = 560;
+        SizeToContent = SizeToContent.Height;
+        if (startup) MinHeight = 260;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.White;
@@ -63,7 +66,7 @@ public sealed class UpdateWindow : Window
         _enter.IsDefault = startup;
         _enter.Visibility = startup ? Visibility.Visible : Visibility.Collapsed;
 
-        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18), Width = 512 };
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18), Width = 560 };
         root.Children.Add(Ui.Heading(startup ? "启动更新检查" : "检查更新"));
         root.Children.Add(_version);
         _version.Text = "当前版本：" + currentVersion;
@@ -82,7 +85,7 @@ public sealed class UpdateWindow : Window
             Closing += (_, e) =>
             {
                 // The gate cannot be dismissed before it reached a decision.
-                if (!_decided && !StartedUpdate) e.Cancel = true;
+                if (!_decided && !StartedUpdate && !_installFailed) e.Cancel = true;
             };
         }
 

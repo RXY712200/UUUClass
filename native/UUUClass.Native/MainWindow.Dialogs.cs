@@ -200,17 +200,17 @@ public sealed class AboutWindow : Window
 
     public AboutWindow(string role, string version, bool isTeacher)
     {
-        Title = "关于 UUUCLASS";
+        Title = "关于 UUU课堂";
         Width = 420;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.White;
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
-        root.Children.Add(Ui.Heading("关于 UUUCLASS"));
+        root.Children.Add(Ui.Heading("关于 UUU课堂"));
         root.Children.Add(new TextBlock
         {
-            Text = $"{role} · 版本 {version} · UUUCLASS",
+            Text = $"{role} · 版本 {version} · UUU课堂",
             FontSize = 14,
             TextWrapping = TextWrapping.Wrap,
         });

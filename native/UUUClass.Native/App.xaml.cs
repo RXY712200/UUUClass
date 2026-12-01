@@ -13,7 +13,7 @@ public partial class App : Application
         DispatcherUnhandledException += (_, args) =>
         {
             Log("Dispatcher", args.Exception);
-            MessageBox.Show(args.Exception.Message, "UUUCLASS 无法继续", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(args.Exception.Message, "UUU课堂 无法继续", MessageBoxButton.OK, MessageBoxImage.Error);
             args.Handled = true;
             Shutdown(1);
         };

@@ -1,20 +1,19 @@
-<#
+﻿<#
 .SYNOPSIS
-  Fetch the official Microsoft prerequisite installers used by the offline
-  UUUCLASS setup bundle.
+  Fetch the official Microsoft Visual C++ x64 redistributable used by the UUUCLASS
+  role setup.
 
 .DESCRIPTION
-  Downloads the WebView2 Evergreen Standalone Installer (x64) and the Visual C++
-  2015-2022 x64 redistributable from Microsoft's official redirect endpoints,
-  verifies the Authenticode signer is Microsoft, records the SHA-256 of each
-  payload and writes prereq/manifest.json.
+  Downloads the Visual C++ 2015-2022 x64 redistributable from Microsoft's official
+  redirect endpoint, verifies the Authenticode signer is Microsoft, records its
+  SHA-256 and writes prereq/manifest.json.
 
-  The payloads are intentionally NOT committed: they are Microsoft redistributables
-  and are fetched at build time. The bundle is only built when both payloads are
-  present, so an offline user never has to download a runtime separately.
+  WebView2 is deliberately NOT fetched or bundled: UUUCLASS only detects the
+  runtime and points the user at the official Microsoft page (PROJECT_ROADMAP
+  §280–§285). The VC++ runtime is required by the native components.
 
-  WebView2 is only required for the HTML/CSS preview; the classroom works without
-  it. The VC++ runtime is required by the native .NET/WebView2 loader components.
+  The payload is intentionally NOT committed: it is a Microsoft redistributable
+  fetched at build time.
 #>
 param(
   [string]$OutDir = (Join-Path $PSScriptRoot 'prereq'),
@@ -23,11 +22,6 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $payloads = @(
-  @{
-    Name = 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
-    Url  = 'https://go.microsoft.com/fwlink/?linkid=2124701'
-    Kind = 'webview2'
-  },
   @{
     Name = 'VC_redist.x64.exe'
     Url  = 'https://aka.ms/vs/17/release/vc_redist.x64.exe'

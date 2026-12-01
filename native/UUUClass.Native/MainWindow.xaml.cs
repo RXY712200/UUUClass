@@ -74,7 +74,7 @@ public partial class MainWindow : Window
 
     private void ApplyRoleChrome()
     {
-        Title = IsTeacher ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端";
+        Title = IsTeacher ? "UUU课堂（教师端）" : "UUU课堂（学生端）";
         RoleText.Text = IsTeacher ? "教师端" : "学生端";
         RoleChip.Background = (Brush)FindResource("Mint");
         SaveStateText.Text = IsTeacher ? "练习编辑与作品预览" : "作答状态：未保存";

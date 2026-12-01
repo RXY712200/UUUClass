@@ -64,18 +64,23 @@ the rows below.
 
 ## Installer and delivery
 
+User-facing packages are the two Inno Setup installers
+(`native/installer/inno/uuuclass-setup.iss`), built by
+`native/installer/build-setup.ps1`. The MSI remains an internal/CI comparison
+artifact and is not presented to ordinary users.
+
 | Requirement | Native | Status |
 |---|---|---|
-| Normal multi-file self-contained win-x64 | `PublishSingleFile=false`, no runtime extraction | implemented |
-| Complete Node core in package | publish tree contains `core/` (staged modules, node.exe, node_modules) | implemented |
-| Role-specific MSI, Program Files, path selection UI | WiX `WixUI_InstallDir`, per-role product/upgrade codes | implemented (build verified; elevated install not yet run) |
-| Desktop + start menu shortcuts with application icon | shortcut components with `Icon="AppIcon"` | implemented |
-| ARP/installer icon | `ARPPRODUCTICON` + MSI icon table | implemented |
-| Upgrade preserving user data | MajorUpgrade; user data lives in `%APPDATA%\UUUCLASS` | implemented (upgrade not yet run) |
-| Offline prerequisite chain (WebView2/VC++) | none yet; WebView2 Evergreen is detected at runtime | missing |
-| In-app update window + AtomGit verification | not implemented in this pass | missing |
-| Media/RTC live path | control plane absent; vendor RTC runtime is operator-private and not redistributable without approval | blocked |
-
+| Installer, shortcuts, Installed Apps, uninstaller, window titles | "UUU课堂（教师端）" / "UUU课堂（学生端）" everywhere a person sees a name; internal exe and core file names unchanged | implemented |
+| Default production directory | 64-bit `Program Files\UUUCLASS\Teacher` / `\Student`, changeable in the wizard; a genuine same-role upgrade keeps the previously chosen directory; fixture builds use a separate AppId/user directory | implemented, elevated install not executed here |
+| Completion-page launch | checked-by-default "运行 UUU课堂（教师端）" option for interactive installs, launched as the original unelevated user; silent upgrade uses `/LAUNCHAFTER=1` so nothing launches twice | implemented and exercised with the unelevated fixture installer |
+| Separate role identity | distinct AppId/UpgradeCode, directory and Setup file per role | implemented |
+| WebView2 | detected in HKLM (both views) and HKCU before any write; never bundled, downloaded or installed; `0`/`0.0.0`/`0.0.0.0` rejected; Chinese dialog opens the official Microsoft page, copies the address and stays open | implemented; dialog photographed; real machine has the runtime |
+| VC++ 2015-2022 x64 | version-aware reuse (>= 14.29.30133), bundled Microsoft redistributable executed only when missing/older, never uninstalled by UUUCLASS | implemented; host fixture reused 14.51.36247.00 |
+| Update handoff | installer started first, then the client stops its core and exits; setup relaunches the same role after success; cancelled/failed start re-enables classroom entry and is recorded in `update-state.json` | implemented |
+| Reproducible build entry | `build-setup.ps1` stages the full production dependency closure, publishes both roles, compiles both setups and writes `native/dist/setup-manifest.json` with bytes/SHA-256 | implemented |
+| CI | `native-windows-client` builds both setups on Windows, fetches the Microsoft VC++ payload, installs Inno Setup and runs `verify-setup.ps1` | added |
+| Real install/launch/upgrade/uninstall | unelevated fixture installer executed from `C:\Users\rxy71\Desktop`: install, launch (window "UUU课堂（教师端）", core ready), 0.2.0→0.2.1 upgrade keeping the chosen directory, and uninstall removing the program directory while keeping user data. The production Setup copied to the Desktop with a matching SHA-256 raises the standard Windows UAC prompt on the secure desktop; that prompt cannot be approved from this session, so the elevated install itself remains the owner action. Evidence: `native/evidence/screens/installed-teacher-main.png`, `installed-startup-gate.png` | fixture verified end-to-end; elevated production install pending owner UAC approval |
 ## Implemented in this pass (source + self-test evidence)
 
 | Area | Native implementation | Evidence |

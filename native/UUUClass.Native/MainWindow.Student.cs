@@ -18,6 +18,9 @@ public partial class MainWindow
     private StackPanel _materialsPanel = null!;
     private JsonNode? _joinStatus;
     private string _loadedExerciseId = "";
+    // The exercise id whose switch the student declined: keep showing the current
+    // unsaved document without repeatedly prompting, and never claim it is loaded.
+    private string _declinedExerciseId = "";
     private string _shownAttendance = "";
     private string _shownCheck = "";
     private string _shownChallenge = "";
@@ -94,6 +97,11 @@ public partial class MainWindow
         var exerciseId = exercise?.Str("id") ?? "";
         if (exerciseId != _loadedExerciseId)
         {
+            if (exerciseId == _declinedExerciseId)
+            {
+                _renderEditorBusy = false;
+                return;
+            }
             _renderEditorBusy = true;
             try
             {
@@ -103,16 +111,17 @@ public partial class MainWindow
                     var decision = await AskUnsavedLocalAsync();
                     if (decision == "cancel")
                     {
-                        _loadedExerciseId = exerciseId;
+                        _declinedExerciseId = exerciseId;
                         ShowInfo("已保留尚未保存的内容，未切换到新的练习文档。");
                         return;
                     }
                     if (decision == "save" && !await SaveLocalAsync(false))
                     {
-                        _loadedExerciseId = exerciseId;
+                        _declinedExerciseId = exerciseId;
                         return;
                     }
                 }
+                _declinedExerciseId = "";
                 _loadedExerciseId = exerciseId;
             _suppressCssEvents = true;
             if (source != null)
@@ -362,7 +371,7 @@ public partial class MainWindow
         var released = _windowReleaseUntil > 0;
         var enabled = !string.IsNullOrEmpty(identity.Str("id")) && Classroom != null && !Classroom.Bool("ended")
                       && phase == "ready" && policy != null;
-        var active = enabled && policy.Bool("global") && !released;
+        var active = enabled && policy.Bool("active") && !released;
         var onTop = enabled && policy.Bool("onTop") && !released;
         if (active == _windowPolicyActive && onTop == _windowPolicyOnTop) return;
         _windowPolicyActive = active;

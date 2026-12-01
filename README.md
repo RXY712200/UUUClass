@@ -8,15 +8,25 @@
 
 ### 已安装版本（最终交付形式）
 
-安装包分为教师端和学生端，二者使用不同应用身份和用户数据目录：
+安装包为 Inno Setup 生成的两个角色安装程序：`UUU课堂-教师端-Setup-x64.exe` 和
+`UUU课堂-学生端-Setup-x64.exe`。二者有独立的 AppId、安装目录和卸载项，用户可见
+名称统一为“UUU课堂（教师端）”和“UUU课堂（学生端）”（安装程序、开始菜单、桌面、
+Windows 已安装应用、卸载器和客户端窗口标题）。
 
-| 角色 | 默认用户数据目录 | 启动方式 |
+| 角色 | 默认安装目录 | 默认用户数据目录 |
 |---|---|---|
-| 教师端 | `%APPDATA%\uuuclass-teacher` | 教师桌面/开始菜单快捷方式 |
-| 学生端 | `%APPDATA%\uuuclass-student` | 学生桌面/开始菜单快捷方式 |
+| 教师端 | `C:\Program Files\UUUCLASS\Teacher` | `%APPDATA%\uuuclass-teacher` |
+| 学生端 | `C:\Program Files\UUUCLASS\Student` | `%APPDATA%\uuuclass-student` |
 
-安装包为当前用户安装，默认不要求管理员权限；升级保留用户数据。最终版本号、
-签名和下载地址在发布验收后确定，当前文档不虚构这些值。
+正式安装请求标准 Windows 管理员授权（UAC），安装目录可在向导中更改；同角色升级
+保留用户选择的目录和用户数据。安装成功页默认勾选“运行 UUU课堂（教师端/学生端）”，
+以普通用户权限启动，取消勾选则不启动；静默更新使用 `/LAUNCHAFTER=1` 只启动一次。
+卸载只删除程序目录，不删除 `%APPDATA%` 中的课堂数据。WebView2 只检测、不捆绑、不
+自动安装；缺失时中文对话框提供微软官网下载入口和可复制的官方地址。
+
+构建：`native/installer/build-setup.ps1`（先运行 `fetch-prereqs.ps1` 获取微软
+VC++ 运行库；输出 `native/dist/*.exe` 与 `setup-manifest.json`）。低于管理员权限的
+`-TestMode` 构建使用独立 AppId 和用户级目录，只用于自动化安装验收。
 
 ### 源码运行（开发和私有验收）
 

@@ -1,41 +1,79 @@
 ﻿; UUUCLASS role setup (Inno Setup 6). One user-facing Setup.exe per role.
 ;
-; Design: conventional Inno wizard with standard early UAC
-; (PrivilegesRequired=admin), a real installation-directory page and a complete
-; uninstaller. The WebView2 check runs before any file write.
+; Human-facing naming rule: everything an ordinary user can see uses
+; "UUU课堂（教师端）" or "UUU课堂（学生端）" — installer title, completion-page launch
+; option, Start-menu and desktop shortcuts, Windows Installed Apps entry, the
+; uninstaller and the client window title. Internal file names (UUUClass.Native.exe,
+; the staged Node core) stay unchanged because updates and references depend on them.
 ;
-; WebView2 Evergreen Runtime policy (PROJECT_ROADMAP §280/§281/§282):
-;   * detected for the machine (HKLM, both registry views) and for the launching
-;     user (HKCU); never bundled, downloaded or installed by UUUCLASS;
+; WebView2 Evergreen Runtime policy (PROJECT_ROADMAP §280–§285):
+;   * detected before any file is written, for the machine (HKLM, both views) and
+;     the launching user (HKCU); never bundled, downloaded or installed by UUUCLASS;
 ;   * invalid values such as 0 / 0.0.0 / 0.0.0.0 are rejected;
-;   * when absent or damaged a native Chinese dialog offers "前往微软官网下载"
-;     (opens the official Microsoft page, with a copyable URL fallback) and
-;     "退出安装"; the user installs from Microsoft and reruns this same Setup.
+;   * when absent/damaged a Chinese dialog offers "前往微软官网下载" (opens the
+;     official page, copies the address as a fallback and keeps the window open),
+;     and "退出安装"; the user installs from Microsoft and reruns this Setup.
 ;
-; VC++ x64 runtime policy: a sufficient installed v14 runtime is reused; the
-; bundled Microsoft redistributable is executed only when missing/older and is
-; never removed by the UUUCLASS uninstaller.
+; VC++ x64 runtime: a sufficient installed v14 runtime is reused; the bundled
+; Microsoft redistributable runs only when missing/older and is never uninstalled
+; by the UUUCLASS uninstaller.
+;
+; Installation location: a clean production install defaults to the 64-bit
+; Program Files under UUUCLASS\Teacher (or \Student) and can be changed in the
+; wizard. A genuine same-role upgrade keeps the previously chosen directory.
+; The unelevated fixture build (TestMode=1) uses its own AppId, product name and
+; user-level directory so it can never pollute or inherit the production install.
 
 #ifndef Role
   #define Role "teacher"
 #endif
-#ifndef ProductName
-  #define ProductName "UUUCLASS Teacher"
+#ifndef AppVersion
+  #define AppVersion "0.2.0"
 #endif
-#ifndef AppId
-  #define AppId "{{9E5C4E49-6C4B-4F2C-9E31-4A0C7D2B0B01}"
+
+#if Role == "student"
+  #define DisplayName "UUU课堂（学生端）"
+  #define RoleDir "Student"
+  #define DefaultAppId "{{7F3D2B10-5A62-4C8E-8D31-9B0E4C1A0B02}"
+  #define BaseOutput "UUU课堂-学生端-Setup-x64"
+  #define PublishDirDefault "..\..\publish\student"
+#else
+  #define DisplayName "UUU课堂（教师端）"
+  #define RoleDir "Teacher"
+  #define DefaultAppId "{{9E5C4E49-6C4B-4F2C-9E31-4A0C7D2B0B01}"
+  #define BaseOutput "UUU课堂-教师端-Setup-x64"
+  #define PublishDirDefault "..\..\publish\teacher"
 #endif
-#ifndef InstallDirName
-  #define InstallDirName "UUUCLASS Teacher"
-#endif
-#ifndef PublishDir
-  #define PublishDir "..\..\publish\teacher"
-#endif
-#ifndef OutputBase
-  #define OutputBase "UUUCLASS-Native-Setup-teacher-x64"
-#endif
+
 #ifndef TestMode
   #define TestMode "0"
+#endif
+#ifndef PublishDir
+  #define PublishDir PublishDirDefault
+#endif
+
+#if TestMode == "1"
+  ; Isolated fixture identity: separate AppId, name, directory and file name.
+  #ifndef Role
+  #define Role "teacher"
+#endif
+#ifndef AppVersion
+  #define AppVersion "0.2.0"
+#endif
+
+#if Role == "student"
+    #define AppId "{{11111111-2222-3333-4444-555555550002}"
+  #else
+    #define AppId "{{11111111-2222-3333-4444-555555550001}"
+  #endif
+  #define ProductName DisplayName + "（测试）"
+  #define OutputBase BaseOutput + "-test"
+  #define DefaultInstallDir "{localappdata}\Programs\UUUCLASS-Test\" + RoleDir
+#else
+  #define AppId DefaultAppId
+  #define ProductName DisplayName
+  #define OutputBase BaseOutput
+  #define DefaultInstallDir "{autopf}\UUUCLASS\" + RoleDir
 #endif
 
 #define WebView2Url "https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section"
@@ -44,11 +82,11 @@
 [Setup]
 AppId={#AppId}
 AppName={#ProductName}
-AppVersion=0.2.0
-AppVerName={#ProductName} 0.2.0
+AppVersion={#AppVersion}
+AppVerName={#ProductName} {#AppVersion}
 AppPublisher=UUUCLASS
-DefaultDirName={autopf}\{#InstallDirName}
-DefaultGroupName=UUUCLASS
+DefaultDirName={#DefaultInstallDir}
+DefaultGroupName=UUU课堂
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
 OutputBaseFilename={#OutputBase}
@@ -61,8 +99,6 @@ WizardStyle=modern
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
 #if TestMode == "1"
-; Fixture build: identical installer code, unelevated, so the preflight dialog and
-; runtime probes can be exercised and screenshotted where elevation is unavailable.
 PrivilegesRequired=lowest
 #else
 PrivilegesRequired=admin
@@ -71,7 +107,7 @@ UsePreviousAppDir=yes
 CloseApplications=yes
 RestartApplications=no
 AllowNoIcons=yes
-VersionInfoVersion=0.2.0.0
+VersionInfoVersion={#AppVersion}.0
 VersionInfoProductName={#ProductName}
 VersionInfoDescription={#ProductName} 安装程序
 
@@ -82,6 +118,7 @@ Name: "chinese"; MessagesFile: "compiler:Default.isl"
 chinese.WebView2Title=需要 Microsoft Edge WebView2 Runtime
 chinese.WebView2Body=当前电脑未检测到 UUUCLASS 所需的 Microsoft Edge WebView2 Runtime。请点击下方按钮前往微软官方网站下载并安装。完成后，请重新运行本次 UUUCLASS 安装程序。%n%nUUUCLASS 不会自动下载或安装该运行库。
 chinese.VCRuntimeStatus=正在安装 Microsoft Visual C++ 运行库…
+chinese.LaunchProgram=运行 {#ProductName}
 
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -95,11 +132,19 @@ Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\UUUClass.Native.exe"; Ico
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Run]
+; Interactive installation: a checked-by-default, optional launch action on the
+; completion page. It starts the installed role executable as the original
+; (unelevated) user; cancelling the check starts nothing.
+Filename: "{app}\UUUClass.Native.exe"; Description: "{cm:LaunchProgram}"; Flags: nowait postinstall runasoriginaluser; Check: InteractiveLaunch
+; Silent upgrade handoff: the client passed /LAUNCHAFTER=1, so the same role is
+; relaunched once after the silent install. No checkbox and never both entries.
+Filename: "{app}\UUUClass.Native.exe"; Flags: nowait postinstall runasoriginaluser; Check: SilentLaunchAfterInstall
 Filename: "{tmp}\VC_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:VCRuntimeStatus}"; Flags: waituntilterminated runhidden; Check: NeedsVCRuntime
-Filename: "{app}\UUUClass.Native.exe"; Description: "{cm:LaunchProgram,{#StringChange(ProductName, '&', '&&')}}"; Flags: nowait postinstall runasoriginaluser; Check: ShouldLaunchAfterInstall
 
 [UninstallDelete]
-Type: dirifempty; Name: "{app}"
+; The program directory belongs to the installation; classroom data and drafts
+; live in %APPDATA%\UUUCLASS and are deliberately kept across uninstall.
+Type: filesandordirs; Name: "{app}"
 
 [Code]
 const
@@ -264,9 +309,9 @@ begin
   if not opened then
     opened := ShellExec('', 'rundll32.exe', 'url.dll,FileProtocolHandler ' + WebView2Url, '',
       SW_SHOWNORMAL, ewNoWait, errorCode);
-  { The address is copied as a safety net, and the dialog stays open: a silent
-    failure of the shell association must never leave the user with a closed
-    window and no browser. }
+  { The address is copied as a safety net and the dialog stays open: a silent
+    failure of the shell browser association must never leave the user with a
+    closed window and no browser. }
   CopyUrlNow;
   if opened then
   begin
@@ -367,6 +412,16 @@ begin
   end;
 end;
 
+function InteractiveLaunch: Boolean;
+begin
+  Result := not WizardSilent;
+end;
+
+function SilentLaunchAfterInstall: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:LAUNCHAFTER|0}') = '1');
+end;
+
 function InitializeSetup: Boolean;
 var
   version: String;
@@ -378,22 +433,23 @@ begin
   if ExpandConstant('{param:VCMIN|}') <> '' then
     needVersion := ExpandConstant('{param:VCMIN|}');
   EvaluateVCRuntime(needVersion);
+  if ExpandConstant('{param:TESTVC|0}') = '1' then
+  begin
+    output := 'vc=' + VCRuntimeDetail + #13#10 + 'sufficient=' + IntToStr(Ord(VCRuntimeSufficient));
+    SaveStringToFile(GetEnv('TEMP') + '\uuuclass-vc-check.txt', output, False);
+    Log('TESTVC: ' + output);
+    Result := False;
+    Exit;
+  end;
+
   if ExpandConstant('{param:TESTWV|0}') = '1' then
   begin
     source := 'not found';
     version := '';
     output := 'valid=' + IntToStr(Ord(QueryWebView2(version, source))) +
       ' version=' + version + ' source=' + source;
-    SaveStringToFile(GetEnv('TEMP') + '\\uuuclass-webview2-check.txt', output, False);
+    SaveStringToFile(GetEnv('TEMP') + '\uuuclass-webview2-check.txt', output, False);
     Log('TESTWV: ' + output);
-    Result := False;
-    Exit;
-  end;
-  if ExpandConstant('{param:TESTVC|0}') = '1' then
-  begin
-    output := 'vc=' + VCRuntimeDetail + #13#10 + 'sufficient=' + IntToStr(Ord(VCRuntimeSufficient));
-    SaveStringToFile(GetEnv('TEMP') + '\uuuclass-vc-check.txt', output, False);
-    Log('TESTVC: ' + output);
     Result := False;
     Exit;
   end;
@@ -416,10 +472,4 @@ begin
     ShowMissingWebView2Dialog();
     Result := False;
   end;
-end;
-
-function ShouldLaunchAfterInstall: Boolean;
-begin
-  Result := FileExists(ExpandConstant('{app}\UUUClass.Native.exe')) and
-            (ExpandConstant('{param:LAUNCHAFTER|0}') = '1');
 end;

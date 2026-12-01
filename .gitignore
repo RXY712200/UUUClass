@@ -21,3 +21,9 @@ demo/
 
 # Official Microsoft prerequisite payloads are fetched at build time (fetch-prereqs.ps1).
 native/installer/prereq/*.exe
+
+# Local Inno Setup compiler extracted for offline builds.
+.tools/
+
+# Build smoke-test data directories.
+native/pkgtest-*/

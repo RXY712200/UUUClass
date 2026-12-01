@@ -108,6 +108,45 @@ jobs:
       - name: Build student role
         run: dotnet build native/UUUClass.Native/UUUClass.Native.csproj -c Release -p:Role=student
 
+  setup:
+    name: role Setup (Inno)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    needs: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install production dependencies
+        run: npm ci
+      - name: Fetch the Microsoft VC++ payload
+        shell: pwsh
+        run: ./native/installer/fetch-prereqs.ps1
+      - name: Install Inno Setup 6.2.2
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_2_2/innosetup-6.2.2.exe' -OutFile "$env:RUNNER_TEMP\innosetup.exe"
+          Start-Process "$env:RUNNER_TEMP\innosetup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS' -Wait
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /? | Select-Object -First 1
+      - name: Build both role Setups
+        shell: pwsh
+        run: ./native/installer/build-setup.ps1 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+      - name: Verify the installer contract
+        shell: pwsh
+        run: ./native/installer/verify-setup.ps1
+      - name: Upload role Setups
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-setup
+          path: |
+            native/dist/*Setup*.exe
+            native/dist/setup-manifest.json
+          if-no-files-found: error
   installer:
     name: MSI packaging
     runs-on: windows-latest

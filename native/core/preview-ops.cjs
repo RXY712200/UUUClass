@@ -6,7 +6,9 @@
 // threw inside the headless core and the native preview stayed blank. The same
 // document is therefore built here on the parse5 tree (which is the parser the
 // original preview already validated with) and serialized back to HTML.
-const parse5 = require("parse5");
+// Resolve from the staged dependency tree: the installed product has no
+// repository node_modules above the core directory.
+const parse5 = require("./app/node_modules/parse5");
 const { BUILTIN_HTML, validateHtmlDocument } = require("./app/preview.js");
 
 const CSP =

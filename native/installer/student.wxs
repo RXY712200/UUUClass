@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- UUUCLASS Student x64: standard per-machine MSI installing the complete
+<!-- UUU课堂（学生端） x64: standard per-machine MSI installing the complete
      self-contained student client (native executable, headless classroom core,
      bundled Node runtime and all published dependencies). Product identity and
      upgrade code are separate from the teacher package. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
-  <Package Name="UUUCLASS Student"
+  <Package Name="UUU课堂（学生端）"
            Manufacturer="UUUCLASS"
            Version="0.2.0"
            UpgradeCode="{9E5C4E49-6C4B-4F2C-9E31-4A0C7D2B0B02}"
@@ -14,8 +14,8 @@
            Scope="perMachine"
            Compressed="yes"
            InstallerVersion="500">
-    <SummaryInformation Description="UUUCLASS 学生端" Manufacturer="UUUCLASS" />
-    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 UUUCLASS 学生端。" />
+    <SummaryInformation Description="UUU课堂（学生端）" Manufacturer="UUUCLASS" />
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 UUU课堂（学生端）。" />
     <MediaTemplate EmbedCab="yes" />
 
     <Icon Id="AppIcon" SourceFile="..\UUUClass.Native\app.ico" />
@@ -41,13 +41,15 @@
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
 
-    <Feature Id="Complete" Title="UUUCLASS 学生端" Level="1" Display="expand" AllowAbsent="no">
+    <Feature Id="Complete" Title="UUU课堂（学生端）" Level="1" Display="expand" AllowAbsent="no">
       <ComponentGroupRef Id="StudentFiles" />
       <ComponentGroupRef Id="StudentShortcuts" />
     </Feature>
 
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="UUUCLASS Student" />
+      <Directory Id="UUUCLASSFolder" Name="UUUCLASS">
+        <Directory Id="INSTALLFOLDER" Name="Student" />
+      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ApplicationProgramsFolder" Name="UUUCLASS" />
@@ -56,13 +58,13 @@
 
     <ComponentGroup Id="StudentShortcuts">
       <Component Id="StudentShortcut" Directory="ApplicationProgramsFolder" Guid="{2C3F1A55-7E10-4E5B-9A3C-3F1B5C0D1A02}">
-        <Shortcut Id="StudentStartMenu" Name="UUUCLASS 学生端" Description="UUUCLASS 学生端"
+        <Shortcut Id="StudentStartMenu" Name="UUU课堂（学生端）" Description="UUU课堂（学生端）"
                   Target="[INSTALLFOLDER]UUUClass.Native.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
         <RemoveFolder Id="RemoveStudentProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
         <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Student" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
       </Component>
       <Component Id="StudentDesktopShortcut" Directory="DesktopFolder" Guid="{5B2E8C71-9A44-4D2F-8B67-6E0A1D3F2B03}">
-        <Shortcut Id="StudentDesktop" Name="UUUCLASS 学生端" Description="UUUCLASS 学生端"
+        <Shortcut Id="StudentDesktop" Name="UUU课堂（学生端）" Description="UUU课堂（学生端）"
                   Target="[INSTALLFOLDER]UUUClass.Native.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
         <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Student" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
