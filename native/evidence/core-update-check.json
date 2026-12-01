@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T00:56:13.379Z",
+  "at": "2026-12-01T01:04:34.209Z",
   "core": "native/core/tests/update-check.mjs",
   "checks": [
     {
@@ -10,7 +10,7 @@
     {
       "name": "verified update is offered",
       "ok": true,
-      "detail": "{\"configured\":true,\"currentVersion\":\"0.2.0\",\"action\":\"restart\",\"updated\":true,\"version\":\"0.3.0\",\"installer\":{\"path\":\"C:\\\\Users\\\\rxy71\\\\AppData\\\\Local\\\\Temp\\\\uuuclass-update-4a94baf0-7956-407f-95c4-70bdaec7d585.msi\",\"kind\":\"msi\",\"version\":\"0.3.0\",\"size\":524296,\"sha512\":\"1wwsqgMi8oO6NGcWJD7LWPBO5n8M3GcZIy8pmPi3Qnl3dxzSQBm6TY2h88GxlLXpDlYSSB11lkhaOFTdKUsOcg==\"},\"notice\":\"已下载并校验 v0.3.0 的完整安装包，可以立即安装。\"}"
+      "detail": "{\"configured\":true,\"currentVersion\":\"0.2.0\",\"action\":\"restart\",\"updated\":true,\"version\":\"0.3.0\",\"installer\":{\"path\":\"C:\\\\Users\\\\rxy71\\\\AppData\\\\Local\\\\Temp\\\\uuuclass-update-f0b45526-56d7-4cea-9b58-2a2d4db43062.msi\",\"kind\":\"msi\",\"version\":\"0.3.0\",\"size\":524296,\"sha512\":\"FDiRUD+aacg9RrWPQN2lYRsfBgDGdnSKS85/ESpNxinC1qnskjg+53fr8J7QxovYz6773PN7ecoL9tB16cOmRQ==\"},\"notice\":\"已下载并校验 v0.3.0 的完整安装包，可以立即安装。\"}"
     },
     {
       "name": "verified version is reported",
@@ -20,7 +20,7 @@
     {
       "name": "installer keeps the MSI suffix",
       "ok": true,
-      "detail": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuuclass-update-4a94baf0-7956-407f-95c4-70bdaec7d585.msi"
+      "detail": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuuclass-update-f0b45526-56d7-4cea-9b58-2a2d4db43062.msi"
     },
     {
       "name": "downloaded bytes match the signed artifact",

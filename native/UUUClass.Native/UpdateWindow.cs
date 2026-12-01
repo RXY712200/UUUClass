@@ -45,7 +45,7 @@ public sealed class UpdateWindow : Window
         _progress.MaxWidth = 512;
         _progress.MinWidth = 420;
         Title = startup ? "UUUCLASS 启动检查" : "UUUCLASS 更新";
-        Width = 560;
+        Width = 588;
         SizeToContent = startup ? SizeToContent.Manual : SizeToContent.Height;
         if (startup) Height = 300;
         ResizeMode = ResizeMode.NoResize;
@@ -60,6 +60,7 @@ public sealed class UpdateWindow : Window
         _check.Visibility = startup ? Visibility.Collapsed : Visibility.Visible;
         _enter = Ui.Button("进入课堂", () => { _decided = true; DialogResult = true; }, primary: startup);
         _enter.IsEnabled = false;
+        _enter.IsDefault = startup;
         _enter.Visibility = startup ? Visibility.Visible : Visibility.Collapsed;
 
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18), Width = 512 };
@@ -69,6 +70,7 @@ public sealed class UpdateWindow : Window
         root.Children.Add(_status);
         root.Children.Add(_progress);
         var actions = Ui.Actions();
+        actions.Margin = new Thickness(0, 10, 10, 0);
         actions.Children.Add(_check);
         actions.Children.Add(_install);
         if (startup) actions.Children.Add(_enter);

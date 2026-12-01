@@ -184,13 +184,13 @@ public partial class MainWindow : Window
         {
             var ok = await RunPreviewSelfTestAsync(selfTestPath);
             App.Trace("preview self-test: " + ok);
-            _ = _core?.CommandAsync("diagnostics-log", new JsonObject
+            Observe(_core!.CommandAsync("diagnostics-log", new JsonObject
             {
                 ["level"] = ok ? "info" : "error",
                 ["area"] = "preview",
                 ["message"] = "preview-selftest",
                 ["data"] = new JsonObject { ["ok"] = ok, ["path"] = selfTestPath },
-            });
+            }));
             if (Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST_EXIT") == "1") Close();
         }
 
@@ -761,6 +761,15 @@ public partial class MainWindow : Window
             await ShowMessageAsync("打开失败", "统计文件打开失败：" + MapError(error.Message));
         }
     }
+
+    /// <summary>
+    /// Fire-and-forget diagnostics must observe their own failures; an unobserved
+    /// task exception would otherwise surface as a process-level warning.
+    /// </summary>
+    internal static void Observe(Task task) =>
+        _ = task.ContinueWith(
+            failed => App.Trace("background command failed: " + failed.Exception?.GetBaseException().Message),
+            TaskContinuationOptions.OnlyOnFaulted);
 
     private void ShowUpdateStatus()
     {

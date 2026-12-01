@@ -276,7 +276,7 @@ public partial class MainWindow
             _legacyPreviewCss = false;
             // The shipped template is a multiline document; record the real editor
             // line count so a line-break regression is visible in the diagnostic log.
-            _ = _core.CommandAsync("diagnostics-log", new JsonObject
+            Observe(_core!.CommandAsync("diagnostics-log", new JsonObject
             {
                 ["level"] = "info",
                 ["area"] = "editor",
@@ -287,7 +287,7 @@ public partial class MainWindow
                     ["chars"] = HtmlEditor.Text.Length,
                     ["transportLines"] = builtin.Str("html").Split('\n').Length,
                 },
-            });
+            }));
         }
         RenderPreview(true);
     }
@@ -443,7 +443,7 @@ public partial class MainWindow
     private void MarkNetworkDirty()
     {
         if (_core == null) return;
-        _ = _core.CommandAsync("activity", new JsonObject { ["pendingSave"] = IsLocalDirty });
+        Observe(_core.CommandAsync("activity", new JsonObject { ["pendingSave"] = IsLocalDirty }));
     }
 
     public async Task OpenLocalDocumentAsync(string? path)
