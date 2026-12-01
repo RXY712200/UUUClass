@@ -77,7 +77,7 @@ test("production serialized FormalMediaAgent/FormalPoolRuntime/TeacherServerLink
  const assignment=media.view(record).assignment;
  assert.match(assignment.worker, /^app-/);
  assert.ok(/^app-/.test(assignment.appId));
- runtime.publisherStreams.set(assignment.appId,"publisher-stream");
+ runtime.publisherStreams.set(assignment.appId,"publisher-stream");runtime.publisherUsers.set(assignment.appId,"publisher-user");
  const grant=await media.grantForStudent(record);
  assert.ok(grant.expiresAtMs-Date.now()>120000);
  await media.grantRenew(record,{localStopped:true});

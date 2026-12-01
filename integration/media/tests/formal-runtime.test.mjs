@@ -115,6 +115,7 @@ async function started(t) {
   });
   f.runtime.agent.emit("event", { event: "workerReady", worker: "worker-1" });
   f.runtime.publisherStreams.set("app-01", "publisher-stream");
+  f.runtime.publisherUsers.set("app-01", "publisher-user");
   for (const participant of ["participant", "participant-b"]) {
     f.runtime.agent.emit("event", { event: "mediaAssignment", viewer: participant, appId: "app-01", worker: "worker-1", workerGeneration: 1, generation: 1, leaseEndsAt: 200000 });
   }
@@ -133,6 +134,7 @@ test("formal runtime requires all 15 slots plus explicit approvals", () => {
 test("grants derive scope/worker from the server; clients cannot pass booleans or functions", async (t) => {
   const f = await started(t);
   f.runtime.publisherStreams.set("app-01", "publisher-stream-1");
+  f.runtime.publisherUsers.set("app-01", "publisher-user-1");
   const granted = await f.runtime.handle({
     request: "g1",
     op: "grantIssue",
