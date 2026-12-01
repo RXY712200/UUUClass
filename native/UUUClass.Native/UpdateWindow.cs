@@ -40,9 +40,14 @@ public sealed class UpdateWindow : Window
         _owner = owner;
         _core = core;
         _startup = startup;
+        _status.MaxWidth = 512;
+        _version.MaxWidth = 512;
+        _progress.MaxWidth = 512;
+        _progress.MinWidth = 420;
         Title = startup ? "UUUCLASS 启动检查" : "UUUCLASS 更新";
         Width = 560;
-        SizeToContent = SizeToContent.Height;
+        SizeToContent = startup ? SizeToContent.Manual : SizeToContent.Height;
+        if (startup) Height = 300;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.White;
@@ -57,7 +62,7 @@ public sealed class UpdateWindow : Window
         _enter.IsEnabled = false;
         _enter.Visibility = startup ? Visibility.Visible : Visibility.Collapsed;
 
-        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
+        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18), Width = 512 };
         root.Children.Add(Ui.Heading(startup ? "启动更新检查" : "检查更新"));
         root.Children.Add(_version);
         _version.Text = "当前版本：" + currentVersion;
@@ -125,7 +130,21 @@ public sealed class UpdateWindow : Window
         finally
         {
             _check.IsEnabled = true;
+            LogLayout();
         }
+    }
+
+    /// <summary>Evidence helper: closes the gate after a capture, bypassing the modal guard.</summary>
+    internal void CloseForEvidence()
+    {
+        _decided = true;
+        Close();
+    }
+
+    private void LogLayout()
+    {
+        var root = Content as FrameworkElement;
+        App.Trace($"update window layout: window={ActualWidth}x{ActualHeight} root={root?.ActualWidth}x{root?.ActualHeight} status={_status.ActualWidth}x{_status.ActualHeight}");
     }
 
     private void Decide(string label)

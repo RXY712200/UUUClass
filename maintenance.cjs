@@ -84,6 +84,7 @@ function createMaintenance({ userData }) {
     if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
     localActive = false;
     localClassroomId = "";
+    windowReleasedUntil = 0;
     return status();
   }
   function clearLocal() {

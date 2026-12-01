@@ -40,12 +40,11 @@ start-menu shortcuts with the application icon, and an ARP icon. Teacher and
 student have separate product identities and upgrade codes; user data lives in
 `%APPDATA%\UUUCLASS\<role>` and is untouched by upgrades.
 
-Current build (HEAD `289300c`):
-
-| Package | Bytes | SHA-256 |
-|---|---|---|
-| teacher | 91,230,522 | `78373be3069f28459a1c11e41d58e22305636bd23bd86b632082307e4ea106bd` |
-| student | 91,226,426 | `a4faa4796e8fcfa3f6ce6416b5ba710e13aa9e4b0c28a903ba076b8a2b66d742` |
+Package hashes are recorded in the completion report for the exact delivered HEAD;
+they are intentionally not duplicated here because every rebuild changes them
+(WiX embeds timestamps) and a stale table is worse than none. `native/dist` is
+git-ignored: the MSIs and Setup bundles are built locally, and the exact bytes are
+identified by the SHA-256 values reported with each delivery.
 
 ## Verification performed
 
@@ -127,6 +126,40 @@ working.
 - `native/evidence/screens/ui3/teacher-main.png`, `native/evidence/screens/ui3/members-window.png`,
   `native/evidence/screens/preview-render2.png` — real window and WebView2 rendering.
 
+## Startup update gate
+
+The classroom window is created hidden. After the core reaches ready, a mandatory
+update gate window performs the bounded check first:
+
+- configured channel + verified newer package: the installer starts automatically
+  (UAC for a per-machine install), the client waits, then restarts the same role.
+  There is no "install later" action on this gate.
+- no newer version, unconfigured channel, offline or any check/verify failure: the
+  gate shows the reason and enables **进入课堂**; the classroom is never blocked by
+  the network.
+- manual **检查更新** from the menu is refused while a classroom is live.
+
+Release metadata ships beside the core in `native/core/update-defaults.json`, so an
+ordinary user never enters a URL or public key. The current build ships it empty
+(no owner-published public channel yet), which the gate reports honestly.
+
+## File drop and configuration import
+
+- Dragging a join bundle (`.json`/`.txt`), local HTML/CSS (`.html`/`.css`) or an
+  image (`.png/.jpg/.webp/.bmp/.gif`) onto the window uses the same open/send paths
+  as the buttons; unknown types are refused. The join dialog also accepts a dropped
+  bundle.
+- Teachers import a `.uuuconfig` through **设置 → 服务器配置 → 导入 .uuuconfig…**:
+  choose, review the validated profiles, then merge or replace. Protected local
+  paths are never taken from the file.
+
+## Student media presentation
+
+The student receiver writes each decoded BGRA frame into one bounded buffer
+(`media-frame.bin`) and announces it; the WPF window paints it into a
+`WriteableBitmap`, keeps the last frame while playback continues and clears it on
+stop/failure. Real video frames still require the packaged decoder/FFmpeg runtime
+and the owner's licensed RTC grant.
 ## Remaining external blockers
 
 1. Real screen capture/publication: licensed provider profile plus the packaged

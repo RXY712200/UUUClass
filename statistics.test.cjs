@@ -22,7 +22,7 @@ const {
 
 function tempDir(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-stats-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 60 }));
   return dir;
 }
 
@@ -231,7 +231,7 @@ test("an idle classroom with only settings/roster has no statistics work", () =>
     assert.equal(hasStatisticsWork(classroom.current()), false, "an open empty attendance round is not data");
     classroom.act("join", { id: "001", token: "t" });
     assert.equal(hasStatisticsWork(classroom.current()), true, "a real admission is statistical work");
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 60 }); }
 });
 
 

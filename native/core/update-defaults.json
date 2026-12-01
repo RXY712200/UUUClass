@@ -1,0 +1,9 @@
+{
+  "schema": "uuuclass.update-defaults/1",
+  "feedUrl": "",
+  "versionPointerUrl": "",
+  "publicKeyPem": "",
+  "allowedHosts": [],
+  "atomgitApiBase": "",
+  "note": "Release builds ship the owner-published signed update channel here so ordinary users never configure update metadata. Empty values mean this build has no public channel; the client then reports that honestly and lets the classroom start."
+}

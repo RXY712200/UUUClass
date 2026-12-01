@@ -11,27 +11,42 @@ const { runStartupGate } = require("./app/packaging/windows/update-gate.cjs");
 const NOTICE_UNCONFIGURED = "当前版本未配置更新通道；课堂功能不受影响。";
 const NOTICE_ERROR = "无法完成版本检查，已进入课堂；可稍后手动重试。";
 
+// Release builds ship the public channel metadata beside the core so ordinary
+// users never enter URLs or keys; a user file only overrides it deliberately.
+function loadDefaults() {
+  try {
+    const value = JSON.parse(fs.readFileSync(path.join(__dirname, "update-defaults.json"), "utf8"));
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
 function loadConfig(dataDir) {
+  const defaults = loadDefaults();
   let stored = {};
   try {
     stored = JSON.parse(fs.readFileSync(path.join(dataDir, "update.json"), "utf8")) || {};
   } catch {
     stored = {};
   }
+  const merged = { ...defaults, ...stored };
   const env = process.env;
-  const allowedHosts = (env.UUUCLASS_UPDATE_HOSTS || stored.allowedHosts?.join?.(",") || stored.allowedHosts || "")
+  const rawHosts = env.UUUCLASS_UPDATE_HOSTS
+    || (Array.isArray(merged.allowedHosts) ? merged.allowedHosts.join(",") : merged.allowedHosts || "");
+  const allowedHosts = String(rawHosts)
     .split(",")
     .map((item) => String(item).trim())
     .filter(Boolean);
   return {
-    feedUrl: env.UUUCLASS_UPDATE_FEED || stored.feedUrl || "",
-    versionPointerUrl: env.UUUCLASS_UPDATE_POINTER || stored.versionPointerUrl || "",
+    feedUrl: env.UUUCLASS_UPDATE_FEED || merged.feedUrl || "",
+    versionPointerUrl: env.UUUCLASS_UPDATE_POINTER || merged.versionPointerUrl || "",
     publicKeyPem: env.UUUCLASS_UPDATE_PUBKEY_FILE
       ? safeRead(env.UUUCLASS_UPDATE_PUBKEY_FILE)
-      : stored.publicKeyPem || "",
+      : merged.publicKeyPem || "",
     allowedHosts,
-    atomgitApiBase: env.UUUCLASS_UPDATE_ATOMGIT || stored.atomgitApiBase || "",
-    testMode: env.UUUCLASS_UPDATE_TEST === "1" || stored.testMode === true,
+    atomgitApiBase: env.UUUCLASS_UPDATE_ATOMGIT || merged.atomgitApiBase || "",
+    testMode: env.UUUCLASS_UPDATE_TEST === "1" || merged.testMode === true,
   };
 }
 

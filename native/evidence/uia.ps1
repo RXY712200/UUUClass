@@ -1,4 +1,4 @@
-param([string]$Action = "capture", [int]$ProcId = 0, [string]$Out = "", [int]$X = 0, [int]$Y = 0)
+param([string]$Action = "capture", [int]$ProcId = 0, [string]$Out = "", [int]$X = 0, [int]$Y = 0, [int]$MinWidth = 400, [int]$MinHeight = 300)
 Add-Type @"
 using System;
 using System.Text;
@@ -17,13 +17,14 @@ public static class UIA {
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint f, IntPtr e);
   [DllImport("user32.dll")] static extern short VkKeyScan(char ch);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  public static int MinW = 400; public static int MinH = 300;
   public static IntPtr Find(uint wanted) {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => {
       uint pid; GetWindowThreadProcessId(h, out pid);
       if (pid == wanted) {
         RECT r; GetWindowRect(h, out r);
-        if (IsWindowVisible(h) && (r.Right - r.Left) > 400 && (r.Bottom - r.Top) > 300) found = h;
+        if (IsWindowVisible(h) && (r.Right - r.Left) > MinW && (r.Bottom - r.Top) > MinH) found = h;
       }
       return true;
     }, IntPtr.Zero);
@@ -62,6 +63,7 @@ public static class UIA {
 }
 "@ -ReferencedAssemblies System.Drawing
 
+[UIA]::MinW = $MinWidth; [UIA]::MinH = $MinHeight
 $h = [UIA]::Find([uint32]$ProcId)
 if ($h -eq [IntPtr]::Zero) { Write-Output 'window not found'; exit 1 }
 switch ($Action) {

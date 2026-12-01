@@ -194,6 +194,14 @@ public partial class MainWindow : Window
             if (Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST_EXIT") == "1") Close();
         }
 
+        var gateSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_UPDATE_GATE_SELFTEST");
+        if (!string.IsNullOrWhiteSpace(gateSelfTest))
+        {
+            var captured = await RunUpdateGateSelfTestAsync(gateSelfTest);
+            App.Trace("update gate self-test: " + captured);
+            if (Environment.GetEnvironmentVariable("UUUCLASS_UPDATE_GATE_SELFTEST_EXIT") == "1") Close();
+        }
+
         var frameSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_MEDIA_FRAME_SELFTEST");
         if (!string.IsNullOrWhiteSpace(frameSelfTest))
         {

@@ -30,15 +30,12 @@
           IconSourceFile="$(var.IconFile)"
           Compressed="yes">
 
-    <WixVariable Id="WixStdbaLicenseUrl" Value="" />
-    <Variable Name="INSTALLFOLDER" Type="string" Value="[ProgramFiles64Folder]$(var.InstallFolderName)" bal:Overridable="yes" />
-
+    <!-- The bootstrapper shows the role MSI's own WixUI_InstallDir pages, so an
+         ordinary user gets the normal Windows setup wizard including the graphical
+         installation-directory page, with the prerequisites installed silently
+         before it. -->
     <BootstrapperApplication>
-      <bal:WixStandardBootstrapperApplication
-          Theme="hyperlinkLicense"
-          LicenseFile="license.rtf"
-          SuppressOptionsUI="yes"
-          ShowVersion="yes" />
+      <bal:WixInternalUIBootstrapperApplication />
     </BootstrapperApplication>
 
     <!-- Microsoft Visual C++ 2015-2022 x64 runtime: required by the native
@@ -95,7 +92,6 @@
                   SourceFile="$(var.MsiPath)"
                   Vital="yes"
                   Compressed="yes">
-        <MsiProperty Name="INSTALLFOLDER" Value="[INSTALLFOLDER]" />
       </MsiPackage>
     </Chain>
   </Bundle>

@@ -112,3 +112,21 @@ the rows below.
 | Prerequisite payloads | fetched from official Microsoft endpoints, Authenticode-verified, manifest with SHA-256 in `native/installer/prereq/manifest.json`; not committed | `native/installer/fetch-prereqs.ps1` |
 | Update handoff | Setup bundle self-elevates; bare MSI starts through `msiexec` with the `runas` verb; cancel (1223/1602) keeps the current version; 0/3010/1641 restart the same role; every attempt is recorded in `update-state.json` | `native/UUUClass.Native/UpdateWindow.cs` |
 | Real elevated install/upgrade/uninstall | **blocked in this environment**: the harness shell is not elevated and approval prompts are disabled, so UAC cannot be completed here. Installer build, payload verification, bundle assembly and administrative extraction are verified. | environment limitation, owner/Codex host needed |
+## §276 gap closure (source + evidence at this HEAD)
+
+| Confirmed gap | Implemented fix | Evidence |
+| --- | --- | --- |
+| Startup update gate was after the classroom timer | classroom window hidden until the mandatory gate finishes; verified update installs automatically and restarts, offline/unconfigured/failed checks allow entry, manual check refused during a live classroom | `native/evidence/screens/startup-gate.png`, `UpdateWindow.cs`, `MainWindow.xaml.cs` |
+| Public update metadata required user configuration | release defaults ship in `native/core/update-defaults.json` (empty until the owner publishes); user file/env only override | `native/core/update-ops.cjs` |
+| `.uuuconfig` import missing | choose → review → merge/replace flow in the server profile window through the existing IPC | `MainWindow.Dialogs.cs`, `server-profiles.test.cjs` |
+| No real file drag-and-drop | Explorer drop for join bundles, local HTML/CSS and images; join dialog accepts a dropped bundle | `native/UUUClass.Native/Drops.cs` |
+| Student maintenance broken and visible | positional password arguments, `provisioned`/`localActive` fields, authorized bounded window release, hidden About-only entry | `student-maintenance-release.test.cjs` |
+| Student window policy read a non-existent field | reads `global`/`onTop` and honours the maintenance release | `MainWindow.Student.cs` |
+| Unsaved edits overwritten on exercise switch | save/discard/cancel guard for exercise switch and template load | `MainWindow.Student.cs`, `MainWindow.Editor.cs` |
+| Student frame presentation missing | bounded BGRA frame buffer → WPF `WriteableBitmap`, stop/failure clearing | `native/evidence/screens/student/media-frame.png`, `frame-bridge.json` |
+| Burn bundle had no graphical directory choice | `WixInternalUIBootstrapperApplication` shows the role MSI wizard including the install-directory page | `native/installer/bundle.wxs` |
+| No native CI | `native-windows-client.yml` runs core tests, both WPF role builds and MSI packaging | `.github/workflows/native-windows-client.yml` |
+
+Still external: real RTC capture/decoding (licensed runtime + owner credentials),
+elevated install/upgrade/uninstall on an owner machine, Authenticode signing and the
+3–8 PC classroom trial.

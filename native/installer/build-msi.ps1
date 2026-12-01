@@ -6,13 +6,18 @@
 #   5. build the complete offline Setup.exe bundle per role when the official
 #      prerequisite payloads are present (see fetch-prereqs.ps1)
 #
-# Usage: pwsh -File native/installer/build-msi.ps1 [-SkipStage] [-SkipBundle] [-DotnetRoot <dir>]
+# Usage:
+#   pwsh -File native/installer/build-msi.ps1 [-SkipStage] [-SkipBundle]
+#        [-DotnetRoot <dir containing dotnet.exe>] [-WixPath <wix.exe>]
+#
+# Tool resolution: an explicit -DotnetRoot (or UUUCLASS_DOTNET_ROOT / DOTNET_ROOT)
+# is used when it contains dotnet.exe; otherwise the dotnet and wix found on PATH
+# are used, so CI and owner machines do not need a fixed drive layout.
 param(
   [switch]$SkipStage,
   [switch]$SkipBundle,
-  # Directory containing dotnet.exe and tools\wix.exe. Defaults to
-  # UUUCLASS_DOTNET_ROOT, then DOTNET_ROOT, then the developer-local path.
-  [string]$DotnetRoot = ''
+  [string]$DotnetRoot = '',
+  [string]$WixPath = ''
 )
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -21,15 +26,20 @@ $repo = Split-Path -Parent $native
 if (-not $DotnetRoot) {
   if ($env:UUUCLASS_DOTNET_ROOT) { $DotnetRoot = $env:UUUCLASS_DOTNET_ROOT }
   elseif ($env:DOTNET_ROOT) { $DotnetRoot = $env:DOTNET_ROOT }
-  else { $DotnetRoot = 'D:\dotnet10' }
+  elseif (Test-Path 'D:\dotnet10\dotnet.exe') { $DotnetRoot = 'D:\dotnet10' }
 }
-$env:Path = "$DotnetRoot;$DotnetRoot\tools;" + $env:Path
+$dotnet = if ($DotnetRoot -and (Test-Path (Join-Path $DotnetRoot 'dotnet.exe'))) { Join-Path $DotnetRoot 'dotnet.exe' } else { 'dotnet' }
+if (-not $WixPath) {
+  $candidate = if ($DotnetRoot) { Join-Path $DotnetRoot 'tools\wix.exe' } else { '' }
+  $WixPath = if ($candidate -and (Test-Path $candidate)) { $candidate } else { 'wix' }
+}
+if ($DotnetRoot) { $env:Path = "$DotnetRoot;$DotnetRoot\tools;" + $env:Path }
 $node = if (Test-Path (Join-Path $native 'core\node.exe')) { Join-Path $native 'core\node.exe' } else { 'node' }
-$dotnet = Join-Path $DotnetRoot 'dotnet.exe'
-$wix = Join-Path $DotnetRoot 'tools\wix.exe'
-if (-not (Test-Path $dotnet)) { throw "dotnet not found at $dotnet (set -DotnetRoot)" }
-if (-not (Test-Path $wix)) { throw "wix not found at $wix (install the pinned local tool)" }
-
+try { & $dotnet --version | Out-Null } catch { throw "dotnet is not runnable: $dotnet (set -DotnetRoot or PATH)" }
+$wixVersion = & $WixPath --version 2>$null
+if (-not $wixVersion) { throw "wix is not runnable: $WixPath (install the pinned local tool)" }
+Write-Output "dotnet=$dotnet wix=$WixPath ($wixVersion)"
+$wix = $WixPath
 if (-not $SkipStage) {
   & $node (Join-Path $native 'stage-core.mjs')
   if ($LASTEXITCODE -ne 0) { throw 'core staging failed' }

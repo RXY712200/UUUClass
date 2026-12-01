@@ -111,4 +111,16 @@ public partial class MainWindow
         await CaptureAsync(this, outputPath);
         return ScreenFrameHost.Visibility == Visibility.Visible && ScreenFrame.Source != null;
     }
+    /// <summary>Evidence capture of the mandatory startup update gate.</summary>
+    internal async Task<bool> RunUpdateGateSelfTestAsync(string outputPath)
+    {
+        if (_core == null) return false;
+        var version = await GetAppVersionAsync();
+        var dialog = new UpdateWindow(this, _core, version, automatic: true, startup: true);
+        dialog.Show();
+        await Task.Delay(2500);
+        await CaptureAsync(dialog, outputPath);
+        dialog.CloseForEvidence();
+        return System.IO.File.Exists(outputPath);
+    }
 }
