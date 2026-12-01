@@ -599,7 +599,7 @@ public partial class MainWindow
             ShowError("练习已结束，无法提交");
             return;
         }
-        if (!IsTeacher && _loadedExerciseId.Length > 0 && exercise.Str("id") != _loadedExerciseId)
+        if (!IsTeacher && exercise.Str("id") != _loadedExerciseId)
         {
             // Never send the previous exercise document as the new exercise answer.
             ShowError("编辑区当前仍是上一份练习的内容，请先点击“切换到当前练习”再保存或提交。");

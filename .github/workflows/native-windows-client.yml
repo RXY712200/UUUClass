@@ -76,6 +76,8 @@ jobs:
         run: node native/core/tests/frame-bridge.mjs
       - name: Preview document construction
         run: node native/core/tests/preview-document.mjs
+      - name: Media runtime discovery and grant port
+        run: node native/core/tests/media-runtime.test.mjs
       - name: Signed-manifest update download
         run: node native/core/tests/update-check.mjs
       - name: Upload evidence

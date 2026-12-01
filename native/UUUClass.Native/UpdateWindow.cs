@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
@@ -111,8 +112,17 @@ public sealed class UpdateWindow : Window
             }
             if (result.Str("action") == "restart" && result.Get("installer") != null)
             {
-                _status.Text = "已下载并校验 v" + result.Str("version") + " 的完整安装包。安装会关闭当前窗口并在完成后重新打开。" + LastAttemptNote();
+                var version = result.Str("version");
+                var failed = FailedAttempt(version);
+                _status.Text = "已下载并校验 v" + version + " 的完整安装包。安装会关闭当前窗口并在完成后重新打开。" + LastAttemptNote();
                 _install.IsEnabled = true;
+                if (_startup && failed)
+                {
+                    // Do not repeat the same failed install on a recovery start.
+                    _status.Text = "上次安装 v" + version + " 未完成。本次先进入当前可用版本；可点击“安装更新并重启”重试。";
+                    Decide("进入课堂");
+                    return;
+                }
                 // A verified complete update must be installed; the startup gate has
                 // no skip action and restarts the same role after the install.
                 if (_startup) await InstallAsync();
@@ -283,11 +293,14 @@ public sealed class UpdateWindow : Window
         try {
           $process = Get-Process -Id $InstallerPid -ErrorAction SilentlyContinue
           $code = $null
+          $finished = $false
           if ($process) {
-            $process.WaitForExit(1800000) | Out-Null
-            try { $code = $process.ExitCode } catch { $code = $null }
+            $finished = $process.WaitForExit(1800000)
+            if ($finished) { try { $code = $process.ExitCode } catch { $code = $null } }
+          } else {
+            $finished = $true
           }
-          Note "installer exited code=$code kind=$Kind target=$TargetVersion role=$Role"
+          Note "installer finished=$finished code=$code kind=$Kind target=$TargetVersion role=$Role"
 
           $installedVersion = ''
           $installLocation = ''
@@ -299,6 +312,7 @@ public sealed class UpdateWindow : Window
           foreach ($root in $roots) {
             foreach ($entry in (Get-ItemProperty $root -ErrorAction SilentlyContinue)) {
               if ($entry.DisplayName -notlike '*UUU课堂*') { continue }
+              if ($entry.DisplayName -like '*测试*') { continue }
               if ($Role -eq 'teacher' -and ($entry.InstallLocation -match 'Teacher' -or $entry.DisplayName -match '教师')) {
                 $installedVersion = [string]$entry.DisplayVersion
                 $installLocation = [string]$entry.InstallLocation
@@ -309,19 +323,14 @@ public sealed class UpdateWindow : Window
             }
           }
 
-          $success = ($code -in @(0, 3010, 1641)) -and $installLocation -and ($installedVersion -ne '')
+          $success = $finished -and ($code -in @(0, 3010, 1641)) -and $installLocation -and ($installedVersion -ne '')
           if ($success) {
             try { $success = ([version]$installedVersion -ge [version]$TargetVersion) } catch { $success = $false }
           }
           $candidate = ''
           if ($installLocation) { $candidate = Join-Path $installLocation 'UUUClass.Native.exe' }
-          if (-not (Test-Path $candidate)) { $candidate = $AppPath }
-          if (Test-Path $candidate) {
-            Start-Process -FilePath $candidate -WorkingDirectory (Split-Path -Parent $candidate)
-            Note "relaunched $candidate success=$success installed=$installedVersion"
-          } else {
-            Note "no executable to relaunch success=$success installed=$installedVersion"
-          }
+          if (-not ($success -and (Test-Path $candidate))) { $success = $false; $candidate = $AppPath }
+          if (-not (Test-Path $candidate)) { $candidate = '' }
 
           $stateFile = Join-Path $DataDir 'update-state.json'
           $state = @{}
@@ -335,7 +344,15 @@ public sealed class UpdateWindow : Window
           $state['handoffExitCode'] = $code
           $state['relaunched'] = $candidate
           $state['at'] = (Get-Date).ToUniversalTime().ToString('o')
+          $state['handoffFinished'] = $finished
           try { $state | ConvertTo-Json -Depth 4 | Set-Content -Path $stateFile -Encoding UTF8 } catch { }
+          if ($candidate) {
+            try { Start-Process -FilePath $candidate -WorkingDirectory (Split-Path -Parent $candidate) }
+            catch { Note ("relaunch failed: " + $_.Exception.Message) }
+            Note "relaunched $candidate success=$success installed=$installedVersion"
+          } else {
+            Note "no executable to relaunch success=$success installed=$installedVersion"
+          }
         } catch {
           Note ("handoff failed: " + $_.Exception.Message)
           if ($AppPath -and (Test-Path $AppPath)) {
@@ -356,6 +373,26 @@ public sealed class UpdateWindow : Window
         await _owner.ShowOperationErrorAsync(title, detail, "安装失败不会影响已安装的版本和课堂数据。");
     }
 
+    private bool FailedAttempt(string version)
+    {
+        try
+        {
+            var file = Path.Combine(_core.DataDirectory, "update-state.json");
+            if (!File.Exists(file)) return false;
+            var node = JsonNode.Parse(File.ReadAllText(file));
+            if (node == null || node.Bool("success")) return false;
+            if (node.Str("version") != version) return false;
+            var at = node.Str("at");
+            if (DateTimeOffset.TryParse(at, out var when) && DateTimeOffset.UtcNow - when > TimeSpan.FromHours(12))
+                return false;
+            return node.Bool("pending") != true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private string LastAttemptNote()
     {
         try
@@ -371,7 +408,6 @@ public sealed class UpdateWindow : Window
             return "";
         }
     }
-
     /// <summary>Records the attempt so the next start can report it honestly.</summary>
     private void RecordAttempt(string version, int code, string kind, string path, bool pending = false)
     {

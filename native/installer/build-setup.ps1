@@ -17,7 +17,9 @@ param(
   [string]$DotnetPath = 'dotnet',
   [string]$NodePath = 'node',
   [switch]$TestMode,
-  [switch]$SkipPublish
+  [switch]$SkipPublish,
+  [string]$MediaRuntimeRoot = '',
+  [switch]$IncludePrivateReceiver
 )
 $ErrorActionPreference = 'Stop'
 $native = Split-Path -Parent $PSScriptRoot
@@ -113,6 +115,33 @@ function Test-PackagedCore([string]$Role) {
     throw "published $Role core did not answer hello with its role"
   } finally {
     if (-not $process.HasExited) { $process.Kill() }
+  }
+}
+# Optional LGPL capture runtime. The vendor-SDK receiver and sdk/ stay private and
+# are excluded unless the owner explicitly confirms redistribution with
+# -IncludePrivateReceiver.
+if ($MediaRuntimeRoot) {
+  $root = (Resolve-Path $MediaRuntimeRoot).Path
+  $manifestPath = Join-Path $root 'runtime-manifest.json'
+  if (-not (Test-Path $manifestPath)) { throw "media runtime manifest missing: $manifestPath" }
+  $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  if ($manifest.profile -ne 'lgpl-mf' -or $manifest.gpl -eq $true -or $manifest.nonfree -eq $true) {
+    throw 'media runtime profile is not the approved lgpl-mf profile'
+  }
+  if (-not ($manifest.encoders -contains 'h264_mf_software')) { throw 'media runtime lacks the allowed software encoder' }
+  foreach ($required in @('ffmpeg/bin/ffmpeg.exe','native/surface.exe')) {
+    if (-not (Test-Path (Join-Path $root $required))) { throw "media runtime incomplete: $required" }
+  }
+  foreach ($role in @('teacher','student')) {
+    $target = Join-Path $native "publish\$role\media-runtime"
+    Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    Copy-Item (Join-Path $root '*') $target -Recurse -Force
+    if (-not $IncludePrivateReceiver) {
+      Remove-Item (Join-Path $target 'native/rtc-receiver.exe') -Force -ErrorAction SilentlyContinue
+      Remove-Item (Join-Path $target 'sdk') -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Output "staged media runtime into publish\$role (private receiver: $([bool]$IncludePrivateReceiver))"
   }
 }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null

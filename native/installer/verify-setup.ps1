@@ -56,6 +56,21 @@ Assert (Test-Path (Join-Path $coreApp 'node_modules\jszip')) 'staged jszip exist
 Assert (Test-Path (Join-Path $coreApp 'node_modules\setimmediate')) 'staged setimmediate exists'
 Assert (Test-Path (Join-Path $coreApp 'node_modules\lazystream\node_modules\readable-stream')) 'nested readable-stream is staged'
 
+# Optional staged media runtime: when the owner builds with -MediaRuntimeRoot the
+# publish trees must carry a valid LGPL capture runtime and no private SDK by default.
+$runtimeManifest = Join-Path $repo 'native\publish\teacher\media-runtime\runtime-manifest.json'
+if (Test-Path $runtimeManifest) {
+  $runtime = Get-Content $runtimeManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+  Assert ($runtime.profile -eq 'lgpl-mf') 'staged media runtime uses the lgpl-mf profile'
+  Assert ($runtime.gpl -ne $true -and $runtime.nonfree -ne $true) 'staged media runtime has no GPL/nonfree parts'
+  Assert ($runtime.encoders -contains 'h264_mf_software') 'staged media runtime carries the allowed encoder'
+  foreach ($required in @('ffmpeg/bin/ffmpeg.exe','native/surface.exe')) {
+    Assert (Test-Path (Join-Path $repo "native\publish\teacher\media-runtime\$required")) "staged media runtime file: $required"
+    Assert (Test-Path (Join-Path $repo "native\publish\student\media-runtime\$required")) "staged student media runtime file: $required"
+  }
+  Assert (-not (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\sdk'))) 'private SDK is not staged by default'
+  Assert (-not (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\native\rtc-receiver.exe'))) 'vendor receiver is not staged by default'
+}
 if ($failures.Count -gt 0) {
   throw ("installer verification failed:`n - " + ($failures -join "`n - "))
 }

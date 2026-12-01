@@ -12,6 +12,7 @@
 // provider profile; when either is absent the control plane reports an explicit
 // reason instead of pretending a broadcast exists.
 const os = require("node:os");
+const { prepareRuntime } = require("./media-runtime.cjs");
 
 const MEDIA_MODULES = {
   coordinator: "./app/integration/media/coordinator.mjs",
@@ -34,6 +35,10 @@ async function createTeacherMedia({
   send,
   overrides = {},
 }) {
+  // Prepare the packaged runtime environment before the local-screen-media modules
+  // are imported: their shipping flag is read at module load time.
+  const runtime = prepareRuntime({});
+  const usingRealSource = !overrides.source;
   const load = async (key, path) => (overrides.modules?.[key] ? overrides.modules[key] : await import(path));
   const { ClassroomMedia } = await load("coordinator", MEDIA_MODULES.coordinator);
   const { TeacherScreenSource } = await load("windowsHost", MEDIA_MODULES.windowsHost);
@@ -146,6 +151,7 @@ async function createTeacherMedia({
       reason: media.snapshot.reason || "",
     }),
     "media-start": async ({ sourceToken } = {}) => {
+      if (usingRealSource && !runtime.present) throw Error(runtime.reason);
       await refreshSources();
       const snapshot = await media.start(sourceToken);
       return { ok: true, media: { ...snapshot, sources: cachedSources } };
@@ -169,6 +175,11 @@ async function createTeacherMedia({
       shipping,
       ffmpegOverride: !!ffmpeg,
       captureConfigured: !!source,
+      captureRuntime: runtime.present ? "staged" : "missing",
+      captureRuntimeReason: runtime.reason,
+      receiverAvailable: runtime.hasReceiver,
+      sdkAvailable: runtime.hasSdk,
+      runtimeRoot: runtime.root,
       serverConfigured: !!server,
       mode,
       reason,

@@ -10,15 +10,29 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const { FrameBridge } = require("./frame-bridge.cjs");
+const { prepareRuntime } = require("./media-runtime.cjs");
 
 async function createStudentMedia({ send, proxy, helperPath, privateLive = null, dataDir = "", overrides = {} }) {
+  // The receiver is vendor-SDK linked and therefore owner-supplied; the public
+  // installer only carries the LGPL capture part. Discovery is shared with the
+  // teacher side so both installed roles look in the same media-runtime folder.
+  const runtime = prepareRuntime({});
   const load = async (key, mod) => (overrides.modules?.[key] ? overrides.modules[key] : await import(mod));
   const { StudentMedia } = await load("windowsHost", "./app/integration/media/windows-host.mjs");
 
   const presented = { frames: 0, lastAt: 0 };
   const bridge = new FrameBridge({ dataDir: dataDir || overrides.dataDir || path.dirname(process.execPath), send });
   const resolvedHelper =
-    helperPath || overrides.helperPath || resolveHelper();
+    helperPath || overrides.helperPath || (runtime.hasReceiver ? runtime.receiver : "") || resolveHelper();
+  const grantPort = !privateLive && runtime.hasSdk && resolvedHelper && typeof proxy?.claimMediaGrant === "function"
+    ? {
+        ready: () => proxy.info?.().phase === "ready",
+        acquire: (binding) => proxy.claimMediaGrant(binding),
+        renew: (id, binding, proof) => proxy.renewMediaGrant(id, binding, proof),
+        retire: (id, binding, proof) => proxy.retireMediaGrant(id, binding, proof),
+      }
+    : null;
+  const live = privateLive || (grantPort ? { sdkDirectory: runtime.sdk, approved: true, fixture: false, port: grantPort } : null);
   const receiver = new StudentMedia({
     present: async (frame) => {
       // The decoded BGRA frame goes to the native window through the bounded
@@ -31,7 +45,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
     },
     helperPath: resolvedHelper,
     privateLive:
-      privateLive ||
+      live ||
       (process.env.UUUCLASS_MEDIA_PRIVATE_LIVE ? JSON.parse(process.env.UUUCLASS_MEDIA_PRIVATE_LIVE) : null),
     onStatus: (status) => {
       try {
@@ -66,6 +80,10 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       frames: presented.frames,
       error: lastError,
       runtime: resolvedHelper ? "player-present" : "player-missing",
+      runtimeRoot: runtime.root,
+      runtimeReason: runtime.reason,
+      sdkAvailable: runtime.hasSdk,
+      grantPort: grantPort ? "transport" : "missing",
     };
   }
 
