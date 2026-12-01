@@ -94,10 +94,15 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   });
 
   let teacherCertificatePem = "";
+  // The relay route presents a leaf signed by the local test CA; verification and
+  // the join bundle must trust that CA, not the leaf itself.
+  let teacherTrustPem = "";
   let tls = null;
   if (tlsCertPath && tlsKeyPath) {
     try {
       teacherCertificatePem = fs.readFileSync(tlsCertPath, "utf8");
+      const caPath = path.join(path.dirname(tlsCertPath), "ca.crt");
+      teacherTrustPem = fs.existsSync(caPath) ? fs.readFileSync(caPath, "utf8") : teacherCertificatePem;
       tls = { cert: teacherCertificatePem, key: fs.readFileSync(tlsKeyPath, "utf8") };
     } catch (error) {
       diagnostics.log("warn", "transport", "tls-unavailable", { error: error.message });
@@ -136,13 +141,13 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     diagnostics.log("error", "media", "control-plane-unavailable", { error: error.message });
     teacherMedia = createUnavailableMedia(error.message);
   }
-  function verifyRouteTls(hostname, port) {
+  function verifyRouteTls(hostname, port, trustPem) {
     return new Promise((resolve, reject) => {
       const socket = require("node:tls").connect(
         {
           host: hostname,
           port,
-          ca: [teacherCertificatePem],
+          ca: [trustPem || teacherTrustPem || teacherCertificatePem],
           servername: hostname,
           rejectUnauthorized: true,
           timeout: 5000,
@@ -195,7 +200,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       let lastError;
       for (let attempt = 0; attempt < 20; attempt += 1) {
         try {
-          await verifyRouteTls(url.hostname, remotePort);
+          await verifyRouteTls(url.hostname, remotePort, teacherTrustPem);
           lastError = null;
           break;
         } catch (error) {
@@ -212,6 +217,15 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       if (relayController) await relayController.stop().catch(() => {});
       relayController = null;
     }
+  }
+
+  let relayStartTask = null;
+  async function ensureRelayReady() {
+    if (relayState.ready) return;
+    if (!relayConfigPath && !frpcPath) return;
+    relayState.requested = true;
+    relayStartTask ||= startOwnedRelay().finally(() => { relayStartTask = null; });
+    await relayStartTask;
   }
 
   async function stopOwnedRelay() {
@@ -243,7 +257,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     return createJoinBundle({
       endpoint: publicEndpoint || transportHost.endpoint,
       classroomId: current.id,
-      certificatePem: teacherCertificatePem,
+      certificatePem: teacherTrustPem || teacherCertificatePem,
       expiresAt,
       route: transportRoute,
       joinCapability,
@@ -397,7 +411,6 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       }
       if (op === "create" && result?.ok !== false) {
         maintenance.clear();
-        await startOwnedRelay();
       }
       return result;
     },
@@ -409,8 +422,9 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       if (service.current().id !== importClassroom) throw new RpcError("Classroom changed during import");
       return gateway.command("teacher", 1, "importRoster", { records });
     },
-    "join-bundle": () => currentJoinBundle(),
+    "join-bundle": async () => { await ensureRelayReady(); return currentJoinBundle(); },
     "copy-join-text": async () => {
+      await ensureRelayReady();
       const bundle = currentJoinBundle();
       const text = JSON.stringify(bundle);
       await host.clipboard.writeText(text);
@@ -418,6 +432,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       return { ok: true, length: text.length, copied: readBack === text };
     },
     "export-join": async () => {
+      await ensureRelayReady();
       const bundle = currentJoinBundle();
       const result = await host.dialog.showSaveDialog({
         title: "保存课堂加入信息",
