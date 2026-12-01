@@ -125,15 +125,18 @@ jobs:
       - name: Install production dependencies
         run: npm ci
       - name: Install the pinned WiX tool
-        run: dotnet tool install --tool-path "$env:RUNNER_TEMP\\wix" wix --version 5.0.2
-      - name: Add the WiX extensions
-        run: |
-          "$env:RUNNER_TEMP\\wix\\wix.exe" extension add -g WixToolset.UI.wixext/5.0.2
-          "$env:RUNNER_TEMP\\wix\\wix.exe" extension add -g WixToolset.Util.wixext/5.0.2
-          "$env:RUNNER_TEMP\\wix\\wix.exe" extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
-      - name: Build both role MSIs (offline prerequisite payloads are not fetched in CI)
         shell: pwsh
-        run: ./native/installer/build-msi.ps1 -SkipBundle -WixPath "$env:RUNNER_TEMP\\wix\\wix.exe"
+        run: dotnet tool install --tool-path "$env:RUNNER_TEMP\wix" wix --version 5.0.2
+      - name: Add the WiX extensions
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add -g WixToolset.UI.wixext/5.0.2
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add -g WixToolset.Util.wixext/5.0.2
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension list -g
+      - name: Build both role MSIs
+        shell: pwsh
+        run: ./native/installer/build-msi.ps1 -SkipBundle -WixPath "$env:RUNNER_TEMP\wix\wix.exe"
       - name: Upload MSI artifacts
         uses: actions/upload-artifact@v4
         with:

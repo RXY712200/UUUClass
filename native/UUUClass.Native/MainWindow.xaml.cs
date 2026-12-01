@@ -122,8 +122,15 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             App.Trace("core start failed: " + error);
+            // The classroom window is still hidden here, so the failure must be a
+            // visible native dialog rather than a status line nobody can see.
             ErrorLine.Text = "课堂核心启动失败：" + error.Message;
             ErrorLine.Visibility = Visibility.Visible;
+            ShowInTaskbar = true;
+            Visibility = Visibility.Visible;
+            MessageBox.Show(this, "课堂核心启动失败：" + error.Message, "UUUCLASS 无法启动课堂",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            Application.Current.Shutdown(1);
             return;
         }
         _core.UiHandler = (_, kind, options) =>
@@ -152,6 +159,9 @@ public partial class MainWindow : Window
                 _stateTimer.Start();
                 _countdownTimer.Tick += (_, _) => RefreshCountdowns();
                 _countdownTimer.Start();
+                // The watchdog starts only after the startup gate. Waiting on the
+                // gate is not a dead core, so it can never raise a false alert.
+                StartCoreWatchdog();
             }
             catch (Exception error)
             {
@@ -171,13 +181,6 @@ public partial class MainWindow : Window
         WireEditorEvents();
         UpdatePreviewLayout();
         if (headless) await InitializePreviewAsync();
-
-        // A core that cannot start must say so instead of leaving an inert window.
-        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dispatcher.Invoke(() =>
-        {
-            if (_state == null && _core != null)
-                ShowError("课堂核心未能启动：" + (_core.LastError.Length > 0 ? _core.LastError : "未知原因"));
-        }));
 
         var selfTestPath = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST");
         if (!string.IsNullOrWhiteSpace(selfTestPath))
@@ -353,7 +356,7 @@ public partial class MainWindow : Window
         if (IsTeacher && !_fullscreen) return;
         WindowStyle = _fullscreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         ResizeMode = _fullscreen ? ResizeMode.NoResize : ResizeMode.CanResize;
-        WindowState = _fullscreen ? WindowState.Maximized : WindowState.Normal;
+        WindowState = WindowState.Maximized; // released fullscreen stays maximized
     }
 
     public void ApplyWindowPolicy(bool active, bool onTop)
@@ -365,7 +368,7 @@ public partial class MainWindow : Window
             _fullscreen = active;
             WindowStyle = _fullscreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
             ResizeMode = _fullscreen ? ResizeMode.NoResize : ResizeMode.CanResize;
-            WindowState = _fullscreen ? WindowState.Maximized : WindowState.Normal;
+            WindowState = WindowState.Maximized; // released fullscreen stays maximized
         }
     }
 
@@ -770,6 +773,23 @@ public partial class MainWindow : Window
         _ = task.ContinueWith(
             failed => App.Trace("background command failed: " + failed.Exception?.GetBaseException().Message),
             TaskContinuationOptions.OnlyOnFaulted);
+
+    /// <summary>
+    /// After the gate and after the first state request, a core that never produced
+    /// state is reported with a visible native dialog.
+    /// </summary>
+    private void StartCoreWatchdog()
+    {
+        _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dispatcher.Invoke(async () =>
+        {
+            if (_state != null || _core == null) return;
+            var reason = _core.LastError.Length > 0 ? _core.LastError : "未知原因";
+            App.Trace("core state never loaded: " + reason);
+            ShowError("课堂核心未能启动：" + reason);
+            await ShowOperationErrorAsync("课堂核心未能启动", "课堂核心没有返回状态：" + reason,
+                "请重新启动应用；若持续出现，请导出诊断日志。");
+        }));
+    }
 
     private void ShowUpdateStatus()
     {
