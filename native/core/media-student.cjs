@@ -9,21 +9,24 @@
 // presented by the packaged native player, not by the window process.
 const path = require("node:path");
 const fs = require("node:fs");
+const { FrameBridge } = require("./frame-bridge.cjs");
 
-async function createStudentMedia({ send, proxy, helperPath, privateLive = null, overrides = {} }) {
+async function createStudentMedia({ send, proxy, helperPath, privateLive = null, dataDir = "", overrides = {} }) {
   const load = async (key, mod) => (overrides.modules?.[key] ? overrides.modules[key] : await import(mod));
   const { StudentMedia } = await load("windowsHost", "./app/integration/media/windows-host.mjs");
 
   const presented = { frames: 0, lastAt: 0 };
+  const bridge = new FrameBridge({ dataDir: dataDir || overrides.dataDir || path.dirname(process.execPath), send });
   const resolvedHelper =
     helperPath || overrides.helperPath || resolveHelper();
   const receiver = new StudentMedia({
     present: async (frame) => {
+      // The decoded BGRA frame goes to the native window through the bounded
+      // frame bridge; the window owns the actual rendering surface.
       presented.frames += 1;
       presented.lastAt = Date.now();
-      // Frames are handed to the packaged player surface; if it is absent the
-      // bridge reports the failure instead of presenting a synthetic image.
       if (!resolvedHelper) throw new Error("媒体播放组件未随包安装");
+      if (!bridge.write(frame)) throw new Error("解码帧格式不符合播放边界");
       return undefined;
     },
     helperPath: resolvedHelper,
@@ -74,6 +77,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
     },
     async shutdown() {
       await receiver.stop();
+      bridge.close();
     },
   };
 }

@@ -257,36 +257,52 @@ public sealed class StudentMaintenanceWindow : Window
         Background = Brushes.White;
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         root.Children.Add(Ui.Heading("本机维护"));
-        root.Children.Add(Ui.Note(status.Bool("configured")
-            ? status.Bool("active")
-                ? "本机维护已启用，仅供本机所有者使用；不会修改其他主机的课堂记录。"
-                : "本机维护凭据已配置。启用后可在本机执行受限诊断操作。"
-            : "本机维护未配置，普通学生入口不可用。"));
+        _note = Ui.Note("");
+        root.Children.Add(_note);
         _password.PasswordChar = '●';
         root.Children.Add(_password);
-        var actions = Ui.Actions();
+        var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         actions.Children.Add(Ui.Button("启用本机维护", async () =>
         {
             try
             {
-                await _core.CallAsync("student-maintenance-authenticate", new JsonObject { ["password"] = _password.Password });
+                var result = await _core.CallAsync("student-maintenance-authenticate", JsonValue.Create(_password.Password));
+                _password.Clear();
                 _status.Text = "本机维护已启用，直到您退出或课堂结束。";
+                Apply(result);
             }
             catch (CoreException error)
             {
-                _status.Text = MapError(error.Message);
+                _status.Text = "启用失败：" + MapError(error.Message);
+            }
+        }));
+        actions.Children.Add(Ui.Button("解除本机窗口限制（10 分钟）", async () =>
+        {
+            try
+            {
+                var result = await _core.CallAsync("student-maintenance-release-window", JsonValue.Create(10));
+                _status.Text = result.Bool("active")
+                    ? "本机窗口限制已解除，到期或退出维护后自动恢复。"
+                    : "窗口限制解除未生效。";
+                Apply(result);
+            }
+            catch (CoreException error)
+            {
+                _status.Text = "解除窗口限制失败：" + MapError(error.Message);
             }
         }));
         actions.Children.Add(Ui.Button("退出本机维护", async () =>
         {
             try
             {
-                await _core.CallAsync("student-maintenance-revoke", new JsonObject { ["password"] = _password.Password });
-                _status.Text = "本机维护已退出。";
+                var result = await _core.CallAsync("student-maintenance-revoke", JsonValue.Create(_password.Password));
+                _password.Clear();
+                _status.Text = "本机维护已退出，窗口限制恢复。";
+                Apply(result);
             }
             catch (CoreException error)
             {
-                _status.Text = MapError(error.Message);
+                _status.Text = "退出失败：" + MapError(error.Message);
             }
         }));
         actions.Children.Add(Ui.Button("导出本机诊断日志", async () =>
@@ -305,6 +321,28 @@ public sealed class StudentMaintenanceWindow : Window
         root.Children.Add(actions);
         root.Children.Add(_status);
         Content = root;
+        Apply(status);
+    }
+
+    private TextBlock _note = null!;
+
+    /// <summary>Shows the authoritative local-maintenance state including the window release.</summary>
+    private void Apply(JsonNode? status)
+    {
+        var provisioned = status.Bool("provisioned");
+        var localActive = status.Bool("localActive");
+        var release = status.Get("windowRelease");
+        var released = release.Bool("active");
+        _note.Text = !provisioned
+            ? "本机未配置维护凭据：学生本机维护不可用。需要本机所有者先完成配置。"
+            : localActive
+                ? "本机维护已启用，仅供本机所有者使用；不会修改其他主机的课堂记录。"
+                : "本机维护凭据已配置。启用后可执行受限诊断操作和本机窗口限制解除。";
+        if (released)
+        {
+            var until = DateTimeOffset.FromUnixTimeMilliseconds(release.Long("releasedUntil")).ToLocalTime();
+            _note.Text += " 窗口限制解除至 " + until.ToString("HH:mm:ss") + "。";
+        }
     }
 
     private static string MapError(string message) => MainWindow.MapError(message);
@@ -431,6 +469,7 @@ public sealed class ServerProfileWindow : Window
         root.Children.Add(Labeled("本机 TLS 私钥绝对路径（受保护）", _tlsKey));
         root.Children.Add(_clearProtected);
         var buttons = new WrapPanel();
+        buttons.Children.Add(Ui.Button("导入 .uuuconfig…", async () => await ImportConfigAsync(), primary: true));
         buttons.Children.Add(Ui.Button("保存配置", async () => await SaveAsync()));
         buttons.Children.Add(Ui.Button("选择配置", async () => await SelectAsync()));
         buttons.Children.Add(Ui.Button("删除配置", async () => await DeleteAsync()));
@@ -452,6 +491,58 @@ public sealed class ServerProfileWindow : Window
         control.Margin = new Thickness(0, 2, 0, 4);
         panel.Children.Add(control);
         return panel;
+    }
+
+    /// <summary>
+    /// Import a teacher `.uuuconfig` file: choose, review the validated profiles and
+    /// then merge or replace. The protected local paths stay on this host.
+    /// </summary>
+    private async Task ImportConfigAsync()
+    {
+        try
+        {
+            var chosen = await _core.CallAsync("server-profiles-choose");
+            if (chosen == null || chosen.Get("profiles") == null)
+            {
+                _status.Text = "未选择配置文件。";
+                return;
+            }
+            var profiles = chosen.Get("profiles").Arr();
+            var names = string.Join("、", profiles.Take(5).Select(item => item.Str("name")));
+            var bytes = chosen.Long("bytes");
+            var decision = await AskImportModeAsync(profiles.Count, names, bytes);
+            if (decision == null) return;
+            var confirmed = await _core.CallAsync("server-profiles-confirm", JsonValue.Create(decision == "replace"));
+            _status.Text = "已导入服务器配置（" + (decision == "replace" ? "替换现有配置" : "合并到现有配置") + "）。";
+            await LoadAsync();
+            _ = confirmed;
+        }
+        catch (CoreException error)
+        {
+            _status.Text = "导入失败：" + MainWindow.MapError(error.Message);
+        }
+    }
+
+    private async Task<string?> AskImportModeAsync(int count, string names, long bytes)
+    {
+        var import = new MessageDialogWindow(
+            "导入服务器配置",
+            $"已校验 {count} 个配置：{names}（{Math.Max(1, bytes / 1024)} KB）",
+            "合并不会覆盖同名已保存配置；替换会以文件内容替换本机配置。本机受保护路径不会从文件导入。",
+            new[] { "合并导入", "替换现有配置", "取消" },
+            0,
+            2,
+            MessageBoxImage.Question)
+        {
+            Owner = this,
+        };
+        if (import.ShowDialog() != true) return null;
+        return import.Response switch
+        {
+            0 => "merge",
+            1 => "replace",
+            _ => null,
+        };
     }
 
     private async Task LoadAsync()

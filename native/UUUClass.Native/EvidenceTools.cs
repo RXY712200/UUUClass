@@ -65,4 +65,50 @@ public partial class MainWindow
         encoder.Save(stream);
         await stream.FlushAsync();
     }
+    /// <summary>
+    /// Evidence check for the real presentation path: one BGRA frame is written to
+    /// the bounded frame buffer and painted through the same handler the decoder
+    /// uses, then the window is captured. Synthetic pixels prove the surface path,
+    /// not a live RTC stream.
+    /// </summary>
+    internal async Task<bool> RunMediaFrameSelfTestAsync(string outputPath)
+    {
+        if (_core == null) return false;
+        MediaFrameSelfTest = true;
+        RevealAfterGate();
+        await Task.Delay(250);
+        const int width = 1920;
+        const int height = 1080;
+        var directory = _core.DataDirectory;
+        Directory.CreateDirectory(directory);
+        var file = Path.Combine(directory, "media-frame.bin");
+        var frame = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            var row = y * width * 4;
+            for (var x = 0; x < width; x++)
+            {
+                var offset = row + x * 4;
+                var band = (x / 240) % 6;
+                frame[offset + 0] = (byte)(band switch { 0 => 40, 1 => 200, 2 => 30, 3 => 220, 4 => 60, _ => 240 });
+                frame[offset + 1] = (byte)(y * 255 / height);
+                frame[offset + 2] = (byte)(x * 255 / width);
+                frame[offset + 3] = 255;
+            }
+        }
+        await File.WriteAllBytesAsync(file, frame);
+        await ShowMediaFrameAsync(new JsonObject
+        {
+            ["seq"] = 1,
+            ["file"] = file,
+            ["width"] = width,
+            ["height"] = height,
+            ["stride"] = width * 4,
+            ["generation"] = 1,
+            ["ordinal"] = 1,
+        });
+        await Task.Delay(400);
+        await CaptureAsync(this, outputPath);
+        return ScreenFrameHost.Visibility == Visibility.Visible && ScreenFrame.Source != null;
+    }
 }

@@ -20,11 +20,24 @@ public static class Json
     public static string Str(this JsonNode? node, string key, string fallback = "") =>
         node.Get(key) is JsonValue value && value.TryGetValue<string>(out var text) ? text : fallback;
 
-    public static long Long(this JsonNode? node, string key, long fallback = 0) =>
-        node.Get(key) is JsonValue value && value.TryGetValue<long>(out var number) ? number : fallback;
+    // Numbers arrive either as a parsed JSON element or, for values this client
+    // builds itself, as a typed JsonValue (int/long/double). Accept every numeric
+    // representation instead of silently reading zero.
+    private static long AsLong(JsonNode? node, long fallback)
+    {
+        if (node is not JsonValue value) return fallback;
+        if (value.TryGetValue<long>(out var asLong)) return asLong;
+        if (value.TryGetValue<int>(out var asInt)) return asInt;
+        if (value.TryGetValue<double>(out var asDouble) && !double.IsNaN(asDouble) && !double.IsInfinity(asDouble))
+            return (long)asDouble;
+        if (value.TryGetValue<string>(out var asText) && long.TryParse(asText, out var parsed)) return parsed;
+        return fallback;
+    }
 
-    public static long Long(this JsonNode? node, long fallback = 0) =>
-        node is JsonValue value && value.TryGetValue<long>(out var number) ? number : fallback;
+    public static long Long(this JsonNode? node, string key, long fallback = 0) =>
+        AsLong(node.Get(key), fallback);
+
+    public static long Long(this JsonNode? node, long fallback = 0) => AsLong(node, fallback);
 
     public static bool Bool(this JsonNode? node, string key, bool fallback = false) =>
         node.Get(key) is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : fallback;

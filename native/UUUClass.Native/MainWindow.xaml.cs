@@ -98,7 +98,17 @@ public partial class MainWindow : Window
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         App.Trace("window loaded");
+        var userEntered = false;
         var selfTest = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST");
+        // The classroom window stays hidden until the startup update gate allows
+        // entry, so the first thing an ordinary user sees is the update gate.
+        var headless = !string.IsNullOrWhiteSpace(selfTest)
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("UUUCLASS_WINDOW_SELFTEST"));
+        if (!headless)
+        {
+            Visibility = Visibility.Hidden;
+            ShowInTaskbar = false;
+        }
         _bridge = new UiBridge(this);
         try
         {
@@ -126,13 +136,22 @@ public partial class MainWindow : Window
             App.Trace("core ready");
             try
             {
+                if (!headless && !userEntered)
+                {
+                    var allowed = await RunStartupUpdateGateAsync();
+                    if (!allowed)
+                    {
+                        Close();
+                        return;
+                    }
+                }
+                RevealAfterGate();
                 await RefreshAsync();
                 App.Trace("state loaded: " + (_state != null));
                 _stateTimer.Tick += async (_, _) => await RefreshAsync();
                 _stateTimer.Start();
                 _countdownTimer.Tick += (_, _) => RefreshCountdowns();
                 _countdownTimer.Start();
-                StartAutoUpdateCheck();
             }
             catch (Exception error)
             {
@@ -144,13 +163,14 @@ public partial class MainWindow : Window
         if (IsTeacher) BuildTeacherSidebar();
         else BuildStudentBar();
         BuildMediaControls();
+        BuildDropTargets();
         BuildAnswerActions();
         // The teaching default is the shipped, indented complete HTML document; it
         // is loaded before the change handlers attach so it never looks unsaved.
         if (IsTeacher && string.IsNullOrWhiteSpace(selfTest)) LoadStartMode("builtin");
         WireEditorEvents();
-        await InitializePreviewAsync();
         UpdatePreviewLayout();
+        if (headless) await InitializePreviewAsync();
 
         // A core that cannot start must say so instead of leaving an inert window.
         _ = Task.Delay(TimeSpan.FromSeconds(15)).ContinueWith(_ => Dispatcher.Invoke(() =>
@@ -172,6 +192,14 @@ public partial class MainWindow : Window
                 ["data"] = new JsonObject { ["ok"] = ok, ["path"] = selfTestPath },
             });
             if (Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST_EXIT") == "1") Close();
+        }
+
+        var frameSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_MEDIA_FRAME_SELFTEST");
+        if (!string.IsNullOrWhiteSpace(frameSelfTest))
+        {
+            var shown = await RunMediaFrameSelfTestAsync(frameSelfTest);
+            App.Trace("media frame self-test: " + shown);
+            if (Environment.GetEnvironmentVariable("UUUCLASS_MEDIA_FRAME_SELFTEST_EXIT") == "1") Close();
         }
 
         var windowSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_WINDOW_SELFTEST");
@@ -254,7 +282,6 @@ public partial class MainWindow : Window
         else
         {
             settings.Items.Add(Item("学生端设置…", async (_, _) => await ShowStudentSettingsAsync()));
-            settings.Items.Add(Item("测试维护…", async (_, _) => await ShowStudentMaintenanceAsync()));
         }
         AppMenu.Items.Add(settings);
 
@@ -732,38 +759,49 @@ public partial class MainWindow : Window
         _ = ShowUpdateAsync(false);
     }
 
-    /// <summary>Native update window; failures leave the classroom fully usable.</summary>
-    public async Task ShowUpdateAsync(bool automatic)
+    private bool _revealed;
+
+    /// <summary>Shows the classroom window once the startup gate allowed entry.</summary>
+    private void RevealAfterGate()
     {
-        if (_core == null) return;
-        var version = await GetAppVersionAsync();
-        var dialog = new UpdateWindow(this, _core, version, automatic) { Owner = this };
-        dialog.ShowDialog();
+        if (_revealed) return;
+        _revealed = true;
+        ShowInTaskbar = true;
+        Visibility = Visibility.Visible;
+        Activate();
+        _ = InitializePreviewAsync().ContinueWith(_ => Dispatcher.Invoke(UpdatePreviewLayout));
     }
 
     /// <summary>
-    /// Startup check: it always runs, but only opens the update window when a
-    /// verified package is actually available. Offline, unconfigured or failed
-    /// checks stay silent so the teacher enters class immediately.
+    /// Mandatory pre-class update gate. The gate window owns the bounded check; a
+    /// verified complete update installs and restarts without a skip action, while
+    /// offline, unconfigured or failed checks allow entry so the classroom is never
+    /// blocked by the network. Closing the gate returns control to the caller.
     /// </summary>
-    private void StartAutoUpdateCheck()
+    private async Task<bool> RunStartupUpdateGateAsync()
     {
-        _ = AutoCheckUpdatesAsync();
+        if (_core == null) return true;
+        var version = await GetAppVersionAsync();
+        var dialog = new UpdateWindow(this, _core, version, automatic: true, startup: true);
+        dialog.ShowDialog();
+        return true;
     }
 
-    private async Task AutoCheckUpdatesAsync()
+    /// <summary>
+    /// Manual update check. It is only allowed while no classroom is live, so a
+    /// teacher cannot start an installer in the middle of a lesson.
+    /// </summary>
+    public async Task ShowUpdateAsync(bool automatic)
     {
         if (_core == null) return;
-        try
+        if (Classroom != null && !Classroom.Bool("ended"))
         {
-            var result = await _core.CallAsync("update-check", new JsonObject { ["manual"] = false }, 120);
-            if (result.Str("action") == "restart" && result.Get("installer") != null)
-                await ShowUpdateAsync(true);
+            await ShowOperationErrorAsync("课堂进行中不能检查更新", "请先结束当前课堂，再手动检查更新。");
+            return;
         }
-        catch (CoreException)
-        {
-            /* an update check must never block the classroom */
-        }
+        var version = await GetAppVersionAsync();
+        var dialog = new UpdateWindow(this, _core, version, automatic, startup: false) { Owner = this };
+        dialog.ShowDialog();
     }
 
     public async Task ShowMessageAsync(string title, string message, string detail = "")

@@ -408,30 +408,41 @@ public partial class MainWindow
                 Filter = "图片|*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif|所有文件|*.*",
             };
             if (dialog.ShowDialog(this) != true) return;
-            var info = new FileInfo(dialog.FileName);
-            if (info.Length > 25 * 1024 * 1024)
-            {
-                await ShowOperationErrorAsync("图片过大", "课堂图片最大 25 MB，请先压缩后再发送。");
-                return;
-            }
-            try
-            {
-                bitmap = LoadBitmap(dialog.FileName);
-            }
-            catch (Exception error)
-            {
-                await ShowOperationErrorAsync("无法读取该图片", "该文件不是可识别的图片：" + error.Message);
-                return;
-            }
-            name = Path.GetFileName(dialog.FileName);
-        }
-
-        if (bitmap == null)
-        {
-            await ShowOperationErrorAsync("无法读取该图片", "剪贴板中的图片无法转换为 PNG。");
+            await SendImagePathAsync(dialog.FileName);
             return;
         }
 
+        await SendBitmapAsync(bitmap, name);
+    }
+
+    /// <summary>
+    /// Sends one image file through the approved teacher image path (size/type
+    /// checks, proportional PNG packaging, preview, authoritative material send).
+    /// Shared by the button, clipboard, file dialog and drag-and-drop entry points.
+    /// </summary>
+    internal async Task SendImagePathAsync(string path)
+    {
+        var info = new FileInfo(path);
+        if (info.Length > 25 * 1024 * 1024)
+        {
+            await ShowOperationErrorAsync("图片过大", "课堂图片最大 25 MB，请先压缩后再发送。");
+            return;
+        }
+        System.Windows.Media.Imaging.BitmapSource bitmap;
+        try
+        {
+            bitmap = LoadBitmap(path);
+        }
+        catch (Exception error)
+        {
+            await ShowOperationErrorAsync("无法读取该图片", "该文件不是可识别的图片：" + error.Message);
+            return;
+        }
+        await SendBitmapAsync(bitmap, Path.GetFileName(path));
+    }
+
+    private async Task SendBitmapAsync(System.Windows.Media.Imaging.BitmapSource bitmap, string name)
+    {
         string dataUrl;
         try
         {
@@ -442,7 +453,6 @@ public partial class MainWindow
             await ShowOperationErrorAsync("图片打包失败", "图片缩放后仍超过课堂图片上限：" + error.Message);
             return;
         }
-
         var preview = new ImagePreviewWindow(dataUrl, name) { Owner = this };
         if (preview.ShowDialog() != true) return;
         try
@@ -458,7 +468,8 @@ public partial class MainWindow
 
     private async Task<long> AskImageSourceAsync()
     {
-        if (_bridge == null) return 0;        var result = await _bridge.HandleAsync("message", new JsonObject
+        if (_bridge == null) return 0;
+        var result = await _bridge.HandleAsync("message", new JsonObject
         {
             ["title"] = "发送课堂图片",
             ["type"] = "question",

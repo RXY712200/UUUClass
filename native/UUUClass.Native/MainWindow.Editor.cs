@@ -253,6 +253,13 @@ public partial class MainWindow
     private async void LoadStartMode(string mode)
     {
         if (!IsTeacher && mode == "custom") return;
+        // Replacing the whole document also protects unsaved work.
+        if (mode != "custom" && IsLocalDirty)
+        {
+            var decision = await AskUnsavedLocalAsync();
+            if (decision == "cancel") return;
+            if (decision == "save" && !await SaveLocalAsync(false)) return;
+        }
         if (mode == "blank")
         {
             HtmlEditor.Text = "";

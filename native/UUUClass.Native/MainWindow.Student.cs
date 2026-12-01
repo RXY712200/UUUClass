@@ -81,8 +81,11 @@ public partial class MainWindow
         return displayId + " · " + (string.IsNullOrWhiteSpace(name) ? "姓名未知" : name);
     }
 
-    private void RenderEditorFromState()
+    private bool _renderEditorBusy;
+
+    private async void RenderEditorFromState()
     {
+        if (_renderEditorBusy) return;
         var exercise = CurrentExercise();
         var identityId = _state.Get("identity").Str("id");
         var submission = exercise?.Get("submissions").Get(identityId);
@@ -91,7 +94,26 @@ public partial class MainWindow
         var exerciseId = exercise?.Str("id") ?? "";
         if (exerciseId != _loadedExerciseId)
         {
-            _loadedExerciseId = exerciseId;
+            _renderEditorBusy = true;
+            try
+            {
+                // Replacing the document must never silently discard unsaved work.
+                if (IsLocalDirty)
+                {
+                    var decision = await AskUnsavedLocalAsync();
+                    if (decision == "cancel")
+                    {
+                        _loadedExerciseId = exerciseId;
+                        ShowInfo("已保留尚未保存的内容，未切换到新的练习文档。");
+                        return;
+                    }
+                    if (decision == "save" && !await SaveLocalAsync(false))
+                    {
+                        _loadedExerciseId = exerciseId;
+                        return;
+                    }
+                }
+                _loadedExerciseId = exerciseId;
             _suppressCssEvents = true;
             if (source != null)
             {
@@ -112,10 +134,15 @@ public partial class MainWindow
                 _legacyPreviewCss = false;
             }
             _suppressCssEvents = false;
-            _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
-            IsLocalDirty = false;
-            ApplyCssLayout();
-            RenderPreview(true);
+                _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+                IsLocalDirty = false;
+                ApplyCssLayout();
+                RenderPreview(true);
+            }
+            finally
+            {
+                _renderEditorBusy = false;
+            }
         }
         var networkEnabled = !IsTeacher && exercise != null && !exercise.Bool("closed") && submission == null && !string.IsNullOrEmpty(identityId);
         if (_draftButton != null) _draftButton.IsEnabled = networkEnabled;
@@ -242,24 +269,30 @@ public partial class MainWindow
         if (_bridge == null) return;
         var dialog = new JoinWindow(_joinStatus) { Owner = this };
         if (dialog.ShowDialog() != true) return;
+        await ApplyJoinAsync(dialog.JoinText, dialog.StudentId, dialog.StudentName);
+    }
+
+    /// <summary>Applies a join bundle and identity, shared by paste, file dialog and drop.</summary>
+    internal async Task ApplyJoinAsync(string joinText, string studentId, string studentName)
+    {
         try
         {
-            if (!string.IsNullOrWhiteSpace(dialog.JoinText))
+            if (!string.IsNullOrWhiteSpace(joinText))
             {
-                var configured = await _core!.CallAsync("import-join", new JsonObject { ["value"] = dialog.JoinText }, 60);
+                var configured = await _core!.CallAsync("import-join", new JsonObject { ["value"] = joinText }, 60);
                 if (configured.Bool("enabled") == false && !string.IsNullOrEmpty(configured.Str("message")))
                     ShowError(configured.Str("message"));
                 else ShowInfo("已识别课堂加入信息。请核对学号与姓名后加入。");
             }
-            if (string.IsNullOrWhiteSpace(dialog.StudentId))
+            if (string.IsNullOrWhiteSpace(studentId))
             {
                 ShowError("请填写学号。");
                 return;
             }
             var joined = await ActAsync("join", new JsonObject
             {
-                ["id"] = dialog.StudentId,
-                ["name"] = dialog.StudentName,
+                ["id"] = studentId,
+                ["name"] = studentName,
             }, quiet: true);
             if (joined == null) return;
             var label = _state.Get("identity").Str("label");
@@ -323,10 +356,14 @@ public partial class MainWindow
         var policy = _state.Get("windowPolicy");
         var identity = _state.Get("identity");
         var phase = _joinStatus.Str("phase");
+        // An expired local test release restores the teacher policy immediately.
+        if (_windowReleaseUntil > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= _windowReleaseUntil)
+            _windowReleaseUntil = 0;
+        var released = _windowReleaseUntil > 0;
         var enabled = !string.IsNullOrEmpty(identity.Str("id")) && Classroom != null && !Classroom.Bool("ended")
                       && phase == "ready" && policy != null;
-        var active = enabled && policy.Bool("active");
-        var onTop = enabled && policy.Bool("onTop");
+        var active = enabled && policy.Bool("global") && !released;
+        var onTop = enabled && policy.Bool("onTop") && !released;
         if (active == _windowPolicyActive && onTop == _windowPolicyOnTop) return;
         _windowPolicyActive = active;
         _windowPolicyOnTop = onTop;
@@ -338,6 +375,23 @@ public partial class MainWindow
 
     private bool _windowPolicyActive;
     private bool _windowPolicyOnTop;
+    private long _windowReleaseUntil;
+
+    /// <summary>Reads the authorized local window release, if any, and re-applies policy.</summary>
+    internal async Task RefreshMaintenanceReleaseAsync()
+    {
+        if (_core == null || IsTeacher) return;
+        try
+        {
+            var status = await _core.CallAsync("student-maintenance-status");
+            _windowReleaseUntil = status.Get("windowRelease").Long("releasedUntil");
+            ApplyStudentWindowPolicy();
+        }
+        catch (CoreException)
+        {
+            /* status is advisory; the policy stays enforced */
+        }
+    }
 
     // ----------------------------------------------------------- materials
 

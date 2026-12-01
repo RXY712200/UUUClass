@@ -7,6 +7,8 @@ const crypto = require("node:crypto");
 const FILE = "maintenance.json";
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 60_000;
+const WINDOW_RELEASE_MAX_MS = 60 * 60 * 1000;
+const WINDOW_RELEASE_DEFAULT_MS = 10 * 60 * 1000;
 
 function configPath(userData) { return path.join(userData, FILE); }
 function loadProvisioning(userData) {
@@ -33,6 +35,7 @@ function createMaintenance({ userData }) {
   let classroomId = "";
   let localActive = false;
   let localClassroomId = "";
+  let windowReleasedUntil = 0;
   let attempts = [];
   let unsubscribe = null;
   function inspectClassroom(classroom) {
@@ -59,6 +62,7 @@ function createMaintenance({ userData }) {
       classroomId,
       localActive,
       localClassroomId,
+      windowRelease: windowReleaseStatus(),
     };
   }
   function activateLocal(password, currentClassroomId = "") {
@@ -85,7 +89,26 @@ function createMaintenance({ userData }) {
   function clearLocal() {
     localActive = false;
     localClassroomId = "";
+    windowReleasedUntil = 0;
     return status();
+  }
+  function windowReleaseStatus() {
+    const released = windowReleasedUntil > Date.now();
+    return { active: released, releasedUntil: released ? windowReleasedUntil : 0 };
+  }
+  // The approved student-local test capability: while the host owner has enabled
+  // local maintenance, this host may temporarily stop enforcing its own window
+  // restrictions. It is local-only, bounded in time and auditable; it never
+  // weakens the teacher authority or another host's policy.
+  function releaseWindow(minutes) {
+    requireLocalActive();
+    const requested = Number(minutes);
+    const ms =
+      Number.isFinite(requested) && requested > 0
+        ? Math.min(requested * 60000, WINDOW_RELEASE_MAX_MS)
+        : WINDOW_RELEASE_DEFAULT_MS;
+    windowReleasedUntil = Date.now() + ms;
+    return windowReleaseStatus();
   }
   function requireLocalActive() {
     const config = loadProvisioning(userData);
@@ -117,7 +140,7 @@ function createMaintenance({ userData }) {
     classroomId = "";
     return status();
   }
-  function clear() { active = false; classroomId = ""; localActive = false; localClassroomId = ""; return status(); }
+  function clear() { active = false; classroomId = ""; localActive = false; localClassroomId = ""; windowReleasedUntil = 0; return status(); }
   function requireActive(currentClassroomId) {
     const config = loadProvisioning(userData);
     if (!config) {
@@ -145,6 +168,6 @@ function createMaintenance({ userData }) {
     const current = classroom.current();
     return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
   }
-  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, requireLocalActive, applyCorrection, correct, bindClassroom };
+  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
 }
 module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };

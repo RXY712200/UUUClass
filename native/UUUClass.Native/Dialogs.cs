@@ -81,6 +81,16 @@ public sealed class JoinWindow : Window
     private readonly TextBox _id = new() { Width = 200 };
     private readonly TextBox _name = new() { Width = 200 };
 
+    /// <summary>Join text dropped onto the window from Explorer, if any.</summary>
+    public string DroppedJoinText
+    {
+        set
+        {
+            if (string.IsNullOrWhiteSpace(value)) return;
+            _text.Text = value;
+        }
+    }
+
     public JoinWindow(JsonNode? status)
     {
         Title = "加入课堂";
@@ -89,6 +99,33 @@ public sealed class JoinWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.White;
+        // The join bundle file can also be dropped anywhere on this window.
+        AllowDrop = true;
+        PreviewDragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        PreviewDrop += (_, e) =>
+        {
+            e.Handled = true;
+            var path = (e.Data.GetData(DataFormats.FileDrop) as string[])?.FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try
+            {
+                var info = new System.IO.FileInfo(path);
+                if (info.Length > 64 * 1024)
+                {
+                    MessageBox.Show(this, "课堂加入文件必须在 64 KB 以内。", "加入课堂");
+                    return;
+                }
+                _text.Text = System.IO.File.ReadAllText(path);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "无法读取该加入文件：" + error.Message, "加入课堂");
+            }
+        };
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         root.Children.Add(Ui.Heading("加入课堂"));
         root.Children.Add(Ui.Note("把老师发来的课堂加入文本粘贴到下面，确认后核对学号与姓名即可加入；加入文本只含课堂连接与限时加入凭据，不含教师服务器私密配置。"));
@@ -442,7 +479,6 @@ public sealed class StudentSettingsWindow : Window
         actions.Children.Add(Ui.Button("打开资料缓存文件夹", () => OpenFolder(Path.Combine(_core.DataDirectory, "materials"))));
         actions.Children.Add(Ui.Button("打开诊断日志文件夹", async () => await OpenDiagnosticsAsync()));
         actions.Children.Add(Ui.Button("导出诊断日志", async () => await ExportDiagnosticsAsync()));
-        actions.Children.Add(Ui.Button("测试维护…", () => { DialogResult = true; }));
         root.Children.Add(actions);
         root.Children.Add(_status);
         var footer = Ui.Actions();

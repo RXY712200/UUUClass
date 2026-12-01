@@ -34,5 +34,15 @@ function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostic
     diagnostics.exportTo(result.filePath);
     return { ok: true, path: result.filePath };
   });
+  // The specifically approved student-local test release: only an authenticated
+  // local host owner can lift this host's own window restrictions, for a bounded
+  // time, with the action recorded in the diagnostics log.
+  ipcMain.handle("student-maintenance-release-window", (event, minutes) => {
+    student(event);
+    maintenance.requireLocalActive();
+    const release = maintenance.releaseWindow(minutes);
+    diagnostics?.log("info", "maintenance", "local-window-release", { ok: true, minutes: Number(minutes) || 0 });
+    return { ok: true, ...release };
+  });
 }
 module.exports = { registerStudentMaintenanceIpc };

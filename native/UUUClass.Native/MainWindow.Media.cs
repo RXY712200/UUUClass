@@ -1,7 +1,10 @@
 using System.Runtime.InteropServices;
+using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Media;
 using System.Windows.Threading;
 using UUUClass.Native.Core;
 
@@ -223,10 +226,79 @@ public partial class MainWindow
             _ = LoadMediaSourcesAsync();
         if (!IsTeacher)
         {
-            var frames = media.Long("frames");
             MediaStatus.Text = label + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
-            ScreenFrameHost.Visibility = Visibility.Collapsed;
-            _ = frames;
+            // The window owns the actual surface: keep the last painted frame while
+            // playback continues, and clear it as soon as playback stops or fails.
+            if (!MediaFrameSelfTest && state is ("stopped" or "media-failed" or "cleanup-uncertain"))
+            {
+                ScreenFrameHost.Visibility = Visibility.Collapsed;
+                ScreenFrame.Source = null;
+                _frameBitmap = null;
+            }
+        }
+    }
+
+    internal bool MediaFrameSelfTest;
+    private WriteableBitmap? _frameBitmap;
+    private long _lastFrameSeq;
+    private bool _frameReading;
+
+    /// <summary>
+    /// Paints one decoded frame announced by the core. The frame bytes stay in the
+    /// bounded shared buffer; this handler copies them into the WPF surface. A burst
+    /// of frames never queues: while a copy is in progress newer frames are dropped.
+    /// </summary>
+    private async Task ShowMediaFrameAsync(JsonNode frame)
+    {
+        if (IsTeacher) return;
+        if (_frameReading) return;
+        var seq = frame.Long("seq");
+        if (seq <= _lastFrameSeq) return;
+        var file = frame.Str("file");
+        var width = (int)frame.Long("width");
+        var height = (int)frame.Long("height");
+        var stride = (int)frame.Long("stride");
+        if (file.Length == 0 || width <= 0 || height <= 0 || stride < width * 4) return;
+        _frameReading = true;
+        try
+        {
+            App.Trace($"media frame: seq={seq} file={file} {width}x{height} stride={stride}");
+            var expected = (long)stride * height;
+            var buffer = new byte[expected];
+            await using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
+            {
+                var read = 0;
+                while (read < buffer.Length)
+                {
+                    var chunk = await stream.ReadAsync(buffer.AsMemory(read, buffer.Length - read));
+                    if (chunk <= 0) break;
+                    read += chunk;
+                }
+                if (read < buffer.Length) return;
+            }
+            if (_frameBitmap == null || _frameBitmap.PixelWidth != width || _frameBitmap.PixelHeight != height)
+            {
+                _frameBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+                ScreenFrame.Source = _frameBitmap;
+            }
+            _frameBitmap.WritePixels(new Int32Rect(0, 0, width, height), buffer, stride, 0);
+            _lastFrameSeq = seq;
+            ScreenFrameHost.Visibility = Visibility.Visible;
+            MediaStatus.Text = "正在接收教师屏幕画面（第 " + seq + " 帧）";
+            App.Trace("media frame painted: " + seq);
+        }
+        catch (IOException error)
+        {
+            App.Trace("media frame read failed: " + error.Message);
+        }
+        catch (Exception error)
+        {
+            App.Trace("media frame paint failed: " + error);
+            ShowError("显示教师画面失败：" + error.Message);
+        }
+        finally
+        {
+            _frameReading = false;
         }
     }
 
@@ -245,6 +317,11 @@ public partial class MainWindow
 
     private async void OnCoreEvent(string name, JsonNode? data)
     {
+        if (name == "media.frame" && data != null && !IsTeacher)
+        {
+            await ShowMediaFrameAsync(data);
+            return;
+        }
         if (name != "media.state" || data == null) return;
         Dispatcher.Invoke(() =>
         {

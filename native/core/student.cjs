@@ -46,7 +46,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
   // with each classroom response, so the receiver only has to follow that view.
   let studentMedia;
   try {
-    studentMedia = await createStudentMedia({ send, proxy });
+    studentMedia = await createStudentMedia({ send, proxy, dataDir });
   } catch (error) {
     diagnostics.log("error", "media", "receiver-unavailable", { error: error.message });
     studentMedia = {

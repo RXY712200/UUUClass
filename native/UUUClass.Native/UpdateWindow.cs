@@ -26,24 +26,39 @@ public sealed class UpdateWindow : Window
 
     public bool StartedUpdate { get; private set; }
 
-    public UpdateWindow(MainWindow owner, CoreClient core, string currentVersion, bool automatic)
+    private readonly bool _startup;
+    private readonly Button _enter;
+    private bool _decided;
+
+    /// <param name="startup">
+    /// Startup mode is the mandatory pre-class gate: the classroom window stays
+    /// hidden, a verified update is installed automatically with no skip button, and
+    /// the gate only allows entry when no update applies or the check failed.
+    /// </param>
+    public UpdateWindow(MainWindow owner, CoreClient core, string currentVersion, bool automatic, bool startup = false)
     {
         _owner = owner;
         _core = core;
-        Title = "UUUCLASS 更新";
-        Width = 520;
+        _startup = startup;
+        Title = startup ? "UUUCLASS 启动检查" : "UUUCLASS 更新";
+        Width = 560;
         SizeToContent = SizeToContent.Height;
         ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Background = Brushes.White;
-        ShowInTaskbar = false;
+        ShowInTaskbar = true;
 
         _install = Ui.Button("安装更新并重启", async () => await InstallAsync(), primary: true);
         _install.IsEnabled = false;
+        _install.Visibility = startup ? Visibility.Collapsed : Visibility.Visible;
         _check = Ui.Button("重新检查", async () => await CheckAsync(false));
+        _check.Visibility = startup ? Visibility.Collapsed : Visibility.Visible;
+        _enter = Ui.Button("进入课堂", () => { _decided = true; DialogResult = true; }, primary: startup);
+        _enter.IsEnabled = false;
+        _enter.Visibility = startup ? Visibility.Visible : Visibility.Collapsed;
 
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
-        root.Children.Add(Ui.Heading("检查更新"));
+        root.Children.Add(Ui.Heading(startup ? "启动更新检查" : "检查更新"));
         root.Children.Add(_version);
         _version.Text = "当前版本：" + currentVersion;
         root.Children.Add(_status);
@@ -51,11 +66,20 @@ public sealed class UpdateWindow : Window
         var actions = Ui.Actions();
         actions.Children.Add(_check);
         actions.Children.Add(_install);
-        actions.Children.Add(Ui.Button("稍后再说", () => Close()));
+        if (startup) actions.Children.Add(_enter);
+        else actions.Children.Add(Ui.Button("稍后再说", () => Close()));
         root.Children.Add(actions);
         Content = root;
+        if (startup)
+        {
+            Closing += (_, e) =>
+            {
+                // The gate cannot be dismissed before it reached a decision.
+                if (!_decided && !StartedUpdate) e.Cancel = true;
+            };
+        }
 
-        Loaded += async (_, _) => await CheckAsync(automatic);
+        Loaded += async (_, _) => await CheckAsync(startup || automatic);
     }
 
     private async Task CheckAsync(bool automatic)
@@ -72,30 +96,44 @@ public sealed class UpdateWindow : Window
             {
                 _status.Text = notice.Length > 0 ? notice : "当前版本未配置更新通道。";
                 _install.IsEnabled = false;
+                Decide("进入课堂");
                 return;
             }
             if (result.Str("action") == "restart" && result.Get("installer") != null)
             {
                 _status.Text = "已下载并校验 v" + result.Str("version") + " 的完整安装包。安装会关闭当前窗口并在完成后重新打开。" + LastAttemptNote();
                 _install.IsEnabled = true;
+                // A verified complete update must be installed; the startup gate has
+                // no skip action and restarts the same role after the install.
+                if (_startup) await InstallAsync();
                 return;
             }
             _status.Text = notice.Length > 0
                 ? notice
                 : result.Bool("current")
-                    ? "已是最新版本。"
-                    : "没有可用更新，已可正常进入课堂。";
+                    ? "已是最新版本，正在进入课堂。"
+                    : "没有可用更新，正在进入课堂。";
             _install.IsEnabled = false;
+            Decide("进入课堂");
         }
         catch (CoreException error)
         {
-            _status.Text = "检查更新失败：" + MainWindow.MapError(error.Message) + "。可继续使用当前版本。";
+            _status.Text = "检查更新失败：" + MainWindow.MapError(error.Message) + "。当前版本仍可正常进入课堂。";
             _install.IsEnabled = false;
+            Decide("进入课堂");
         }
         finally
         {
             _check.IsEnabled = true;
         }
+    }
+
+    private void Decide(string label)
+    {
+        if (!_startup) return;
+        _enter.IsEnabled = true;
+        _enter.Content = label;
+        _status.Text += " 可点击“" + label + "”继续。";
     }
 
     /// <summary>
