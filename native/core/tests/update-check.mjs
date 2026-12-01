@@ -48,10 +48,12 @@ function startCore(args) {
       } else if (message.event) events.push(message);
     }
   });
+  // The core may exit during a call (for example after shutdown); a pipe write must
+  // never escape as an unhandled test error.
+  child.stdin.on("error", () => {});
   return {
     child,
-    events,
-    ready: new Promise((resolve, reject) => {
+    events,    ready: new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("core start timeout")), 20000);
       const check = setInterval(() => {
         if (events.some((item) => item.event === "core.ready")) {
@@ -78,7 +80,13 @@ function startCore(args) {
             reject(error);
           },
         });
-        child.stdin.write(JSON.stringify({ id, op, args }) + "\n");
+        try {
+          child.stdin.write(JSON.stringify({ id, op, args }) + "\n");
+        } catch (error) {
+          clearTimeout(timer);
+          waiting.delete(id);
+          reject(error);
+        }
       });
     },
     async close() {
