@@ -1,5 +1,6 @@
 import {EventEmitter} from 'node:events';
-import {readFileSync,writeFileSync,renameSync,existsSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,existsSync,appendFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -25,9 +26,14 @@ export class LinuxMediaAgent extends EventEmitter {
       this.workers=new Set();this.stopped=false;this.scope={classroom:body.classroom,broadcast:body.broadcast,broadcastGeneration:body.broadcastGeneration};
       this.persist(false,false);
       this.expires=this.now()+Math.min(6000,body.leaseMs||0);this.pending=new Map();
-      const p=this.process=this.spawnProcess(this.config.python||'python3',[AGENT,'--config',this.config.controllerConfig,'--classroom',body.classroom,'--broadcast',body.broadcast,'--broadcast-generation',String(body.broadcastGeneration)],{windowsHide:true,stdio:['pipe','pipe','pipe']});
-      this.exit=new Promise(resolve=>p.once('close',(code)=>{if(this.process===p)this.process=null;this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Controller ended before ingress readiness'));this.ready=null;for(const task of this.pending.values()){clearTimeout(task.timer);task.reject(Error('Controller ended'));}this.pending.clear();this.emit('event',{...this.scope,data:{event:'serverEnded',code}});resolve(code);}));
-      p.stderr.on('data',()=>{});p.on('error',()=>this.lost(false));
+      const controllerLog=this.config.controllerLog||join(this.config.runtimeDir||"/tmp","controller.stderr.log");
+      let stderrTail="";
+      try{appendFileSync(controllerLog,"spawn config="+String(this.config.controllerConfig)+" cwd="+process.cwd()+" keys="+Object.keys(this.config).join(",")+String.fromCharCode(10),{mode:0o600});}catch{}
+      const p=this.process=this.spawnProcess(this.config.python||'python3',[AGENT,'--config',this.config.controllerConfig,'--classroom',body.classroom,'--broadcast',body.broadcast,'--broadcast-generation',String(body.broadcastGeneration)],{windowsHide:true,detached:process.platform!=="win32",stdio:['pipe','pipe','pipe']});
+      this.exit=new Promise(resolve=>p.once('close',(code)=>{if(this.process===p)this.process=null;this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Controller ended before ingress readiness'));this.ready=null;for(const task of this.pending.values()){clearTimeout(task.timer);task.reject(Error('Controller ended'));}this.pending.clear();try{if(stderrTail)appendFileSync(controllerLog,'--- controller exit code='+code+' ---'+String.fromCharCode(10)+stderrTail,{mode:0o600});}catch{} this.emit('event',{...this.scope,data:{event:'serverEnded',code,stderrBytes:Buffer.byteLength(stderrTail)}});resolve(code);}));
+      // Controller stderr stays private: bounded tail to an owner-only log.
+      p.stderr.on('data',b=>{stderrTail=(stderrTail+b.toString()).slice(-16384);});
+      p.on('error',()=>this.lost(false));
       let buffer='';
       p.stdout.on('data',b=>{buffer+=b.toString();if(buffer.length>65536){this.lost(false);return;}let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n);buffer=buffer.slice(n+1);try{this.event(JSON.parse(line));}catch{this.lost(false);}}});
       this.guard=setInterval(()=>{if(this.now()>this.expires)this.lost();},250);this.guard.unref?.();

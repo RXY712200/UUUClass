@@ -495,11 +495,10 @@ async function createFormalRuntime({
     agent.config.allowLive = true;
     agent.config.seconds = Math.max(10, Math.min(3600, Math.floor((capMs || 3600000) / 1000)));
     const hostConfig = path.join(runtimeDir, "formal-host.json");
-    fs.writeFileSync(
-      hostConfig,
-      JSON.stringify({ ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: true }),
-      { mode: 0o600 },
-    );
+    const hostDocument = { ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: true };
+    // server_agent.py consumes native controller keys in kebab-case.
+    hostDocument["worker-binary"] = hostDocument["worker-binary"] || hostDocument.workerBinary || "";
+    fs.writeFileSync(hostConfig, JSON.stringify(hostDocument), { mode: 0o600 });
     agent.config.controllerConfig = hostConfig;
   }
   const runtime = new FormalPoolRuntime({ pool, provider, allowance, agent, approvals, now, leaseMs, capMs });
