@@ -91,6 +91,8 @@ class Gateway {
           cssFilename: e.cssFilename || "",
           deadline: e.deadline,
           closed: e.closed,
+          collecting: e.collecting ?? null,
+          collectDeadline: e.collectDeadline ?? null,
           drafts:
             identity && e.drafts[identity.id]
               ? { [identity.id]: e.drafts[identity.id] }

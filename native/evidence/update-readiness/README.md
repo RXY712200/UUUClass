@@ -4,8 +4,8 @@
 
 | Role | Baseline 0.2.0 (SHA-256 / bytes) | Target 1.0.0 (SHA-256 / bytes) |
 |---|---|---|
-| Teacher | `7115af3f9b89298f88d8ebc0ce1be696e6c9bedc8e5160d2e266c8fe7f6db421` / 159,928,451 | `35f374ab6f6417cd4c0df6bf9a3741e085764b33dccca22c6e553d263431f4ca` / 159,926,696 |
-| Student | `5a0cea926157b2a0ffcc77cf30e09a0250ebd445bf45217ff792cd590e90789c` / 159,986,729 | `1b549b4263f49a006ea80dcb5855768cf772a02e660d9a31c4ca84ea36561c84` / 159,974,803 |
+| Teacher | `7115af3f9b89298f88d8ebc0ce1be696e6c9bedc8e5160d2e266c8fe7f6db421` / 159,928,451 | `95316903e1082c27c2707b5f6bd0b5c759b3bc40d4bd7fb9342c23a303a82617` / 159,923,304 |
+| Student | `5a0cea926157b2a0ffcc77cf30e09a0250ebd445bf45217ff792cd590e90789c` / 159,986,729 | `c0b39bec358780e010d403de8cfafbfde158747aab08e64db680145243662d7f` / 159,985,267 |
 
 Baseline packages are archived on the Desktop under `UUUClass-Installer-Test\private-trial-baseline-0.2.0`;
 the 1.0.0 packages are in `UUUClass-Installer-Test\private-trial` with `SHA256SUMS.txt`.
