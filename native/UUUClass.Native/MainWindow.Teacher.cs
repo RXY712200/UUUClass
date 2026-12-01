@@ -612,7 +612,9 @@ public partial class MainWindow
     {
         var classroom = Classroom;
         var exercise = CurrentExercise();
-        var key = classroom.Str("id") + ":" + exercise.Str("id") + ":" + classroom.Long("thumbnailRevision");
+        // The gallery must refresh when a submission or draft arrives, not only when a
+        // thumbnail is uploaded: the submission signature is part of the key.
+        var key = classroom.Str("id") + ":" + exercise.Str("id") + ":" + classroom.Long("thumbnailRevision") + ":" + GallerySignature(exercise);
         if (key == _galleryKey) return;
         _galleryKey = key;
         GalleryPanel.Children.Clear();
@@ -676,6 +678,18 @@ public partial class MainWindow
             card.Child = stack;
             grid.Children.Add(card);
         }
+    }
+
+    private static string GallerySignature(JsonNode? exercise)
+    {
+        if (exercise == null) return "";
+        var parts = new List<string>();
+        foreach (var (id, value) in exercise.Get("submissions").Entries())
+            parts.Add("s" + id + ":" + value.Long("version"));
+        foreach (var (id, value) in exercise.Get("drafts").Entries())
+            parts.Add("d" + id + ":" + value.Long("version"));
+        parts.Sort(StringComparer.Ordinal);
+        return string.Join(",", parts);
     }
 
     private async Task LoadThumbnailAsync(JsonNode classroom, JsonNode exercise, string studentId, Image image, TextBlock note, int attempt = 0)

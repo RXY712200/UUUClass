@@ -627,8 +627,9 @@ public partial class MainWindow
         if (operation == "submit")
         {
             ShowInfo("已提交作答。提交后不会再覆盖。");
-            // Use the acknowledged immutable submission from the refreshed state; the
-            // pre-submit local exercise snapshot has no submission yet.
+            // The submit response is the submission record, not a full classroom
+            // snapshot; pull the authoritative state before using its version.
+            await RefreshAsync();
             var acknowledged = CurrentExercise();
             if (acknowledged != null) await UploadThumbnailAsync(acknowledged);
         }
@@ -639,6 +640,7 @@ public partial class MainWindow
     {
         var identity = _state.Get("identity").Str("id");
         var submission = exercise.Get("submissions").Get(identity);
+        App.Trace($"thumbnail: identity={identity} submission={(submission != null)} version={submission?.Long("version") ?? -1}");
         if (submission == null) return;
         // The thumbnail must depict the immutable submitted snapshot with its exact CSS
         // mode/filename, not the live editor contents or a hard-coded mode.
@@ -648,6 +650,7 @@ public partial class MainWindow
             submission.Str("css"),
             submission.Str("cssMode", "external"),
             submission.Str("cssFilename"));
+        App.Trace($"thumbnail: png={png?.Length ?? -1} mode={submission.Str("cssMode")}");
         if (png == null) return;
         await _core!.CallAsync("submit-thumbnail", new JsonObject
         {

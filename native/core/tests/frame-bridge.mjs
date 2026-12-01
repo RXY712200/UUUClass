@@ -37,13 +37,14 @@ try {
   check("valid frame is accepted", bridge.write({ width: 64, height: 32, bgra: frame, generation: 2, decodedOrdinal: 7 }) === true);
   const file = path.join(dir, "media-frame.bin");
   check("frame file exists", fs.existsSync(file));
-  check("frame file has exactly one frame", fs.statSync(file).size === bytes, String(fs.statSync(file).size));
+  check("frame file has exactly one frame plus the sequence trailer", fs.statSync(file).size === bytes + 4, String(fs.statSync(file).size));
   const written = fs.readFileSync(file);
-  check("frame bytes are the decoded pixels", written.equals(frame));
+  check("frame bytes are the decoded pixels", written.subarray(0, bytes).equals(frame));
+  check("trailer carries the announced sequence", written.readUInt32LE(bytes) === 1, String(written.readUInt32LE(bytes)));
   const event = events.at(-1);
   check("one frame notification is sent", events.length === 1);
   check("notification carries the bounded file descriptor", event?.event === "media.frame" && event.data.file === file);
-  check("notification carries geometry", event.data.width === 64 && event.data.height === 32 && event.data.stride === 256);
+  check("notification carries geometry", event.data.width === 64 && event.data.height === 32 && event.data.stride === 256 && event.data.bytes === bytes);
   check("notification carries the decoder ordinal", event.data.generation === 2 && event.data.ordinal === 7);
 
   check("wrong frame size is rejected", bridge.write({ width: 1280, height: 720, bgra: frame }) === false);

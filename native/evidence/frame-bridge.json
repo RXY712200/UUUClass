@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T04:18:47.586Z",
+  "at": "2026-12-01T10:56:55.726Z",
   "suite": "native/core/tests/frame-bridge.mjs",
   "checks": [
     {
@@ -13,14 +13,19 @@
       "detail": ""
     },
     {
-      "name": "frame file has exactly one frame",
+      "name": "frame file has exactly one frame plus the sequence trailer",
       "ok": true,
-      "detail": "8192"
+      "detail": "8196"
     },
     {
       "name": "frame bytes are the decoded pixels",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "trailer carries the announced sequence",
+      "ok": true,
+      "detail": "1"
     },
     {
       "name": "one frame notification is sent",
