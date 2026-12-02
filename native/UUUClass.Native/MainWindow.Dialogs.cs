@@ -63,9 +63,9 @@ public partial class MainWindow
 
     private void ShowImportRosterDialog()
     {
-        if (Classroom == null)
+        if (Classroom == null || Classroom.HasEnded())
         {
-            ShowError("请先创建课堂");
+            ShowError("请先创建正在使用的课堂");
             return;
         }
         var dialog = new ImportRosterWindow(Classroom, async (text, bytes) =>
@@ -404,6 +404,12 @@ public sealed class ImportRosterWindow : Window
             if (dialog.ShowDialog(this) != true) return;
             try
             {
+                var size = new FileInfo(dialog.FileName).Length;
+                if (size <= 0 || size > 5 * 1024 * 1024)
+                {
+                    _excelResult.Text = "名单文件必须为 5 MB 以内的 .xlsx 文件。";
+                    return;
+                }
                 var bytes = await File.ReadAllBytesAsync(dialog.FileName);
                 await save("", bytes);
             }

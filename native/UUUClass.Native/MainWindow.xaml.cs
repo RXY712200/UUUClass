@@ -346,6 +346,11 @@ public partial class MainWindow : Window
 
     private void ToggleFullscreen()
     {
+        if (!IsTeacher && _windowPolicyActive)
+        {
+            ShowError("教师已启用课堂全屏。请在窗口限制解除后调整。");
+            return;
+        }
         _fullscreen = !_fullscreen;
         ApplyFullscreen();
     }
