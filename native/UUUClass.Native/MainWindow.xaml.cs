@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     private double _zoom = 1.0;
     private bool _fullscreen;
     private bool _closingCommitted;
+    private bool _closeInProgress;
     private bool _busy;
 
     public bool IsTeacher { get; private set; }
@@ -139,12 +140,14 @@ public partial class MainWindow : Window
             Dispatcher.InvokeAsync(() => _bridge.HandleAsync(kind, options as JsonObject ?? new JsonObject())).Task.Unwrap();
         _core.Log += line => Debug.WriteLine("[core] " + line);
         _core.Event += OnCoreEvent;
-        _core.Fatal += message => Dispatcher.Invoke(() => ShowError("课堂核心异常：" + message));
-        _core.Ready += _ => Dispatcher.InvokeAsync(async () =>
+        _core.Fatal += message => Dispatcher.InvokeAsync(() => ShowError("课堂核心异常：" + message));
+        _ = InitializeWhenReadyAsync();
+        async Task InitializeWhenReadyAsync()
         {
-            App.Trace("core ready");
             try
             {
+                await _core.WhenReady.WaitAsync(TimeSpan.FromSeconds(30));
+                App.Trace("core ready");
                 if (!headless && !userEntered)
                 {
                     var allowed = await RunStartupUpdateGateAsync();
@@ -168,9 +171,10 @@ public partial class MainWindow : Window
             catch (Exception error)
             {
                 App.Trace("ready handler failed: " + error);
+                RevealAfterGate();
                 ShowError("课堂初始化失败：" + error.Message);
             }
-        });
+        }
 
         if (IsTeacher) BuildTeacherSidebar();
         else BuildStudentBar();
@@ -668,7 +672,7 @@ public partial class MainWindow : Window
     {
         if (_closingCommitted) return;
         e.Cancel = true;
-        _ = CommitCloseAsync();
+        if (!_closeInProgress) _ = CommitCloseAsync();
     }
 
     public void RestartApplication()
@@ -692,9 +696,10 @@ public partial class MainWindow : Window
 
     private async Task CommitCloseAsync()
     {
+        _closeInProgress = true;
         try
         {
-            if (!IsTeacher && IsLocalDirty)
+            if (IsLocalDirty)
             {
                 var decision = await AskUnsavedLocalAsync();
                 if (decision == "cancel") return;
@@ -702,16 +707,17 @@ public partial class MainWindow : Window
             }
             if (IsTeacher && _core != null)
             {
-                // Bounded shutdown: a stuck media/server cleanup must never keep the
-                // window in "not responding" for minutes. The window is hidden while
-                // the core is asked to stop, and the core is killed after the bound.
-                Hide();
-                await _core.CallAsync("shutdown", new JsonObject { ["promptStatistics"] = false }, 6);
+                var result = await _core.CallAsync("shutdown", timeoutSeconds: 610);
+                if (result.Get("quit")?.GetValue<bool>() == false) return;
             }
         }
         catch (Exception error)
         {
             Debug.WriteLine("close: " + error.Message);
+        }
+        finally
+        {
+            _closeInProgress = false;
         }
         _closingCommitted = true;
         _stateTimer.Stop();

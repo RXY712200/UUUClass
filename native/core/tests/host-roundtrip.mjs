@@ -58,7 +58,7 @@ function startCore(args) {
     ready,
     requests,
     closed: false,
-    call(op, args = {}, timeout = 30000) {
+    call(op, args = {}, timeout = 30000, expiresAt) {
       const id = nextId++;
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -75,7 +75,7 @@ function startCore(args) {
             reject(error);
           },
         });
-        child.stdin.write(JSON.stringify({ id, op, args }) + "\n");
+        child.stdin.write(JSON.stringify({ id, op, args, expiresAt }) + "\n");
       });
     },
     respond(id, result, error) {
@@ -141,14 +141,22 @@ try {
 
   // 2. While the dialog is open, a plain state snapshot must still answer.
   const stateStarted = Date.now();
-  const state = await core.call("state", {}, 5000);
+  const state = await core.call("command", { op: "state" }, 5000);
   check("state stays responsive during a dialog", Date.now() - stateStarted < 3000, `${Date.now() - stateStarted}ms`);
   check("state carries the classroom", (state?.classes?.length || 0) === 1, JSON.stringify(state?.classes?.length));
 
+  const expiredMutation = assert.rejects(
+    core.call("command", { op: "end" }, 5000, Date.now() - 1),
+    /已超时/,
+  );
   holdSaveAnswer();
   holdSaveAnswer = null;
   const saved = await pendingSave;
   check("statistics-save resolves after the dialog", saved?.saved === false, JSON.stringify(saved));
+
+  await expiredMutation;
+  const afterExpiry = await core.call("command", { op: "state" });
+  check("expired queued command leaves the classroom active", afterExpiry?.classes?.length === 1 && !afterExpiry.classes.at(-1).ended);
 
   // 3. The queue still serializes mutating operations in order.
   const created = await core.call("command", { op: "end", args: {} }, 15000);

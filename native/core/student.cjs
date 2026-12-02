@@ -5,6 +5,7 @@
 // module only adapts it to the native window.
 const fs = require("node:fs");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const { createHost, eventFor, RpcError } = require("./host.cjs");
 const { saveMaterialFile, materialFile } = require("./app/material-cache.cjs");
 const { readSourceFile, writeSourceFile } = require("./app/local-source.cjs");
@@ -65,9 +66,11 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       throw new RpcError("Unsupported material");
     const dir = path.join(dataDir, "materials");
     const file = materialFile(dir, material);
-    if (fs.existsSync(file)) {
-      const data = fs.readFileSync(file).toString("base64");
-      return { ok: true, path: file, cached: true, dataUrl: "data:image/png;base64," + data };
+    const checksum = (bytes) => createHash("sha256").update(bytes).digest("hex");
+    if (material.sha256 && fs.existsSync(file)) {
+      const bytes = fs.readFileSync(file);
+      if (checksum(bytes) === material.sha256)
+        return { ok: true, path: file, cached: true, dataUrl: "data:" + material.type + ";base64," + bytes.toString("base64") };
     }
     const result = await proxy.command("student", 1, "getMaterial", {
       id: "",
@@ -81,16 +84,22 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     if (!bytes.length || bytes.length > MAX_MATERIAL_BYTES) throw new RpcError("Image too large");
     const data = bytes.toString("base64");
     if (!extensionFor(data)) throw new RpcError("Invalid image");
-    const saved = saveMaterialFile(dir, material, bytes);
+    if (material.sha256 && checksum(bytes) !== material.sha256)
+      throw new RpcError("课堂图片校验失败");
+    const saved = saveMaterialFile(dir, material, bytes, { replace: true });
     diagnostics.log("info", "student", "material", { operation: "retrieve", ok: true });
-    return { ok: true, path: saved.path, dataUrl: "data:image/png;base64," + data };
+    return { ok: true, path: saved.path, dataUrl: "data:" + material.type + ";base64," + data };
   }
 
   const update = createUpdateOps({
     dataDir,
     version,
     role: "student",
-    canInstall: () => true,
+    canInstall: () => {
+      const view = proxy.getView();
+      const current = view?.classes?.at(-1);
+      return !view?.identity || !current || !!current.ended;
+    },
     send,
   });
   const ops = {
@@ -176,13 +185,15 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       )
         return { ok: false, reason: "invalid" };
       try {
-        await proxy.command("student", 1, "thumbnailUpload", {
+        const result = await proxy.command("student", 1, "thumbnailUpload", {
           exercise: a.exercise,
           version: a.version,
           image: a.image,
           width: a.width,
           height: a.height,
         });
+        if (result?.ok === false)
+          return { ok: false, reason: result.error?.message || "缩略图未获确认" };
         return { ok: true };
       } catch (error) {
         return { ok: false, reason: String(error.message || error).slice(0, 160) };
@@ -199,12 +210,25 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     "diagnostics-folder": () => diagnostics.folder(),
     "media-state": () => studentMedia.state(),
     shutdown: async () => {
-      await studentMedia.shutdown();
-      proxy.close();
-      host.close();
+      clearInterval(mediaTimer);
+      try { await studentMedia.shutdown(); }
+      finally {
+        proxy.close();
+        host.close();
+      }
       return { ok: true };
     },
   };
+
+  let mediaTickRunning = false;
+  const mediaTimer = setInterval(async () => {
+    if (mediaTickRunning) return;
+    mediaTickRunning = true;
+    try { await studentMedia.tick(); }
+    catch (error) { diagnostics.log("warn", "media", "receiver-tick-failed", { error: error.message }); }
+    finally { mediaTickRunning = false; }
+  }, 500);
+  mediaTimer.unref();
 
   // Every classroom response can carry a new media view; the receiver follows it.
   const classroomCommand = ops.command;

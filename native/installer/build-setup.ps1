@@ -46,8 +46,8 @@ $nodeExe = Join-Path $native 'core\node.exe'
 if (-not (Test-Path $nodeExe)) {
   Write-Output "fetching Node.js $nodeVersion for the packaged core"
   $base = "https://nodejs.org/dist/v$nodeVersion"
-  $zip = Join-Path $env:RUNNER_TEMP "node-v$nodeVersion-win-x64.zip"
-  if (-not $zip) { $zip = Join-Path ([System.IO.Path]::GetTempPath()) "node-v$nodeVersion-win-x64.zip" }
+  $downloadDir = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [System.IO.Path]::GetTempPath() }
+  $zip = Join-Path $downloadDir "node-v$nodeVersion-win-x64.zip"
   Invoke-WebRequest "$base/node-v$nodeVersion-win-x64.zip" -OutFile $zip
   $sums = (Invoke-WebRequest "$base/SHASUMS256.txt").Content
   $line = ($sums -split "`n") | Where-Object { $_ -match "node-v$nodeVersion-win-x64.zip" } | Select-Object -First 1
@@ -97,22 +97,30 @@ function Test-PackagedCore([string]$Role) {
   $psi.RedirectStandardError = $true
   $psi.UseShellExecute = $false
   $process = [System.Diagnostics.Process]::Start($psi)
+  $errorRead = $process.StandardError.ReadToEndAsync()
   try {
     $deadline = (Get-Date).AddSeconds(25)
     $ready = $false
     $reader = $process.StandardOutput
     while ((Get-Date) -lt $deadline) {
-      $line = $reader.ReadLine()
+      $lineRead = $reader.ReadLineAsync()
+      $remaining = [Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
+      if (-not $lineRead.Wait([int]$remaining)) { break }
+      $line = $lineRead.Result
       if ($null -eq $line) { break }
       if ($line -match 'core\.ready|"op":"core\.ready"|"type":"event"') { $ready = $true; break }
     }
     if (-not $ready) {
-      throw "published $Role core did not reach core.ready: " + $process.StandardError.ReadToEnd()
+      $details = if ($errorRead.IsCompletedSuccessfully) { $errorRead.Result } else { "startup deadline exceeded" }
+      throw "published $Role core did not reach core.ready: $details"
     }
     $process.StandardInput.WriteLine('{"id":1,"op":"hello","args":{}}')
     $process.StandardInput.Flush()
     while ((Get-Date) -lt $deadline) {
-      $line = $reader.ReadLine()
+      $lineRead = $reader.ReadLineAsync()
+      $remaining = [Math]::Max(0, ($deadline - (Get-Date)).TotalMilliseconds)
+      if (-not $lineRead.Wait([int]$remaining)) { break }
+      $line = $lineRead.Result
       if ($null -eq $line) { break }
       if ($line -match '"role"\s*:\s*"' + $Role + '"') { return }
     }

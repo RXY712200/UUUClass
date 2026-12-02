@@ -10,7 +10,12 @@ const {
 } = require("./local-document.cjs");
 
 const HTML_EXTENSIONS = [".html", ".htm"];
-const CSS_NAME = /^[A-Za-z0-9._-]{1,64}\.css$/;
+const { validateCSSFilename } = require("./css-policy.cjs");
+
+function validCssFilename(filename) {
+  try { return !!validateCSSFilename(filename); }
+  catch { return false; }
+}
 
 function ensureHtmlPath(filePath) {
   const target = path.resolve(filePath);
@@ -39,7 +44,7 @@ function readSourceFile(filePath) {
   let cssFilename = "";
   if (link) {
     const href = link[1].trim();
-    if (CSS_NAME.test(href)) {
+    if (validCssFilename(href)) {
       const sibling = path.join(path.dirname(target), href);
       if (fs.existsSync(sibling) && fs.statSync(sibling).isFile()) {
         css = fs.readFileSync(sibling, "utf8");
@@ -69,7 +74,7 @@ function writeSourceFile(filePath, { html, css, cssMode, cssFilename } = {}) {
   let cssPath = "";
   if (cssMode === "external" && typeof css === "string" && css.length) {
     const base = path.basename(target, path.extname(target));
-    const name = CSS_NAME.test(cssFilename || "") ? cssFilename : base + ".css";
+    const name = validCssFilename(cssFilename) ? cssFilename : base + ".css";
     cssPath = path.join(path.dirname(target), name);
     fs.writeFileSync(cssPath, css, "utf8");
   }

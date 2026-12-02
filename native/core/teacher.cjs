@@ -306,6 +306,10 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       const config = fs.readFileSync(relayConfigPath, "utf8");
       if (!new RegExp(`remotePort\\s*=\\s*${remotePort}(\\D|$)`).test(config))
         throw new Error("relay config remotePort does not match endpoint");
+      if (relayController) {
+        await stopOwnedRelay();
+        if (relayController) throw new Error("无法确认原中继进程已退出");
+      }
       relayController = new FrpLifecycle({
         frpc: frpcPath,
         config: relayConfigPath,
@@ -337,8 +341,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     } catch (error) {
       relayState.error = error.message;
       diagnostics.log("error", "relay", "startup-failed", { error: error.message });
-      if (relayController) await relayController.stop().catch(() => {});
-      relayController = null;
+      await stopOwnedRelay();
     }
   }
 
@@ -352,9 +355,14 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   }
 
   async function stopOwnedRelay() {
-    if (relayController) await relayController.stop().catch(() => {});
-    relayController = null;
     relayState.ready = false;
+    const owned = relayController;
+    if (!owned) return;
+    try {
+      if (await owned.stop() !== false && relayController === owned) relayController = null;
+    } catch (error) {
+      diagnostics.log("warn", "relay", "stop-unconfirmed", { error: error.message });
+    }
   }
 
   function currentClassroom() {

@@ -29,7 +29,8 @@ public sealed class CoreClient : IAsyncDisposable
         }
     }
 
-    public event Action<JsonNode?>? Ready;
+    private readonly TaskCompletionSource<JsonNode?> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task<JsonNode?> WhenReady => _ready.Task;
     public event Action<string>? Log;
     public event Action<string>? Fatal;
     /// <summary>Core-initiated state events (name, data), e.g. media.state.</summary>
@@ -145,6 +146,7 @@ public sealed class CoreClient : IAsyncDisposable
             }
             finally
             {
+                _ready.TrySetException(new CoreException("课堂核心在启动完成前退出", "CLOSED"));
                 FailAllPending("课堂核心已退出");
             }
         });
@@ -180,7 +182,7 @@ public sealed class CoreClient : IAsyncDisposable
             switch (name)
             {
                 case "core.ready":
-                    Ready?.Invoke(data);
+                    _ready.TrySetResult(data);
                     break;
                 case "core.fatal":
                     Fatal?.Invoke(data?["message"]?.GetValue<string>() ?? "课堂核心异常");
@@ -244,16 +246,26 @@ public sealed class CoreClient : IAsyncDisposable
         var id = Interlocked.Increment(ref _nextId);
         var completion = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_pending) _pending[id] = completion;
-        var message = new JsonObject { ["id"] = id, ["op"] = operation };
+        var message = new JsonObject
+        {
+            ["id"] = id,
+            ["op"] = operation,
+            ["expiresAt"] = DateTimeOffset.UtcNow.AddSeconds(timeoutSeconds).ToUnixTimeMilliseconds(),
+        };
         if (arguments != null) message["args"] = arguments;
-        await SendAsync(message);
-        var finished = await Task.WhenAny(completion.Task, Task.Delay(TimeSpan.FromSeconds(timeoutSeconds)));
-        if (finished != completion.Task)
+        try
+        {
+            await SendAsync(message);
+            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds));
+        }
+        catch (TimeoutException)
+        {
+            throw new CoreException($"操作超时，结果尚未确认：{operation}", "TIMEOUT");
+        }
+        finally
         {
             lock (_pending) _pending.Remove(id);
-            throw new CoreException($"操作超时：{operation}", "TIMEOUT");
         }
-        return await completion.Task;
     }
 
     /// <summary>Convenience wrapper for the teacher/student command channel.</summary>

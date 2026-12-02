@@ -341,6 +341,9 @@ export function createStudentTransportProxy({
           admissionId: credentials.getAdmissionId(),
           studentId: lastClaims.id,
           name: lastClaims.name,
+          joinCapability: scopeBundle.joinCapability || "",
+          route: scopeBundle.route || "",
+          allowSessionChange: true,
         });
         if (!inScope()) return false;
         if (rejoined.ok) {

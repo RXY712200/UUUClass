@@ -278,7 +278,8 @@ public partial class MainWindow
             ShowError("请填写课堂名称");
             return;
         }
-        await ActAsync("create", new JsonObject { ["title"] = title });
+        if (await ActAsync("create", new JsonObject { ["title"] = title }) != null)
+            ShowInfo("课堂已创建。请复制课堂加入信息并发送给本班学生。");
     }
 
     private async Task OpenStudentWindowAsync()
@@ -379,9 +380,9 @@ public partial class MainWindow
                 ShowInfo("已复制课堂加入文本，可直接粘贴到班级群。请只发给本班学生，勿公开发布；课堂结束后邀请即失效。");
             else ShowError("复制课堂加入文本失败。");
         }
-        catch (CoreException)
+        catch (CoreException error)
         {
-            ShowError("复制课堂加入文本失败。");
+            ShowError("复制课堂加入文本失败：" + MapError(error.Message));
         }
     }
 

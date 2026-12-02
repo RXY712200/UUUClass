@@ -474,9 +474,14 @@ public partial class MainWindow
 
     // -------------------------------------------------------- local document
 
+    private string LocalEditorSnapshot() => System.Text.Json.JsonSerializer.Serialize(new[]
+    {
+        ExternalCssRadio.IsChecked == true ? "external" : "internal", HtmlEditor.Text, CssEditor.Text, CssFilename.Text,
+    });
+
     private void UpdateLocalDirty()
     {
-        var snapshot = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+        var snapshot = LocalEditorSnapshot();
         IsLocalDirty = string.IsNullOrEmpty(_localBaseline)
             ? !string.IsNullOrWhiteSpace(HtmlEditor.Text) || !string.IsNullOrWhiteSpace(CssEditor.Text)
             : snapshot != _localBaseline;
@@ -524,7 +529,7 @@ public partial class MainWindow
         var identity = _state.Get("identity")?.Str("id");
         if (string.IsNullOrEmpty(identity)) return;
         if (exercise.Get("submissions").Get(identity) != null) return;
-        var snapshot = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+        var snapshot = System.Text.Json.JsonSerializer.Serialize(new[] { exercise.Str("id"), identity, LocalEditorSnapshot() });
         if (snapshot == _lastAutoDraft) return;
         _draftSaving = true;
         try
@@ -576,7 +581,7 @@ public partial class MainWindow
             _legacyPreviewCss = false;
             _suppressCssEvents = false;
             _localPath = source.Str("kind") == "css" ? "" : path;
-            _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+            _localBaseline = LocalEditorSnapshot();
             IsLocalDirty = false;
             ApplyCssLayout();
             RenderPreview(true);
@@ -615,7 +620,7 @@ public partial class MainWindow
             var path = result.Str("path");
             if (string.IsNullOrWhiteSpace(path)) return false;
             _localPath = result.Str("htmlPath", path);
-            _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+            _localBaseline = LocalEditorSnapshot();
             IsLocalDirty = false;
             var cssPath = result.Str("cssPath");
             ShowInfo("已保存本地文件：" + path + (string.IsNullOrWhiteSpace(cssPath) ? "" : $"（CSS：{cssPath}）"));

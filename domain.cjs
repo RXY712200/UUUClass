@@ -992,6 +992,7 @@ class Classroom {
           size: Number.isSafeInteger(a.size) ? a.size : 0,
           created: this.clock(),
           data: a.data,
+          sha256: digest(Buffer.from(a.data, "base64")),
         };
         c.materials.push(material);
         c.materials = c.materials.slice(-30);

@@ -110,6 +110,11 @@ async function main() {
         if (id !== undefined) await send({ id, ok: true, result: true });
         return;
       }
+      if (Number.isFinite(message.expiresAt) && Date.now() >= message.expiresAt) {
+        const error = new Error("操作在开始前已超时");
+        error.code = "TIMEOUT";
+        throw error;
+      }
       const handler = core.ops[op];
       if (!handler) throw new Error(`Unknown operation: ${op}`);
       const result = await handler(message.args || {});

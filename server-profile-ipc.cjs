@@ -1,4 +1,5 @@
 "use strict";
+const { isDeepStrictEqual } = require("node:util");
 const {
   loadStore,
   saveStore,
@@ -22,26 +23,30 @@ function validateWithExisting(input, store, options = {}) {
 }
 function mergeProfiles(base, incoming, selectedId) {
   const merged = [...base.profiles];
+  let resolvedSelection = selectedId;
   for (const profile of incoming) {
     const index = merged.findIndex((item) => item.id === profile.id);
     if (index >= 0) {
       merged[index] = validateProfile(profile, { existing: merged[index] });
     } else {
-      merged.push(profile);
+      const { id, ...values } = profile;
+      const equivalent = merged.find(({ id: existingId, ...existing }) => isDeepStrictEqual(existing, values));
+      if (!equivalent) merged.push(profile);
+      else if (resolvedSelection === id) resolvedSelection = equivalent.id;
     }
   }
   if (merged.length > 50) throw Error("服务器配置最多支持 50 项");
   return {
     schema: "uuuclass.server-profile/1",
     selectedId:
-      (selectedId && merged.some((item) => item.id === selectedId)
-        ? selectedId
+      (resolvedSelection && merged.some((item) => item.id === resolvedSelection)
+        ? resolvedSelection
         : "") || base.selectedId,
     profiles: merged,
   };
 }
 
-function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog, runtimeStatus = null }) {
+function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog, runtimeStatus = null, checkConnection = null }) {
   let store = loadStore(storeFile);
   let pendingFile = null;
   let dirty = false;
@@ -81,10 +86,11 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       if (activeClassroom() && profile.id === store.selectedId)
         throw Error("请先结束当前课堂，再修改当前选中的服务器配置");
       const index = store.profiles.findIndex((p) => p.id === profile.id);
-      if (index >= 0) store.profiles[index] = profile;
-      else store.profiles.push(profile);
-      if (store.profiles.length > 50) throw Error("服务器配置最多支持 50 项");
-      store = saveStore(storeFile, store);
+      const profiles = [...store.profiles];
+      if (index >= 0) profiles[index] = profile;
+      else profiles.push(profile);
+      if (profiles.length > 50) throw Error("服务器配置最多支持 50 项");
+      store = saveStore(storeFile, { ...store, profiles });
       dirty = true;
       return status();
     },
@@ -107,7 +113,13 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       dirty = true;
       return status();
     },
-    "server-profiles-check"(event) { teacher(event); return status().readiness; },
+    "server-profiles-check"(event) {
+      teacher(event);
+      const current = status();
+      if (current.restartRequired)
+        return { ...current.readiness, ready: false, state: "restart-required", reason: "请重启应用以应用服务器配置" };
+      return checkConnection ? checkConnection() : current.readiness;
+    },
     "server-profiles-export"(event) { teacher(event); return publicExport(store); },
     async "server-profiles-choose"(event) {
       teacher(event);

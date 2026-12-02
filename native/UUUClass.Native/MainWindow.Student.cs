@@ -505,6 +505,7 @@ public partial class MainWindow
                 ["id"] = id,
                 ["type"] = material.Str("type"),
                 ["name"] = material.Str("name"),
+                ["sha256"] = material.Str("sha256"),
             }, 120);
             var dataUrl = result.Str("dataUrl");
             if (string.IsNullOrWhiteSpace(dataUrl)) throw new CoreException("图片下载失败", "ERROR");

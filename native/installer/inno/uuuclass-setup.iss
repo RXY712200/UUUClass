@@ -141,11 +141,6 @@ Filename: "{app}\UUUClass.Native.exe"; Description: "{cm:LaunchProgram}"; Flags:
 Filename: "{app}\UUUClass.Native.exe"; Flags: nowait postinstall runasoriginaluser; Check: SilentLaunchAfterInstall
 Filename: "{tmp}\VC_redist.x64.exe"; Parameters: "/install /quiet /norestart"; StatusMsg: "{cm:VCRuntimeStatus}"; Flags: waituntilterminated runhidden; Check: NeedsVCRuntime
 
-[UninstallDelete]
-; The program directory belongs to the installation; classroom data and drafts
-; live in %APPDATA%\UUUCLASS and are deliberately kept across uninstall.
-Type: filesandordirs; Name: "{app}"
-
 [Code]
 const
   WebView2Url = '{#WebView2Url}';
@@ -188,6 +183,7 @@ end;
 function QueryWebView2(var Version: String; var Source: String): Boolean;
 begin
   Result := False;
+#if TestMode == "1"
   if GetEnv('UUUCLASS_TEST_WEBVIEW2_FORCE') <> '' then
   begin
     Version := Trim(GetEnv('UUUCLASS_TEST_WEBVIEW2_FORCE'));
@@ -195,6 +191,7 @@ begin
     Result := IsValidRuntimeVersion(Version);
     Exit;
   end;
+#endif
   if QueryPv(HKLM32, EdgeClientKey, Version) then
   begin
     Source := 'HKLM machine runtime';
@@ -335,10 +332,8 @@ var
   body: TNewStaticText;
   copyButton, openButton, exitButton: TNewButton;
 begin
-  form := CreateCustomForm();
+  form := CreateCustomForm(600, 410, True, True);
   try
-    form.ClientWidth := ScaleX(600);
-    form.ClientHeight := ScaleY(410);
     form.Caption := '{#ProductName} 安装';
     form.BorderStyle := bsDialog;
     form.Position := poScreenCenter;
@@ -430,9 +425,12 @@ var
   needVersion: String;
 begin
   needVersion := MinVCRuntime;
+#if TestMode == "1"
   if ExpandConstant('{param:VCMIN|}') <> '' then
     needVersion := ExpandConstant('{param:VCMIN|}');
+#endif
   EvaluateVCRuntime(needVersion);
+#if TestMode == "1"
   if ExpandConstant('{param:TESTVC|0}') = '1' then
   begin
     output := 'vc=' + VCRuntimeDetail + #13#10 + 'sufficient=' + IntToStr(Ord(VCRuntimeSufficient));
@@ -462,10 +460,15 @@ begin
     Exit;
   end;
 
+#endif
   Result := QueryWebView2(version, source);
   WebView2Detail := version + ' via ' + source;
   Log('WebView2 runtime: ' + WebView2Detail);
-  if (not Result) or (GetEnv('UUUCLASS_TEST_WEBVIEW2_MISSING') = '1') then
+#if TestMode == "1"
+  if GetEnv('UUUCLASS_TEST_WEBVIEW2_MISSING') = '1' then
+    Result := False;
+#endif
+  if not Result then
   begin
     Log('WebView2 runtime missing or rejected; prompting for the official Microsoft page');
     WebView2Opened := False;

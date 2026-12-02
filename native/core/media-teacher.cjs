@@ -119,7 +119,10 @@ async function createTeacherMedia({
   let timer = null;
   const tickMs = overrides.tickMs === undefined ? 500 : overrides.tickMs;
   let lastTickAt = Date.now();
+  let ticking = false;
   async function tick() {
+    if (ticking) return;
+    ticking = true;
     const now = Date.now();
     if (now - lastTickAt > 2000)
       diagnostics.log("warn", "media", "tick-gap", { ms: now - lastTickAt });
@@ -129,6 +132,8 @@ async function createTeacherMedia({
       await media.tick();
     } catch (error) {
       await media.fail(error);
+    } finally {
+      ticking = false;
     }
   }
   if (tickMs > 0) {

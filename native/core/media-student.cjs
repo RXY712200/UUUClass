@@ -130,8 +130,8 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       await receiver.tick();
     },
     async shutdown() {
-      await receiver.stop();
-      bridge.close();
+      try { await receiver.stop(); }
+      finally { bridge.close(); }
     },
   };
 }
