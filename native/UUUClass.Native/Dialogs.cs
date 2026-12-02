@@ -99,33 +99,6 @@ public sealed class JoinWindow : Window
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.White;
-        // The join bundle file can also be dropped anywhere on this window.
-        AllowDrop = true;
-        PreviewDragOver += (_, e) =>
-        {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        };
-        PreviewDrop += (_, e) =>
-        {
-            e.Handled = true;
-            var path = (e.Data.GetData(DataFormats.FileDrop) as string[])?.FirstOrDefault();
-            if (string.IsNullOrWhiteSpace(path)) return;
-            try
-            {
-                var info = new System.IO.FileInfo(path);
-                if (info.Length > 64 * 1024)
-                {
-                    MessageBox.Show(this, "课堂加入文件必须在 64 KB 以内。", "加入课堂");
-                    return;
-                }
-                _text.Text = System.IO.File.ReadAllText(path);
-            }
-            catch (Exception error)
-            {
-                MessageBox.Show(this, "无法读取该加入文件：" + error.Message, "加入课堂");
-            }
-        };
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
         root.Children.Add(Ui.Heading("加入课堂"));
         root.Children.Add(Ui.Note("把老师发来的课堂加入文本粘贴到下面，确认后核对学号与姓名即可加入；加入文本只含课堂连接与限时加入凭据，不含教师服务器私密配置。"));
@@ -139,19 +112,25 @@ public sealed class JoinWindow : Window
                 _id.Focus();
         });
         root.Children.Add(importButton);
-        var fileButton = Ui.Button("导入课堂加入信息文件…", () =>
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog { Title = "导入课堂加入信息文件", Filter = "课堂加入信息|*.json;*.txt|所有文件|*.*" };
-            if (dialog.ShowDialog(this) != true) return;
-            var info = new FileInfo(dialog.FileName);
-            if (info.Length > 64 * 1024)
+        root.Children.Add(FileDropPicker.Area(this, "导入课堂加入信息文件", "课堂加入信息",
+            new[] { ".json", ".txt" }, path =>
             {
-                MessageBox.Show(this, "课堂加入信息必须是 64KB 以内的 JSON/TXT 文件", "加入课堂");
-                return;
-            }
-            _text.Text = File.ReadAllText(dialog.FileName);
-        });
-        root.Children.Add(fileButton);
+                try
+                {
+                    var size = new FileInfo(path).Length;
+                    if (size <= 0 || size > 64 * 1024)
+                    {
+                        MessageBox.Show(this, "课堂加入文件必须为 64 KB 以内的 JSON 或 TXT 文件。", "加入课堂");
+                        return;
+                    }
+                    _text.Text = File.ReadAllText(path);
+                    _id.Focus();
+                }
+                catch (Exception error)
+                {
+                    MessageBox.Show(this, "无法读取该加入文件：" + error.Message, "加入课堂");
+                }
+            }));
         root.Children.Add(Ui.Label("学号"));
         root.Children.Add(_id);
         root.Children.Add(Ui.Label("姓名"));

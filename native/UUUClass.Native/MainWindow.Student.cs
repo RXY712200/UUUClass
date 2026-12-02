@@ -563,27 +563,8 @@ public partial class MainWindow
 
     private async Task OpenLocalImageAsync()
     {
-        if (_bridge == null) return;
-        var chosen = await _bridge.HandleAsync("open", new JsonObject
-        {
-            ["title"] = "打开本地图片",
-            ["filters"] = new JsonArray(new JsonObject { ["name"] = "图片", ["extensions"] = new JsonArray("png", "jpg", "jpeg", "webp", "bmp", "gif") }),
-        });
-        var path = chosen.Get("filePaths").At(0)?.GetValue<string>();
-        if (chosen.Bool("canceled") || string.IsNullOrWhiteSpace(path)) return;
-        if (new FileInfo(path).Length > 40 * 1024 * 1024)
-        {
-            ShowError("图片过大");
-            return;
-        }
-        var dataUrl = await _bridge.HandleAsync("image.readPng", new JsonObject { ["path"] = path });
-        var url = dataUrl?.GetValue<string>();
-        if (string.IsNullOrWhiteSpace(url))
-        {
-            ShowError("无法读取该图片");
-            return;
-        }
-        new ImageViewerWindow(url, Path.GetFileName(path)) { Owner = this }.ShowDialog();
+        var path = FileDropPicker.Pick(this, "打开本地图片", "图片", ImageExtensions);
+        if (path != null) await OpenDroppedImageAsync(path);
     }
 
     private async Task ShowPendingArchiveAsync()

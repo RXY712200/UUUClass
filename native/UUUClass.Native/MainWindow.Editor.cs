@@ -578,6 +578,11 @@ public partial class MainWindow
     public async Task OpenLocalDocumentAsync(string? path)
     {
         if (_bridge == null) return;
+        if (!IsTeacher && string.IsNullOrWhiteSpace(path))
+        {
+            path = FileDropPicker.Pick(this, "打开本地源代码", "网页或样式", SourceExtensions);
+            if (path == null) return;
+        }
         if (string.IsNullOrWhiteSpace(path))
         {
             var chosen = await _bridge.HandleAsync("open", new JsonObject

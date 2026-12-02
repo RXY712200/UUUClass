@@ -2,6 +2,8 @@ using System.IO;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
+using Rectangle = System.Windows.Shapes.Rectangle;
 using UUUClass.Native.Core;
 
 namespace UUUClass.Native;
@@ -127,5 +129,86 @@ public partial class MainWindow
         {
             await ShowOperationErrorAsync("无法打开图片", MapError(error.Message));
         }
+    }
+}
+
+internal static class FileDropPicker
+{
+    public static Button Area(Window owner, string title, string label, string[] extensions, Action<string> selected)
+    {
+        var border = new Rectangle
+        {
+            Stroke = Brushes.SlateGray, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 5, 4 },
+            RadiusX = 4, RadiusY = 4, Fill = Brushes.Transparent, IsHitTestVisible = false,
+        };
+        var instructions = new TextBlock
+        {
+            Text = "点击选择文件，或将文件拖拽至此\n" + string.Join("、", extensions),
+            TextAlignment = TextAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(10),
+        };
+        var area = new Grid { MinHeight = 72 };
+        area.Children.Add(border);
+        area.Children.Add(instructions);
+        var button = new Button
+        {
+            Content = area, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(0), AllowDrop = true,
+        };
+        void Accept(string path)
+        {
+            if (!extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(owner, "请选择 " + string.Join("、", extensions) + " 格式的文件。", title);
+                return;
+            }
+            selected(path);
+        }
+        button.Click += (_, _) =>
+        {
+            var filter = $"{label}|{string.Join(";", extensions.Select(ext => "*" + ext))}";
+            var dialog = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = filter, CheckFileExists = true };
+            if (dialog.ShowDialog(owner) == true) Accept(dialog.FileName);
+        };
+        button.PreviewDragOver += (_, e) =>
+        {
+            var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+            var supported = paths?.Length == 1 && extensions.Contains(Path.GetExtension(paths[0]), StringComparer.OrdinalIgnoreCase);
+            e.Effects = supported ? DragDropEffects.Copy : DragDropEffects.None;
+            border.Fill = supported ? Brushes.Honeydew : Brushes.Transparent;
+            e.Handled = true;
+        };
+        button.PreviewDragLeave += (_, _) => border.Fill = Brushes.Transparent;
+        button.PreviewDrop += (_, e) =>
+        {
+            border.Fill = Brushes.Transparent;
+            e.Handled = true;
+            var paths = e.Data.GetData(DataFormats.FileDrop) as string[];
+            if (paths?.Length == 1) Accept(paths[0]);
+        };
+        return button;
+    }
+
+    public static string? Pick(Window owner, string title, string label, string[] extensions)
+    {
+        string? result = null;
+        var dialog = new Window
+        {
+            Owner = owner, Title = title, Width = 450, SizeToContent = SizeToContent.Height,
+            ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        };
+        var panel = new StackPanel { Margin = new Thickness(20) };
+        panel.Children.Add(Area(dialog, title, label, extensions, path =>
+        {
+            result = path;
+            dialog.DialogResult = true;
+        }));
+        var cancel = Ui.Button("取消", () => dialog.DialogResult = false);
+        cancel.IsCancel = true;
+        panel.Children.Add(cancel);
+        dialog.Content = panel;
+        return dialog.ShowDialog() == true ? result : null;
     }
 }
