@@ -1091,6 +1091,11 @@ class Classroom {
           }
           if (e.closed)
             throw Error("Exercise closed; no saved content available");
+          const collecting = !!e.collecting;
+          if (collecting && (op !== "submit" || a.collect !== true))
+            throw Error("Exercise collection is in progress");
+          if (a.collect === true && !collecting)
+            throw Error("Exercise collection is not open");
           if (
             typeof a.html !== "string" ||
             typeof a.css !== "string" ||
@@ -1105,18 +1110,16 @@ class Classroom {
             p.meaningful = true;
             delete c.challenges?.[a.id];
           }
-          const cssMode = validateCSSPolicy(
-            e.cssPolicy,
-            a.html,
-            a.css,
-            a.cssMode,
-          );
-          const cssFilename =
-            cssMode === "external"
-              ? validateCSSFilename(
-                  a.cssFilename ?? (a.cssMode === undefined ? "style.css" : ""),
-                )
-              : "";
+          // Collection preserves unfinished work exactly as it was in the editor.
+          // Routine drafts and manual submissions still enforce the set CSS policy.
+          const cssMode = collecting
+            ? (a.cssMode === "external" ? "external" : "internal")
+            : validateCSSPolicy(e.cssPolicy, a.html, a.css, a.cssMode);
+          let cssFilename = "";
+          if (cssMode === "external")
+            cssFilename = collecting
+              ? String(a.cssFilename ?? "").slice(0, 100)
+              : validateCSSFilename(a.cssFilename ?? (a.cssMode === undefined ? "style.css" : ""));
           const previous = e.drafts[a.id];
           if (
             a.version !== undefined &&
@@ -1137,7 +1140,7 @@ class Classroom {
             e.submissions[a.id] = {
               ...e.drafts[a.id],
               at: this.clock(),
-              automatic: false,
+              automatic: collecting,
             };
           else if (op !== "draft") throw Error("Unknown operation");
         }

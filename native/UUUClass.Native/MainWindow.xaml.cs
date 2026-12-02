@@ -291,7 +291,7 @@ public partial class MainWindow : Window
         if (IsTeacher)
         {
             settings.Items.Add(Item("服务器配置…", (_, _) => ShowServerProfileDialog()));
-            settings.Items.Add(Item("测试维护模式…", async (_, _) => await ShowTeacherMaintenanceAsync()));
+            settings.Items.Add(Item("更正课堂记录…", (_, _) => ShowTeacherMaintenance()));
         }
         else
         {

@@ -258,6 +258,7 @@ public partial class MainWindow
         var submission = exercise.Get("submissions").Get(_state.Get("identity").Str("id"));
         var submitted = !IsTeacher && submission != null && !(exercise.Bool("closed") && submission.Bool("automatic"));
         var noExercise = !IsTeacher && exercise == null && string.IsNullOrEmpty(_localBaseline);
+        var collecting = !IsTeacher && exercise.Get("collecting") != null && !exercise.Bool("closed");
 
         _suppressCssEvents = true;
         if (policy == "external") SelectCssMode(true);
@@ -266,11 +267,12 @@ public partial class MainWindow
 
         var external = ExternalCssRadio.IsChecked == true;
         CssEditorPanel.Visibility = external ? Visibility.Visible : Visibility.Collapsed;
-        InternalCssRadio.IsEnabled = !locked && !submitted && !noExercise;
-        ExternalCssRadio.IsEnabled = !locked && !submitted && !noExercise;
-        CssFilename.IsEnabled = !(submitted || noExercise);
-        HtmlEditor.IsReadOnly = submitted || noExercise;
-        CssEditor.IsReadOnly = submitted || noExercise;
+        var readOnly = submitted || noExercise || collecting;
+        InternalCssRadio.IsEnabled = !locked && !readOnly;
+        ExternalCssRadio.IsEnabled = !locked && !readOnly;
+        CssFilename.IsEnabled = !readOnly;
+        HtmlEditor.IsReadOnly = readOnly;
+        CssEditor.IsReadOnly = readOnly;
 
         var note = policy != "choice" ? "本练习已由教师锁定写法。" : "";
         if (external)
@@ -710,7 +712,7 @@ public partial class MainWindow
         var version = Math.Max(1, (exercise.Get("drafts").Get(_state.Get("identity").Str("id"))?.Long("version") ?? 0) + 1);
         var isExternal = external ?? ExternalCssRadio.IsChecked == true;
         var cssName = (filename ?? CssFilename.Text).Trim();
-        if (isExternal && cssName.Length == 0) cssName = "style.css";
+        var collecting = quiet && operation == "submit" && exercise.Get("collecting") != null;
         var arguments = new JsonObject
         {
             ["exercise"] = exercise.Str("id"),
@@ -719,6 +721,7 @@ public partial class MainWindow
             ["cssMode"] = isExternal ? "external" : "internal",
             ["cssFilename"] = cssName,
             ["version"] = version,
+            ["collect"] = collecting,
         };
         if (!quiet)
         {
@@ -768,6 +771,7 @@ public partial class MainWindow
         if (IsTeacher || _core == null) return;
         var exercise = CurrentExercise();
         var collecting = exercise != null && !exercise.Bool("closed") && exercise.Get("collecting") != null;
+        ApplyCssLayout();
         UpdateAnswerButtons(exercise);
         if (!collecting)
         {

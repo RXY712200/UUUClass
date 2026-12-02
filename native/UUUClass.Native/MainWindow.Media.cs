@@ -300,6 +300,7 @@ public partial class MainWindow
     internal bool MediaFrameSelfTest;
     private WriteableBitmap? _frameBitmap;
     private byte[] _frameBuffer = Array.Empty<byte>();
+    private readonly byte[] _frameMarker = new byte[4];
     private long _lastFrameSeq;
     private bool _frameReading;
     private string _mediaState = "stopped";
@@ -342,6 +343,10 @@ public partial class MainWindow
                     read += chunk;
                 }
                 if (read < raw.Length) return;
+                // A writer could start after our first marker read, yet before
+                // pixels finished copying. Recheck the opening marker after the full read.
+                if (await RandomAccess.ReadAsync(stream.SafeFileHandle, _frameMarker, 0) != _frameMarker.Length
+                    || BitConverter.ToUInt32(_frameMarker, 0) != (uint)seq) return;
             }
             var before = BitConverter.ToUInt32(raw, 0);
             var after = BitConverter.ToUInt32(raw, (int)expected + 4);

@@ -268,7 +268,7 @@ test("roster replacement clears name map while immutable historical identity and
   });
   assert.equal(e.submissions[id].html, "immutable");
 });
-test("explicit attendance round cannot confirm another round; deadline only collects acknowledged draft; end releases all seats", (t) => {
+test("attendance rounds remain distinct and collection freezes the current answer", (t) => {
   const { d, advance } = fixture(t),
     j = unknown(d, 0),
     id = j.identityId;
@@ -290,15 +290,25 @@ test("explicit attendance round cannot confirm another round; deadline only coll
     version: 1,
   });
   advance(60001);
-  d.act("submit", {
+  const snapshot = {
     id,
     token: "session-0",
     exercise: e.id,
-    html: "unsynced",
-    css: "",
+    html: "<html><body>未完成",
+    css: "p {",
+    cssMode: "external",
+    cssFilename: "",
     version: 2,
-  });
-  assert.equal(d.current().exercises[0].submissions[id].html, "unsynced");
+  };
+  assert.throws(() => d.act("draft", snapshot), /collection is in progress/);
+  assert.throws(() => d.act("submit", snapshot), /collection is in progress/);
+  d.act("submit", { ...snapshot, collect: true });
+  const submission = d.current().exercises[0].submissions[id];
+  assert.equal(submission.automatic, true);
+  assert.equal(submission.html, snapshot.html);
+  assert.equal(submission.css, snapshot.css);
+  d.act("submit", { ...snapshot, html: "change", version: 3, collect: true });
+  assert.equal(d.current().exercises[0].submissions[id].html, snapshot.html);
   d.act("end");
   assert.equal(Object.keys(d.s.classes[0].sessions).length, 0);
   assert.ok(d.s.classes[0].unmatched[id]);

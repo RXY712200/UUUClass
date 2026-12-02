@@ -54,10 +54,9 @@ public partial class MainWindow
         if (dialog.ShowDialog() == true) await ShowStudentMaintenanceAsync();
     }
 
-    private async Task ShowTeacherMaintenanceAsync()
+    private void ShowTeacherMaintenance()
     {
-        var status = await MaintenanceStatusAsync();
-        var dialog = new TeacherMaintenanceWindow(this, status) { Owner = this };
+        var dialog = new TeacherMaintenanceWindow(this) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -741,9 +740,8 @@ public sealed class TeacherMaintenanceWindow : Window
     private readonly Button _apply;
     private readonly StackPanel _scopeRow;
     private readonly StackPanel _correctionPanel;
-    private bool _active;
 
-    public TeacherMaintenanceWindow(MainWindow owner, JsonNode? status)
+    public TeacherMaintenanceWindow(MainWindow owner)
     {
         _owner = owner;
         Title = "记录更正";
@@ -795,20 +793,7 @@ public sealed class TeacherMaintenanceWindow : Window
         actions.Children.Add(Ui.Button("关闭", () => Close()));
         root.Children.Add(actions);
         Content = root;
-        Apply(status);
         RefreshCorrectionTargets();
-    }
-
-    private void Apply(JsonNode? status)
-    {
-        var provisioned = status.Bool("provisioned");
-        // The teacher role is the classroom authority: record corrections are direct
-        // and audited, with no maintenance password gate.
-        _active = true;
-        _status.Text = "教师可直接更正本课堂记录（每次更正写入审核记录）。";
-        _detail.Text = "更正只修改课堂记录本身，原始提交与缩略图保持不变；学生端仍无法使用教师维护权限。";
-        _correctionPanel.Visibility = _active ? Visibility.Visible : Visibility.Collapsed;
-        if (_active) RefreshCorrectionTargets();
     }
 
     private string SelectedTag(ComboBox box) =>
@@ -876,11 +861,6 @@ public sealed class TeacherMaintenanceWindow : Window
 
     private async Task ApplyCorrectionAsync()
     {
-        if (!_active)
-        {
-            _correctionResult.Text = "请先在维护密码验证后启用维护模式。";
-            return;
-        }
         var action = SelectedTag(_action);
         var studentId = SelectedTag(_student);
         var reason = _reason.Text.Trim();

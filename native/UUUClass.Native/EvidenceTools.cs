@@ -41,10 +41,8 @@ public partial class MainWindow
                 await CaptureAsync(members, Path.Combine(directory, "members-window.png"));
                 members.Close();
 
-                // Maintenance UI: the correction panel is part of the same gated
-                // dialog; a synthetic active status only drives the evidence render.
-                var maintenance = new TeacherMaintenanceWindow(
-                    this, JsonNode.Parse("""{"provisioned":true,"active":true}""")) { Owner = this };
+                // The direct teacher correction dialog has no password gate.
+                var maintenance = new TeacherMaintenanceWindow(this) { Owner = this };
                 maintenance.Show();
                 await Task.Delay(600);
                 await CaptureAsync(maintenance, Path.Combine(directory, "maintenance-window.png"));
