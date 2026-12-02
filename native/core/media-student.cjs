@@ -70,6 +70,11 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
   function diag(entry) {
     if (!diagFile) return;
     try {
+      if (fs.existsSync(diagFile) && fs.statSync(diagFile).size >= 512 * 1024) {
+        const previous = diagFile + ".1";
+        if (fs.existsSync(previous)) fs.unlinkSync(previous);
+        fs.renameSync(diagFile, previous);
+      }
       fs.appendFileSync(diagFile, JSON.stringify({ t: Date.now(), ...entry }) + "\n", { mode: 0o600 });
     } catch {
       /* diagnostics must never break playback */
