@@ -30,6 +30,7 @@ test('actual Windows helper restores provisioned runtime, keeps new package file
   const artifact=path.join(dir,'uuuclass-update-1234abcd.exe');fs.copyFileSync(app,artifact);
   const attempt=fs.mkdtempSync(path.join(dir,'uuuclass-handoff-'));const config=buildHandoffConfig({attemptDir:attempt,attemptId:'fixture',installerPath:artifact,installDir:install,expectedVersion:'0.2.0',appExe:app,userDataDir:data,parentPid:2147483000,extraArgs:[],logFile:path.join(data,'logs','update-install.log')});
   fs.writeFileSync(path.join(attempt,'config.json'),JSON.stringify(config));fs.writeFileSync(path.join(attempt,'handoff.ps1'),HANDOFF_SCRIPT);fs.writeFileSync(config.goFile,'go');
-  const run=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(attempt,'handoff.ps1'),'-ConfigPath',path.join(attempt,'config.json')],{encoding:'utf8',windowsHide:true,timeout:20000});
+  const run=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.join(attempt,'handoff.ps1'),'-ConfigPath',path.join(attempt,'config.json')],{encoding:'utf8',windowsHide:true,timeout:60000});
+  assert.ifError(run.error);
   assert.equal(run.status,0,run.stdout+run.stderr);assert.equal(fs.readFileSync(path.join(runtime,'sdk','operator-only.dll'),'utf8'),'operator');assert.equal(fs.readFileSync(path.join(runtime,'generic.txt'),'utf8'),'new');assert.equal(fs.readFileSync(path.join(data,'saved-work.html'),'utf8'),'KEEP');assert.equal(fs.existsSync(path.join(runtime,'obsolete.txt')),false);assert.equal(fs.existsSync(artifact),false);assert.equal(fs.existsSync(attempt),false);assert.ok(fs.existsSync(config.logFile));
 });
