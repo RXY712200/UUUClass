@@ -51,29 +51,45 @@ internal static class UpdateHandoff
         bool success = (code == 0 || code == 3010 || code == 1641)
             && Version.TryParse(installed, out actual) && Version.TryParse(targetVersion, out target)
             && actual >= target;
+        var state = new Dictionary<string, object>
+        {
+            {"at", DateTimeOffset.UtcNow.ToString("O")}, {"version", targetVersion},
+            {"kind", kind}, {"exitCode", code}, {"success", success}, {"pending", false},
+            {"installedVersion", installed}, {"installer", installerPath},
+        };
+        RecordState(data, state);
+        if (File.Exists(app) && code != 1460)
+        {
+            try
+            {
+                using (var restarted = Process.Start(new ProcessStartInfo(app) { WorkingDirectory = Path.GetDirectoryName(app) }))
+                    state["relaunched"] = restarted != null;
+                RecordState(data, state);
+            }
+            catch (Exception error)
+            {
+                LogFailure(data, error);
+            }
+        }
+        return code;
+    }
+
+    private static void RecordState(string data, Dictionary<string, object> state)
+    {
         try
         {
-            var state = new Dictionary<string, object>
-            {
-                {"at", DateTimeOffset.UtcNow.ToString("O")}, {"version", targetVersion},
-                {"kind", kind}, {"exitCode", code}, {"success", success}, {"pending", false},
-                {"installedVersion", installed}, {"installer", installerPath},
-            };
-            var stateFile = Path.Combine(data, "update-state.json");
             var serializer = new JavaScriptSerializer();
-            File.WriteAllText(stateFile, serializer.Serialize(state));
-            if (File.Exists(app) && code != 1460)
-            {
-                Process.Start(new ProcessStartInfo(app) { WorkingDirectory = Path.GetDirectoryName(app) });
-                state["relaunched"] = true;
-            }
-            File.WriteAllText(stateFile, serializer.Serialize(state));
+            File.WriteAllText(Path.Combine(data, "update-state.json"), serializer.Serialize(state));
         }
         catch (Exception error)
         {
-            try { File.AppendAllText(Path.Combine(data, "update-handoff.log"), error.Message + Environment.NewLine); }
-            catch { }
+            LogFailure(data, error);
         }
-        return code;
+    }
+
+    private static void LogFailure(string data, Exception error)
+    {
+        try { File.AppendAllText(Path.Combine(data, "update-handoff.log"), error.Message + Environment.NewLine); }
+        catch { }
     }
 }

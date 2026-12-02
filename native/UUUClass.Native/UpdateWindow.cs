@@ -141,7 +141,7 @@ public sealed class UpdateWindow : Window
                 if (_startup && failed)
                 {
                     // Do not repeat the same failed install on a recovery start.
-                    _status.Text = "上次安装 v" + version + " 未完成。本次先进入当前可用版本；可点击“安装更新并重启”重试。";
+                    _status.Text = "上次安装 v" + version + " 未完成。本次先进入当前可用版本；进入后可在“检查更新”中重试。";
                     Decide("进入课堂");
                     return;
                 }
