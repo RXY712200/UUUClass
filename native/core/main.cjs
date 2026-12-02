@@ -114,7 +114,7 @@ async function main() {
       if (!handler) throw new Error(`Unknown operation: ${op}`);
       const result = await handler(message.args || {});
       await send({ id, ok: true, result: result === undefined ? null : result });
-      if (op === "shutdown") {
+      if (op === "shutdown" && result?.quit !== false) {
         setTimeout(() => process.exit(0), 50);
       }
     } catch (error) {
@@ -145,7 +145,7 @@ async function main() {
     // operation deadlocks the process, so answers are applied immediately.
     // Read-only snapshots bypass it too: the window keeps polling state while a
     // dialog is open, and that snapshot must not stack up behind the dialog.
-    if (message.op === "ui.respond" || READ_ONLY_OPS.has(String(message.op || ""))) {
+    if (message.op === "ui.respond" || (READ_ONLY_OPS.has(String(message.op || "")) || (message.op === "command" && message.args?.op === "state"))) {
       void handle(message);
       return;
     }

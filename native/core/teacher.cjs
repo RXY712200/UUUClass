@@ -23,7 +23,7 @@ const {
   createPromptBookkeeper,
   hasStatisticsWork,
 } = require("./app/statistics.cjs");
-const { readSourceFile } = require("./app/local-source.cjs");
+const { readSourceFile, writeSourceFile } = require("./app/local-source.cjs");
 const { exportClassroomZip, readClassroomZip } = require("./app/classroom-zip.cjs");
 const { diagnose } = require("./app/review.cjs");
 const { parseRoster } = require("./app/roster-import.cjs");
@@ -189,6 +189,80 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   } catch (error) {
     diagnostics.log("error", "media", "control-plane-unavailable", { error: error.message });
     teacherMedia = createUnavailableMedia(error.message);
+  }
+
+  // Real authenticated media-host state for the selected profile. The host socket is
+  // capability-authenticated on the teacher transport; no RTC session is started to
+  // answer a configuration check.
+  function mediaHostState() {
+    const link = teacherMedia?.hostLink?.();
+    const connected = !!link?.socket?.connected;
+    return {
+      connected,
+      ready: connected,
+      authenticated: connected,
+      profileId: startupProfile?.id || "",
+      evidence: connected ? "authenticated media host socket (capability)" : "",
+      reason: connected ? "媒体主机已连接" : "媒体主机未连接",
+    };
+  }
+
+  function connectionMissing(profile) {
+    const missing = [];
+    if (!Array.isArray(profile?.appIdPool) || profile.appIdPool.length !== 15) missing.push("15 个 AppId");
+    if (!profile?.endpoint) missing.push("服务器地址");
+    if (!profile?.route) missing.push("中继路由");
+    if (!profile?.hostCapability) missing.push("hostCapability");
+    if (!profile?.liveIngress) missing.push("liveIngress");
+    return missing;
+  }
+
+  // Bounded connection check over the existing relay/TLS and media-host transport.
+  // It never opens an RTC room or consumes a media grant; a different selected
+  // profile is reported as restart-required because the core reads the startup
+  // profile only once.
+  async function checkServerConnection() {
+    const store = loadStore(profileFile);
+    const selected = store.profiles.find((item) => item.id === store.selectedId) || null;
+    if (!selected)
+      return { state: "failed", configured: false, ready: false, reason: "尚未选择服务器配置" };
+    const missing = connectionMissing(selected);
+    if (missing.length)
+      return { state: "failed", configured: false, ready: false, missing, reason: "服务器配置不完整：" + missing.join("、") };
+    if ((selected.id || "") !== (startupProfile?.id || ""))
+      return {
+        state: "restart-required",
+        configured: true,
+        ready: false,
+        reason: "服务器配置已更改，需要重启应用后才会连接到新的媒体主机",
+      };
+    try {
+      await ensureRelayReady();
+    } catch (error) {
+      return {
+        state: "failed",
+        configured: true,
+        ready: false,
+        reason: "中继或证书连接失败：" + String(error?.message || error).slice(0, 160),
+      };
+    }
+    const until = Date.now() + 6000;
+    while (Date.now() < until) {
+      if (mediaHostState().connected)
+        return {
+          state: "connected",
+          configured: true,
+          ready: true,
+          reason: "已连接媒体主机：" + (selected.name || selected.id),
+        };
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return {
+      state: "connecting",
+      configured: true,
+      ready: false,
+      reason: "中继与证书已就绪，等待媒体主机连接；请确认服务器端媒体代理正在运行后重试",
+    };
   }
   function verifyRouteTls(hostname, port, trustPem) {
     return new Promise((resolve, reject) => {
@@ -376,6 +450,8 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       storeFile: profileFile,
       startupSelectedId: startupProfile?.id || "",
       dialog: host.dialog,
+      runtimeStatus: mediaHostState,
+      checkConnection: checkServerConnection,
     });
   }
 
@@ -608,6 +684,15 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       if (typeof filePath !== "string" || !filePath) throw new RpcError("缺少文件路径");
       return readSourceFile(filePath);
     },
+    "local-save": async value => {
+      if (!value || typeof value.filePath !== "string" || !value.filePath) throw new RpcError("缺少保存路径");
+      return writeSourceFile(value.filePath, value);
+    },
+    "local-save-as": async value => {
+      const result = await host.dialog.showSaveDialog({title:"保存本地源代码",defaultPath:(value?.suggestedName || "exercise") + ".html",filters:[{name:"网页文件",extensions:["html"]}]});
+      if (result.canceled || !result.filePath) return null;
+      return writeSourceFile(result.filePath,value || {});
+    },
     "diagnostics-log": ({ level, area, message, data }) => {
       diagnostics.log(level || "info", area || "ui", message || "", data || {});
       return true;
@@ -634,7 +719,6 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       endpoint: transportHost ? publicEndpoint || transportHost.endpoint : "",
     }),
     shutdown: async ({ promptStatistics = true } = {}) => {
-      clearInterval(timer);
       let proceed = true;
       if (promptStatistics) {
         try {
@@ -645,6 +729,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         }
       }
       if (!proceed) return { quit: false };
+      clearInterval(timer);
       await Promise.allSettled([teacherMedia.shutdown(), stopOwnedRelay()]);
       try {
         authority?.close();

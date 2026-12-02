@@ -170,6 +170,7 @@ export function stage({ check = false } = {}) {
     if (!fs.existsSync(from)) throw new Error(`missing staged source: ${relative}`);
     const to = path.join(target, relative);
     const hash = sha256(from);
+    if (check && (!fs.existsSync(to) || sha256(to) !== hash)) throw new Error(`staged source differs: ${relative}`);
     manifest.push({ path: relative, sha256: hash, bytes: fs.statSync(from).size });
     if (!check) {
       fs.mkdirSync(path.dirname(to), { recursive: true });

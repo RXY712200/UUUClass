@@ -85,7 +85,7 @@ public partial class MainWindow : Window
             StudentBar.Visibility = Visibility.Visible;
             GalleryPanel.Visibility = Visibility.Collapsed;
             RecordsPanel.Visibility = Visibility.Collapsed;
-            PreviewToggle.IsChecked = true;
+            PreviewToggle.IsChecked = false;
         }
         else
         {
@@ -140,7 +140,7 @@ public partial class MainWindow : Window
         _core.Log += line => Debug.WriteLine("[core] " + line);
         _core.Event += OnCoreEvent;
         _core.Fatal += message => Dispatcher.Invoke(() => ShowError("课堂核心异常：" + message));
-        _core.Ready += _ => Dispatcher.Invoke(async () =>
+        _core.Ready += _ => Dispatcher.InvokeAsync(async () =>
         {
             App.Trace("core ready");
             try
@@ -355,7 +355,6 @@ public partial class MainWindow : Window
 
     private void ApplyFullscreen()
     {
-        if (IsTeacher && !_fullscreen) return;
         WindowStyle = _fullscreen ? WindowStyle.None : WindowStyle.SingleBorderWindow;
         ResizeMode = _fullscreen ? ResizeMode.NoResize : ResizeMode.CanResize;
         WindowState = WindowState.Maximized; // released fullscreen stays maximized
@@ -376,9 +375,12 @@ public partial class MainWindow : Window
 
     // --------------------------------------------------------------- state
 
+    private bool _refreshInProgress;
+
     private async Task RefreshAsync()
     {
-        if (_core == null || _busy) return;
+        if (_core == null || _busy || _refreshInProgress) return;
+        _refreshInProgress = true;
         try
         {
             var result = await _core.CommandAsync("state", null, 30);
@@ -393,6 +395,7 @@ public partial class MainWindow : Window
         {
             ShowError(MapError(error.Message));
         }
+        finally { _refreshInProgress = false; }
     }
 
     private void Render()
@@ -471,8 +474,9 @@ public partial class MainWindow : Window
             if (result.Bool("ok", true) == false)
             {
                 var reason = MapError(result.Get("error").Str("message", "操作失败"));
-                await ShowOperationErrorAsync("操作失败", reason);
-                return result;
+                if (quiet) ShowError(reason);
+                else await ShowOperationErrorAsync("操作失败", reason);
+                return null;
             }
             if (!quiet) ClearError();
             if (result != null && result.Get("classes") != null)
@@ -488,7 +492,8 @@ public partial class MainWindow : Window
         }
         catch (CoreException error)
         {
-            await ShowOperationErrorAsync("操作失败", MapError(error.Message));
+            if (quiet) ShowError(MapError(error.Message));
+            else await ShowOperationErrorAsync("操作失败", MapError(error.Message));
             return null;
         }
     }
@@ -666,6 +671,25 @@ public partial class MainWindow : Window
         _ = CommitCloseAsync();
     }
 
+    public void RestartApplication()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+                Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 2 /nobreak >nul & start \"\" \"{exe}\"")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                });
+        }
+        catch
+        {
+            /* the user can start the application again manually */
+        }
+        Close();
+    }
+
     private async Task CommitCloseAsync()
     {
         try
@@ -678,8 +702,11 @@ public partial class MainWindow : Window
             }
             if (IsTeacher && _core != null)
             {
-                var result = await _core.CallAsync("shutdown", new JsonObject { ["promptStatistics"] = true }, 120);
-                if (result.Bool("quit") == false) return;
+                // Bounded shutdown: a stuck media/server cleanup must never keep the
+                // window in "not responding" for minutes. The window is hidden while
+                // the core is asked to stop, and the core is killed after the bound.
+                Hide();
+                await _core.CallAsync("shutdown", new JsonObject { ["promptStatistics"] = false }, 6);
             }
         }
         catch (Exception error)

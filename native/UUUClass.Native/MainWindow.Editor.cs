@@ -46,6 +46,7 @@ public partial class MainWindow
     private Task InitializePreviewAsync()
     {
         if (_previewReady) return Task.CompletedTask;
+        if (_previewInit?.IsCompleted == true) _previewInit = null;
         return _previewInit ??= CreatePreviewAsync();
     }
 
@@ -53,12 +54,12 @@ public partial class MainWindow
     {
         try
         {
-            var userData = Path.Combine(_core?.DataDirectory ?? Path.GetTempPath(), "webview2");
+            var software = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SOFTWARE") == "1";
+            var userData = Path.Combine(_core?.DataDirectory ?? Path.GetTempPath(), software ? "webview2-software" : "webview2");
             Directory.CreateDirectory(userData);
             // Ordinary runs use the default (hardware accelerated) runtime. The
             // software flag exists as a supported fallback for hosts whose display
             // driver cannot composite the WebView2 surface, and for evidence runs.
-            var software = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SOFTWARE") == "1";
             var options = new CoreWebView2EnvironmentOptions(
                 software ? "--disable-gpu --disable-gpu-compositing --disable-features=msWebOOUI" : null);
             var environment = await CoreWebView2Environment.CreateAsync(null, userData, options);
@@ -99,6 +100,12 @@ public partial class MainWindow
                 {
                     PreviewUnavailable.Text = "预览组件已重启，正在重新载入。";
                     PreviewUnavailable.Visibility = Visibility.Visible;
+                    var parent = (Panel)Preview.Parent;
+                    var position = parent.Children.IndexOf(Preview);
+                    parent.Children.Remove(Preview);
+                    Preview.Dispose();
+                    Preview = new Microsoft.Web.WebView2.Wpf.WebView2();
+                    parent.Children.Insert(position, Preview);
                     await RenderPreviewAsync(true);
                 });
             };
@@ -108,7 +115,8 @@ public partial class MainWindow
         {
             PreviewUnavailable.Text = "预览组件不可用：" + error.Message + "（编辑、保存与课堂功能不受影响）";
             PreviewUnavailable.Visibility = Visibility.Visible;
-            await ShowWebView2RepairAsync(error.Message);
+            _previewInit = null;
+            if (error is WebView2RuntimeNotFoundException) await ShowWebView2RepairAsync(error.Message);
         }
     }
 
@@ -277,7 +285,7 @@ public partial class MainWindow
             _legacyPreviewCss = false;
             // The shipped template is a multiline document; record the real editor
             // line count so a line-break regression is visible in the diagnostic log.
-            Observe(_core!.CommandAsync("diagnostics-log", new JsonObject
+            Observe(_core!.CallAsync("diagnostics-log", new JsonObject
             {
                 ["level"] = "info",
                 ["area"] = "editor",
@@ -431,7 +439,7 @@ public partial class MainWindow
                 if (version != _previewVersion) return;
                 PreviewUnavailable.Text = "预览不可用：" + result.Str("message") + "（编辑与保存不受影响）";
                 PreviewUnavailable.Visibility = Visibility.Visible;
-                _ = _core!.CommandAsync("diagnostics-log", new JsonObject
+                _ = _core!.CallAsync("diagnostics-log", new JsonObject
                 {
                     ["level"] = "warn",
                     ["area"] = "preview",
@@ -551,18 +559,23 @@ public partial class MainWindow
         try
         {
             var source = await _core!.CallAsync("local-open", new JsonObject { ["filePath"] = path });
-            var html = source.Str("html");
-            var css = source.Str("css");
             _suppressCssEvents = true;
-            if (!string.IsNullOrWhiteSpace(html)) HtmlEditor.Text = html;
-            if (!string.IsNullOrWhiteSpace(css))
+            if (source.Str("kind") == "css")
             {
-                CssEditor.Text = css;
-                CssFilename.Text = source.Str("cssFilename", Path.GetFileName(path).Replace(".html", ".css"));
+                CssEditor.Text = source.Str("content");
+                CssFilename.Text = source.Str("name");
                 SelectCssMode(true);
             }
+            else
+            {
+                HtmlEditor.Text = source.Str("content");
+                CssEditor.Text = source.Str("css");
+                CssFilename.Text = source.Str("cssFilename");
+                SelectCssMode(source.Str("cssMode") == "external");
+            }
+            _legacyPreviewCss = false;
             _suppressCssEvents = false;
-            _localPath = path;
+            _localPath = source.Str("kind") == "css" ? "" : path;
             _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
             IsLocalDirty = false;
             ApplyCssLayout();

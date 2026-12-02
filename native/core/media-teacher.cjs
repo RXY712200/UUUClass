@@ -202,6 +202,7 @@ async function createTeacherMedia({
   return {
     media,
     ops,
+    hostLink: () => server,
     /** Attaches the teacher-facing media snapshot and the classroom lifecycle. */
     async afterCommand(op, result) {
       if (op === "create" && result?.ok !== false) media.authorizeOpen();

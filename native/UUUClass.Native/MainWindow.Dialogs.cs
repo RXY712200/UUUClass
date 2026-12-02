@@ -441,6 +441,8 @@ public sealed class ServerProfileWindow : Window
     private readonly CheckBox _clearProtected = new() { Content = "清除已保存的受保护本机路径" };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12 };
     private readonly ListBox _list = new() { Height = 90 };
+    private string _loadedId = "";
+    private bool _restartPrompted;
 
     public ServerProfileWindow(CoreClient core)
     {
@@ -515,6 +517,7 @@ public sealed class ServerProfileWindow : Window
             var confirmed = await _core.CallAsync("server-profiles-confirm", JsonValue.Create(decision == "replace"));
             _status.Text = "已导入服务器配置（" + (decision == "replace" ? "替换现有配置" : "合并到现有配置") + "）。";
             await LoadAsync();
+            await PromptRestartIfNeededAsync();
             _ = confirmed;
         }
         catch (CoreException error)
@@ -550,18 +553,29 @@ public sealed class ServerProfileWindow : Window
         try
         {
             var status = await _core.CallAsync("server-profiles-status");
-            _status.Text = status.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            var profiles = status.Get("profiles").Arr();
             _list.Items.Clear();
-            foreach (var profile in status.Get("profiles").Arr())
+            foreach (var profile in profiles)
                 _list.Items.Add($"{profile.Str("name")} · {profile.Str("mode")} · {profile.Str("endpoint", "未填写")}");
-            if (status.Get("selected") is JsonNode selected)
+            var selected = status.Get("selected") as JsonNode;
+            _loadedId = selected?.Str("id") ?? "";
+            if (selected != null)
             {
                 _name.Text = selected.Str("name");
+                _mode.SelectedIndex = selected.Str("mode") == "self-hosted-experimental" ? 1 : 0;
                 _endpoint.Text = selected.Str("endpoint");
                 _port.Text = selected.Long("port") == 0 ? "" : selected.Long("port").ToString();
                 _route.Text = selected.Str("route");
+                _trust.Text = selected.Str("trust");
                 _appIds.Text = string.Join(",", selected.Get("appIdPool").Arr().Select(item => item?.GetValue<string>() ?? ""));
             }
+            var selectedIndex = profiles.ToList().FindIndex(item => item.Str("id") == _loadedId);
+            if (selectedIndex >= 0) _list.SelectedIndex = selectedIndex;
+            var readiness = status.Get("readiness");
+            _status.Text =
+                (selected == null ? "尚未选择服务器配置。可导入 .uuuconfig 或选择已有配置。" : "当前配置：" + selected.Str("name")) +
+                "\n状态：" + readiness.Str("reason", "未知") +
+                (status.Bool("restartRequired") ? "\n已保存的更改需要重启应用后才会生效。" : "");
         }
         catch (CoreException error)
         {
@@ -569,21 +583,27 @@ public sealed class ServerProfileWindow : Window
         }
     }
 
-    private JsonObject Payload() => new()
+    private JsonObject Payload()
     {
-        ["name"] = _name.Text.Trim(),
-        ["mode"] = (_mode.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "volcengine-vps",
-        ["endpoint"] = _endpoint.Text.Trim(),
-        ["port"] = int.TryParse(_port.Text.Trim(), out var port) ? port : 0,
-        ["route"] = _route.Text.Trim(),
-        ["appIdPool"] = string.Join(",", _appIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
-        ["trust"] = _trust.Text.Trim(),
-        ["clearProtected"] = _clearProtected.IsChecked == true,
-        ["relayConfigPath"] = _relayConfig.Text.Trim(),
-        ["frpcPath"] = _frpc.Text.Trim(),
-        ["tlsCertPath"] = _tlsCert.Text.Trim(),
-        ["tlsKeyPath"] = _tlsKey.Text.Trim(),
-    };
+        var payload = new JsonObject
+        {
+            ["name"] = _name.Text.Trim(),
+            ["mode"] = (_mode.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "volcengine-vps",
+            ["endpoint"] = _endpoint.Text.Trim(),
+            ["port"] = int.TryParse(_port.Text.Trim(), out var port) ? port : 0,
+            ["route"] = _route.Text.Trim(),
+            ["appIdPool"] = new JsonArray(_appIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()),
+            ["trust"] = _trust.Text.Trim(),
+            ["relayConfigPath"] = _relayConfig.Text.Trim(),
+            ["frpcPath"] = _frpc.Text.Trim(),
+            ["tlsCertPath"] = _tlsCert.Text.Trim(),
+            ["tlsKeyPath"] = _tlsKey.Text.Trim(),
+        };
+        if (!string.IsNullOrEmpty(_loadedId)) payload["id"] = _loadedId;
+        if (_clearProtected.IsChecked == true)
+            payload["clearProtected"] = new JsonArray("relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress");
+        return payload;
+    }
 
     private async Task SaveAsync()
     {
@@ -591,10 +611,12 @@ public sealed class ServerProfileWindow : Window
         {
             await _core.CallAsync("server-profiles-save", Payload());
             await LoadAsync();
+            _status.Text = "服务器配置已保存。\n" + _status.Text;
+            await PromptRestartIfNeededAsync();
         }
         catch (CoreException error)
         {
-            _status.Text = MainWindow.MapError(error.Message);
+            _status.Text = "保存失败：" + MainWindow.MapError(error.Message);
         }
     }
 
@@ -604,14 +626,15 @@ public sealed class ServerProfileWindow : Window
         {
             var status = await _core.CallAsync("server-profiles-status");
             var index = _list.SelectedIndex;
-            var profile = status.Get("profiles").Arr().At(index);
+            var profile = index < 0 ? null : status.Get("profiles").Arr().At(index);
             if (profile == null)
             {
                 _status.Text = "请先保存配置";
                 return;
             }
-            await _core.CallAsync("server-profiles-select", new JsonObject { ["id"] = profile.Str("id") });
+            await _core.CallAsync("server-profiles-select", JsonValue.Create(profile.Str("id")));
             await LoadAsync();
+            await PromptRestartIfNeededAsync();
         }
         catch (CoreException error)
         {
@@ -621,24 +644,83 @@ public sealed class ServerProfileWindow : Window
 
     private async Task DeleteAsync()
     {
-        var status = await _core.CallAsync("server-profiles-status");
-        var profile = status.Get("profiles").Arr().At(_list.SelectedIndex);
-        if (profile == null) return;
-        await _core.CallAsync("server-profiles-delete", new JsonObject { ["id"] = profile.Str("id") });
-        await LoadAsync();
+        try
+        {
+            var status = await _core.CallAsync("server-profiles-status");
+            var profile = _list.SelectedIndex < 0 ? null : status.Get("profiles").Arr().At(_list.SelectedIndex);
+            if (profile == null)
+            {
+                _status.Text = "请先选择要删除的服务器配置。";
+                return;
+            }
+            await _core.CallAsync("server-profiles-delete", JsonValue.Create(profile.Str("id")));
+            await LoadAsync();
+            _status.Text = "服务器配置已删除。\n" + _status.Text;
+        }
+        catch (CoreException error)
+        {
+            _status.Text = "删除失败：" + MainWindow.MapError(error.Message);
+        }
     }
 
     private async Task CheckAsync()
     {
         try
         {
-            var readiness = await _core.CallAsync("server-profiles-check");
-            _status.Text = readiness.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            _status.Text = "正在检查服务器连接…";
+            var check = await _core.CallAsync("server-profiles-check", null, 30);
+            var state = check.Str("state");
+            var reason = check.Str("reason");
+            _status.Text = "连接检查：" + (string.IsNullOrEmpty(reason) ? state : reason);
+            if (state == "restart-required") await PromptRestartAsync();
         }
         catch (CoreException error)
         {
-            _status.Text = MainWindow.MapError(error.Message);
+            _status.Text = "连接检查失败：" + MainWindow.MapError(error.Message);
         }
+    }
+
+    private async Task PromptRestartIfNeededAsync()
+    {
+        if (_restartPrompted) return;
+        try
+        {
+            var status = await _core.CallAsync("server-profiles-status");
+            if (!status.Bool("restartRequired")) return;
+        }
+        catch
+        {
+            return;
+        }
+        await PromptRestartAsync();
+    }
+
+    private async Task PromptRestartAsync()
+    {
+        if (_restartPrompted) return;
+        _restartPrompted = true;
+        var dialog = new MessageDialogWindow(
+            "需要重启应用",
+            "服务器配置已保存或切换，需要重启应用后才会使用新的服务器配置。",
+            "未重启时课堂与作业仍可使用，但不会连接新的媒体服务器。",
+            new[] { "立即重启", "稍后" },
+            0,
+            1,
+            MessageBoxImage.Information)
+        {
+            Owner = this,
+        };
+        var restart = dialog.ShowDialog() == true && dialog.Response == 0;
+        if (restart)
+        {
+            Close();
+            (Application.Current.MainWindow as MainWindow)?.RestartApplication();
+        }
+        else
+        {
+            _restartPrompted = false;
+        }
+        await Task.CompletedTask;
     }
 }
 

@@ -74,7 +74,11 @@ try {
   if (-not $SkipPublish) {
     foreach ($role in @('teacher', 'student')) {
       Write-Output "publishing $role"
-      & $DotnetPath publish (Join-Path $native 'UUUClass.Native\UUUClass.Native.csproj') -c Release "-p:Role=$role" -r win-x64 --self-contained true -o (Join-Path $native "publish\$role") -v q --nologo
+      # A stale publish tree from an earlier build must never leak into the final
+      # installer (old media runtime, test data, logs or owner configuration).
+      $publishDir = Join-Path $native "publish\$role"
+      Remove-Item $publishDir -Recurse -Force -ErrorAction SilentlyContinue
+      & $DotnetPath publish (Join-Path $native 'UUUClass.Native\UUUClass.Native.csproj') -c Release "-p:Role=$role" -r win-x64 --self-contained true -o $publishDir -v q --nologo "-p:Version=$Version" "-p:AssemblyVersion=$Version.0" "-p:FileVersion=$Version.0" "-p:InformationalVersion=$Version"
       if ($LASTEXITCODE -ne 0) { throw "publish failed for $role" }
     }
   }
@@ -86,7 +90,7 @@ function Test-PackagedCore([string]$Role) {
   $dir = Join-Path $native "publish\$Role"
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = Join-Path $dir 'core\node.exe'
-  $psi.Arguments = 'core\main.cjs --role=' + $Role + ' --data=' + (Join-Path $native ("pkgtest-" + $Role)) + ' --version=0.2.0 --transport=off'
+  $psi.Arguments = 'core\main.cjs --role=' + $Role + ' --data=' + (Join-Path $native ("pkgtest-" + $Role)) + ' --version=' + $Version + ' --transport=off'
   $psi.WorkingDirectory = $dir
   $psi.RedirectStandardInput = $true
   $psi.RedirectStandardOutput = $true
@@ -117,6 +121,40 @@ function Test-PackagedCore([string]$Role) {
     if (-not $process.HasExited) { $process.Kill() }
   }
 }
+function Test-PublishPrivacy([string]$Role) {
+  $dir = Join-Path $native "publish\$Role"
+  $forbiddenNames = @('server-profiles.json','owner.uuuconfig','host.uuuconfig','maintenance.json','classroom.json','id_ed25519','update-keys','owner-local-profile')
+  $forbiddenExtensions = @('.uuuconfig','.pem','.key','.crt','.p12','.pfx','.env','.log','.bin')
+  $ownerValues = @()
+  $ownerConfig = Join-Path $env:USERPROFILE '.uuuclass\owner.uuuconfig'
+  if (Test-Path $ownerConfig) {
+    try {
+      $ownerJson = Get-Content $ownerConfig -Raw -Encoding UTF8 | ConvertFrom-Json
+      $ownerProfile = $ownerJson.profiles[0]
+      if ($ownerProfile.hostCapability) { $ownerValues += [string]$ownerProfile.hostCapability }
+      if ($ownerProfile.appIdPool) { foreach ($id in $ownerProfile.appIdPool) { $ownerValues += [string]$id } }
+      if ($ownerProfile.endpoint) { try { $ownerValues += ([uri]$ownerProfile.endpoint).Host } catch {} }
+    } catch { }
+  }
+  $violations = New-Object System.Collections.Generic.List[string]
+  foreach ($file in Get-ChildItem $dir -Recurse -File) {
+    $rel = $file.FullName.Substring($dir.Length + 1)
+    foreach ($name in $forbiddenNames) { if ($rel.IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $violations.Add("name:$rel"); break } }
+    if ($forbiddenExtensions -contains $file.Extension.ToLowerInvariant()) { $violations.Add("ext:$rel"); continue }
+    if (($file.Length -le 2MB) -and (@('.js','.cjs','.mjs','.json','.txt','.md','.html','.css','.yml','.yaml','.ps1') -contains $file.Extension.ToLowerInvariant())) {
+      $text = Get-Content $file.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+      if ($text) {
+        if ($text -match 'owner\.uuuconfig') { $violations.Add("marker:$rel") }
+        foreach ($value in $ownerValues) { if ($value.Length -ge 8 -and $text.Contains($value)) { $violations.Add("owner-value:$rel"); break } }
+      }
+    }
+  }
+  if ($violations.Count -gt 0) {
+    throw ("private data found in publish\{0}: {1}" -f $Role, (($violations | Select-Object -First 5) -join '; '))
+  }
+  Write-Output "payload privacy check passed for $Role"
+}
+
 # Optional LGPL capture runtime. The vendor-SDK receiver and sdk/ stay private and
 # are excluded unless the owner explicitly confirms redistribution with
 # -IncludePrivateReceiver.
@@ -136,10 +174,17 @@ if ($MediaRuntimeRoot) {
     $target = Join-Path $native "publish\$role\media-runtime"
     Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $target | Out-Null
-    Copy-Item (Join-Path $root '*') $target -Recurse -Force
-    if (-not $IncludePrivateReceiver) {
-      Remove-Item (Join-Path $target 'native/rtc-receiver.exe') -Force -ErrorAction SilentlyContinue
-      Remove-Item (Join-Path $target 'sdk') -Recurse -Force -ErrorAction SilentlyContinue
+    # Explicit runtime inventory: never copy an owner config, certificate, key or
+    # test data that happens to sit beside the runtime source.
+    foreach ($item in @('runtime-manifest.json','README.txt','notices','ffmpeg')) {
+      $source = Join-Path $root $item
+      if (Test-Path $source) { Copy-Item $source (Join-Path $target $item) -Recurse -Force }
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $target 'native') | Out-Null
+    Copy-Item (Join-Path $root 'native\surface.exe') (Join-Path $target 'native\surface.exe') -Force
+    if ($IncludePrivateReceiver) {
+      Copy-Item (Join-Path $root 'native\rtc-receiver.exe') (Join-Path $target 'native\rtc-receiver.exe') -Force
+      if (Test-Path (Join-Path $root 'sdk')) { Copy-Item (Join-Path $root 'sdk') (Join-Path $target 'sdk') -Recurse -Force }
     }
     Write-Output "staged media runtime into publish\$role (private receiver: $([bool]$IncludePrivateReceiver))"
   }
@@ -149,6 +194,7 @@ if ($MediaRuntimeRoot) {
     Remove-Item (Join-Path $native "publish\$role\media-runtime") -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
+foreach ($role in @('teacher','student')) { Test-PublishPrivacy $role }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 if (-not $SkipPublish) {
   foreach ($role in @('teacher', 'student')) {

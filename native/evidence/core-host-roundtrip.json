@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T01:04:35.265Z",
+  "at": "2026-12-02T04:59:07.945Z",
   "core": "native/core/tests/host-roundtrip.mjs",
   "checks": [
     {
@@ -10,7 +10,7 @@
     {
       "name": "state stays responsive during a dialog",
       "ok": true,
-      "detail": "1ms"
+      "detail": "0ms"
     },
     {
       "name": "state carries the classroom",

@@ -199,7 +199,12 @@ public sealed class CoreClient : IAsyncDisposable
         long id;
         try { id = idNode.GetValue<long>(); }
         catch { return; }
-        if (!_pending.Remove(id, out var pending)) return;
+        TaskCompletionSource<JsonNode?>? pending;
+        lock (_pending)
+        {
+            if (!_pending.TryGetValue(id, out pending)) return;
+            _pending.Remove(id);
+        }
         var ok = obj["ok"]?.GetValue<bool>() ?? false;
         if (ok) pending.TrySetResult(obj["result"]);
         else
@@ -293,17 +298,23 @@ public sealed class CoreClient : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_closed) return;
-        _closed = true;
-        try { await CallAsync("shutdown", new JsonObject { ["promptStatistics"] = false }, 5); }
+        // The shutdown request must be sent while the client is still open; setting
+        // _closed first made the call fail immediately and left the core to a hard
+        // kill. After the bounded request the pipe is closed and the process is given
+        // a short, asynchronous exit window before the tree is killed.
+        try { await CallAsync("shutdown", new JsonObject { ["promptStatistics"] = false }, 3); }
         catch { /* explicit shutdown is best effort */ }
+        _closed = true;
+        try { _process.StandardInput.Close(); } catch { /* already closed */ }
         try
         {
-            if (!_process.HasExited)
-            {
-                if (!_process.WaitForExit(3000)) _process.Kill(entireProcessTree: true);
-            }
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            await _process.WaitForExitAsync(deadline.Token);
         }
-        catch { /* process may already be gone */ }
+        catch
+        {
+            try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { /* already gone */ }
+        }
         _process.Dispose();
         _writeLock.Dispose();
         if (ReferenceEquals(Last, this)) Last = null;
