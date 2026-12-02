@@ -21,6 +21,17 @@ async function build({trees,out,version,tag='v'+version,privateKey,fixtureOnly=f
   for(const id of ['runtime','media','application']){
    const files=byRole[role].groups[id];if(!files.length)continue;
    const identity=(shared[id]?'shared':role)+'-'+id;let record=built.get(identity);
+   // Reuse an already signed, byte-verified archive only if the clean tree's
+   // complete inventory matches. This avoids recompressing unchanged runtimes.
+   if(!record){try{
+    const prior=JSON.parse(fs.readFileSync(path.join(out,`UUUCLASS-${version}-${role}-x64.components.json`)));
+    if(!crypto.verify(null,Buffer.from(JSON.stringify(prior.manifest)),crypto.createPublicKey(privateKey),Buffer.from(prior.signature,'base64')))throw Error('Untrusted previous output');
+    const old=prior.manifest.components.find(c=>c.id===id);
+    if(old&&JSON.stringify(old.files)===JSON.stringify(files)&&/^UUUCLASS-[A-Za-z0-9-]+\.zip$/.test(old.file)){
+     const bytes=fs.readFileSync(path.join(out,old.file));if(bytes.length===old.size&&digest(bytes)===old.sha512){record=old;built.set(identity,record);artifacts.push({file:record.file,bytes:record.size,sha512:record.sha512,privateTrial});}
+    }
+   }catch{ /* changed or unavailable output is rebuilt from the clean tree */ }}
+
    if(!record){const zip=new ZIP();for(const f of files)zip.file(f.path,fs.readFileSync(path.join(byRole[role].root,f.path)),{date:new Date('1980-01-01T00:00:00Z'),createFolders:false,unixPermissions:0o100644});
     const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:6},platform:'UNIX'});
     const sha512=digest(bytes),suffix=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,16),file=`UUUCLASS-x64-${identity}-${suffix}.zip`;

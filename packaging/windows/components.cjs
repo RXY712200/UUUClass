@@ -68,9 +68,9 @@ function validHash(h){return typeof h==='string'&&/^[A-Za-z0-9+/]{86}==$/.test(h
 function archive(c){if(!c||!/^[A-Za-z0-9._-]{1,180}$/.test(c.file)||!Number.isSafeInteger(c.size)||c.size<1||c.size>MAX_BYTES||!validHash(c.sha512))throw Error('Invalid archive identity/length/hash');}
 async function hashFile(file,signal){noLinks(file);const h=crypto.createHash('sha512');for await(const b of fs.createReadStream(file,{signal}))h.update(b);return h.digest('base64');}
 async function matches(root,f,signal){try{const file=contained(root,f.path);return fs.statSync(file).isFile()&&fs.statSync(file).size===f.size&&await hashFile(file,signal)===f.sha512;}catch(error){if(signal?.aborted)throw error;return false;}}
-async function checkFiles(root,files,signal){
-  const results=new Array(files.length);let cursor=0,error;
-  const worker=async()=>{while(!error){const index=cursor++;if(index>=files.length)return;try{results[index]=await matches(root,files[index],signal);}catch(e){error=e;}}};
+async function checkFiles(root,files,signal,stopOnMissing=false){
+  const results=new Array(files.length);let cursor=0,error,missing=false;
+  const worker=async()=>{while(!error&&!(stopOnMissing&&missing)){const index=cursor++;if(index>=files.length)return;try{results[index]=await matches(root,files[index],signal);if(!results[index])missing=true;}catch(e){error=e;}}};
   await Promise.all(Array.from({length:Math.min(8,files.length)},worker));if(error)throw error;return results;
 }
 async function verifyTree(root,m,signal){const files=m.components.flatMap(c=>c.files),results=await checkFiles(root,files,signal);const failed=results.indexOf(false);if(failed>=0)throw Error('Payload verification failed: '+files[failed].path);return true;}
@@ -125,7 +125,7 @@ async function prepare({channel,role,root,cache,currentVersion='0.0.0',signal,on
   const prepared=path.join(cache,'prepared',crypto.randomUUID());fs.mkdirSync(prepared,{recursive:true});
   const stage=path.join(prepared,'payload');fs.mkdirSync(stage);let downloadedBytes=0;const reused=[],downloaded=[];
   try{
-    for(const c of m.components){signal?.throwIfAborted();const valid=(await checkFiles(root,c.files,signal)).every(Boolean);
+    for(const c of m.components){signal?.throwIfAborted();const valid=(await checkFiles(root,c.files,signal,true)).every(Boolean);
       if(valid){reused.push(c.id);for(const f of c.files){const to=contained(stage,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(contained(root,f.path),to);}}
       else{const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,onProgress);downloadedBytes+=result.bytes;downloaded.push(c.id);await extract(result.file,c,stage,signal);}
     }

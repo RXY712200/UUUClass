@@ -99,7 +99,7 @@ async function fetchWithBoundedRedirects({
         method: "GET",
         redirect: "manual",
         signal: controller.signal,
-        headers,
+        headers: { ...headers, connection: "close" },
       });
     } catch (error) {
       throw new Error(sanitizedError(error, "request failed"));
