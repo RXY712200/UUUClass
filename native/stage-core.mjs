@@ -7,7 +7,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -132,34 +131,15 @@ function copyPackage(name) {
   fs.cpSync(from, to, { recursive: true, dereference: true });
 }
 
-// npm resolves the real production tree, including nested node_modules. Copying
-// only top-level seeds misses packages that are hoisted differently for nested
-// copies (jszip -> setimmediate, lazystream -> process-nextick-args).
-function productionTree() {
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const output = execFileSync(npm, ["ls", "--omit=dev", "--all", "--parseable"], {
-    cwd: repo,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
-  });
-  return output.split(/\r?\n/).filter(Boolean);
-}
-
-function copyProductionTree() {
-  const dirs = productionTree();
-  const copied = [];
-  const marker = path.join(repo, "node_modules") + path.sep;
-  for (const dir of dirs) {
-    if (!dir.startsWith(marker)) continue;
-    const relative = dir.slice(marker.length);
-    if (!relative || relative.split(path.sep).includes("node_modules") === false && !fs.existsSync(path.join(dir, "package.json")))
-      continue;
-    const to = path.join(target, "node_modules", relative);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.cpSync(dir, to, { recursive: true, dereference: true });
-    copied.push(relative);
+function stagedSourcePaths(directory = target) {
+  const paths = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    if (directory === target && entry.name === "node_modules" && entry.isDirectory()) continue;
+    const child = path.join(directory, entry.name);
+    if (entry.isDirectory()) paths.push(...stagedSourcePaths(child));
+    else paths.push(path.relative(target, child).split(path.sep).join("/"));
   }
-  return copied;
+  return paths;
 }
 
 export function stage({ check = false } = {}) {
@@ -192,11 +172,22 @@ export function stage({ check = false } = {}) {
     dependencies: closure,
     files: manifest,
   };
-  if (!check) {
-    fs.writeFileSync(
-      path.join(here, "core", "stage-manifest.json"),
-      JSON.stringify(record, null, 2) + "\n",
-    );
+  const manifestPath = path.join(here, "core", "stage-manifest.json");
+  const serialized = JSON.stringify(record, null, 2) + "\n";
+  if (check) {
+    const expected = new Set(SOURCE_FILES);
+    const unexpected = stagedSourcePaths().find((file) => !expected.has(file));
+    if (unexpected) throw new Error(`unexpected staged source: ${unexpected}`);
+    if (fs.readFileSync(manifestPath, "utf8") !== serialized) throw new Error("staged manifest differs");
+    for (const name of closure) {
+      const relative = path.join("node_modules", name, "package.json");
+      const staged = path.join(target, relative);
+      if (!fs.existsSync(staged) || sha256(staged) !== sha256(path.join(repo, relative))) {
+        throw new Error(`staged dependency differs: ${name}`);
+      }
+    }
+  } else {
+    fs.writeFileSync(manifestPath, serialized);
   }
   return record;
 }

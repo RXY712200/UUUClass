@@ -67,6 +67,8 @@ try {
   Write-Output 'staging classroom core with its production dependency closure'
   & $NodePath (Join-Path $native 'stage-core.mjs')
   if ($LASTEXITCODE -ne 0) { throw 'core staging failed' }
+  & $NodePath (Join-Path $native 'stage-core.mjs') --check
+  if ($LASTEXITCODE -ne 0) { throw 'core staging verification failed' }
 
   Write-Output 'verifying the staged dependency closure loads'
   & $NodePath -e "require('./native/core/app/node_modules/jszip'); require('./native/core/app/node_modules/lazystream/node_modules/readable-stream/readable.js'); require('./native/core/app/classroom-zip.cjs'); console.log('closure-ok')"
