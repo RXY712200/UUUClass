@@ -30,6 +30,7 @@ test('actual signed first install, shared reuse, same-version repair and changed
 });
 test('failed replacement and interrupted commit restore actual old bytes and inventory',async t=>{
  const f=await fixture(t),first=await E.prepare(f.options);await E.applyPrepared({...f.options,prepared:first.prepared});const old=fs.readFileSync(path.join(f.root,'UUUClass.Native.dll'));f.select('1.0.1');const next=await E.prepare(f.options);
+ await assert.rejects(E.applyPrepared({...f.options,prepared:next.prepared,interruptBackup:true}),/backup interruption/);await E.recover(f.options);await E.verifyTree(f.root,first.manifest);
  await assert.rejects(E.applyPrepared({...f.options,prepared:next.prepared,failAfter:1}),/replacement failure/);assert.deepEqual(fs.readFileSync(path.join(f.root,'UUUClass.Native.dll')),old);await E.verifyTree(f.root,first.manifest);
  await assert.rejects(E.applyPrepared({...f.options,prepared:next.prepared,interruptAfter:1}),/interruption/);assert.ok(fs.existsSync(f.root+'.uuuclass-transaction'));await E.recover(f.options);await E.verifyTree(f.root,first.manifest);
  await E.applyPrepared({...f.options,prepared:next.prepared,deferCommit:true});await E.commit(f.options);assert.ok(fs.existsSync(f.root+'.uuuclass-previous'));await E.recover({...f.options,restorePrevious:true});await E.verifyTree(f.root,first.manifest);

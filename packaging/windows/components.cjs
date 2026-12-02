@@ -151,7 +151,7 @@ function rollback(root,channel,role){const record=loadJournal(root,channel,role)
   fs.rmSync(dir,{recursive:true,force:true});return true;
 }
 async function recover({root,channel,role,restorePrevious=false}){const unlock=lock(root);try{if(restorePrevious&&!fs.existsSync(transactionRoot(root))&&loadJournal(root,channel,role,true))fs.renameSync(root+'.uuuclass-previous',transactionRoot(root));return rollback(root,channel,role);}finally{unlock();}}
-async function applyPrepared({root,prepared,channel,role,canInstall=()=>true,deferCommit=false,failAfter=0,interruptAfter=0}){
+async function applyPrepared({root,prepared,channel,role,canInstall=()=>true,deferCommit=false,failAfter=0,interruptAfter=0,interruptBackup=false}){
   root=path.resolve(root);const unlock=lock(root);let changed=0;
   try{
     rollback(root,channel,role);const plan=JSON.parse(fs.readFileSync(path.join(prepared,'plan.json'),'utf8'));
@@ -164,7 +164,12 @@ async function applyPrepared({root,prepared,channel,role,canInstall=()=>true,def
     const entries=[...files,...obsolete].map(f=>({path:f.path,had:fs.existsSync(contained(root,f.path))}));entries.push({path:INVENTORY,had:fs.existsSync(path.join(root,INVENTORY))});
     // Back up before any active file is changed; sufficient space is thus preflighted.
     const journal={root,next:plan.envelope,previous:previous?.envelope||null,entries};writeJSON(path.join(dir,'journal.json'),journal);
-    for(const e of entries)if(e.had){const src=e.path===INVENTORY?path.join(root,INVENTORY):contained(root,e.path);if(!fs.statSync(src).isFile())throw Error('Installation path is not a file');const dst=path.join(dir,'backup',e.path);fs.mkdirSync(path.dirname(dst),{recursive:true});fs.copyFileSync(src,dst);}
+    for(const e of entries)if(e.had){
+      const src=e.path===INVENTORY?path.join(root,INVENTORY):contained(root,e.path);if(!fs.statSync(src).isFile())throw Error('Installation path is not a file');
+      const dst=path.join(dir,'backup',e.path),partial=dst+'.pending';fs.mkdirSync(path.dirname(dst),{recursive:true});
+      if(interruptBackup){fs.writeFileSync(partial,'incomplete backup');const failure=Error('Simulated backup interruption');failure.interrupted=true;throw failure;}
+      fs.copyFileSync(src,partial);const handle=fs.openSync(partial,'r+');try{fs.fsyncSync(handle);}finally{fs.closeSync(handle);}fs.renameSync(partial,dst);
+    }
     if(await canInstall()!==true)throw Error('Classroom became active');
     const unchanged=await checkFiles(root,files);let fileIndex=0;
     for(const f of files){if(unchanged[fileIndex++])continue;const target=contained(root,f.path);fs.mkdirSync(path.dirname(target),{recursive:true});const temp=target+'.uuuclass-new';try{fs.copyFileSync(contained(stage,f.path),temp);fs.renameSync(temp,target);}finally{fs.rmSync(temp,{force:true});}changed++;
