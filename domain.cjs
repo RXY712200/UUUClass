@@ -162,8 +162,7 @@ class Classroom {
       .map((id) => ({ id, ...c.presence[id] }))
       .filter(
         (p) =>
-          !p.pendingSave &&
-          !p.submitting &&
+          (!(p.pendingSave || p.submitting) || now >= (p.activityGuardUntil || 0)) &&
           now - (p.lastActivity ?? p.joined ?? now) >= this.inactiveMs,
       );
     candidates.sort((a, b) => {
@@ -812,9 +811,14 @@ class Classroom {
           p.meaningful = true;
           delete c.challenges?.[a.id];
         }
-        if (op === "activity") {
-          p.pendingSave = !!a.pendingSave;
-          p.submitting = !!a.submitting;
+        if (op === "activity" || op === "heartbeat" && typeof a.pendingSave === "boolean") {
+          const pendingSave = a.pendingSave === true;
+          const submitting = a.submitting === true;
+          if (pendingSave && !p.pendingSave || submitting && !p.submitting)
+            p.activityGuardUntil = this.clock() + this.confirmMs;
+          if (!pendingSave && !submitting) delete p.activityGuardUntil;
+          p.pendingSave = pendingSave;
+          p.submitting = submitting;
         }
         // A presence response clears a seat challenge; keep that decision
         // durable so a crash cannot resurrect a resolved challenge.

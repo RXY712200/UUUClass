@@ -49,10 +49,13 @@ test("full room presence opportunity, response protection, dirty/submitting prot
   const { d, g, advance } = fixture(t);
   const first = unknown(d, 0);
   for (let i = 1; i < 120; i++) unknown(d, i);
+  d.act("heartbeat", {
+    id: first.identityId, token: "session-0", pendingSave: true,
+  });
   advance(300001);
-  // A poll is liveness, not meaningful activity; it requires a presence opportunity.
+  // Repeated poll hints cannot renew an unchanged save guard or count as activity.
   for (const id of Object.keys(d.current().sessions))
-    d.act("heartbeat", { id, token: d.current().sessions[id] });
+    d.act("heartbeat", { id, token: d.current().sessions[id], pendingSave: id === first.identityId });
   assert.equal(unknown(d, 121).admissionPending, true);
   const c = d.current(),
     challenge = c.challenges[first.identityId].id;

@@ -493,7 +493,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         // protection matches the local A behaviour. Liveness stays distinct.
         if (args?.activity && typeof args.activity === "object") {
           try {
-            classroom.act("activity", {
+            classroom.act("heartbeat", {
               id: record.identityId,
               token: record.domainToken,
               classroom: record.classroomId,
