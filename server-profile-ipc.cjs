@@ -48,8 +48,8 @@ function mergeProfiles(base, incoming, selectedId) {
 
 function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startupSelectedId, dialog, runtimeStatus = null, checkConnection = null }) {
   let store = loadStore(storeFile);
+  const startupSelected = store.profiles.find((profile) => profile.id === startupSelectedId) || null;
   let pendingFile = null;
-  let dirty = false;
   function teacher(event) {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "teacher")
       throw Error("Teacher only");
@@ -66,7 +66,7 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       selectedId: store.selectedId,
       selected: selected ? publicProfile(selected) : null,
       startupSelectedId,
-      restartRequired: dirty || (store.selectedId || "") !== (startupSelectedId || ""),
+      restartRequired: (store.selectedId || "") !== (startupSelectedId || "") || !isDeepStrictEqual(selected, startupSelected),
       readiness: readiness(selected, typeof runtimeStatus === "function" ? runtimeStatus(selected) : null),
     };
   }
@@ -91,7 +91,6 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       else profiles.push(profile);
       if (profiles.length > 50) throw Error("服务器配置最多支持 50 项");
       store = saveStore(storeFile, { ...store, profiles });
-      dirty = true;
       return status();
     },
     "server-profiles-select"(event, id) {
@@ -99,7 +98,6 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       if (activeClassroom()) throw Error("请先结束当前课堂，再切换服务器配置");
       if (id && !store.profiles.some((p) => p.id === id)) throw Error("Unknown server profile");
       store = saveStore(storeFile, { ...store, selectedId: id || "" });
-      dirty = true;
       return status();
     },
     "server-profiles-delete"(event, id) {
@@ -110,7 +108,6 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
         profiles: store.profiles.filter((p) => p.id !== id),
         selectedId: store.selectedId === id ? "" : store.selectedId,
       });
-      dirty = true;
       return status();
     },
     "server-profiles-check"(event) {
@@ -159,7 +156,6 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       }
       store = saveStore(storeFile, next);
       pendingFile = null;
-      dirty = true;
       return status();
     },
     "server-profiles-import"(event, value, confirmed, replace, clearProtected) {
@@ -185,7 +181,6 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
         next = mergeProfiles(store, profiles, selectedId);
       }
       store = saveStore(storeFile, next);
-      dirty = true;
       return status();
     },
   };

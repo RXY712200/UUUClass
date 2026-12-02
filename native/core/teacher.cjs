@@ -522,7 +522,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     // verified download if the classroom state changed in the meantime.
     canInstall: () => {
       const current = currentClassroom();
-      return !current || current.ended === true;
+      return !current || !!current.ended;
     },
     send,
   });
@@ -540,6 +540,13 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         op === "create"
           ? { ...(args || {}), teacherVersion: version }
           : args || {};
+      if (op === "end") {
+        const current = service.current();
+        if (commandArgs.classroom && commandArgs.classroom !== current.id)
+          throw new RpcError("Invalid session");
+        // Leave classroom authority and the relay up while viewers retire.
+        await teacherMedia.media?.stop("classroom-ended");
+      }
       const result = await gateway.command("teacher", 1, op, commandArgs);
       const currentId = result?.classes?.at(-1)?.id;
       if (
@@ -566,13 +573,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
           correlationId: typeof args?.operationId === "string" ? args.operationId : undefined,
           classroomId: typeof args?.classroom === "string" ? args.classroom : undefined,
         });
-      if (op === "end") {
-        maintenance.clear();
-        await stopOwnedRelay();
-      }
-      if (op === "create" && result?.ok !== false) {
-        maintenance.clear();
-      }
+      if (op === "end" || op === "create" && result?.ok !== false) maintenance.clear();
       return result;
     },
     "import-roster": async ({ bytesBase64 }) => {
@@ -683,7 +684,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       const current = currentClassroom();
       if (!current) return { available: false };
       return {
-        available: current.ended === true,
+        available: !!current.ended,
         classroomId: current.id,
         title: current.title || "",
         hasStatistics: hasStatisticsWork(current),
@@ -742,7 +743,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       const current = currentClassroom();
       return {
         classroomId: current?.id || "",
-        ended: current ? current.ended === true : true,
+        ended: current ? !!current.ended : true,
         tickError,
         promptStatistics: shouldPromptStatistics(current),
         transport: transportHost ? { enabled: true, endpoint: publicEndpoint || transportHost.endpoint } : { enabled: false },
@@ -766,7 +767,13 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       }
       if (!proceed) return { quit: false };
       clearInterval(timer);
-      await Promise.allSettled([teacherMedia.shutdown(), stopOwnedRelay()]);
+      // Wait for authenticated media teardown before taking down its relay.
+      try { await teacherMedia.shutdown(); }
+      catch (error) {
+        diagnostics.log("warn", "media", "stop-unconfirmed", { error: error.message });
+      } finally {
+        await stopOwnedRelay();
+      }
       try {
         authority?.close();
       } catch {
@@ -799,7 +806,12 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const classroomCommand = ops.command;
   ops.command = async (args) => {
     const result = await classroomCommand(args);
-    return await teacherMedia.afterCommand(String(args?.op || ""), result);
+    const op = String(args?.op || "");
+    try {
+      return await teacherMedia.afterCommand(op, result);
+    } finally {
+      if (op === "end") await stopOwnedRelay();
+    }
   };
 
   return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay, teacherMedia };
