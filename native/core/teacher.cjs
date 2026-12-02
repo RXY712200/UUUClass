@@ -690,12 +690,13 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         hasStatistics: hasStatisticsWork(current),
       };
     },
-    "send-image": async ({ dataUrl, name }) => {      if (!dataUrl || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(dataUrl))
+    "send-image": async ({ dataUrl, name }) => {
+      if (!dataUrl || !/^data:image\/(png|jpeg|webp|bmp|gif);base64,/.test(dataUrl))
         throw new RpcError("Unsupported image");
       const base64 = dataUrl.split(",")[1] || "";
+      if (base64.length > 900000) throw new RpcError("Image too large");
       const bytes = Buffer.from(base64, "base64");
       if (!bytes.length) throw new RpcError("Invalid image");
-      if (bytes.length > 900000) throw new RpcError("Image too large");
       const result = await gateway.command("teacher", 1, "addMaterial", {
         name: String(name || "课堂图片").slice(0, 120),
         type: "image/png",

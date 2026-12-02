@@ -455,7 +455,7 @@ public partial class MainWindow
         System.Windows.Media.Imaging.BitmapSource bitmap;
         try
         {
-            bitmap = LoadBitmap(path);
+            bitmap = await Task.Run(() => LoadBitmap(path));
         }
         catch (Exception error)
         {
@@ -470,7 +470,12 @@ public partial class MainWindow
         string dataUrl;
         try
         {
-            dataUrl = EncodeMaterialPng(bitmap);
+            if (!bitmap.IsFrozen)
+            {
+                bitmap = (System.Windows.Media.Imaging.BitmapSource)bitmap.CloneCurrentValue();
+                bitmap.Freeze();
+            }
+            dataUrl = await Task.Run(() => EncodeMaterialPng(bitmap));
         }
         catch (Exception error)
         {
@@ -524,9 +529,9 @@ public partial class MainWindow
         var width = source.PixelWidth;
         var height = source.PixelHeight;
         var scale = Math.Min(1d, Math.Min(1600d / width, 1200d / height));
-        var image = scale < 1 ? Resize(source, (int)Math.Round(width * scale), (int)Math.Round(height * scale)) : source;
+        var image = scale < 1 ? Resize(source, Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale))) : source;
         var encoded = EncodePng(image);
-        while (encoded.Length > limit && image.PixelWidth > 400)
+        while (encoded.Length > limit && Math.Max(image.PixelWidth, image.PixelHeight) > 400)
         {
             image = Resize(image, Math.Max(1, (int)Math.Round(image.PixelWidth * 0.85)), Math.Max(1, (int)Math.Round(image.PixelHeight * 0.85)));
             encoded = EncodePng(image);
