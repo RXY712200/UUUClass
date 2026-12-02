@@ -82,3 +82,26 @@ Reviewed current file bodies and their directly relevant caller contracts. The p
 | `modules/local-screen-media/src/player.mjs` | `53e4bd7fe18dca28daf236d8bbcf1e1d0cea6fb5` |
 | `modules/local-screen-media/src/runtime.mjs` | `e843b7c84d077c97614608a1b8f7d54f9f284c2b` |
 | `modules/local-screen-media/src/settings.mjs` | `9cbceb92022596dfaa0f3fbe1a0743f7832cc7cc` |
+
+## Media source, helper, wire and runtime recipes
+
+Read full file bodies, including callback memory ownership, stream generation changes, bounded queues, source selection, TLS and shutdown paths. The source download recipe correction is recorded separately in Git.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `modules/local-screen-media/src/rtc-ipc.mjs` | `2c7d3964c7e28b002c2a31e86dfc3d75b8c2214b` |
+| `modules/local-screen-media/src/rtc-bridge.mjs` | `ffe9f64a67151adae3868b1ccd5ac4f1c75983a7` |
+| `modules/local-screen-media/src/electron-adapter.mjs` | `367c622cff9b52544a1b41d4fcf8e5ac83800d13` |
+| `modules/local-screen-media/src/protocol.mjs` | `a1a56b4d7d4cf15b4a58384780b34a497cd7bf6f` |
+| `modules/local-screen-media/src/source.mjs` | `d1dda1c5575135efadfb134d982a4b57e5e46441` |
+| `modules/local-screen-media/src/s3-adapter.mjs` | `9e5681eed2fd9adddd8b413dc6036f11836707d7` |
+| `modules/local-screen-media/src/media.mjs` | `34c9dc37362d582fb4fee8b0d0e92e4cf89b0aba` |
+| `modules/local-screen-media/src/cli.mjs` | `39f9d6afa971293d415adc5aa63e09893ea92b0b` |
+| `modules/local-screen-media/tests/rtc-ipc.test.mjs` | `d4ff60a7c902c12b872111facddab611743b6ad3` |
+| `modules/local-screen-media/tests/protocol.test.mjs` | `bd50ff575ecbe4a5383ba1925db41fbe4f537358` |
+| `modules/local-screen-media/tests/adapter.test.mjs` | `7fc23bf80c6d5d586bec872de5096dd2530db26f` |
+| `modules/local-screen-media/tests/presentation-generation.mjs` | `6ebe1d1387d0342063dbca6510bc9e21e5e6ade4` |
+| `modules/local-screen-media/scripts/package-runtime.ps1` | `152b7ae457598050c5c9c4148e7026abeb2e8078` |
+| `modules/local-screen-media/scripts/build-receiver.ps1` | `a724a61f57fc86d995d2711426102b58a66b749a` |
+| `modules/local-screen-media/scripts/build-runtime.sh` | `bb9386c34d29ea454a9a4b254320f180f5201b72` |
+| `modules/local-screen-media/build.ps1` | `bd6be4ea29bc200ede7563b451f73e2ee84b783c` |

@@ -6,7 +6,9 @@ try {
   New-Item -ItemType Directory -Force .local/runtime-build/source,evidence/b47 | Out-Null
   $archive=Join-Path (Get-Location) '.local/runtime-build/ffmpeg-source.tar.gz'
   if(-not (Test-Path -LiteralPath $archive)){
-    # Offline CRL checking is unavailable in this environment; TLS chain validation stays\n    # on, revocation is best-effort. The pinned archive hash below is authoritative.\n    & curl.exe -L --fail --ssl-revoke-best-effort --max-time 300 --retry 0 -o $archive 'https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/946fcce07b6dcd0331c8cc609192aeff5e1924f8'
+    # Offline CRL checking is unavailable in this environment; TLS chain validation stays
+    # on, revocation is best-effort. The pinned archive hash below is authoritative.
+    & curl.exe -L --fail --ssl-revoke-best-effort --max-time 300 --retry 0 -o $archive 'https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/946fcce07b6dcd0331c8cc609192aeff5e1924f8'
     if($LASTEXITCODE -ne 0){throw 'Pinned FFmpeg source download failed; no automatic retry'}
   }
   if((Get-FileHash $archive).Hash.ToLowerInvariant() -ne '0aa2b1de2a5698b20a23e93d539a9a8e82ca0117496c5bdf05d198805f42bb3b'){throw 'Pinned FFmpeg archive hash mismatch'}
