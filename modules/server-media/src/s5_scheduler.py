@@ -77,10 +77,20 @@ class Scheduler:
             if self.stopping or len(self.viewers)+len(self.demands)>=120: return False
             self.viewer_fences[v]=q['generation']
             self.demands[v]={k:q[k] for k in required}; self.event('mediaDemand',viewer=v); return True
-        if op in ('release','occupancyUnknown'):
+        if op in ('release','occupancyUnknown','cancelSession'):
+            waiting=self.demands.get(q.get('viewer'))
+            if waiting and all(q.get(k)==waiting[k] for k in ('classroom','session','generation')):
+                self.demands.pop(q['viewer'],None);return True
+            migration=self.migrations.get(q.get('viewer'))
+            if op=='cancelSession' and migration and all(q.get(k)==migration[k] for k in ('classroom','session','generation')):
+                del self.migrations[q['viewer']]
             v=self.viewers.get(q.get('viewer'))
-            if not v or any(q.get(k)!=v[k] for k in ('classroom','session','generation','worker')): return False
-            if op=='occupancyUnknown': v['state']='unknown'; return True
+            required=('classroom','session','generation') if op=='cancelSession' else ('classroom','session','generation','worker')
+            if not v or any(q.get(k)!=v[k] for k in required): return False
+            if op=='cancelSession' and self.ledger.grant_state(v['reservation']) in (None,'retired'):
+                self._release(v,'retired-session-no-live-grant');return True
+            if op in ('occupancyUnknown','cancelSession'):
+                v['state']='unknown';v['leave_uncertain']=True;v['session_cancelled']=op=='cancelSession';return True
             if self.ledger.grant_state(v['reservation']) not in (None,'retired') or self.live and self.ledger.grant_state(v['reservation'])!='retired':return False
             self._release(v,'confirmed-release'); return True
         if op in ('grantReserve','grantUncertain','grantSettle'):
@@ -106,8 +116,8 @@ class Scheduler:
             if app_id in self.workers:return False
             self.ledger.retire_resource_grants(app_id,int(self.wall()*1000),previous)
             if self.ledger.unblock_resource(app_id):
-                self.provider_blocked.discard(app_id);self.event('resourceReclaimed',app=app_id)
-            return True
+                self.provider_blocked.discard(app_id);self.event('resourceReclaimed',app=app_id);return {'reusable':True}
+            return {'reusable':False}
         if op=='quotaStop':
             app_id=q.get('app_id')
             if app_id and app_id not in self.config.apps:return False
@@ -184,7 +194,7 @@ class Scheduler:
             if role=='viewer' and existing_charge != v['reservation']:
                 return False
             charge=existing_charge
-        elif role=='viewer' and q.get('renewal') is True:
+        elif role=='viewer' and (q.get('renewal') is True or self.ledger.grant_state(charge)=='retired'):
             self.last_grant_refusal=''
             if self.ledger.grant_state(charge)!='retired':
                 self.last_grant_refusal='old_grant_'+str(self.ledger.grant_state(charge));return False
@@ -291,6 +301,9 @@ class Scheduler:
         d=self.policy.evaluate(sample,now); self.sample=sample
         self.event('memory',total=sample.total_bytes,available=sample.available_bytes,state=d.state,expand=d.expand,reclaim=d.reclaim,emergency=d.emergency)
         self._finish(); self.presence.tick(now)
+        for viewer in list(self.viewers.values()):
+            if viewer.get('session_cancelled') and self.ledger.grant_expired(viewer['reservation'],int(self.wall()*1000)):
+                self.ledger.retire_grants([viewer['reservation']]);self._release(viewer,'retired-session-expired')
         if self.break_before_make:
             for vid,v in list(self.migrations.items()):
                 if v.get('confirmed') and v.get('old_stopped') and not self.stopping:

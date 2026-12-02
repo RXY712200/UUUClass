@@ -6,7 +6,7 @@ import {receiverGrant,sameBinding} from './live-grants.mjs';
 export class GrantedReceiver {
   constructor({port,bridgeFactory,sdkDirectory,approved=false,fixture=false,now=Date.now,onStatus=()=>{}}={}){
     Object.assign(this,{port,bridgeFactory,sdkDirectory,approved,fixture,now,onStatus});
-    this.epoch=0;this.used=new Set();this.status='disabled';
+    this.epoch=0;this.used=new Map();this.status='disabled';
     // Real local-stop bookkeeping for retirement retries: never infer a successful
     // local stop merely because the bridge reference was cleared.
     this.grantHadBridge=false;this.localStopConfirmed=undefined;this.pendingBridge=null;
@@ -39,7 +39,8 @@ export class GrantedReceiver {
       this.grant=grant;
       receiverGrant(grant,binding,this.now());
       if(epoch!==this.epoch||this.used.has(grant.id)||grant.fixture!==this.fixture)throw Error('Receiver grant retired/replayed/profile mismatch');
-      this.used.add(grant.id);
+      for(const [id,until] of this.used)if(until<=this.now())this.used.delete(id);
+      this.used.set(grant.id,grant.expiresAtMs);
       await this.startBridge(grant,binding,epoch);
     }catch(error){
       this.lastFailure=error instanceof Error?error.message:'Receiver failure';
@@ -89,12 +90,13 @@ export class GrantedReceiver {
       const grant=await this.port.renew(oldGrant.id,oldGrant.binding,{localStopped:true});
       receiverGrant(grant,oldGrant.binding,this.now());
       if(epoch!==this.epoch||this.used.has(grant.id)||grant.fixture!==this.fixture)throw Error('Renewed receiver grant retired/replayed/profile mismatch');
-      this.used.add(grant.id);this.grant=grant;
+      for(const [id,until] of this.used)if(until<=this.now())this.used.delete(id);
+      this.used.set(grant.id,grant.expiresAtMs);this.grant=grant;
       await this.startBridge(grant,oldGrant.binding,epoch);
       return grant;
     })().catch(async error=>{
       this.lastFailure=error instanceof Error?error.message:'Receiver renewal failed';
-      this.approved=false;
+      // Transient failure preserves explicit approval; retirement still fences reacquisition.
       this.statusChanged('retirement-uncertain');
       throw Error('Private media renewal refused');
     }).finally(()=>{this.renewing=null;});

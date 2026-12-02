@@ -76,6 +76,7 @@ function safeRead(file) {
 
 function createUpdateOps({ dataDir, version, role, canInstall, send }) {
   let pending = null;
+  let checking = null;
 
   function announce(event, data) {
     try {
@@ -85,15 +86,23 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
     }
   }
 
-  async function check({ manual = false } = {}) {
+  function check(options = {}) {
+    if (checking) return checking;
+    checking = checkOnce(options).finally(() => { checking = null; });
+    return checking;
+  }
+  async function checkOnce({ manual = false } = {}) {
     const config = loadConfig(dataDir);
     if (!config.publicKeyPem || !(config.feedUrl || config.versionPointerUrl))
       return { configured: false, action: "enter", notice: NOTICE_UNCONFIGURED, currentVersion: version };
     pending = null;
     let result;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 150000);
     try {
       result = await runStartupGate({
         currentVersion: version,
+        fetchImpl: (url, options = {}) => fetch(url, { ...options, signal: options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal }),
         role,
         arch: "x64",
         metadataUrl: config.feedUrl,
@@ -116,6 +125,7 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
           // The verified artifact is either the complete offline setup bundle
           // (recommended, one click for end users) or a bare MSI. The type is read
           // from the bytes, never from a user-supplied name.
+          controller.signal.throwIfAborted();
           const kind = sniffInstaller(filePath);
           const target = kind === "msi" && !/\.msi$/i.test(filePath)
             ? filePath.replace(/\.exe$/i, ".msi")
@@ -124,6 +134,7 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
           pending = {
             path: target,
             kind,
+            role,
             version: String(manifest?.version || ""),
             size: Number(manifest?.size || 0),
             sha512: String(manifest?.sha512 || ""),
@@ -135,8 +146,10 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
         onStatus: (status) => announce("update.status", status),
       });
     } catch (error) {
+      clearTimeout(deadline); pending = null;
       return { configured: true, action: "enter", notice: NOTICE_ERROR, error: String(error?.message || error) };
     }
+    clearTimeout(deadline);
     if (result.action !== "restart" || !pending) {
       pending = null;
       return { configured: true, currentVersion: version, ...result, notice: result.notice || (result.current ? "已是最新版本。" : "") };
@@ -157,7 +170,15 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
     pending: () => pending,
     // The installer path is only handed out after a verified download in this
     // process; nothing is re-derived from user input.
-    installer: () => (pending && (typeof canInstall !== "function" || canInstall() === true) ? { ...pending } : null),
+    installer: async () => {
+      if (!pending || (typeof canInstall === "function" && canInstall() !== true)) return null;
+      const candidate = pending;
+      const hash = require("node:crypto").createHash("sha512");
+      let size = 0;
+      for await (const bytes of fs.createReadStream(candidate.path)) { size += bytes.length; hash.update(bytes); }
+      if (pending !== candidate || size !== candidate.size || hash.digest("base64") !== candidate.sha512) { pending = null; throw Error("更新安装包已改变，请重新检查更新"); }
+      return { ...candidate };
+    },
   };
 }
 

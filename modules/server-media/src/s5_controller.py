@@ -19,11 +19,20 @@ def authority_request(scheduler,q,request_ids):
     if type(q) is not dict:raise ValueError('object request required')
     rid=q.get('request')
     if type(rid) is not str or not 1<=len(rid)<=128:raise ValueError('request ID required')
+    now=int(time.time()*1000);expiry=q.get('expiresAt')
+    if expiry is not None and (type(expiry) is not int or not now<expiry<=now+60000):return False
+    for key,value in list(request_ids.items()):
+        if len(value)>2 and value[2] is not None and value[2]<=now:del request_ids[key]
     canonical=json.dumps(q,sort_keys=True,allow_nan=False)
     old=request_ids.get(rid)
     if old:return old[1] if old[0]==canonical else False
-    if len(request_ids)>=4096:return False
-    result=scheduler.request(q);request_ids[rid]=(canonical,result);return result
+    critical=q.get('op') in ('stop','release','grantSettle','grantUncertain','resourceVerified','occupancyUnknown','quotaStop','cancelSession')
+    # These operations have durable/exact-scope idempotency of their own and
+    # cannot issue authorization or reserve money. Receipt fullness must not
+    # block safety cleanup, and no active receipt is evicted to make room.
+    if critical and len(request_ids)>=4096:return scheduler.request(q)
+    if not critical and len(request_ids)>=3968:return False
+    result=scheduler.request(q);request_ids[rid]=(canonical,result,expiry);return result
 
 def main():
     ap=argparse.ArgumentParser()
@@ -112,7 +121,7 @@ def main():
                         if len(raw)>4096: raise ValueError('oversize authority request')
                         q=json.loads(raw)
                         ok=authority_request(scheduler,q,request_ids);rid=q['request']
-                        emit(dict(event='authorityReceipt',request=rid,ok=bool(ok),result=ok if isinstance(ok,dict) else None,at=time.monotonic()))
+                        emit(dict(event='authorityReceipt',request=rid,ok=bool(ok),result=ok if isinstance(ok,dict) else None,definitiveRefusal=q.get('op')=='grantReserve' and ok is False and getattr(scheduler,'last_grant_refusal','')!='new_bind',at=time.monotonic()))
                     except (ValueError,TypeError,KeyError): emit(dict(event='authorityRefused',at=time.monotonic()))
             now=time.monotonic()
             if now>=next_sample:

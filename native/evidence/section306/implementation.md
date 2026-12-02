@@ -1,0 +1,67 @@
+# Section 306 consolidated implementation evidence
+
+Starting revision: `3e8f0b04aa460c6945a17ce7280cbd399c4b3a80`.
+Branch: `integration/native-windows-client`, Draft PR43. Existing dirty changes were preserved.
+Section 306 supersedes the unfinished exhaustive source audit; no new independent audit was performed.
+Section 305 highlighting is preserved. Section 304, deployment, paid RTC, merge and release remain excluded.
+
+| Entry | Disposition: fixed (including preserved correct contracts) |
+| --- | --- |
+| 1 | Draft edits arriving during an RPC remain pending; bounded failure retry follows completion. |
+| 2 | Opening eligible local HTML/CSS schedules a network draft independently of disk clean state. |
+| 3 | Retained documents use their loaded CSS policy; existing exercise-ID submission fence remains. |
+| 4 | Paired saves stage both files, retain backups and restore originals on ordinary replacement failure. |
+| 5 | Both native roles and legacy Save As explicitly confirm existing sibling CSS overwrite. |
+| 6 | Shared 2 MiB pre-read bound includes automatically linked CSS. |
+| 7 | Material scheduling is deferred; rendering no longer recursively invokes itself on download start. |
+| 8 | At most four material data URLs remain in memory; stale classroom cache/state entries are pruned. |
+| 9 | A real disconnected-to-ready transition permits delayed retries, at most three automatic attempts per material; manual retry remains. |
+| 10 | One RPC deadline covers lock/write/flush/response; a partial-write timeout closes the owned core, never replays mutations. |
+| 11 | Transient renewal preserves explicit approval; actual helper stop and retirement/expiry still fence reacquisition. |
+| 12 | Expiring authenticated frames prune only completed receipts; active fences remain; exact-scope idempotent cleanup cannot be starved at the unchanged 4096 bound. |
+| 13 | Per-scope/AppID cleanup records survive negative reuse results; ordinary renew retries at a bounded rate; ACK alone is insufficient. |
+| 14 | An independent bounded startup guard maintains host renewals after ingress readiness while enforcing teacher authority and the startup deadline. |
+| 15 | Readiness and broadcast start compare effective running and selected profiles, including edits under the same ID. |
+| 16 | Helper acknowledgement has a 120-second wait; unresolved handoff remains pending and cannot start a duplicate installer or close the working app. |
+| 17 | WebView2 preflight accepts nonzero four-component decimal versions and preserves missing-runtime behavior. |
+| 18 | Durable block causes use a composite key; legacy migration preserves unknown overwritten causes. Resource proof cannot clear financial/credential blocks. |
+| 19 | Expired settled grant records and used IDs are pruned; uncertain S5 liabilities remain durable. Offline 1030-grant regression passes. |
+| 20 | Disconnected cached snapshots are explicitly unauthenticated and do not refresh the receiver lease. |
+| 21 | The actual Loaded dialog event sends classroom checkAck, awaited before response; the existing coordinator maps the classroom check to its distinct media challenge. |
+| 22 | All actual session release/replacement paths cancel exact pending demands; assigned sessions retain unknown responsibility until verified retirement/expiry; ungranted assignments release immediately. |
+| 23 | Valid usage below conservative reservations is accepted without claiming coverage; uncovered liability remains additive; malformed/regressing observations fail. |
+| 24 | A positively retired assignment obtains a fresh reservation on ordinary reacquisition; no committed charge reuse or overlapping grant. |
+| 25 | The private controller distinguishes definitive reservation refusal from unknown delivery; proven no-token refusal is immediately retryable. |
+| 26 | Python independently expires bounded request receipts, rejects expired replay and preserves state-fenced cleanup even at full capacity. |
+| 27 | The generator already preserved explicit false; runtime materialization now preserves the same approval AND enable condition and refuses disabled startup before issuance. |
+| 28 | Stop verifies the owned server command and waits for controller/worker cleanup; a matching positive cleanup receipt is required before reporting STOPPED. |
+| 29 | Decimal-only BigInteger ranges preserve leading zeroes, bounded input length and at most 120 generated IDs. |
+| 30 | Gallery refresh keys include real participant IDs and displayed identity labels. |
+| 31 | Immutable-source thumbnail work is coalesced and bounded; obsolete gallery work is skipped after queueing; uploaded thumbnails retain preference. |
+| 32 | WPF and native/domain upload boundaries use the complete 180 KiB encoded URL bound, within the existing 256 KiB transport envelope. |
+| 33 | A single 150-second abortable network attempt fits the 180-second UI deadline, bypasses the classroom mutation queue and checks cancellation before offering installation. |
+| 34 | Signed role/version/hash metadata is rechecked by the core and helper; the helper hashes the exact held file under a write/delete-denying share mode before elevation. |
+| 35 | An omitted legacy subscriber reference serializes as the valid empty placeholder; per-session subscriber identities remain unchanged. |
+
+## Verification
+
+- Focused offline JavaScript batch: 71/71 passed; subsequent changed-contract batch 18/18 passed; final changed grant/runtime/receipt regressions passed. These batches overlap and are not summed.
+- S5 Python batch: 48 tests, 46 passed and 2 Linux-only skips on Windows. Changed closure checks and the saturated-controller regression passed after final corrections.
+- Actual native headless teacher/student TLS: 16/16; media control: 23/23.
+- Signed fixture update download, manifest-bound handoff and post-download tamper rejection passed. No actual installer or UAC was invoked.
+- WPF compilation passed; final self-contained role publish and private payload evidence are recorded in delivery.json after packaging.
+
+Reproduce the focused checks:
+
+```powershell
+node --test local-source.test.cjs integration/media/tests/*.test.mjs integration/media/readiness-tests/*.test.mjs
+python -m unittest discover -s modules/server-media/tests -p "test_s5*.py"
+node native/stage-core.mjs
+node native/core/tests/core-e2e.mjs
+node native/core/tests/media-control.mjs
+node native/core/tests/update-check.mjs
+```
+
+The receipt compatibility fallback is restricted to already idempotent stop/release/retirement operations under existing exact-scope and durable ledger fences. Ordinary/authorization-issuing operations cannot use it. Expired authenticated frames are rejected before pruning. Unknown grants/charges are retained, never refunded by resource recovery.
+
+Owner interactive installation, upgrade, uninstall, UAC and ordinary installed-product acceptance remain deferred by explicit owner instruction. Existing `D:\Teacher` and `D:\Student` are preserved. Private receiver/SDK payloads stay on this computer and are never committed or uploaded.

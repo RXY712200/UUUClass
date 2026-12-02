@@ -31,6 +31,7 @@ public sealed class UpdateWindow : Window
     private readonly Button _enter;
     private bool _decided;
     private bool _checking;
+    private bool _handoffUnknown;
 
     /// <param name="startup">
     /// Startup mode is the mandatory pre-class gate: the classroom window stays
@@ -114,7 +115,7 @@ public sealed class UpdateWindow : Window
 
     private async Task CheckAsync(bool automatic)
     {
-        if (_checking) return;
+        if (_checking || _handoffUnknown) return;
         _checking = true;
         _check.IsEnabled = false;
         _progress.IsIndeterminate = true;
@@ -172,7 +173,7 @@ public sealed class UpdateWindow : Window
         finally
         {
             _checking = false;
-            _check.IsEnabled = true;
+            _check.IsEnabled = !_handoffUnknown;
             if (!StartedUpdate) _progress.Visibility = Visibility.Collapsed;
             LogLayout();
         }
@@ -203,6 +204,15 @@ public sealed class UpdateWindow : Window
 
     private async Task InstallAsync()
     {
+        try {
+            var stateFile = Path.Combine(_core.DataDirectory, "update-state.json");
+            var previous = File.Exists(stateFile) ? JsonNode.Parse(File.ReadAllText(stateFile)) : null;
+            if (previous.Bool("pending")) {
+                _handoffUnknown = true; _install.IsEnabled = false;
+                _status.Text = "上一份更新交接仍未确认，请先完成或取消现有安装程序。当前版本保持可用。";
+                Decide("进入课堂"); return;
+            }
+        } catch { }
         var installer = _result?.Get("installer");
         var path = installer?.Str("path") ?? "";
         var kind = installer?.Str("kind") == "msi" ? "msi" : "setup";
@@ -218,7 +228,7 @@ public sealed class UpdateWindow : Window
         try
         {
             var current = await _core.CallAsync("update-installer");
-            if (current == null || current.Str("path") != path)
+            if (current == null || current.Str("path") != path || current.Str("version") != version || current.Str("role") != _core.Role)
             {
                 _progress.Visibility = Visibility.Collapsed;
                 _status.Text = "当前无法安装更新，请结束课堂后重新检查。";
@@ -238,10 +248,18 @@ public sealed class UpdateWindow : Window
             };
             foreach (var arg in new[] {
                 Environment.ProcessId.ToString(), path, kind, version,
-                Environment.ProcessPath!, _core.DataDirectory,
+                Environment.ProcessPath!, _core.DataDirectory, current.Str("sha512"), current.Long("size").ToString(), _core.Role,
             }) start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动更新助手");
-            var ready = await process.StandardOutput.ReadLineAsync();
+            using var acknowledgementDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
+            string? ready;
+            try { ready = await process.StandardOutput.ReadLineAsync(acknowledgementDeadline.Token); }
+            catch (OperationCanceledException) {
+                _handoffUnknown = true; _installFailed = true; _progress.Visibility = Visibility.Collapsed;
+                _status.Text = "管理员授权或更新交接尚未确认，当前版本保持打开。请先完成或取消现有授权窗口，再重新启动客户端检查。";
+                _check.IsEnabled = false; _install.IsEnabled = false; Decide("进入课堂");
+                return;
+            }
             if (ready != "started")
             {
                 var code = int.TryParse(ready, out var reported) ? reported : -1;

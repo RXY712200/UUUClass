@@ -195,10 +195,15 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   // capability-authenticated on the teacher transport; no RTC session is started to
   // answer a configuration check.
   let checkedHost = null;
+  const runningProfile = JSON.stringify(startupProfile);
+  function selectedMatchesRunning() {
+    const store = loadStore(profileFile);
+    return JSON.stringify(store.profiles.find(item => item.id === store.selectedId) || null) === runningProfile;
+  }
   function mediaHostState() {
     const link = teacherMedia?.hostLink?.();
     const connected = !!link?.socket?.connected;
-    const ready = connected && checkedHost?.socket === link.socket && checkedHost.ready;
+    const ready = connected && selectedMatchesRunning() && checkedHost?.socket === link.socket && checkedHost.ready;
     return {
       connected,
       ready: !!ready,
@@ -242,7 +247,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     const missing = connectionMissing(selected);
     if (missing.length)
       return { state: "failed", configured: false, ready: false, missing, reason: "服务器配置不完整：" + missing.join("、") };
-    if ((selected.id || "") !== (startupProfile?.id || ""))
+    if (!selectedMatchesRunning())
       return {
         state: "restart-required",
         configured: true,
@@ -491,6 +496,11 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     });
   }
 
+  const startMedia = teacherMedia.ops?.["media-start"];
+  if (startMedia) teacherMedia.ops["media-start"] = async args => {
+    if (!selectedMatchesRunning()) throw Error("服务器配置已更改，请重启应用后开始广播");
+    return startMedia(args);
+  };
   const statisticsScheduler = createStatisticsScheduler({
     save: (classroom) => saveTempSnapshot(statisticsTempDir(), classroom),
   });
@@ -729,6 +739,13 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     "local-save-as": async value => {
       const result = await host.dialog.showSaveDialog({title:"保存本地源代码",defaultPath:(value?.suggestedName || "exercise") + ".html",filters:[{name:"网页文件",extensions:["html"]}]});
       if (result.canceled || !result.filePath) return null;
+      if (value?.cssMode === "external") {
+        const sibling = path.join(path.dirname(result.filePath), require("./app/css-policy.cjs").validateCSSFilename(value.cssFilename));
+        if (fs.existsSync(sibling)) {
+          const answer = await host.dialog.showMessageBox({type:"warning", message:"同名 CSS 文件已存在，是否覆盖？", detail:sibling, buttons:["覆盖", "取消"], defaultId:1, cancelId:1});
+          if (answer.response !== 0) return null;
+        }
+      }
       return writeSourceFile(result.filePath,value || {});
     },
     "diagnostics-log": ({ level, area, message, data }) => {

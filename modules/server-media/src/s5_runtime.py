@@ -185,8 +185,17 @@ class UsageLedger:
         self.db.executescript('''CREATE TABLE IF NOT EXISTS s5_grants(
           id TEXT PRIMARY KEY, charge TEXT UNIQUE, binding TEXT, role TEXT, worker TEXT,
           from_ms INTEGER, coverage_ms INTEGER, seconds INTEGER, state TEXT);
-          CREATE TABLE IF NOT EXISTS s5_blocks(app TEXT PRIMARY KEY,reason TEXT);
+          CREATE TABLE IF NOT EXISTS s5_blocks(app TEXT,reason TEXT,PRIMARY KEY(app,reason));
           CREATE TABLE IF NOT EXISTS s5_broadcasts(id TEXT PRIMARY KEY,binding TEXT,state TEXT);''')
+        # Preserve old single-cause records and explicitly retain unknown overwritten causes.
+        columns=self.db.execute('PRAGMA table_info(s5_blocks)').fetchall()
+        if sum(1 for row in columns if row[5])==1:
+            self.db.executescript("""BEGIN IMMEDIATE;
+              ALTER TABLE s5_blocks RENAME TO s5_blocks_legacy;
+              CREATE TABLE s5_blocks(app TEXT,reason TEXT,PRIMARY KEY(app,reason));
+              INSERT INTO s5_blocks SELECT app,reason FROM s5_blocks_legacy;
+              INSERT OR IGNORE INTO s5_blocks SELECT app,'legacy-causes-unverified' FROM s5_blocks_legacy;
+              DROP TABLE s5_blocks_legacy; COMMIT;""")
     @contextlib.contextmanager
     def tx(self):
         with self.lock:
@@ -241,7 +250,10 @@ class UsageLedger:
                 row=self.db.execute('SELECT app,period,amount,state,deadline FROM s5_ops WHERE op=?',(op,)).fetchone()
                 if not row or row[0]!=app_id or row[1]!=period or row[3] not in ('committed','uncertain') or row[4]>watermark: return False
                 covered_total+=row[2]
-            if covered_total>seconds: return False
+            if covered_total>seconds:
+                # Actual usage is an observation, not proof that conservative intervals
+                # were all covered. Keep existing coverage and all uncovered liability.
+                coverage={x[0] for x in self.db.execute('SELECT op FROM s5_covered WHERE app=? AND period=?',(app_id,period))}
             r = self.db.execute('SELECT watermark,seconds,observed FROM s5_provider WHERE app=? AND period=?',(app_id,period)).fetchone()
             if r and (watermark<r[0] or seconds<r[1] or observed<r[2]): return False
             if r and watermark==r[0]:
@@ -268,7 +280,8 @@ class UsageLedger:
         with self.tx():
             if self.db.execute("SELECT 1 FROM s5_ops WHERE app=? AND state IN ('reserved','uncertain') AND op NOT IN (SELECT op FROM s5_covered) LIMIT 1",(app,)).fetchone():return False
             if self.db.execute("SELECT 1 FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired' LIMIT 1",(app,)).fetchone():return False
-            self.db.execute('DELETE FROM s5_blocks WHERE app=?',(app,));return True
+            self.db.execute("DELETE FROM s5_blocks WHERE app=? AND reason IN ('allowance-cutoff','legacy-causes-unverified')",(app,))
+            return not self.db.execute('SELECT 1 FROM s5_blocks WHERE app=? LIMIT 1',(app,)).fetchone()
     def open_scope(self,scope):
         with self.tx():
             if self.db.execute('SELECT COUNT(*) FROM s5_broadcasts').fetchone()[0]>=100000:raise ValueError('broadcast retention bound')
@@ -297,6 +310,10 @@ class UsageLedger:
         with self.tx():
             row=self.db.execute('SELECT charge FROM s5_grants WHERE id=?',(gid,)).fetchone()
             return row[0] if row else None
+    def grant_expired(self,charge,now_ms):
+        with self.tx():
+            row=self.db.execute('SELECT coverage_ms FROM s5_grants WHERE charge=?',(charge,)).fetchone()
+            return bool(row and row[0]<=now_ms)
     def grant_state(self,charge):
         with self.tx():
             row=self.db.execute('SELECT state FROM s5_grants WHERE charge=?',(charge,)).fetchone()

@@ -566,12 +566,12 @@ export function createStudentTransportProxy({
             ? revokedView()
             : { notice: "", challenge: null, identity: null, classes: [], library: [] };
         if (!(await ensureReady())) {
-          return { ...(lastView || revokedView()), notice };
+          return { ...(lastView || revokedView()), notice, mediaAuthenticated: false };
         }
         try {
           return await send("state", { activity: activityHint, appVersion });
         } catch (error) {
-          return { ...(lastView || revokedView()), notice: error.message };
+          return { ...(lastView || revokedView()), notice: error.message, mediaAuthenticated: false };
         }
       }
       // Ephemeral save hints are forwarded through the bounded read-only state

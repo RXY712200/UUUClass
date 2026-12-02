@@ -229,7 +229,8 @@ class FormalPoolRuntime {
     }
     return true;
   }
-  async start({ request, body }) {
+  async start({ request, body, expiresAt }) {
+    if (this.liveEnabled === false) throw new Error("Explicit runtime live enable is disabled");
     const scope = this.#assertScope(body);
     if (this.pendingStart || this.scopeState === "preparing" || this.scopeState === "active")
       throw new Error("Start already pending or active");
@@ -252,7 +253,7 @@ class FormalPoolRuntime {
       await this.refreshPublisherCredentials(pending);
       if (!samePending()) throw new Error("Start was cancelled/lost during preparation");
       result = await this.agent.handle({
-      request,
+      request, expiresAt,
       op: "start",
         body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
       });
@@ -289,7 +290,7 @@ class FormalPoolRuntime {
     this.assignments.clear();
     return result;
   }
-  async forward({ request, op, body }) {
+  async forward({ request, op, body, expiresAt }) {
     if (SCOPED.has(op)) {
       if (op !== "start") {
         const scopeCheck = {
@@ -325,7 +326,7 @@ class FormalPoolRuntime {
     }
     if (op === "retire") return this.agent.handle({ request, op: "command", body: { ...body, op: "release" } });
     if (op === "stop") this.scopeState = "stopping";
-    const result = await this.agent.handle({ request, op, body });
+    const result = await this.agent.handle({ request, op, body, expiresAt });
     if (op === "renew" && result?.ok === true && this.active)
       this.active.expiresAtMs = Number.isSafeInteger(result.leaseExpiresAt)
         ? result.leaseExpiresAt
@@ -342,6 +343,7 @@ class FormalPoolRuntime {
     const provisioned = this.pool.apps.filter((app) => app.status === "provisioned");
     const approved = this.pool.allowance.approvedAppIds || [];
     const missing = [];
+    if (this.liveEnabled === false) missing.push("explicit runtime live enable");
     if (provisioned.length !== 15) missing.push("15 provisioned slots");
     if (approved.length !== 15) missing.push("15 approved AppIds");
     for (const app of provisioned)
@@ -496,16 +498,17 @@ async function createFormalRuntime({
     agent.config.config = materialized.s5Config;
     agent.config.credentialMap = materialized.credentialMap;
     agent.config.mode = "formal";
-    agent.config.allowLive = true;
+    agent.config.allowLive = agent.config.allowLive === true && ["ownerApproved","providerContractApproved","accountPolicyApproved","assetRightsApproved"].every(key => approvals?.[key] === true);
     agent.config.seconds = Math.max(10, Math.min(3600, Math.floor((capMs || 3600000) / 1000)));
     const hostConfig = path.join(runtimeDir, "formal-host.json");
-    const hostDocument = { ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: true };
+    const hostDocument = { ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: agent.config.allowLive };
     // server_agent.py consumes native controller keys in kebab-case.
     hostDocument["worker-binary"] = hostDocument["worker-binary"] || hostDocument.workerBinary || "";
     fs.writeFileSync(hostConfig, JSON.stringify(hostDocument), { mode: 0o600 });
     agent.config.controllerConfig = hostConfig;
   }
   const runtime = new FormalPoolRuntime({ pool, provider, allowance, agent, approvals, now, leaseMs, capMs });
+  runtime.liveEnabled = agent.config?.allowLive === true;
   runtime.materialized = materialized;
   if (runtimeDir) runtime.credentialDir = path.join(runtimeDir, "credentials");
   return runtime;

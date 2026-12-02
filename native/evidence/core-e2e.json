@@ -11,8 +11,8 @@
     {
       "name": "teacher transport with TLS is live",
       "enabled": true,
-      "endpoint": "https://127.0.0.1:57284",
-      "classroomId": "59eb8cc2-1add-4c32-bcd7-db0756202fdb",
+      "endpoint": "https://127.0.0.1:53178",
+      "classroomId": "7d6a4c17-beb4-4732-b33c-33a3e6e9bde5",
       "tls": true,
       "relay": {
         "requested": false,
@@ -24,8 +24,8 @@
     },
     {
       "name": "teacher issues a scoped join bundle",
-      "endpoint": "https://127.0.0.1:57284",
-      "classroomId": "59eb8cc2-1add-4c32-bcd7-db0756202fdb",
+      "endpoint": "https://127.0.0.1:53178",
+      "classroomId": "7d6a4c17-beb4-4732-b33c-33a3e6e9bde5",
       "hasCapability": true
     },
     {
@@ -36,7 +36,7 @@
     {
       "name": "student connects to the teacher authority",
       "phase": "connecting",
-      "endpoint": "https://127.0.0.1:57284"
+      "endpoint": "https://127.0.0.1:53178"
     },
     {
       "name": "student admission becomes ready through the real join capability",
@@ -66,7 +66,7 @@
     {
       "name": "draft then immutable submit reaches the teacher authority",
       "version": 2,
-      "at": 1796207333094
+      "at": 1796224542689
     },
     {
       "name": "thumbnail upload rejects invalid dimensions",

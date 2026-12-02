@@ -25,8 +25,14 @@ function ensureHtmlPath(filePath) {
     : target + ".html";
 }
 
+const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
+function checkSourceSize(file) {
+  if (fs.statSync(file).size > MAX_SOURCE_BYTES) throw Error("Source file exceeds 2 MB");
+}
+
 function readSourceFile(filePath) {
   const target = path.resolve(filePath);
+  checkSourceSize(target);
   const content = fs.readFileSync(target, "utf8");
   const extension = path.extname(target).toLowerCase();
   if (extension === ".css") {
@@ -54,6 +60,7 @@ function readSourceFile(filePath) {
     if (!validCssFilename(href)) continue;
     const sibling = path.join(path.dirname(target), href);
     if (fs.existsSync(sibling) && fs.statSync(sibling).isFile()) {
+      checkSourceSize(sibling);
       css = fs.readFileSync(sibling, "utf8");
       cssFilename = href;
     }
@@ -79,8 +86,32 @@ function writeSourceFile(filePath, { html, css, cssMode, cssFilename } = {}) {
     ? path.join(path.dirname(target), validateCSSFilename(cssFilename))
     : "";
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.writeFileSync(target, typeof html === "string" ? html : "", "utf8");
-  if (cssPath) fs.writeFileSync(cssPath, typeof css === "string" ? css : "", "utf8");
+  const entries = [[target, typeof html === "string" ? html : ""]];
+  if (cssPath) entries.push([cssPath, typeof css === "string" ? css : ""]);
+  const staged = [], replaced = [];
+  const suffix = ".uuuclass-" + require("node:crypto").randomUUID();
+  try {
+    for (const [file, content] of entries) {
+      if (fs.existsSync(file) && !fs.statSync(file).isFile()) throw Error("目标不是普通文件：" + file);
+      const temp = file + suffix;
+      fs.writeFileSync(temp, content, { encoding: "utf8", flag: "wx" });
+      staged.push({ file, temp, backup: file + suffix + ".bak", existed: fs.existsSync(file) });
+    }
+    for (const entry of staged) {
+      if (entry.existed) fs.renameSync(entry.file, entry.backup);
+      replaced.push(entry);
+      fs.renameSync(entry.temp, entry.file);
+    }
+  } catch (error) {
+    for (const entry of replaced.reverse()) {
+      try { if (fs.existsSync(entry.file)) fs.unlinkSync(entry.file); if (entry.existed) fs.renameSync(entry.backup, entry.file); }
+      catch (rollback) { error.message += "；恢复文件失败，备份保留在 " + entry.backup + ": " + rollback.message; }
+    }
+    throw error;
+  } finally {
+    for (const entry of staged) { try { fs.rmSync(entry.temp, { force: true }); } catch {} }
+  }
+  for (const entry of staged) { try { fs.rmSync(entry.backup, { force: true }); } catch {} }
   return { path: target, cssPath };
 }
 

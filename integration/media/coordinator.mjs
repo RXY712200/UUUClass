@@ -26,6 +26,13 @@ export class ClassroomMedia extends EventEmitter {
     this.idleDeadline=null;this.warningAt=null;this.previousIdle=this.idleBase;this.lastRenewOkAt=Date.now();
     const generation=this.generation;
     this.publish('starting',{...this.scope(),mode:this.mode,reason:this.mode==='formal'?'正在连接正式媒体服务器':'无RTC组合验证：等待服务器',firstFrame:false});
+    const startupEnd=this.now()+8000;
+    let startingHost=false,startRenewing=false;
+    const startupGuard=setInterval(()=>{
+      if(generation!==this.generation)return;
+      if(this.now()>startupEnd||this.now()-this.teacherBeat>this.leaseMs){void this.stop('startup-deadline');return;}
+      if(startingHost&&!startRenewing){startRenewing=true;void this.server.renew?.({...this.scope(),leaseMs:this.leaseMs,mode:this.mode}).catch(()=>{}).finally(()=>{startRenewing=false;});}
+    },1000);startupGuard.unref?.();
     this.startTask=(async()=>{
       try{
         if(this.mode==='formal'&&typeof this.server.status==='function'){
@@ -41,13 +48,14 @@ export class ClassroomMedia extends EventEmitter {
             throw Error('Formal media host scope was not confirmed');
           this.hostVerified=true;
         }
+        startingHost=true;
         this.broadcastDeadlineMs=Number.isSafeInteger(ready.broadcastDeadlineMs)?ready.broadcastDeadlineMs:Date.now()+this.grantMs;
         await this.source.start(sourceToken,ready.ingress);
         if(generation!==this.generation){await this.source.stop();throw Error('Broadcast start retired');}
         this.publish('ingress-ready',{mode:this.mode,reason:this.mode==='formal'?'正式媒体入口已就绪':'无RTC：编码入口就绪，尚非学生播放',firstFrame:false});
         return this.snapshot;
       }catch(e){if(generation===this.generation)await this.stop('start-failed');throw e;}
-      finally{this.startTask=null;}
+      finally{clearInterval(startupGuard);this.startTask=null;}
     })();return this.startTask;
   }
   async stop(reason='teacher-stop'){
@@ -129,6 +137,7 @@ export class ClassroomMedia extends EventEmitter {
     if(!this.broadcast||this.openClass!==record.classroomId)throw Error('Teacher broadcast authorization required');
     if(op!=='mediaDemand')throw Error('Unknown media command');
     let v=this.viewers.get(record.participantId);
+    if(v?.session!==record.sessionId&&v?.removing)await v.removing;
     if(v?.session===record.sessionId&&!v.stopped)return this.view(record);
     const generation=Math.max(record.generation,(v?.mediaGeneration||0)+1);
     const binding={...this.bound(record),generation};
@@ -142,6 +151,18 @@ export class ClassroomMedia extends EventEmitter {
       throw error;
     }
     return this.view(record);
+  }
+  async removeSession(record){
+    const v=this.viewers.get(record.participantId);
+    if(!v||v.session!==record.sessionId||!this.broadcast)return;
+    const scope=this.scope(),binding={...v.binding};
+    v.stopped=true;v.assignment=null;
+    v.removing??=this.server.request({...scope,...binding,worker:v.worker,op:'cancelSession'});
+    await v.removing;
+    if(v.grantId){
+      const result=await this.server.grantRetire?.({id:v.grantId,binding:v.grantBinding,proof:{localStopped:false}});
+      if(result?.confirmed===true)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
+    }else if(v.worker)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
   }
   formalBinding(record,v){
     // The binding is the authoritative assignment of this viewer. It stays stable

@@ -26,5 +26,21 @@ if(readyFile){
   socket.on('connect',()=>writeFileSync(readyFile,String(process.pid),{mode:0o600}));
   socket.on('disconnect',()=>{try{unlinkSync(readyFile);}catch{}});
 }
-const shutdown=()=>{try{agent.lost();}catch{};try{socket.stopReconnect?.();socket.close();}catch{};if(readyFile){try{unlinkSync(readyFile);}catch{}};setTimeout(()=>process.exit(0),250);};
+let shuttingDown=false;
+const shutdown=async()=>{
+  if(shuttingDown)return;shuttingDown=true;
+  try{
+    if(native.process&&native.scope){
+      const scope={...native.scope};
+      await native.handle({request:'shutdown-'+process.pid,op:'stop',body:scope,expiresAt:Date.now()+60000});
+      await native.handle({request:'shutdown-finish-'+process.pid,op:'finishStop',body:scope,expiresAt:Date.now()+60000});
+    }
+  }catch{try{agent.lost();}catch{}}
+  try{socket.stopReconnect?.();socket.close();}catch{}
+  if(readyFile){try{unlinkSync(readyFile);}catch{}}
+  let timer;const ended=await Promise.race([native.exit||Promise.resolve(0),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),30000);})]);clearTimeout(timer);
+  if(ended!==0){native.logEvent('shutdown-unconfirmed',{code:ended});if(native.process)try{native.process.kill('SIGTERM');}catch{}}
+  try{writeFileSync((process.env.UUUCLASS_READY_FILE||readyFile)+'.cleanup',JSON.stringify({pid:process.pid,confirmed:ended===0}),{mode:0o600});}catch{}
+  process.exit(ended===0?0:1);
+};
 process.once('SIGTERM',shutdown);process.once('SIGINT',shutdown);

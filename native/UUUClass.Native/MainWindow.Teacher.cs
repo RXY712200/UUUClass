@@ -649,7 +649,7 @@ public partial class MainWindow
         var exercise = CurrentExercise();
         // The gallery must refresh when a submission or draft arrives, not only when a
         // thumbnail is uploaded: the submission signature is part of the key.
-        var key = classroom.Str("id") + ":" + exercise.Str("id") + ":" + classroom.Long("thumbnailRevision") + ":" + GallerySignature(exercise);
+        var key = classroom.Str("id") + ":" + exercise.Str("id") + ":" + classroom.Long("thumbnailRevision") + ":" + GallerySignature(exercise) + ":" + string.Join(",", StudentKeys(classroom).Select(item => item.Id + ":" + StudentLabel(classroom, item.Id, true)));
         if (key == _galleryKey) return;
         _galleryKey = key;
         GalleryPanel.Children.Clear();
@@ -725,6 +725,7 @@ public partial class MainWindow
 
     private async Task LoadThumbnailAsync(JsonNode classroom, JsonNode exercise, string studentId, Image image, TextBlock note, int attempt = 0)
     {
+        var galleryEpoch = _galleryKey;
         try
         {
             var submission = exercise.Get("submissions").Get(studentId);
@@ -738,6 +739,7 @@ public partial class MainWindow
                     ["exercise"] = exercise.Str("id"),
                     ["student"] = studentId,
                 });
+                if (galleryEpoch != _galleryKey) return;
                 if (result.Str("status") == "uploaded")
                 {
                     dataUrl = result.Str("image");
@@ -748,7 +750,7 @@ public partial class MainWindow
                 {
                     var rendered = await ThumbnailRenderer.RenderAsync(
                         HtmlEditor, Preview, submission.Str("html"), submission.Str("css"),
-                        submission.Str("cssMode"), submission.Str("cssFilename"));
+                        submission.Str("cssMode"), submission.Str("cssFilename"), () => galleryEpoch == _galleryKey);
                     dataUrl = rendered ?? "";
                     note.Text = dataUrl.Length > 0 ? "网页缩略图已渲染" : "缩略图生成失败；仍可查看源码与网页";
                 }
@@ -756,11 +758,12 @@ public partial class MainWindow
                 // hide a later uploaded thumbnail for the same submission version.
                 if (uploaded) _thumbnailCache[cacheKey] = dataUrl;
             }
+            if (galleryEpoch != _galleryKey) return;
             if (dataUrl.Length > 0) image.Source = ImageSourceFromDataUrl(dataUrl);
             else if (attempt < 1 && !uploaded)
             {
                 await Task.Delay(2500);
-                await LoadThumbnailAsync(classroom, exercise, studentId, image, note, attempt + 1);
+                if (galleryEpoch == _galleryKey) await LoadThumbnailAsync(classroom, exercise, studentId, image, note, attempt + 1);
             }
         }
         catch
@@ -769,7 +772,7 @@ public partial class MainWindow
             if (attempt < 1)
             {
                 await Task.Delay(2500);
-                await LoadThumbnailAsync(classroom, exercise, studentId, image, note, attempt + 1);
+                if (galleryEpoch == _galleryKey) await LoadThumbnailAsync(classroom, exercise, studentId, image, note, attempt + 1);
             }
         }
     }

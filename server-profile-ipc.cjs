@@ -67,7 +67,7 @@ function registerServerProfileIpc({ ipcMain, roles, classroom, storeFile, startu
       selected: selected ? publicProfile(selected) : null,
       startupSelectedId,
       restartRequired: (store.selectedId || "") !== (startupSelectedId || "") || !isDeepStrictEqual(selected, startupSelected),
-      readiness: readiness(selected, typeof runtimeStatus === "function" ? runtimeStatus(selected) : null),
+      readiness: readiness(selected, isDeepStrictEqual(selected, startupSelected) && typeof runtimeStatus === "function" ? runtimeStatus(selected) : null),
     };
   }
   const handlers = {

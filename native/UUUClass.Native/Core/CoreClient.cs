@@ -19,6 +19,7 @@ public sealed class CoreClient : IAsyncDisposable
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private long _nextId;
     private volatile bool _closed;
+    private int _disposeStarted;
     private readonly Queue<string> _stderrTail = new();
 
     public string LastError
@@ -259,10 +260,11 @@ public sealed class CoreClient : IAsyncDisposable
         if (arguments != null) message["args"] = arguments;
         try
         {
-            await SendAsync(message);
-            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(timeoutSeconds));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds));
+            await SendAsync(message, deadline.Token);
+            return await completion.Task.WaitAsync(deadline.Token);
         }
-        catch (TimeoutException)
+        catch (OperationCanceledException)
         {
             throw new CoreException($"操作超时，结果尚未确认：{operation}", "TIMEOUT");
         }
@@ -280,15 +282,22 @@ public sealed class CoreClient : IAsyncDisposable
         return await CallAsync("command", payload, timeoutSeconds);
     }
 
-    private async Task SendAsync(JsonObject message)
+    private async Task SendAsync(JsonObject message, CancellationToken cancellationToken = default)
     {
         var line = message.ToJsonString(new JsonSerializerOptions { WriteIndented = false });
-        await _writeLock.WaitAsync();
+        using var writeDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        writeDeadline.CancelAfter(TimeSpan.FromSeconds(15));
+        await _writeLock.WaitAsync(writeDeadline.Token);
         try
         {
-            await _process.StandardInput.WriteAsync(line);
-            await _process.StandardInput.WriteAsync("\n");
-            await _process.StandardInput.FlushAsync();
+            await _process.StandardInput.WriteAsync((line + "\n").AsMemory(), writeDeadline.Token);
+            await _process.StandardInput.FlushAsync(writeDeadline.Token);
+        }
+        catch (OperationCanceledException) {
+            _closed = true;
+            try { _process.Kill(entireProcessTree: true); } catch { }
+            FailAllPending("课堂核心写入中断，操作结果未确认，请重新打开客户端");
+            throw;
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
@@ -313,7 +322,7 @@ public sealed class CoreClient : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_closed) return;
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         // The shutdown request must be sent while the client is still open; setting
         // _closed first made the call fail immediately and left the core to a hard
         // kill. After the bounded request the pipe is closed and the process is given
@@ -332,7 +341,7 @@ public sealed class CoreClient : IAsyncDisposable
             try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); } catch { /* already gone */ }
         }
         _process.Dispose();
-        _writeLock.Dispose();
+        // In-flight writers release this semaphore after process shutdown.
         if (ReferenceEquals(Last, this)) Last = null;
     }
 }

@@ -167,3 +167,27 @@ test('128.1 unknown issuer outcome and uncertain local stop never settle',async(
   await assert.rejects(f.authority.issue(f.context()));assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:false});assert.equal(f.calls.some(c=>c[0]==='retire'||c[0]==='settle'),false);
   const x=fixture(),grant=await x.authority.issue(x.context());assert.deepEqual(await x.authority.retire(grant.id,binding,{localStopped:false}),{confirmed:false});assert.equal(x.calls.some(c=>c[0]==='settle'),false);
 });
+
+test('expired settled grants and receiver replay records do not impose lifetime 1024 limit',async()=>{
+ const f=fixture();
+ for(let i=0;i<1030;i++){
+  f.setTime(100000+i*101000);const grant=await f.authority.issue(f.context());
+  f.authority.claim(grant,binding,'viewer');await f.authority.retire(grant.id,binding,{localStopped:true});
+ }
+ assert.equal(f.calls.filter(c=>c[0]==='settle').length,1030);
+});
+test('proven reservation refusal allows retry; transport uncertainty remains fenced',async()=>{
+ let attempts=0;const f=fixture({allowance:{async reserve(q){attempts++;if(attempts===1)return {approved:false,uncertain:false};return {...q,id:q.operationId,appId:'synthetic-app',approved:true,uncertain:false};}}});
+ await assert.rejects(f.authority.issue(f.context()),/refused/);const grant=await f.authority.issue(f.context());assert.ok(grant.id);assert.equal(attempts,2);
+ const uncertain=fixture({allowance:{async reserve(){throw Error('transport timeout');}}});
+ await assert.rejects(uncertain.authority.issue(uncertain.context()));await assert.rejects(uncertain.authority.issue(uncertain.context()),/unconfirmed/);
+});
+test('receiver keeps explicit authorization after transient renewal failure and recovers after real retirement',async()=>{
+ const f=fixture();await f.receiver.start(binding);f.receiver.port.renew=async()=>{throw Error('temporary network failure');};
+ await assert.rejects(f.receiver.renew());assert.equal(f.receiver.approved,true);assert.equal(f.receiver.localStopConfirmed,true);
+ await f.receiver.start(binding);assert.equal(f.bridges.length,2);await f.receiver.stop();
+});
+test('cached classroom view does not refresh local authenticated receiver lease',async()=>{
+ const media=new StudentMedia({leaseMs:1});media.lastAt=performance.now()-1000;
+ await media.apply({authenticated:false,assignment:{},mode:'formal'});assert.ok(performance.now()-media.lastAt>500);
+});

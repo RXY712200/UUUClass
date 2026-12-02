@@ -150,6 +150,8 @@ public partial class MainWindow
     /// Returns false when the student cancelled or the save failed; the caller keeps
     /// the current document and the pending exercise stays visible as an action.
     /// </summary>
+    private string _loadedCssPolicy = "choice";
+
     private async Task<bool> TryApplyExerciseAsync(JsonNode? exercise, string exerciseId, JsonNode? source)
     {
         if (IsLocalDirty)
@@ -194,6 +196,7 @@ public partial class MainWindow
         _declinedExerciseId = "";
         _pendingExerciseId = "";
         _loadedExerciseId = exerciseId;
+        _loadedCssPolicy = exercise.Str("cssPolicy", "choice");
         ApplyCssLayout();
         RenderPreview(true);
         UpdateSwitchAction();
@@ -317,8 +320,14 @@ public partial class MainWindow
         try
         {
             var status = await _core.CallAsync("join-status", null, 20);
+            var recovered = _joinStatus.Str("phase") != "ready" && status.Str("phase") == "ready";
             _joinStatus = status;
             var phase = status.Str("phase");
+            if (recovered && !Classroom.HasEnded()) {
+                await Task.Delay(1000);
+                foreach (var key in _materialState.Where(pair => pair.Value == "failed" && _materialAttempts.GetValueOrDefault(pair.Key) < 3).Select(pair => pair.Key).ToArray()) _materialState.Remove(key);
+                RenderMaterials();
+            }
             SetTransportNote(phase switch
             {
                 "ready" => "教师端课堂连接",
@@ -400,12 +409,18 @@ public partial class MainWindow
         if (check == null) return;
         var id = check.Str("id");
         var trigger = check.Str("trigger") == "automatic" ? "随机课堂抽查：" : "教师课堂抽查：";
-        _ackedChecks.Add(id);
+
         var dialog = new CountdownWindow("课堂抽查",
             trigger + "请确认你仍在课堂。超时未确认会按“未应”记录。", check.Long("until"),
             new[] { ("我在课堂", "confirm"), ("无法确认", "decline"), ("稍后", "later") })
         { Owner = this };
+        Task acknowledgement = Task.CompletedTask;
+        dialog.Loaded += (_, _) => acknowledgement = AcknowledgeAsync();
+        async Task AcknowledgeAsync() {
+            if (!_ackedChecks.Contains(id) && await ActAsync("checkAck", new JsonObject { ["check"] = id }) != null) _ackedChecks.Add(id);
+        }
         dialog.ShowDialog();
+        await acknowledgement;
         if (dialog.Decision is "confirm" or "decline")
             await ActAsync("checkRespond", new JsonObject { ["check"] = id, ["decision"] = dialog.Decision });
     }
@@ -482,6 +497,7 @@ public partial class MainWindow
 
     private readonly Dictionary<string, string> _materialState = new();
     private readonly HashSet<string> _materialPending = new();
+    private readonly Dictionary<string, int> _materialAttempts = new();
 
     /// <summary>
     /// Classroom images download automatically as soon as they arrive (join,
@@ -493,6 +509,10 @@ public partial class MainWindow
         if (_materialsPanel == null) return;
         _materialsPanel.Children.Clear();
         var materials = Classroom.Get("materials").Arr();
+        var currentIds = materials.Select(item => item.Str("id")).ToHashSet();
+        foreach (var key in _materialCache.Keys.Where(key => !currentIds.Contains(key)).ToArray()) _materialCache.Remove(key);
+        foreach (var key in _materialState.Keys.Where(key => !currentIds.Contains(key)).ToArray()) _materialState.Remove(key);
+        foreach (var key in _materialAttempts.Keys.Where(key => !currentIds.Contains(key)).ToArray()) _materialAttempts.Remove(key);
         if (materials.Count == 0) return;
         _materialsPanel.Children.Add(new TextBlock { Text = "课堂图片", FontSize = 12, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center });
         foreach (var material in materials)
@@ -511,16 +531,16 @@ public partial class MainWindow
             button.FontSize = 12;
             button.IsEnabled = state != "downloading";
             _materialsPanel.Children.Add(button);
-            if (state.Length == 0) _ = DownloadMaterialAsync(material, false);
+            if (state.Length == 0 && !Classroom.HasEnded()) _ = Dispatcher.InvokeAsync(async () => await DownloadMaterialAsync(material, false));
         }
     }
 
     private async Task DownloadMaterialAsync(JsonNode material, bool userInitiated)
     {
         var id = material.Str("id");
-        if (_materialCache.ContainsKey(id) || !_materialPending.Add(id)) return;
+        if (Classroom.HasEnded() || _materialCache.ContainsKey(id) || !_materialPending.Add(id)) return;
         _materialState[id] = "downloading";
-        RenderMaterials();
+        _materialAttempts[id] = _materialAttempts.GetValueOrDefault(id) + 1;
         try
         {
             var result = await _core!.CallAsync("retrieve-material", new JsonObject
@@ -532,6 +552,7 @@ public partial class MainWindow
             }, 120);
             var dataUrl = result.Str("dataUrl");
             if (string.IsNullOrWhiteSpace(dataUrl)) throw new CoreException("图片下载失败", "ERROR");
+            while (_materialCache.Count >= 4) _materialCache.Remove(_materialCache.Keys.First());
             _materialCache[id] = dataUrl;
             _materialState[id] = "available";
             if (userInitiated) new ImageViewerWindow(dataUrl, material.Str("name", "课堂图片")) { Owner = this }.ShowDialog();

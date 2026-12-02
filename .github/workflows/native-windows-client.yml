@@ -66,6 +66,10 @@ jobs:
           classroom-materials.test.cjs
           student-maintenance-release.test.cjs
           server-profiles.test.cjs
+      - name: Section 306 focused offline regressions
+        run: |
+          node --test local-source.test.cjs integration/media/tests/*.test.mjs integration/media/readiness-tests/*.test.mjs
+          python -m unittest discover -s modules/server-media/tests -p "test_s5*.py"
       - name: Teacher/student TLS end-to-end
         run: node native/core/tests/core-e2e.mjs
       - name: Host round-trip (no dialog deadlock)

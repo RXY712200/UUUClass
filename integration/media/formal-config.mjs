@@ -119,7 +119,7 @@ function toS5Config(pool, { memory = {} } = {}) {
         app_id: app.appId,
         room_id: app.room,
         publisher_uid: app.publisherUserRef,
-        subscriber_uid: app.subscriberUserRef,
+        subscriber_uid: app.subscriberUserRef || "",
         token_ref: app.publisherCredentialRef,
         status: app.status,
         capacity: app.capacity,
@@ -132,6 +132,7 @@ function toS5Config(pool, { memory = {} } = {}) {
 function materializeControllerConfig(pool, { dir, references = {}, fsImpl = fs } = {}) {
   const normalized = normalize(pool);
   if (!dir) throw new Error("protected runtime directory required");
+  fsImpl.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const resolved = new Map();
   for (const app of normalized.apps.filter((item) => item.status === "provisioned")) {
     const file = references[app.publisherCredentialRef];

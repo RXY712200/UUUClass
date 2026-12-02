@@ -243,3 +243,10 @@ test("wire status returns the real readiness object and a failed start can be re
   assert.equal(payload.scopeState, "active");
   assert.equal(Object.prototype.hasOwnProperty.call(payload.readiness, "missing"), true);
 });
+
+test("explicit disabled runtime gate blocks start before issuing publisher credentials",async()=>{
+ const f=fixture();f.runtime.liveEnabled=false;
+ assert.equal(f.runtime.readiness().ready,false);
+ await assert.rejects(f.runtime.start({request:'disabled-start',body:{classroom:'class',broadcast:'broadcast',broadcastGeneration:1}}),/disabled/);
+ assert.equal(f.issued.length,0);
+});

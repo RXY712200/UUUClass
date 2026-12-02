@@ -243,6 +243,13 @@ function registerLocalSourceIpc() {
       filters: [{ name: "网页文件", extensions: ["html"] }],
     });
     if (result.canceled || !result.filePath) return null;
+    if (value?.cssMode === "external") {
+      const sibling = path.join(path.dirname(result.filePath), require("./css-policy.cjs").validateCSSFilename(value.cssFilename));
+      if (fs.existsSync(sibling)) {
+        const answer = await dialog.showMessageBox({type:"warning", message:"同名 CSS 文件已存在，是否覆盖？", detail:sibling, buttons:["覆盖", "取消"], defaultId:1, cancelId:1});
+        if (answer.response !== 0) return null;
+      }
+    }
     return writeSourceFile(result.filePath, value || {});
   });
   ipcMain.handle("local-discard", async (event) => {

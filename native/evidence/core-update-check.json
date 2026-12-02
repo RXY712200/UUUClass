@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-01T04:18:58.870Z",
+  "at": "2026-12-02T15:15:59.686Z",
   "core": "native/core/tests/update-check.mjs",
   "checks": [
     {
@@ -10,7 +10,7 @@
     {
       "name": "verified update is offered",
       "ok": true,
-      "detail": "{\"configured\":true,\"currentVersion\":\"0.2.0\",\"action\":\"restart\",\"updated\":true,\"version\":\"0.3.0\",\"installer\":{\"path\":\"C:\\\\Users\\\\rxy71\\\\AppData\\\\Local\\\\Temp\\\\uuuclass-update-237cbfa5-ea75-408c-a168-fe6eacf0cbc1.msi\",\"kind\":\"msi\",\"version\":\"0.3.0\",\"size\":524296,\"sha512\":\"H/zzW60A3jgaxaBoHmvRZbhdW9jFGyX3wWzBZRVWk6iI+bb+/ggVPhoSffUMmwMCxjnBFQVenozYGerdop2SWg==\"},\"notice\":\"已下载并校验 v0.3.0 的完整安装包，可以立即安装。\"}"
+      "detail": "{\"configured\":true,\"currentVersion\":\"0.2.0\",\"action\":\"restart\",\"updated\":true,\"version\":\"0.3.0\",\"installer\":{\"path\":\"C:\\\\Users\\\\rxy71\\\\AppData\\\\Local\\\\Temp\\\\uuuclass-update-c6d10da7-f1f6-47b8-a74c-2b903983d560.msi\",\"kind\":\"msi\",\"role\":\"teacher\",\"version\":\"0.3.0\",\"size\":524296,\"sha512\":\"jKmuwjPws8JgR+HmSkik93tkm8EhIex87eT7pioz3Lq2gg5p7Y7CyMR+AM2P11E5iQnQB9MWWwGSnH3btqbdkQ==\"},\"notice\":\"已下载并校验 v0.3.0 的完整安装包，可以立即安装。\"}"
     },
     {
       "name": "verified version is reported",
@@ -20,7 +20,7 @@
     {
       "name": "installer keeps the MSI suffix",
       "ok": true,
-      "detail": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuuclass-update-237cbfa5-ea75-408c-a168-fe6eacf0cbc1.msi"
+      "detail": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuuclass-update-c6d10da7-f1f6-47b8-a74c-2b903983d560.msi"
     },
     {
       "name": "downloaded bytes match the signed artifact",
@@ -36,6 +36,16 @@
       "name": "a second check still reports the verified installer",
       "ok": true,
       "detail": "\"restart\""
+    },
+    {
+      "name": "handoff remains bound to signed role/version/hash",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "changed installer is refused before handoff",
+      "ok": true,
+      "detail": ""
     }
   ],
   "passed": true

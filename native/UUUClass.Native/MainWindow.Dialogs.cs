@@ -388,7 +388,7 @@ public sealed class ImportRosterWindow : Window
         root.Children.Add(range);
         root.Children.Add(Ui.Button("生成学号范围（追加）", () =>
         {
-            if (!int.TryParse(_first.Text.Trim(), out var first) || !int.TryParse(_last.Text.Trim(), out var last) || last < first || last - first >= 120)
+            if (!System.Text.RegularExpressions.Regex.IsMatch(_first.Text.Trim(), "^[0-9]{1,128}$") || !System.Text.RegularExpressions.Regex.IsMatch(_last.Text.Trim(), "^[0-9]{1,128}$") || !System.Numerics.BigInteger.TryParse(_first.Text.Trim(), out var first) || !System.Numerics.BigInteger.TryParse(_last.Text.Trim(), out var last) || first < 0 || last < first || last - first >= 120)
             {
                 MessageBox.Show(this, "学号范围无效", "导入学生名单");
                 return;

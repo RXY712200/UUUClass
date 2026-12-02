@@ -97,6 +97,7 @@ class Closure(unittest.TestCase):
         self.l.reserve('a','past',60,20,now=1000);self.l.recover();self.assertIn('a',self.l.blocked())
         self.assertFalse(self.l.unblock_verified('a'))
         self.s.request(dict(op='quotaStop'));self.assertTrue(self.s.stopping)
+        self.assertFalse(self.l.unblock_resource('a')) # resource proof alone must leave financial cutoff
         self.assertTrue(self.s.request(dict(op='usageObservation',app_id='a',status='verified',hardExhausted=False,watermark=1060,seconds=60,observed=1061,covered=['past'])))
         self.assertNotIn('a',self.l.blocked());self.assertTrue(self.s.stopping);self.assertFalse(self.demand())
     def test_invalid_observation_hard_stops_and_reload_cap_is_enforced(self):
@@ -148,5 +149,55 @@ class Closure(unittest.TestCase):
         self.assertTrue(self.s.request(request))
         self.assertIn('a',self.l.blocked())
         self.assertEqual(self.l.grant_state(reservation),'uncertain')
+
+    def test_combined_financial_and_resource_blocks_remain_distinct(self):
+        self.l.block('a','allowance-cutoff');self.l.block('a','retirement-unconfirmed')
+        self.assertFalse(self.l.unblock_resource('a'));self.assertIn('a',self.l.blocked())
+        self.assertEqual(self.l.db.execute('SELECT reason FROM s5_blocks WHERE app=?',('a',)).fetchall(),[('allowance-cutoff',)])
+        self.assertTrue(self.l.unblock_verified('a'));self.assertNotIn('a',self.l.blocked())
+    def test_actual_usage_below_reservation_is_valid_but_does_not_cover_unknown_charge(self):
+        self.assertTrue(self.l.reserve('a','conservative',100,20,now=1));self.l.commit('a','conservative',uncertain=True)
+        self.assertTrue(self.l.reconcile('a',200,10,observed=201,covered=['conservative']))
+        self.assertEqual(self.l.db.execute('SELECT COUNT(*) FROM s5_covered').fetchone()[0],0)
+        self.assertAlmostEqual(self.l.remaining('a',20),20-110/60)
+        self.assertFalse(self.l.reconcile('a',199,9,observed=201))
+        self.assertFalse(self.l.reconcile('a',300,float('nan'),observed=301))
+    def test_reacquire_after_confirmed_retirement_requires_fresh_charge(self):
+        self.ready();first=self.s.request(self.grant());old=self.s.viewers['v']['reservation']
+        self.assertTrue(first);self.assertTrue(self.s.request(dict(op='grantSettle',id='grant',operationId='grant',confirmedRetirement=True)))
+        second=self.s.request(self.grant('reacquired'));self.assertTrue(second)
+        self.assertNotEqual(old,self.s.viewers['v']['reservation'])
+        self.assertFalse(self.s.request(self.grant('overlap')))
+    def test_removed_waiting_session_cannot_later_get_worker(self):
+        self.assertTrue(self.demand())
+        self.assertTrue(self.s.request(dict(op='cancelSession',viewer='v',classroom='class',session='session',generation=1)))
+        self.advance(16);self.assertNotIn('v',self.s.viewers);self.assertNotIn('v',self.s.demands)
+        self.assertFalse(self.demand());self.assertTrue(self.demand(generation=2))
+    def test_controller_expiry_fences_replay_and_preserves_stop_capacity(self):
+        receipts={};now=int(time.time()*1000)
+        for i in range(3968):authority_request(self.s,dict(request=str(i),op='unknown',expiresAt=now+10000),receipts)
+        self.assertFalse(authority_request(self.s,dict(request='overflow',op='unknown',expiresAt=now+10000),receipts))
+        self.assertTrue(authority_request(self.s,dict(request='stop',op='stop',expiresAt=now+10000),receipts))
+        self.assertFalse(authority_request(self.s,dict(request='expired',op='stop',expiresAt=now-1),receipts))
+        for i in range(len(receipts),4096):receipts['fill-'+str(i)]=('existing',False,None)
+        self.assertTrue(authority_request(self.s,dict(request='terminal-stop',op='stop',expiresAt=now+10000),receipts))
+        self.assertEqual(len(receipts),4096)
+
+    def test_legacy_block_migration_never_assumes_overwritten_financial_cause_cleared(self):
+        import sqlite3
+        old=str(Path(self.tmp.name)/'old-ledger');db=sqlite3.connect(old)
+        db.execute('CREATE TABLE s5_blocks(app TEXT PRIMARY KEY,reason TEXT)')
+        db.execute("INSERT INTO s5_blocks VALUES('a','retirement-unconfirmed')");db.commit();db.close()
+        migrated=UsageLedger(old)
+        try:
+            self.assertFalse(migrated.unblock_resource('a'));self.assertIn('a',migrated.blocked())
+            self.assertIn(('legacy-causes-unverified',),migrated.db.execute("SELECT reason FROM s5_blocks WHERE app='a'").fetchall())
+        finally:migrated.db.close()
+
+    def test_removed_assigned_but_not_yet_delivered_viewer_releases_without_worker_hint(self):
+        self.ready();before=self.l.remaining('a',20)
+        self.assertTrue(self.s.request(dict(op='cancelSession',viewer='v',classroom='class',session='session',generation=1)))
+        self.assertNotIn('v',self.s.viewers);self.assertEqual(before,self.l.remaining('a',20))
+        self.assertTrue(self.demand(generation=2))
 
 if __name__=='__main__':unittest.main(verbosity=2)

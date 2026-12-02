@@ -210,3 +210,19 @@ test("the chosen path gets an html extension and spaces/Chinese paths are suppor
   assert.equal(fs.readFileSync(written.path, "utf8"), "<p>好</p>");
   assert.equal(path.basename(written.path), "我的作品.html");
 });
+
+test("paired source write rolls back HTML when CSS replacement fails", t => {
+  const dir = tempDir(t), html = path.join(dir,"work.html"), css = path.join(dir,"style.css");
+  fs.writeFileSync(html,"original html"); fs.writeFileSync(css,"original css");
+  const rename = fs.renameSync;
+  fs.renameSync = (from,to) => { if (to === css && !from.endsWith(".bak")) throw Error("simulated CSS replacement failure"); return rename(from,to); };
+  try { assert.throws(() => writeSourceFile(html,{html:"new",css:"",cssMode:"external",cssFilename:"style.css"}),/simulated/); }
+  finally { fs.renameSync = rename; }
+  assert.equal(fs.readFileSync(html,"utf8"),"original html"); assert.equal(fs.readFileSync(css,"utf8"),"original css");
+  assert.deepEqual(fs.readdirSync(dir).sort(),["style.css","work.html"]);
+});
+test("shared source limit also checks automatically linked stylesheet before reading",t=>{
+  const dir=tempDir(t),html=path.join(dir,"work.html"),css=path.join(dir,"style.css");
+  fs.writeFileSync(html,'<link rel="stylesheet" href="style.css">');fs.writeFileSync(css,Buffer.alloc(2*1024*1024+1));
+  assert.throws(()=>readSourceFile(html),/2 MB/);assert.throws(()=>readSourceFile(css),/2 MB/);
+});

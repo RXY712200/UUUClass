@@ -48,7 +48,7 @@ export class StudentMedia {
     this.serial=this.serial.catch(()=>{}).then(()=>revision===this.revision?this.update(view):undefined);return this.serial;
   }
   async update(view){
-    this.lastAt=performance.now();
+    if(view?.authenticated!==false)this.lastAt=performance.now();
     if(view?.mustStop||!view?.assignment){
       // A teacher-ended broadcast can no longer be retired on the server. Attempt the
       // normal stop once; if the scope is already gone, drop the local reference
@@ -71,6 +71,7 @@ export class StudentMedia {
     // No real RTC grant/credentials exist in the initial composition contract.
     // Never silently substitute the synthetic fixture for teacher video.
     if(view.mode==='no-room'){await this.live?.stop();this.status='assigned-no-room';return;}
+    if(view?.authenticated===false)return;
     if(this.live){
       // Repeated identical views never restart a healthy receiver. A real
       // assignment/worker/subscription change yields a different authoritative

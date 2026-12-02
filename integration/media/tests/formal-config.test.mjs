@@ -99,3 +99,8 @@ test("the owner's protected operator file is read-only and reports missing label
     t.skip("owner operator file not present in this environment");
   }
 });
+
+test("omitted legacy subscriber reference serializes as a valid empty placeholder",()=>{
+ const pool=completePool();for(const app of pool.apps)delete app.subscriberUserRef;
+ assert.ok(toS5Config(pool).apps.every(app=>app.subscriber_uid === ""));
+});

@@ -175,6 +175,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
     pruneAdmissions();
   }
   function releaseSeat(record, reason) {
+    void media?.removeSession?.(record)?.catch(() => {});
     try {
       const current = currentClassroom();
       if (current.sessions[record.identityId] === record.domainToken)
@@ -193,6 +194,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
     const record = sessions.get(sessionId);
     if (!record) return false;
     record.revoked = true;
+    void media?.removeSession?.(record)?.catch(() => {});
     sessions.delete(sessionId);
     clearTimer(sessionId);
     for (const [key, entry] of admissions)
@@ -210,6 +212,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
   function supersede(existing, reason) {
     if (!existing) return;
     existing.revoked = true;
+    void media?.removeSession?.(existing)?.catch(() => {});
     sessions.delete(existing.sessionId);
     clearTimer(existing.sessionId);
     releaseSeat(existing, reason);

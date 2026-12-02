@@ -173,6 +173,11 @@ try {
 
   const second = await core.call("update-check", { manual: false }, 120000);
   check("a second check still reports the verified installer", second.action === "restart", JSON.stringify(second.action));
+  const handoff = await core.call("update-installer");
+  check("handoff remains bound to signed role/version/hash", handoff.role === "teacher" && handoff.version === "0.3.0" && handoff.sha512 === second.installer.sha512);
+  fs.appendFileSync(second.installer.path, "tampered");
+  await assert.rejects(core.call("update-installer"), /已改变/);
+  check("changed installer is refused before handoff", true);
   await core.close();
   fs.rmSync(result.installer.path, { force: true });
 } finally {

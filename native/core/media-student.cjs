@@ -98,7 +98,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       retirementPending: receiver.retirementPending === true,
     });
     try {
-      await receiver.apply(view);
+      await receiver.apply({ ...view, authenticated: result.mediaAuthenticated !== false });
       lastError = "";
     } catch (error) {
       lastError = String(error?.message || error);

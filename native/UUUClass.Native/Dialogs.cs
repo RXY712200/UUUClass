@@ -407,13 +407,23 @@ internal static class ThumbnailRenderer
 {
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
-    public static async Task<string?> CaptureAsync(CoreClient core, string html, string css, string cssMode, string cssFilename = "")
+    private static readonly Dictionary<string, Task<string?>> Captures = new();
+    public static Task<string?> CaptureAsync(CoreClient core, string html, string css, string cssMode, string cssFilename = "", Func<bool>? current = null)
+    {
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(core.DataDirectory + "\0" + html + "\0" + css + "\0" + cssMode + "\0" + cssFilename)));
+        if (Captures.TryGetValue(key, out var capture) && !(capture.IsCompletedSuccessfully && capture.Result == null)) return capture;
+        foreach (var old in Captures.Where(pair => pair.Value.IsCompleted).Select(pair => pair.Key).ToArray()) { if (Captures.Count < 128) break; Captures.Remove(old); }
+        if (Captures.Count >= 128) return Task.FromResult<string?>(null);
+        return Captures[key] = CaptureCoreAsync(core, html, css, cssMode, cssFilename, current);
+    }
+    private static async Task<string?> CaptureCoreAsync(CoreClient core, string html, string css, string cssMode, string cssFilename, Func<bool>? current)
     {
         await Gate.WaitAsync();
         Window? host = null;
         WebView2? view = null;
         try
         {
+            if (current?.Invoke() == false) return null;
             var document = await core.CallAsync("preview-build", new JsonObject
             {
                 ["html"] = html,
@@ -446,7 +456,7 @@ internal static class ThumbnailRenderer
             using var stream = new MemoryStream();
             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
             var bytes = stream.ToArray();
-            if (bytes.Length == 0 || bytes.Length > 180 * 1024) return null;
+            if (bytes.Length == 0 || "data:image/png;base64,".Length + 4 * ((bytes.Length + 2) / 3) > 180 * 1024) return null;
             return "data:image/png;base64," + Convert.ToBase64String(bytes);
         }
         catch
@@ -461,8 +471,8 @@ internal static class ThumbnailRenderer
         }
     }
 
-    public static Task<string?> RenderAsync(ICSharpCode.AvalonEdit.TextEditor _, WebView2 __, string html, string css, string cssMode, string cssFilename) =>
-        CurrentCore() is { } core ? CaptureAsync(core, html, css, cssMode, cssFilename) : Task.FromResult<string?>(null);
+    public static Task<string?> RenderAsync(ICSharpCode.AvalonEdit.TextEditor _, WebView2 __, string html, string css, string cssMode, string cssFilename, Func<bool>? current = null) =>
+        CurrentCore() is { } core ? CaptureAsync(core, html, css, cssMode, cssFilename, current) : Task.FromResult<string?>(null);
 
     private static CoreClient? CurrentCore() => CoreClient.Last;
 }

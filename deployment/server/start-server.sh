@@ -23,7 +23,7 @@ cd "$APP_DIR"
 test -x /opt/uuuclass/node/bin/node || { echo "START_FAILED installed Node missing; refusing unverified usage" >&2; exit 1; }
 /opt/uuuclass/node/bin/node deployment/server/sync-usage.mjs "$CONFIG" >>"$LOG" 2>&1 \
   || { echo "START_FAILED usage refresh failed; refusing unverified allowance" >&2; exit 1; }
-rm -f "$READY"
+rm -f "$READY" "$READY.cleanup"
 export UUUCLASS_READY_FILE="$READY"
 nohup /opt/uuuclass/node/bin/node integration/media/server-cli.mjs "$CONFIG" >>"$LOG" 2>&1 &
 echo $! >"$PIDFILE"

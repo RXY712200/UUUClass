@@ -162,10 +162,29 @@ var
 function IsValidRuntimeVersion(const Value: String): Boolean;
 var
   trimmed: String;
+  i, dots: Integer;
+  digitSeen, nonzero: Boolean;
 begin
   trimmed := Trim(Value);
-  Result := (trimmed <> '') and (trimmed <> '0') and (trimmed <> '0.0.0') and
-            (trimmed <> '0.0.0.0');
+  dots := 0;
+  digitSeen := False;
+  nonzero := False;
+  Result := False;
+  for i := 1 to Length(trimmed) do
+  begin
+    if (trimmed[i] >= '0') and (trimmed[i] <= '9') then
+    begin
+      digitSeen := True;
+      if trimmed[i] <> '0' then nonzero := True;
+    end
+    else if (trimmed[i] = '.') and digitSeen then
+    begin
+      dots := dots + 1;
+      digitSeen := False;
+    end
+    else Exit;
+  end;
+  Result := digitSeen and nonzero and (dots = 3);
 end;
 
 function QueryPv(RootKey: Integer; const SubKey: String; var Version: String): Boolean;

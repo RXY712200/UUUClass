@@ -271,7 +271,7 @@ public partial class MainWindow
         else
         {
             var policyExercise = CurrentExercise();
-            policy = policyExercise.Str("cssPolicy", "choice");
+            policy = policyExercise.Str("id") == _loadedExerciseId ? policyExercise.Str("cssPolicy", "choice") : _loadedCssPolicy;
         }
         var locked = policy != "choice";
         var exercise = CurrentExercise();
@@ -550,6 +550,8 @@ public partial class MainWindow
 
     private DispatcherTimer? _draftTimer;
     private bool _draftSaving;
+    private int _draftFailures;
+    private bool _draftPending;
     private string _lastAutoDraft = "";
 
     /// <summary>
@@ -560,6 +562,8 @@ public partial class MainWindow
     private void QueueNetworkDraft()
     {
         if (IsTeacher || _core == null || _state == null) return;
+        _draftPending = true;
+        _draftFailures = 0;
         if (_draftTimer == null)
         {
             _draftTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -585,13 +589,22 @@ public partial class MainWindow
         var snapshot = System.Text.Json.JsonSerializer.Serialize(new[] { exercise.Str("id"), identity, LocalEditorSnapshot() });
         if (snapshot == _lastAutoDraft) return;
         _draftSaving = true;
+        _draftPending = false;
+        var saved = false;
         try
         {
-            if (await SaveAnswerAsync("draft", quiet: true)) _lastAutoDraft = snapshot;
+            saved = await SaveAnswerAsync("draft", quiet: true);
+            if (saved) { _lastAutoDraft = snapshot; _draftFailures = 0; }
+            else _draftFailures++;
         }
         finally
         {
             _draftSaving = false;
+            if (_draftPending || (!saved && _draftFailures <= 3))
+            {
+                _draftTimer!.Interval = TimeSpan.FromSeconds(saved ? 2 : 5);
+                _draftTimer.Start();
+            }
         }
     }
 
@@ -644,6 +657,7 @@ public partial class MainWindow
             ApplyCssLayout();
             UpdateLocalDirty();
             RenderPreview(true);
+            QueueNetworkDraft();
             ShowInfo("已打开本地文件：" + path);
         }
         catch (CoreException error)

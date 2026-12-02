@@ -36,6 +36,7 @@ export class LiveGrantAuthority {
     // slot. Once the previous grant's token has expired it can no longer authorise
     // anything, so a fresh grant may proceed instead of blocking the student forever.
     for(const e of this.#entries.values())if(e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired'&&now<e.expiresAtMs)throw Error('Previous grant retirement unconfirmed');
+    for(const [id,e] of this.#entries)if(e.state==='retired'&&now>=e.expiresAtMs+40000){this.#entries.delete(id);this.#used.delete(id);}
     if(this.#entries.size>=1024)throw Error('Grant retention bound');
     const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+this.capMs);
     if(!Number.isSafeInteger(now)||!Number.isSafeInteger(expiresAtMs+40000))throw Error('Grant clock/deadline invalid');
@@ -62,6 +63,7 @@ export class LiveGrantAuthority {
     try{
       entry.reservation=await this.allowance.reserve({operationId:id,binding:{...binding},role:entry.role,workerId:entry.workerId,fromMs:reservationFromMs,coverageUntilMs,participantSeconds,renewal:context.renewal===true});
       const r=entry.reservation;
+      if(r?.approved===false&&r.uncertain===false){entry.explicitRefusal=true;entry.state='retired';this.#entries.delete(id);throw Error('Allowance explicitly refused');}
       if(r?.approved!==true||r.uncertain!==false||r.operationId!==id||r.role!==entry.role||r.workerId!==entry.workerId||!sameBinding(r.binding,binding)||
         !bounded(r.id)||!bounded(r.appId)||!Number.isSafeInteger(r.fromMs)||r.fromMs!==reservationFromMs||
         !Number.isSafeInteger(r.coverageUntilMs)||r.coverageUntilMs<coverageUntilMs||
@@ -85,7 +87,7 @@ export class LiveGrantAuthority {
       entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,publisherUserId:entry.role==='viewer'?token.publisherUserId:undefined,token:token.token,maxSeconds});entry.state='issued';
       return this.delivery(id);
     }catch(error){
-      entry.state='uncertain';if(entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
+      if(!entry.explicitRefusal)entry.state='uncertain';if(!entry.explicitRefusal&&entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
       const safe = String(error?.message || error).replace(/[^\x20-\x7e]/g, ' ').replace(/\b(token|appkey|secret|password|authorization)\b[^,;]*/ig, '[redacted]').slice(0, 180);
       throw Error('Grant refused: ' + safe + '; any outstanding reservation remains charged');
     }finally{entry.inFlight=false;}

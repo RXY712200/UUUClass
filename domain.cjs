@@ -868,6 +868,8 @@ class Classroom {
         if (exercise.submissions[a.id].version !== a.version) throw Error("Thumbnail submission version mismatch");
         if (typeof a.image !== "string" || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(a.image))
           throw Error("Invalid thumbnail image");
+        // Complete encoded data URL bound, matching native upload and WPF output.
+        if (Buffer.byteLength(a.image, "utf8") > 180 * 1024) throw Error("Thumbnail image exceeds bound");
         const encoded = a.image.split(",")[1] || "";
         const bytes = Buffer.from(encoded, "base64");
         if (!bytes.length || bytes.length > 180 * 1024) throw Error("Thumbnail image exceeds bound");
