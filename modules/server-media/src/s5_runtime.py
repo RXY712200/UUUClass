@@ -409,7 +409,8 @@ class Presence:
             if now>=c.deadline and c.response=='pending':
                 c.response='timeout' if c.delivered else 'unknown'; self.by_viewer.pop(c.viewer_id,None)
             if now>c.deadline+60:
-                self.by_viewer.pop(c.viewer_id,None); del self.items[cid]
+                if self.by_viewer.get(c.viewer_id)==cid:self.by_viewer.pop(c.viewer_id,None)
+                del self.items[cid]
 
 class WorkerControl:
     """Inherited AF_UNIX SOCK_SEQPACKET capability. No named/public endpoint.

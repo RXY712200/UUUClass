@@ -147,3 +147,13 @@ Read complete student workflow and shared XAML. Rechecked the corrected archive/
 | `deployment/server/start-server.sh` | `562babc687ba433e5204df451e0592a0bc964ab4` |
 | `native/installer/verify-setup.ps1` | `fb8bb71024e34704ec178da0bdfe971a4f6b9a1e` |
 | `modules/local-screen-media/scripts/prepare-runtime.ps1` | `aa86031a04e0c8025246b50e53794661308832f8` |
+
+## S5 controller and scheduler review
+
+Read complete controller, scheduler and ledger bodies. Found and corrected old presence-record cleanup removing the current prompt index. A directed two-prompt sequence and the existing S5 runtime suite passed. Complete teacher dialog review found stale protected edit buffers and uncaught text-roster read errors, both corrected with a successful teacher build. Modified file revisions are recorded by their correction commit.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `modules/server-media/src/s5_controller.py` | `86a1672bfb68fbbe98fd8a93bf5c47a574350fe4` |
+| `modules/server-media/src/s5_usage_sync.py` | `7dd334f7255000c2a67494320052df31959e6e62` |
+| `modules/server-media/src/s5_scheduler.py` | `02e87ea90b805d3c79ebcde522ab8336d2338e01` |

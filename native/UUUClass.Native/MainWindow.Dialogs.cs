@@ -369,7 +369,15 @@ public sealed class ImportRosterWindow : Window
         var fileButton = Ui.Button("导入文本/CSV 名单…", () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "文本名单|*.txt;*.csv|所有文件|*.*" };
-            if (dialog.ShowDialog(this) == true) _roster.Text = File.ReadAllText(dialog.FileName);
+            if (dialog.ShowDialog(this) != true) return;
+            try
+            {
+                _roster.Text = File.ReadAllText(dialog.FileName);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "无法读取名单文件：" + error.Message, "导入学生名单");
+            }
         });
         root.Children.Add(fileButton);
         var range = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
@@ -559,6 +567,11 @@ public sealed class ServerProfileWindow : Window
             _list.Items.Clear();
             foreach (var profile in profiles)
                 _list.Items.Add($"{profile.Str("name")} · {profile.Str("mode")} · {profile.Str("endpoint", "未填写")}");
+            // Protected paths are intentionally omitted from the public profile.
+            // Clear the edit buffers after reload so switching profiles cannot
+            // copy the previous profile's newly entered paths into another one.
+            foreach (var field in new[] { _relayConfig, _frpc, _tlsCert, _tlsKey }) field.Clear();
+            _clearProtected.IsChecked = false;
             var selected = status.Get("selected") as JsonNode;
             _loadedId = selected?.Str("id") ?? "";
             if (selected != null)
