@@ -1,4 +1,4 @@
-﻿# Bounded verification of the delivered role installers (Inno Setup).
+# Bounded verification of the delivered role installers (Inno Setup).
 #
 # These are source/artifact assertions, not a substitute for a real elevated
 # install. The elevated install / upgrade / uninstall scenario is executed
@@ -105,7 +105,19 @@ if (Test-Path $runtimeManifest) {
     Assert (-not (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\sdk'))) 'private SDK is not staged by default'
     Assert (-not (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\native\rtc-receiver.exe'))) 'vendor receiver is not staged by default'
   } else {
-    Assert (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\native\rtc-receiver.exe')) 'private receiver is staged for the private trial'
+    foreach ($role in @('teacher','student')) {
+      $runtimeRoot = Join-Path $repo "native\publish\$role\media-runtime"
+      Assert (Test-Path -LiteralPath (Join-Path $runtimeRoot 'native\rtc-receiver.exe') -PathType Leaf) "$role private receiver is staged"
+      $sdkDlls = @(Get-ChildItem -LiteralPath (Join-Path $runtimeRoot 'sdk') -Recurse -File -Filter 'VolcEngineRTC.dll' -ErrorAction SilentlyContinue)
+      Assert ($sdkDlls.Count -gt 0) "$role private RTC SDK is staged"
+      $roleManifest = Get-Content -LiteralPath (Join-Path $runtimeRoot 'runtime-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+      Assert ($roleManifest.sdkIncluded -eq $true) "$role manifest records private SDK inclusion"
+      foreach ($entry in $roleManifest.files) {
+        $payload = Join-Path $runtimeRoot $entry.path
+        Assert ((Test-Path -LiteralPath $payload -PathType Leaf) -and
+          (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash -eq $entry.sha256) "$role runtime hash: $($entry.path)"
+      }
+    }
   }
 }
 if ($failures.Count -gt 0) {

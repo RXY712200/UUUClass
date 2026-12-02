@@ -63,3 +63,22 @@ These project-owned files were read in full, with changes reviewed against the l
 | `native/stage-core.mjs` | `787bf71b7b00d000552e9c6d5089072e5dbef27f` |
 | `packaging/windows/cleanup.test.cjs` | `ee1c061e5f29f966b1ea2acfe8e3adfbdfce8992` |
 | `roster-import.cjs` | `f354c0b0013e058dd056a2e8060923c73f9d21af` |
+
+## Continued full-file review
+
+Reviewed current file bodies and their directly relevant caller contracts. The private installer verifier change requires its final artifact run. Remaining files still require review.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `native/core/media-teacher.cjs` | `076ec4b72cda5a31fae82ac7fcf839df3e5c993f` |
+| `native/core/media-student.cjs` | `d7cd221265301c30d8243b04ac05e09c4ea6769d` |
+| `native/core/media-runtime.cjs` | `900602fe4b86faa01812737b49350a5e587523a3` |
+| `native/UUUClass.Native/MainWindow.Media.cs` | `058c6a865703d93ba2767fdb6c5f2c4a87f772a5` |
+| `native/UUUClass.Native/Theme.xaml` | `52463f0e35377055ee4980b33988bf3615174e84` |
+| `native/installer/harvest.mjs` | `80f9abd7abe03ecfdfa2ca979769648b950acc1d` |
+| `native/installer/build-msi.ps1` | `758c43ab1935e05853851283a2ea0024a6f2832e` |
+| `modules/local-screen-media/src/process.mjs` | `92c48200caed84069cc7924f3569333946aaf7e8` |
+| `modules/local-screen-media/src/receiver.mjs` | `8ad66ba055de5fc0b67efec7ed26334142b65d23` |
+| `modules/local-screen-media/src/player.mjs` | `53e4bd7fe18dca28daf236d8bbcf1e1d0cea6fb5` |
+| `modules/local-screen-media/src/runtime.mjs` | `e843b7c84d077c97614608a1b8f7d54f9f284c2b` |
+| `modules/local-screen-media/src/settings.mjs` | `9cbceb92022596dfaa0f3fbe1a0743f7832cc7cc` |
