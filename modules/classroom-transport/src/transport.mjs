@@ -701,13 +701,13 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (!state.identityRef) {
       return { ok: false, error: { code: ErrorCode.NOT_READY, message: "authoritative identity reference unavailable" } };
     }
-    // Only mutations are bounded by the pending queue / full archive. A
-    // read-only state poll must keep working when unconfirmed work is waiting.
-    const mutation = operation !== "state" && operation !== "getMaterial";
-    if (mutation && store.size >= options.maxPendingCommands) {
+    // Ephemeral grants are bound to the current authenticated connection.
+    // Persisting them with homework could replay obsolete media operations.
+    const direct = ["state", "getMaterial", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation);
+    if (!direct && store.size >= options.maxPendingCommands) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
     }
-    if (mutation && store.archiveFull === true) {
+    if (!direct && store.archiveFull === true) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "unresolved archive full; dismiss archived work first" } };
     }
     const envelope = {
@@ -718,9 +718,8 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       args,
     };
     if (expectedRevision !== undefined) envelope.expectedRevision = expectedRevision;
-    // Read-only state never enters the durable mutation store or archive: it is
-    // sent over the existing ACK path with the exact session/connection fence.
-    if (!mutation) {
+    // This ACK path still uses the exact session and connection fence.
+    if (direct) {
       const fence = { epoch: connectionEpoch, sessionId: state.session.sessionId, identityRef: state.identityRef, socket };
       const response = await withAck("classroom:command", envelope);
       if (!sameFence(fence))

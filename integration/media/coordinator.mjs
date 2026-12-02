@@ -1,5 +1,6 @@
 import {EventEmitter} from 'node:events';
 import {randomUUID} from 'node:crypto';
+import {sameBinding} from './live-grants.mjs';
 
 // Teacher authority owns classroom identity. This object owns ephemeral media only.
 export class ClassroomMedia extends EventEmitter {
@@ -133,7 +134,14 @@ export class ClassroomMedia extends EventEmitter {
     const binding={...this.bound(record),generation};
     v={session:record.sessionId,identity:record.identityId,mediaGeneration:generation,binding,stopped:false,assignment:null};
     this.viewers.set(record.participantId,v);
-    await this.server.request({...this.scope(),op:'demand',...binding});return this.view(record);
+    try {
+      const response=await this.server.request({...this.scope(),op:'demand',...binding});
+      if(response?.ok===false)throw Error(response.error?.message||'Media demand refused');
+    } catch(error) {
+      if(this.viewers.get(record.participantId)===v)v.stopped=true;
+      throw error;
+    }
+    return this.view(record);
   }
   formalBinding(record,v){
     // The binding is the authoritative assignment of this viewer. It stays stable
@@ -208,6 +216,7 @@ export class ClassroomMedia extends EventEmitter {
     if(!v||v.session!==record.sessionId||!v.grantId)throw Error('Current student media grant required');
     if(typeof this.server?.grantRenew!=='function')throw Error('Media grant renewal unavailable');
     const binding=this.formalBinding(record,v);
+    if(args.id!==v.grantId||!sameBinding(args.binding,binding))throw Error('Current student media grant required');
     if(args.localStopped!==true)throw Error('Local receiver stop proof required for renewal');
     const scope={broadcast:this.broadcast,generation:this.generation,session:v.session,worker:v.worker,appId:v.appId};
     const current=()=>{
@@ -229,11 +238,14 @@ export class ClassroomMedia extends EventEmitter {
   }
   async grantRetire(record,args={}){
     const v=this.viewers.get(record.participantId);
-    if(!v?.grantId||typeof this.server?.grantRetire!=='function')return {confirmed:false};
-    const binding=v.grantBinding||this.formalBinding(record,v);
+    const binding=v?.grantBinding;
+    const id=v?.grantId;
+    if(!id||typeof this.server?.grantRetire!=='function'||id!==args.id||!sameBinding(binding,args.binding)
+      ||v.session!==record.sessionId||v.identity!==record.identityId
+      ||binding.classroomId!==record.classroomId||binding.participantId!==record.participantId)return {confirmed:false};
     try{
-      const result=await this.server.grantRetire({id:v.grantId,binding,proof:{localStopped:args.localStopped===true}});
-      if(result?.confirmed===true)v.grantId="";
+      const result=await this.server.grantRetire({id,binding,proof:{localStopped:args.proof?.localStopped===true}});
+      if(result?.confirmed===true&&v.grantId===id)v.grantId="";
       return result||{confirmed:false};
     }catch{return {confirmed:false};}
   }

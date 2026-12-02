@@ -1,4 +1,4 @@
-﻿; UUUCLASS role setup (Inno Setup 6). One user-facing Setup.exe per role.
+; UUUCLASS role setup (Inno Setup 6). One user-facing Setup.exe per role.
 ;
 ; Human-facing naming rule: everything an ordinary user can see uses
 ; "UUU课堂（教师端）" or "UUU课堂（学生端）" — installer title, completion-page launch
@@ -112,7 +112,7 @@ VersionInfoProductName={#ProductName}
 VersionInfoDescription={#ProductName} 安装程序
 
 [Languages]
-Name: "chinese"; MessagesFile: "compiler:Default.isl"
+Name: "chinese"; MessagesFile: "ChineseSimplified.isl"
 
 [CustomMessages]
 chinese.WebView2Title=需要 Microsoft Edge WebView2 Runtime

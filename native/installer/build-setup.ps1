@@ -72,6 +72,12 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'staged dependency closure is incomplete' }
 
   if (-not $SkipPublish) {
+    $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+    $helperDir = Join-Path $native 'UUUClass.Native\obj'
+    New-Item -ItemType Directory -Force -Path $helperDir | Out-Null
+    $helper = Join-Path $helperDir 'UpdateHandoff.exe'
+    & $compiler /nologo /target:exe /platform:x64 /reference:System.Web.Extensions.dll "/out:$helper" (Join-Path $PSScriptRoot 'UpdateHandoff.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'update handoff helper compilation failed' }
     foreach ($role in @('teacher', 'student')) {
       Write-Output "publishing $role"
       # A stale publish tree from an earlier build must never leak into the final
@@ -80,6 +86,7 @@ try {
       Remove-Item $publishDir -Recurse -Force -ErrorAction SilentlyContinue
       & $DotnetPath publish (Join-Path $native 'UUUClass.Native\UUUClass.Native.csproj') -c Release "-p:Role=$role" -r win-x64 --self-contained true -o $publishDir -v q --nologo "-p:Version=$Version" "-p:AssemblyVersion=$Version.0" "-p:FileVersion=$Version.0" "-p:InformationalVersion=$Version"
       if ($LASTEXITCODE -ne 0) { throw "publish failed for $role" }
+      Copy-Item -LiteralPath $helper -Destination $publishDir
     }
   }
 } finally {

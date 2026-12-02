@@ -92,11 +92,7 @@ public partial class MainWindow
         _librarySelect = new ChoicePicker();
         _librarySelect.SetItems(Array.Empty<(string Text, string Tag)>());
         group2.Children.Add(_librarySelect);
-        group2.Children.Add(Button2("载入选中练习", () =>
-        {
-            LoadLibrarySelection();
-            return Task.CompletedTask;
-        }));
+        group2.Children.Add(Button2("载入选中练习", LoadLibrarySelectionAsync));
         group2.Children.Add(Button2("删除选中练习", async () =>
         {
             var selected = _librarySelect.SelectedIndex;
@@ -337,12 +333,27 @@ public partial class MainWindow
         await ActAsync("setCheckDuration", new JsonObject { ["seconds"] = seconds });
     }
 
-    private void LoadLibrarySelection()
+    private async Task<bool> CanReplaceEditorAsync()
+    {
+        if (!IsLocalDirty) return true;
+        var choice = await AskUnsavedLocalAsync();
+        return choice == "discard" || choice == "save" && await SaveLocalAsync(false);
+    }
+
+    private void SetLoadedEditorBaseline()
+    {
+        _localPath = "";
+        _localBaseline = LocalEditorSnapshot();
+        UpdateLocalDirty();
+    }
+
+    private async Task LoadLibrarySelectionAsync()
     {
         var index = _librarySelect.SelectedIndex;
+        if (index < 0) return;
         var library = _state.Get("library").Arr();
         var definition = library.At(index);
-        if (definition == null) return;
+        if (definition == null || !await CanReplaceEditorAsync()) return;
         _titleInput.Text = definition.Str("title");
         _minutesInput.Text = definition.Long("minutes", 3).ToString();
         HtmlEditor.Text = definition.Str("html");
@@ -350,9 +361,9 @@ public partial class MainWindow
         CssFilename.Text = definition.Str("cssFilename");
         _initialContent.Select(definition.Str("startMode", "custom"));
         _cssPolicySelect.Select(definition.Str("cssPolicy", "choice"));
-        _correctionSource = null;
         ClearReview();
         ApplyCssLayout();
+        SetLoadedEditorBaseline();
         RenderPreview(true);
     }
 
@@ -686,11 +697,7 @@ public partial class MainWindow
                 {
                     await ReviewSubmissionAsync(classroom, exercise, studentId);
                 }));
-                buttons.Children.Add(Button2("复制为纠错练习", () =>
-                {
-                    CopyAsCorrection(classroom, exercise, studentId);
-                    return Task.CompletedTask;
-                }));
+                buttons.Children.Add(Button2("复制为纠错练习", () => CopyAsCorrectionAsync(classroom, exercise, studentId)));
                 stack.Children.Add(buttons);
                 _ = LoadThumbnailAsync(classroom, exercise, studentId, image, note);
             }
@@ -791,6 +798,7 @@ public partial class MainWindow
             ShowError("该学生尚未提交，暂无可批阅内容");
             return;
         }
+        if (!await CanReplaceEditorAsync()) return;
         LoadSubmissionIntoEditor(submission);
         _reviewTitle = "批阅 " + StudentLabel(classroom, studentId, true);
         ExerciseTitle.Text = _reviewTitle;
@@ -830,17 +838,11 @@ public partial class MainWindow
         _correctionSource = null;
     }
 
-    private void CopyAsCorrection(JsonNode classroom, JsonNode exercise, string studentId)
+    private async Task CopyAsCorrectionAsync(JsonNode classroom, JsonNode exercise, string studentId)
     {
         var submission = exercise.Get("submissions").Get(studentId);
-        if (submission == null) return;
+        if (submission == null || !await CanReplaceEditorAsync()) return;
         LoadSubmissionIntoEditor(submission);
-        _correctionSource = new JsonObject
-        {
-            ["classroom"] = classroom.Str("id"),
-            ["exercise"] = exercise.Str("id"),
-            ["student"] = studentId,
-        };
         _titleInput.Text = "纠错练习";
         ClearReview();
         _correctionSource = new JsonObject
@@ -860,6 +862,7 @@ public partial class MainWindow
         if (submission.Str("cssMode") is "external" or "internal") SelectCssMode(submission.Str("cssMode") == "external");
         _initialContent.Select("custom");
         ApplyCssLayout();
+        SetLoadedEditorBaseline();
     }
 
     private void RenderAttendanceDetails()
@@ -920,11 +923,7 @@ public partial class MainWindow
                         Margin = new Thickness(0, 0, 8, 0),
                     });
                     row.Children.Add(Button2("批阅", async () => await ReviewSubmissionAsync(classroom, exercise, studentId)));
-                    row.Children.Add(Button2("复制为纠错练习", () =>
-                    {
-                        CopyAsCorrection(classroom, exercise, studentId);
-                        return Task.CompletedTask;
-                    }));
+                    row.Children.Add(Button2("复制为纠错练习", () => CopyAsCorrectionAsync(classroom, exercise, studentId)));
                     RecordsPanel.Children.Add(row);
                 }
             }

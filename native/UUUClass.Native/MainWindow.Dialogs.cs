@@ -731,6 +731,7 @@ public sealed class TeacherMaintenanceWindow : Window
     private readonly ComboBox _student = new() { Width = 220 };
     private readonly ComboBox _scope = new() { Width = 220 };
     private readonly ComboBox _value = new() { Width = 190 };
+    private readonly TextBox _reason = new() { Margin = new Thickness(0, 4, 0, 8) };
     private readonly Button _apply;
     private readonly StackPanel _scopeRow;
     private readonly StackPanel _correctionPanel;
@@ -779,6 +780,8 @@ public sealed class TeacherMaintenanceWindow : Window
         valueRow.Children.Add(_value);
         valueRow.Children.Add(_apply);
         _correctionPanel.Children.Add(valueRow);
+        _correctionPanel.Children.Add(Ui.Label("更正原因"));
+        _correctionPanel.Children.Add(_reason);
         _correctionPanel.Children.Add(_correctionResult);
         root.Children.Add(_correctionPanel);
 
@@ -874,7 +877,13 @@ public sealed class TeacherMaintenanceWindow : Window
         }
         var action = SelectedTag(_action);
         var studentId = SelectedTag(_student);
-        var payload = new JsonObject { ["studentId"] = studentId };
+        var reason = _reason.Text.Trim();
+        if (reason.Length == 0)
+        {
+            _correctionResult.Text = "请填写更正原因。";
+            return;
+        }
+        var payload = new JsonObject { ["studentId"] = studentId, ["reason"] = reason };
         string value;
         if (action == "attendance")
         {

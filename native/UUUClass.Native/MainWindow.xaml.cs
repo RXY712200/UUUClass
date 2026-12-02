@@ -694,6 +694,15 @@ public partial class MainWindow : Window
         Close();
     }
 
+    internal async Task ExitForUpdateAsync()
+    {
+        _closingCommitted = true;
+        _stateTimer.Stop();
+        _countdownTimer.Stop();
+        if (_core != null) await _core.DisposeAsync();
+        Application.Current.Shutdown();
+    }
+
     private async Task CommitCloseAsync()
     {
         _closeInProgress = true;

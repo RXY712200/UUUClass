@@ -49,7 +49,7 @@ export class GrantedReceiver {
     }
   }
   async startBridge(grant,binding,epoch){
-    const bridge=this.bridge=this.bridgeFactory({maxMs:Math.min(3600000,grant.stopAtMs-this.now())});
+    const bridge=this.bridge=this.bridgeFactory({maxMs:Math.min(3600000,grant.stopAtMs-this.now()), binding:Object.freeze({...binding})});
     this.grantHadBridge=true;this.localStopConfirmed=false;this.pendingBridge=null;
     const current=()=>epoch===this.epoch&&this.bridge===bridge&&sameBinding(this.grant?.binding,binding);
     bridge.on('nativeState',e=>{if(current())this.statusChanged(e.code===101?'room-joined':'helper-ready');});
@@ -81,9 +81,11 @@ export class GrantedReceiver {
     const epoch=++this.epoch;
     const bridge=this.bridge;this.bridge=null;clearTimeout(this.timer);this.timer=null;clearTimeout(this.renewTimer);this.renewTimer=null;
     this.renewing=(async()=>{
-      let localStopped=true;
-      try{await bridge.stop({abort:true});}catch{localStopped=false;}
-      if(!localStopped)throw Error('Local receiver stop unconfirmed');
+      this.pendingBridge=bridge;
+      this.localStopConfirmed=false;
+      await bridge.stop({abort:true});
+      this.pendingBridge=null;
+      this.localStopConfirmed=true;
       const grant=await this.port.renew(oldGrant.id,oldGrant.binding,{localStopped:true});
       receiverGrant(grant,oldGrant.binding,this.now());
       if(epoch!==this.epoch||this.used.has(grant.id)||grant.fixture!==this.fixture)throw Error('Renewed receiver grant retired/replayed/profile mismatch');

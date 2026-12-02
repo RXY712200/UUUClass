@@ -29,7 +29,15 @@ export class StudentMedia {
   constructor({present,helperPath,leaseMs=6000,privateLive,onStatus}={}){
     this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();this.onStatus=onStatus;
     if(privateLive){
-      const custom=privateLive["bridgeFactory"];const bridgeFactory=custom?(options=>custom({...options,present})):(({maxMs})=>new WindowsRTCBridge({helperPath,receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(present)})}),maxMs}));
+      const custom=privateLive.bridgeFactory;
+      const bridgeFactory=({maxMs,binding})=>{
+        const presentBound=frame=>present({...frame,mediaBinding:binding});
+        if(custom)return custom({maxMs,binding,present:presentBound});
+        return new WindowsRTCBridge({
+          helperPath,maxMs,
+          receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(presentBound)})}),
+        });
+      };
       if(custom?.syntheticOnly===true)bridgeFactory.syntheticOnly=true;
       this.live=new GrantedReceiver({...privateLive,bridgeFactory,onStatus:status=>{this.status=status;this.onStatus?.(status);}});
     }

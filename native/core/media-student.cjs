@@ -42,7 +42,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       if (!resolvedHelper) throw new Error("媒体播放组件未随包安装");
       // Tag the frame with the binding of the receiver that actually produced it,
       // not a mutable last-view snapshot; a frame from a retired scope is dropped.
-      const binding = receiver.live?.grant?.binding || {};
+      const binding = frame.mediaBinding || {};
       if (!bridge.write({
         ...frame,
         broadcast: binding.broadcastId || "",
