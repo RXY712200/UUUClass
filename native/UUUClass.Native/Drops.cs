@@ -29,12 +29,14 @@ public partial class MainWindow
 
     private void OnPreviewDragOver(object sender, DragEventArgs e)
     {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         e.Effects = DropKind(e.Data) is null ? DragDropEffects.None : DragDropEffects.Copy;
         e.Handled = true;
     }
 
     private async void OnPreviewDrop(object sender, DragEventArgs e)
     {
+        if (!e.Data.GetDataPresent(DataFormats.FileDrop)) return;
         e.Handled = true;
         var kind = DropKind(e.Data);
         var path = FirstDroppedFile(e.Data);
