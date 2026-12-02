@@ -129,15 +129,19 @@ jobs:
       - name: Fetch the Microsoft VC++ payload
         shell: pwsh
         run: ./native/installer/fetch-prereqs.ps1
-      - name: Install Inno Setup 6.2.2
+      - name: Install Inno Setup 6.7.1
         shell: pwsh
         run: |
-          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_2_2/innosetup-6.2.2.exe' -OutFile "$env:RUNNER_TEMP\innosetup.exe"
-          Start-Process "$env:RUNNER_TEMP\innosetup.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS' -Wait
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /? | Select-Object -First 1
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe' -OutFile "$env:RUNNER_TEMP\innosetup.exe"
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne '4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0') {
+            throw "Inno Setup download checksum mismatch"
+          }
+          $process = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
       - name: Build both role Setups
         shell: pwsh
-        run: ./native/installer/build-setup.ps1 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+        run: ./native/installer/build-setup.ps1 -Version 1.0.0 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
       - name: Verify the installer contract
         shell: pwsh
         run: ./native/installer/verify-setup.ps1

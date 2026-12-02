@@ -34,7 +34,7 @@ test("names and missing identities persist without inventing ordinal IDs", (t) =
 test("duplicate imported IDs fail atomically and private names do not leak", (t) => {
   const d = fixture(t),
     g = new Gateway(d);
-  d.act("importRoster", { records: [{ id: "001", name: "教师可见姓名" }] });
+  d.act("importRoster", { records: [{ id: "001", name: "教师可见姓名" }, { id: "003", name: "其他学生姓名" }] });
   const before = structuredClone(d.s);
   assert.throws(() =>
     d.act("importRoster", {
@@ -50,7 +50,8 @@ test("duplicate imported IDs fail atomically and private names do not leak", (t)
     name: "教师可见姓名",
     token: "a",
   });
-  assert.ok(!JSON.stringify(response).includes("教师可见姓名"));
+  assert.equal(response.identity.name, "教师可见姓名");
+  assert.ok(!JSON.stringify(response).includes("其他学生姓名"));
   assert.ok(!JSON.stringify(response).includes("students"));
 });
 test("headerless XLSX reads row one, missing cells and formatted leading zeros", async () => {
