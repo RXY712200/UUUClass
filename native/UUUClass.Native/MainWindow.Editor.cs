@@ -50,6 +50,16 @@ public partial class MainWindow
         return _previewInit ??= CreatePreviewAsync();
     }
 
+    private void ReplacePreviewControl()
+    {
+        var parent = (Panel)Preview.Parent;
+        var position = parent.Children.IndexOf(Preview);
+        parent.Children.Remove(Preview);
+        Preview.Dispose();
+        Preview = new Microsoft.Web.WebView2.Wpf.WebView2();
+        parent.Children.Insert(position, Preview);
+    }
+
     private async Task CreatePreviewAsync()
     {
         try
@@ -62,8 +72,19 @@ public partial class MainWindow
             // driver cannot composite the WebView2 surface, and for evidence runs.
             var options = new CoreWebView2EnvironmentOptions(
                 software ? "--disable-gpu --disable-gpu-compositing --disable-features=msWebOOUI" : null);
-            var environment = await CoreWebView2Environment.CreateAsync(null, userData, options);
-            await Preview.EnsureCoreWebView2Async(environment);
+            try
+            {
+                var environment = await CoreWebView2Environment.CreateAsync(null, userData, options);
+                await Preview.EnsureCoreWebView2Async(environment);
+            }
+            catch (Exception error) when (error.HResult == unchecked((int)0x800700AA))
+            {
+                // An existing browser process can hold the normal profile open.
+                // Preview has no user content to migrate into a fresh profile.
+                ReplacePreviewControl();
+                var environment = await CoreWebView2Environment.CreateAsync(null, userData + "-retry", options);
+                await Preview.EnsureCoreWebView2Async(environment);
+            }
             var settings = Preview.CoreWebView2.Settings;
             settings.IsScriptEnabled = false;
             settings.AreDefaultContextMenusEnabled = false;
@@ -100,12 +121,7 @@ public partial class MainWindow
                 {
                     PreviewUnavailable.Text = "预览组件已重启，正在重新载入。";
                     PreviewUnavailable.Visibility = Visibility.Visible;
-                    var parent = (Panel)Preview.Parent;
-                    var position = parent.Children.IndexOf(Preview);
-                    parent.Children.Remove(Preview);
-                    Preview.Dispose();
-                    Preview = new Microsoft.Web.WebView2.Wpf.WebView2();
-                    parent.Children.Insert(position, Preview);
+                    ReplacePreviewControl();
                     await RenderPreviewAsync(true);
                 });
             };
@@ -174,7 +190,7 @@ public partial class MainWindow
         var width = e.NewSize.Width;
         if (width <= 0) return;
         var height = Math.Round(width * 9.0 / 16.0);
-        if (Math.Abs(PreviewHost.Height - height) > 1) PreviewHost.Height = height;
+        if (double.IsNaN(PreviewHost.Height) || Math.Abs(PreviewHost.Height - height) > 1) PreviewHost.Height = height;
     }
 
     private void UpdatePreviewLayout()
@@ -193,10 +209,11 @@ public partial class MainWindow
 
     private void SelectCssMode(bool external)
     {
+        var wasSuppressed = _suppressCssEvents;
         _suppressCssEvents = true;
         ExternalCssRadio.IsChecked = external;
         InternalCssRadio.IsChecked = !external;
-        _suppressCssEvents = false;
+        _suppressCssEvents = wasSuppressed;
     }
 
     /// <summary>
@@ -217,6 +234,8 @@ public partial class MainWindow
         }
         _legacyPreviewCss = false;
         ApplyCssLayout();
+        UpdateLocalDirty();
+        if (!IsTeacher) MarkNetworkDirty();
         RenderPreview(false);
     }
 
@@ -235,7 +254,7 @@ public partial class MainWindow
         var exercise = CurrentExercise();
         var submission = exercise.Get("submissions").Get(_state.Get("identity").Str("id"));
         var submitted = !IsTeacher && submission != null && !(exercise.Bool("closed") && submission.Bool("automatic"));
-        var noExercise = !IsTeacher && exercise == null && string.IsNullOrEmpty(_localPath);
+        var noExercise = !IsTeacher && exercise == null && string.IsNullOrEmpty(_localBaseline);
 
         _suppressCssEvents = true;
         if (policy == "external") SelectCssMode(true);
@@ -569,6 +588,7 @@ public partial class MainWindow
             _suppressCssEvents = true;
             if (source.Str("kind") == "css")
             {
+                HtmlEditor.Text = "";
                 CssEditor.Text = source.Str("content");
                 CssFilename.Text = source.Str("name");
                 SelectCssMode(true);
@@ -584,8 +604,8 @@ public partial class MainWindow
             _suppressCssEvents = false;
             _localPath = source.Str("kind") == "css" ? "" : path;
             _localBaseline = LocalEditorSnapshot();
-            IsLocalDirty = false;
             ApplyCssLayout();
+            UpdateLocalDirty();
             RenderPreview(true);
             ShowInfo("已打开本地文件：" + path);
         }
@@ -598,6 +618,7 @@ public partial class MainWindow
     public async Task<bool> SaveLocalAsync(bool saveAs)
     {
         if (_core == null || _bridge == null) return false;
+        var snapshot = LocalEditorSnapshot();
         var value = new JsonObject
         {
             ["html"] = HtmlEditor.Text,
@@ -622,8 +643,8 @@ public partial class MainWindow
             var path = result.Str("path");
             if (string.IsNullOrWhiteSpace(path)) return false;
             _localPath = result.Str("htmlPath", path);
-            _localBaseline = LocalEditorSnapshot();
-            IsLocalDirty = false;
+            _localBaseline = snapshot;
+            UpdateLocalDirty();
             var cssPath = result.Str("cssPath");
             ShowInfo("已保存本地文件：" + path + (string.IsNullOrWhiteSpace(cssPath) ? "" : $"（CSS：{cssPath}）"));
             return true;
@@ -778,7 +799,7 @@ public partial class MainWindow
             submission.Str("cssFilename"));
         App.Trace($"thumbnail: png={png?.Length ?? -1} mode={submission.Str("cssMode")}");
         if (png == null) return;
-        await _core!.CallAsync("submit-thumbnail", new JsonObject
+        var captured = await _core!.CallAsync("submit-thumbnail", new JsonObject
         {
             ["exercise"] = exercise.Str("id"),
             ["version"] = submission.Long("version"),
@@ -786,5 +807,6 @@ public partial class MainWindow
             ["width"] = 960,
             ["height"] = 540,
         });
+        if (!captured.Bool("ok")) App.Trace("thumbnail upload declined: " + captured.Str("reason"));
     }
 }

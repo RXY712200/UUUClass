@@ -40,6 +40,8 @@ class Gateway {
   }
   studentView(state, identity, notice) {
     const current = state.classes.at(-1);
+    const self = identity && (current?.students?.[identity.id] || current?.identityArchive?.[identity.id]);
+    const unmatched = identity && current?.unmatched?.[identity.id];
     const check = identity && current
       ? (current.checks || [])
           .filter((item) => item.participants?.includes(identity.id) && item.until > Date.now() &&
@@ -66,8 +68,9 @@ class Gateway {
         ? {
             id: identity.id,
             classroom: identity.classroom,
-            label:
-              state.classes.at(-1)?.unmatched?.[identity.id]?.label || null,
+            label: unmatched?.label || null,
+            studentId: self?.studentId || null,
+            name: self?.name || null,
           }
         : null,
       classes: state.classes.slice(-1).map((c) => ({

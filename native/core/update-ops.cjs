@@ -157,7 +157,7 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
     pending: () => pending,
     // The installer path is only handed out after a verified download in this
     // process; nothing is re-derived from user input.
-    installer: () => (pending ? { ...pending } : null),
+    installer: () => (pending && (typeof canInstall !== "function" || canInstall() === true) ? { ...pending } : null),
   };
 }
 

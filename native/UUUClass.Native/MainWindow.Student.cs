@@ -72,6 +72,15 @@ public partial class MainWindow
     public string StudentLabel(JsonNode? classroom, string? id, bool historical = false)
     {
         if (classroom == null || string.IsNullOrEmpty(id)) return "学号未知";
+        var self = _state.Get("identity");
+        if (!IsTeacher && self.Str("id") == id)
+        {
+            var label = self.Str("label");
+            if (label.Length > 0) return label;
+            var numberText = self.Str("studentId", id.All(char.IsDigit) ? id : "");
+            return (numberText.Length == 0 ? "学号未知" : "学号 " + numberText)
+                + " · " + self.Str("name", "姓名未知");
+        }
         var unmatched = classroom.Get("unmatched").Get(id);
         if (unmatched != null && !historical)
         {

@@ -186,9 +186,17 @@ public sealed class UpdateWindow : Window
 
         _install.IsEnabled = false;
         _progress.Visibility = Visibility.Visible;
-        _status.Text = "正在请求管理员授权并启动更新安装程序…";
         try
         {
+            var current = await _core.CallAsync("update-installer");
+            if (current == null || current.Str("path") != path)
+            {
+                _progress.Visibility = Visibility.Collapsed;
+                _status.Text = "当前无法安装更新，请结束课堂后重新检查。";
+                Decide("进入课堂");
+                return;
+            }
+            _status.Text = "正在请求管理员授权并启动更新安装程序…";
             var helper = Path.Combine(AppContext.BaseDirectory, "UpdateHandoff.exe");
             var folder = Directory.CreateTempSubdirectory("uuuclass-update-");
             var detached = Path.Combine(folder.FullName, "UpdateHandoff.exe");
