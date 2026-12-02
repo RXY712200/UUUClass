@@ -75,15 +75,12 @@ function readSourceFile(filePath) {
 // caller saves an external document.
 function writeSourceFile(filePath, { html, css, cssMode, cssFilename } = {}) {
   const target = ensureHtmlPath(filePath);
+  const cssPath = cssMode === "external"
+    ? path.join(path.dirname(target), validateCSSFilename(cssFilename))
+    : "";
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.writeFileSync(target, typeof html === "string" ? html : "", "utf8");
-  let cssPath = "";
-  if (cssMode === "external" && typeof css === "string" && css.length) {
-    const base = path.basename(target, path.extname(target));
-    const name = validCssFilename(cssFilename) ? cssFilename : base + ".css";
-    cssPath = path.join(path.dirname(target), name);
-    fs.writeFileSync(cssPath, css, "utf8");
-  }
+  if (cssPath) fs.writeFileSync(cssPath, typeof css === "string" ? css : "", "utf8");
   return { path: target, cssPath };
 }
 
