@@ -51,7 +51,8 @@ public partial class MainWindow : Window
         var ctrl = (Keyboard.Modifiers & ModifierKeys.Control) != 0;
         var shift = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
         var focused = Keyboard.FocusedElement;
-        var inText = focused is ICSharpCode.AvalonEdit.TextEditor or TextBox or PasswordBox;
+        var inText = HtmlEditor.IsKeyboardFocusWithin || CssEditor.IsKeyboardFocusWithin
+            || focused is TextBox or PasswordBox;
         switch (e.Key)
         {
             case Key.S when ctrl:
@@ -151,11 +152,7 @@ public partial class MainWindow : Window
                 if (!headless && !userEntered)
                 {
                     var allowed = await RunStartupUpdateGateAsync();
-                    if (!allowed)
-                    {
-                        Close();
-                        return;
-                    }
+                    if (!allowed) return;
                 }
                 RevealAfterGate();
                 await RefreshAsync();
@@ -183,7 +180,7 @@ public partial class MainWindow : Window
         BuildAnswerActions();
         // The teaching default is the shipped, indented complete HTML document; it
         // is loaded before the change handlers attach so it never looks unsaved.
-        if (IsTeacher && string.IsNullOrWhiteSpace(selfTest)) LoadStartMode("builtin");
+        if (IsTeacher && string.IsNullOrWhiteSpace(selfTest)) LoadStartMode("builtin", initial: true);
         WireEditorEvents();
         UpdatePreviewLayout();
         if (headless) await InitializePreviewAsync();
@@ -193,7 +190,7 @@ public partial class MainWindow : Window
         {
             var ok = await RunPreviewSelfTestAsync(selfTestPath);
             App.Trace("preview self-test: " + ok);
-            Observe(_core!.CommandAsync("diagnostics-log", new JsonObject
+            Observe(_core!.CallAsync("diagnostics-log", new JsonObject
             {
                 ["level"] = ok ? "info" : "error",
                 ["area"] = "preview",
@@ -328,11 +325,7 @@ public partial class MainWindow : Window
 
     private void EditorCommand(string command)
     {
-        var editor = FocusManager.GetFocusedElement(this) switch
-        {
-            ICSharpCode.AvalonEdit.TextEditor focused => focused,
-            _ => HtmlEditor,
-        };
+        var editor = _lastFocusedEditor ?? HtmlEditor;
         switch (command)
         {
             case "undo": editor.Undo(); break;
@@ -380,15 +373,17 @@ public partial class MainWindow : Window
     // --------------------------------------------------------------- state
 
     private bool _refreshInProgress;
+    private long _renderGeneration;
 
     private async Task RefreshAsync()
     {
         if (_core == null || _busy || _refreshInProgress) return;
         _refreshInProgress = true;
+        var observedGeneration = _renderGeneration;
         try
         {
             var result = await _core.CommandAsync("state", null, 30);
-            if (result != null)
+            if (result != null && observedGeneration == _renderGeneration)
             {
                 _state = result;
                 _notice = result.Str("notice");
@@ -485,6 +480,7 @@ public partial class MainWindow : Window
             if (!quiet) ClearError();
             if (result != null && result.Get("classes") != null)
             {
+                _renderGeneration++;
                 _state = result;
                 Render();
             }
@@ -606,7 +602,7 @@ public partial class MainWindow : Window
         if (classroom != null)
         {
             parts.Add(classroom.Str("title"));
-            parts.Add(classroom.Get("ended") != null ? "已结束" : "进行中");
+            parts.Add(classroom.HasEnded() ? "已结束" : "进行中");
             var capacity = classroom.Get("capacity");
             if (IsTeacher && capacity != null)
             {
@@ -677,21 +673,7 @@ public partial class MainWindow : Window
 
     public void RestartApplication()
     {
-        try
-        {
-            var exe = Environment.ProcessPath;
-            if (!string.IsNullOrEmpty(exe))
-                Process.Start(new ProcessStartInfo("cmd.exe", $"/c timeout /t 2 /nobreak >nul & start \"\" \"{exe}\"")
-                {
-                    CreateNoWindow = true,
-                    UseShellExecute = false,
-                });
-        }
-        catch
-        {
-            /* the user can start the application again manually */
-        }
-        Close();
+        if (!_closeInProgress) _ = CommitCloseAsync(restart: true);
     }
 
     internal async Task ExitForUpdateAsync()
@@ -703,7 +685,7 @@ public partial class MainWindow : Window
         Application.Current.Shutdown();
     }
 
-    private async Task CommitCloseAsync()
+    private async Task CommitCloseAsync(bool restart = false)
     {
         _closeInProgress = true;
         try
@@ -732,6 +714,14 @@ public partial class MainWindow : Window
         _stateTimer.Stop();
         _countdownTimer.Stop();
         if (_core != null) await _core.DisposeAsync();
+        if (restart && Environment.ProcessPath is { } exe)
+        {
+            try { Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true }); }
+            catch (Exception error)
+            {
+                MessageBox.Show(this, "请手动打开 UUU课堂以应用新设置。" + error.Message, "重启失败");
+            }
+        }
         Application.Current.Shutdown();
     }
 
@@ -851,7 +841,7 @@ public partial class MainWindow : Window
         ShowInTaskbar = true;
         Visibility = Visibility.Visible;
         Activate();
-        _ = InitializePreviewAsync().ContinueWith(_ => Dispatcher.Invoke(UpdatePreviewLayout));
+        if (PreviewToggle.IsChecked == true) _ = InitializePreviewAsync();
     }
 
     /// <summary>
@@ -865,8 +855,7 @@ public partial class MainWindow : Window
         if (_core == null) return true;
         var version = await GetAppVersionAsync();
         var dialog = new UpdateWindow(this, _core, version, automatic: true, startup: true);
-        dialog.ShowDialog();
-        return true;
+        return dialog.ShowDialog() == true && !dialog.StartedUpdate;
     }
 
     /// <summary>
@@ -876,10 +865,15 @@ public partial class MainWindow : Window
     public async Task ShowUpdateAsync(bool automatic)
     {
         if (_core == null) return;
-        if (Classroom != null && !Classroom.Bool("ended"))
+        if (_state == null || Classroom != null && !Classroom.HasEnded())
         {
-            await ShowOperationErrorAsync("课堂进行中不能检查更新", "请先结束当前课堂，再手动检查更新。");
+            await ShowOperationErrorAsync("暂时不能检查更新", "请等课堂状态加载或结束当前课堂，再手动检查更新。");
             return;
+        }
+        if (IsLocalDirty)
+        {
+            var decision = await AskUnsavedLocalAsync();
+            if (decision == "cancel" || decision == "save" && !await SaveLocalAsync(false)) return;
         }
         var version = await GetAppVersionAsync();
         var dialog = new UpdateWindow(this, _core, version, automatic, startup: false) { Owner = this };

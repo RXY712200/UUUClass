@@ -12,6 +12,7 @@ namespace UUUClass.Native;
 /// <summary>Authored HTML/CSS editing, strict preview and the local document.</summary>
 public partial class MainWindow
 {
+    private ICSharpCode.AvalonEdit.TextEditor? _lastFocusedEditor;
     private bool _previewReady;
     private bool _suppressCssEvents;
     private string _localPath = "";
@@ -30,6 +31,8 @@ public partial class MainWindow
         HtmlEditor.TextChanged += (_, _) => OnEditorChanged();
         CssEditor.TextChanged += (_, _) => OnEditorChanged();
         CssFilename.TextChanged += (_, _) => OnEditorChanged();
+        HtmlEditor.GotKeyboardFocus += (_, _) => _lastFocusedEditor = HtmlEditor;
+        CssEditor.GotKeyboardFocus += (_, _) => _lastFocusedEditor = CssEditor;
         // The editor boxes are tall, so a wheel over them used to trap the page.
         // Plain wheel now scrolls the whole page; Ctrl+wheel scrolls the code.
         HtmlEditor.PreviewMouseWheel += PageWheel;
@@ -280,7 +283,7 @@ public partial class MainWindow
         CssModeNote.Text = note;
     }
 
-    private async void LoadStartMode(string mode)
+    private async void LoadStartMode(string mode, bool initial = false)
     {
         if (!IsTeacher && mode == "custom") return;
         // Replacing the whole document also protects unsaved work.
@@ -301,8 +304,15 @@ public partial class MainWindow
             var builtin = await _core!.CallAsync("builtin-html");
             // A classroom exercise loaded from state wins over the startup template.
             if (IsTeacher && !string.IsNullOrEmpty(_loadedExerciseId)) return;
+            if (initial && IsLocalDirty) return;
+            var wasSuppressed = _suppressCssEvents;
+            _suppressCssEvents = true;
             HtmlEditor.Text = builtin.Str("html");
             CssEditor.Text = "";
+            CssFilename.Text = "";
+            _suppressCssEvents = wasSuppressed;
+            if (initial) _localBaseline = LocalEditorSnapshot();
+            UpdateLocalDirty();
             _legacyPreviewCss = false;
             // The shipped template is a multiline document; record the real editor
             // line count so a line-break regression is visible in the diagnostic log.
@@ -745,7 +755,7 @@ public partial class MainWindow
     private void UpdateAnswerButtons(JsonNode? exercise)
     {
         var identity = _state.Get("identity").Str("id");
-        var enabled = exercise != null && Classroom != null && !Classroom.Bool("ended")
+        var enabled = exercise != null && Classroom != null && !Classroom.HasEnded()
             && exercise.Str("id") == _loadedExerciseId && identity.Length > 0
             && !exercise.Bool("closed") && exercise.Get("collecting") == null
             && exercise.Get("submissions").Get(identity) == null;

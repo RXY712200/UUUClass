@@ -432,7 +432,7 @@ public partial class MainWindow
         if (_windowReleaseUntil > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= _windowReleaseUntil)
             _windowReleaseUntil = 0;
         var released = _windowReleaseUntil > 0;
-        var enabled = !string.IsNullOrEmpty(identity.Str("id")) && Classroom != null && !Classroom.Bool("ended")
+        var enabled = !string.IsNullOrEmpty(identity.Str("id")) && Classroom != null && !Classroom.HasEnded()
                       && phase == "ready" && policy != null;
         var active = enabled && policy.Bool("active") && !released;
         var onTop = enabled && policy.Bool("onTop") && !released;

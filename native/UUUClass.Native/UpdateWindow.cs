@@ -30,6 +30,7 @@ public sealed class UpdateWindow : Window
     private readonly bool _startup;
     private readonly Button _enter;
     private bool _decided;
+    private bool _checking;
 
     /// <param name="startup">
     /// Startup mode is the mandatory pre-class gate: the classroom window stays
@@ -81,21 +82,42 @@ public sealed class UpdateWindow : Window
         else actions.Children.Add(Ui.Button("稍后再说", () => Close()));
         root.Children.Add(actions);
         Content = root;
-        if (startup)
+        Closing += (_, e) =>
         {
-            Closing += (_, e) =>
-            {
-                // The gate cannot be dismissed before it reached a decision.
-                if (!_decided && !StartedUpdate && !_installFailed) e.Cancel = true;
-            };
-        }
+            if (!StartedUpdate && !_installFailed && (_checking && !_decided || _startup && !_decided))
+                e.Cancel = true;
+        };
 
+        _core.Event += OnUpdateEvent;
+        Closed += (_, _) => _core.Event -= OnUpdateEvent;
         Loaded += async (_, _) => await CheckAsync(startup || automatic);
+    }
+
+    private void OnUpdateEvent(string name, JsonNode? data)
+    {
+        if (name is not ("update.progress" or "update.status")) return;
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsVisible || !_checking) return;
+            if (name == "update.status")
+            {
+                if (data.Str("phase") == "downloading") _status.Text = "正在下载更新…";
+                _progress.Visibility = Visibility.Visible;
+                return;
+            }
+            var total = data.Long("total");
+            _progress.IsIndeterminate = total <= 0;
+            if (total > 0) _progress.Value = Math.Clamp(100.0 * data.Long("received") / total, 0, 100);
+            _progress.Visibility = Visibility.Visible;
+        });
     }
 
     private async Task CheckAsync(bool automatic)
     {
+        if (_checking) return;
+        _checking = true;
         _check.IsEnabled = false;
+        _progress.IsIndeterminate = true;
         _status.Text = automatic ? "正在检查更新，检查期间课堂功能不受影响…" : "正在重新检查…";
         try
         {
@@ -125,7 +147,7 @@ public sealed class UpdateWindow : Window
                 }
                 // A verified complete update must be installed; the startup gate has
                 // no skip action and restarts the same role after the install.
-                if (_startup) await InstallAsync();
+                await InstallAsync();
                 return;
             }
             _status.Text = notice.Length > 0
@@ -134,7 +156,12 @@ public sealed class UpdateWindow : Window
                     ? "已是最新版本，正在进入课堂。"
                     : "没有可用更新，正在进入课堂。";
             _install.IsEnabled = false;
-            Decide("进入课堂");
+            if (_startup && result.Bool("current"))
+            {
+                _decided = true;
+                DialogResult = true;
+            }
+            else Decide("进入课堂");
         }
         catch (CoreException error)
         {
@@ -144,7 +171,9 @@ public sealed class UpdateWindow : Window
         }
         finally
         {
+            _checking = false;
             _check.IsEnabled = true;
+            if (!StartedUpdate) _progress.Visibility = Visibility.Collapsed;
             LogLayout();
         }
     }

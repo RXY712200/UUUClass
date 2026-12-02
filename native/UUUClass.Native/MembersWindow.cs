@@ -174,7 +174,7 @@ public sealed class MembersWindow : Window
         // Legacy mixed state (global without topmost) is not fully enabled; the next
         // switch action writes both fields together.
         _fullscreen.IsChecked = policy.Bool("global") && policy.Bool("onTop");
-        _fullscreen.IsEnabled = classroom != null && !classroom.Bool("ended");
+        _fullscreen.IsEnabled = classroom != null && !classroom.HasEnded();
     }
 
     private async Task RefreshRowsAsync()
@@ -236,7 +236,7 @@ public sealed class MembersWindow : Window
         {
             var live = sessions.Get(id) is not null;
             var known = roster.Contains(id) || classroom.Get("students").Get(id) is not null;
-            var unknownLive = !classroom.Bool("ended") && classroom.Get("unmatched").Get(id) is not null;
+            var unknownLive = !classroom.HasEnded() && classroom.Get("unmatched").Get(id) is not null;
             if (_history.IsChecked != true && !live && !known && !unknownLive) continue;
             order.Add(id);
         }

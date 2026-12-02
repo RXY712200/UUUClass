@@ -262,7 +262,7 @@ public partial class MainWindow
         var label = MediaStateLabel(state, MediaReasonLabel(rawReason));
         MediaStatus.Text = label;
         var live = state is "starting" or "ingress-ready" or "idle-warning" or "stopping";
-        if (_mediaStart != null) _mediaStart.IsEnabled = IsTeacher && !live && Classroom != null && !Classroom.Bool("ended");
+        if (_mediaStart != null) _mediaStart.IsEnabled = IsTeacher && !live && Classroom != null && !Classroom.HasEnded();
         if (_mediaStop != null) _mediaStop.IsEnabled = IsTeacher && live;
         if (_mediaContinue != null) _mediaContinue.Visibility = state == "idle-warning" ? Visibility.Visible : Visibility.Collapsed;
         if (media.Get("sources") is JsonArray sources && _mediaSource != null && sources.Count > 0 && _mediaSource.SelectedIndex < 0)

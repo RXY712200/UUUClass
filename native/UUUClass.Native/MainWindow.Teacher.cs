@@ -563,14 +563,14 @@ public partial class MainWindow
         _syncingClassWindow = true;
         _classWindowToggle.IsChecked = windowPolicy != null && windowPolicy.Bool("global") && windowPolicy.Bool("onTop");
         _syncingClassWindow = false;
-        _classWindowToggle.IsEnabled = classroom != null && !classroom.Bool("ended");
+        _classWindowToggle.IsEnabled = classroom != null && !classroom.HasEnded();
         if (classroom == null)
         {
             ExerciseTitle.Text = _state.Bool("recoveryWarning") ? "上一课堂已结束；可在“浏览课堂历史”查看" : "请先创建课堂";
         }
         else
         {
-            ExerciseTitle.Text = classroom.Bool("ended") ? "上一课堂已结束；可在“浏览课堂历史”查看" : "尚未发布练习";
+            ExerciseTitle.Text = classroom.HasEnded() ? "上一课堂已结束；可在“浏览课堂历史”查看" : "尚未发布练习";
         }
         if (_reviewTitle.Length > 0) ExerciseTitle.Text = _reviewTitle;
 
@@ -582,7 +582,7 @@ public partial class MainWindow
                 _titleInput.Text = classroom.Str("title", _titleInput.Text);
         }
 
-        var live = classroom != null && !classroom.Bool("ended");
+        var live = classroom != null && !classroom.HasEnded();
         _publishButton.IsEnabled = live;
         _attendanceButton.IsEnabled = live;
         _endClassButton.IsEnabled = live;
@@ -901,7 +901,7 @@ public partial class MainWindow
         {
             RecordsPanel.Children.Add(new TextBlock
             {
-                Text = $"{classroom.Str("title")} | {(classroom.Bool("ended") ? "已结束" : "进行中")}",
+                Text = $"{classroom.Str("title")} | {(classroom.HasEnded() ? "已结束" : "进行中")}",
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 12, 0, 4),
             });

@@ -42,6 +42,9 @@ public static class Json
     public static bool Bool(this JsonNode? node, string key, bool fallback = false) =>
         node.Get(key) is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : fallback;
 
+    // Classroom end and attendance close are timestamps in durable state.
+    public static bool HasEnded(this JsonNode? node) => node.Bool("ended") || node.Long("ended") > 0;
+
     public static IEnumerable<(string Key, JsonNode? Value)> Entries(this JsonNode? node)
     {
         if (node is not JsonObject obj) yield break;
