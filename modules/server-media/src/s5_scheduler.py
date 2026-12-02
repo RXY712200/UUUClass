@@ -101,7 +101,10 @@ class Scheduler:
             # discarded from a VPS process scan. Unsettled charges stay in the ledger.
             app_id=q.get('app_id')
             if app_id not in self.config.apps or q.get('workerProcessGone') is not True or q.get('previousControllerExited') is not True:return False
-            self.ledger.retire_resource_grants(app_id,int(self.wall()*1000))
+            previous=q.get('previousScope')
+            if self.scope and (previous==self.scope or not self.ledger.scope_retired(previous)):return False
+            if app_id in self.workers:return False
+            self.ledger.retire_resource_grants(app_id,int(self.wall()*1000),previous)
             if self.ledger.unblock_resource(app_id):
                 self.provider_blocked.discard(app_id);self.event('resourceReclaimed',app=app_id)
             return True

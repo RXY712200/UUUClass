@@ -118,16 +118,35 @@ class Closure(unittest.TestCase):
         self.assertEqual(self.l.grant_state(w['reservation']),'retired')
         self.assertEqual(before,self.l.remaining('a',20))
 
+    def prior_scope_request(self):
+        previous=self.scope
+        self.l.stop_scope(previous)
+        self.s.close()
+        self.scope=dict(previous,broadcast='replacement',broadcastGeneration=2)
+        self.s=Scheduler(self.config,self.l,self.control,self.events.append,lease_seconds=120,
+                         clock=lambda:self.now,wall=lambda:1000+self.now,scope=self.scope)
+        return dict(op='resourceVerified',app_id='a',workerProcessGone=True,
+                    previousControllerExited=True,previousScope=previous)
+
     def test_resource_verification_clears_stale_retirement_block_without_freeing_charge(self):
-        self.ready();self.l.block('a','retirement-unconfirmed');before=self.l.remaining('a',20)
-        self.assertTrue(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=True,previousControllerExited=True)))
-        self.assertNotIn('a',self.l.blocked());self.assertEqual(before,self.l.remaining('a',20))
-        self.assertFalse(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=False,previousControllerExited=True)))
+        self.ready()
+        self.l.block('a','retirement-unconfirmed')
+        before=self.l.remaining('a',20)
+        request=self.prior_scope_request()
+        self.assertFalse(self.s.request(dict(request,previousScope=self.scope)))
+        self.assertFalse(self.s.request(dict(request,workerProcessGone=False)))
+        self.assertTrue(self.s.request(request))
+        self.assertNotIn('a',self.l.blocked())
+        self.assertEqual(before,self.l.remaining('a',20))
 
     def test_resource_verification_keeps_a_live_remote_viewer_grant(self):
-        self.ready();self.assertTrue(self.s.request(self.grant()));self.l.block('a','retirement-unconfirmed')
-        self.assertTrue(self.s.request(dict(op='resourceVerified',app_id='a',workerProcessGone=True,previousControllerExited=True)))
+        self.ready()
+        self.assertTrue(self.s.request(self.grant()))
+        reservation=self.s.viewers['v']['reservation']
+        self.l.block('a','retirement-unconfirmed')
+        request=self.prior_scope_request()
+        self.assertTrue(self.s.request(request))
         self.assertIn('a',self.l.blocked())
-        self.assertEqual(self.l.grant_state(self.s.viewers['v']['reservation']),'reserved')
+        self.assertEqual(self.l.grant_state(reservation),'uncertain')
 
 if __name__=='__main__':unittest.main(verbosity=2)

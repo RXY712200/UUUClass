@@ -128,7 +128,12 @@ public partial class MainWindow
                 frame[offset + 3] = 255;
             }
         }
-        await File.WriteAllBytesAsync(file, frame);
+        var framed = new byte[frame.Length + 8];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(framed.AsSpan(0, 4), 1);
+        frame.CopyTo(framed, 4);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(framed.AsSpan(frame.Length + 4, 4), 1);
+        await File.WriteAllBytesAsync(file, framed);
+        _mediaState = "ingress-ready";
         await ShowMediaFrameAsync(new JsonObject
         {
             ["seq"] = 1,

@@ -333,7 +333,12 @@ class UsageLedger:
             # Never report success while an allowance/credential block is still stored:
             # the caller would otherwise drop the in-memory hard limit.
             return not self.db.execute('SELECT 1 FROM s5_blocks WHERE app=? LIMIT 1',(app,)).fetchone()
-    def retire_resource_grants(self,app,now_ms=None):
+    def scope_retired(self,scope):
+        if not isinstance(scope,dict) or not isinstance(scope.get('broadcast'),str):return False
+        with self.tx():
+            row=self.db.execute('SELECT binding,state FROM s5_broadcasts WHERE id=?',(scope['broadcast'],)).fetchone()
+            return bool(row and row[1]=='retired' and json.loads(row[0])==scope)
+    def retire_resource_grants(self,app,now_ms=None,scope=None):
         """Retire only resource-proven grants: stopped publishers and expired viewers.
 
         The local absence of a worker process proves the publisher session ended; a
@@ -341,11 +346,17 @@ class UsageLedger:
         remote viewer right is discarded merely because the VPS has no worker.
         """
         import time
+        if scope is not None and not self.scope_retired(scope):return 0
         now = int(time.time()*1000) if now_ms is None else int(now_ms)
         with self.tx():
-            rows=self.db.execute("SELECT g.id,g.role,g.coverage_ms FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired'",(app,)).fetchall()
+            rows=self.db.execute("SELECT g.id,g.role,g.coverage_ms,g.binding FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired'",(app,)).fetchall()
             retired=0
-            for gid,role,coverage in rows:
+            for gid,role,coverage,binding in rows:
+                if scope is not None:
+                    bound=json.loads(binding)
+                    if (bound.get('classroomId')!=scope['classroom']
+                        or bound.get('broadcastId')!=scope['broadcast']
+                        or bound.get('broadcastGeneration')!=scope['broadcastGeneration']):continue
                 if role=='publisher' or int(coverage or 0)<now:
                     self.db.execute("UPDATE s5_grants SET state='retired' WHERE id=?",(gid,));retired+=1
             return retired

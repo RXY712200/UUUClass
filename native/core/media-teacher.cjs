@@ -64,11 +64,12 @@ async function createTeacherMedia({
     const formal = formalReadiness(profile || {}, {
       transportReady: !!transportHost,
       grantPortReady: !!transportHost,
-      sdkReady: overrides.sdkReady !== false,
+      // Receiver capability is evaluated separately on each student host.
+      sdkReady: overrides.sdkReady ?? (runtime.hasReceiver && runtime.hasSdk),
     });
     if (server) {
       // Injected test or pre-built link.
-    } else if (formal.ready && transportHost?.transport) {
+    } else if (formal.missing.every((item) => item === "pinned receiver SDK") && transportHost?.transport) {
       try {
         server = createFormalTeacherLink({ transport: transportHost.transport, profile });
       } catch (error) {
@@ -200,6 +201,7 @@ async function createTeacherMedia({
       sdkAvailable: runtime.hasSdk,
       runtimeRoot: runtime.root,
       serverConfigured: !!server,
+      hostAuthenticated: server?.socket?.connected === true,
       mode,
       reason,
     };

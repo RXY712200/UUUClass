@@ -299,6 +299,7 @@ public partial class MainWindow
 
     internal bool MediaFrameSelfTest;
     private WriteableBitmap? _frameBitmap;
+    private byte[] _frameBuffer = Array.Empty<byte>();
     private long _lastFrameSeq;
     private bool _frameReading;
     private string _mediaState = "stopped";
@@ -320,17 +321,17 @@ public partial class MainWindow
         var width = (int)frame.Long("width");
         var height = (int)frame.Long("height");
         var stride = (int)frame.Long("stride");
-        if (file.Length == 0 || width <= 0 || height <= 0 || stride < width * 4) return;
+        if (file.Length == 0 || width != 1920 || height != 1080 || stride != width * 4) return;
         var broadcast = frame.Str("broadcast");
         var broadcastGeneration = frame.Long("broadcastGeneration");
         _frameReading = true;
         try
         {
-            App.Trace($"media frame: seq={seq} file={file} {width}x{height} stride={stride}");
-            var expected = (long)stride * height;
+            var expected = stride * height;
             // [before marker][pixels][after marker]: both markers must match the
             // announced sequence, proving the read did not overlap another write.
-            var raw = new byte[expected + 8];
+            if (_frameBuffer.Length != expected + 8) _frameBuffer = new byte[expected + 8];
+            var raw = _frameBuffer;
             await using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1 << 20, true))
             {
                 var read = 0;
@@ -344,8 +345,6 @@ public partial class MainWindow
             }
             var before = BitConverter.ToUInt32(raw, 0);
             var after = BitConverter.ToUInt32(raw, (int)expected + 4);
-            var buffer = new byte[expected];
-            Array.Copy(raw, 4, buffer, 0, expected);
             // The frame event is raised on a reader thread; every WPF object and every
             // bitmap property below is touched on the window dispatcher only, and the
             // frame is dropped if its sequence/scope is stale or playback stopped
@@ -357,7 +356,6 @@ public partial class MainWindow
                     if (seq <= _lastFrameSeq) return;
                     if (before != (uint)seq || after != (uint)seq)
                     {
-                        App.Trace($"media frame torn: announced={seq} before={before} after={after}");
                         return;
                     }
                     if (_mediaState is not ("starting" or "ingress-ready" or "idle-warning")) return;
@@ -367,11 +365,13 @@ public partial class MainWindow
                         _frameBitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
                         ScreenFrame.Source = _frameBitmap;
                     }
-                    _frameBitmap.WritePixels(new Int32Rect(0, 0, width, height), buffer, stride, 0);
+                    _frameBitmap.WritePixels(new Int32Rect(0, 0, width, height), raw, stride, 4);
                     _lastFrameSeq = seq;
-                    ScreenFrameHost.Visibility = Visibility.Visible;
-                    MediaStatus.Text = "正在接收教师屏幕画面（第 " + seq + " 帧）";
-                    App.Trace("media frame painted: " + seq);
+                    if (ScreenFrameHost.Visibility != Visibility.Visible)
+                    {
+                        ScreenFrameHost.Visibility = Visibility.Visible;
+                        MediaStatus.Text = "正在接收教师屏幕画面";
+                    }
                 }
                 catch (Exception error)
                 {

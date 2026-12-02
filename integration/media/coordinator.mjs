@@ -6,7 +6,7 @@ import {sameBinding} from './live-grants.mjs';
 export class ClassroomMedia extends EventEmitter {
   constructor({classroom,server,source,now=()=>performance.now(),idleSeconds=()=>0,endClassroom=()=>classroom.act('end'),leaseMs=6000,mode='no-room',grantMs=2700000,appIdPool=[],log=()=>{}}){
     super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[],log});
-    this.generation=0;this.viewers=new Map();this.hostReadiness=null;this.broadcastDeadlineMs=null;this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
+    this.generation=0;this.viewers=new Map();this.ownedGrants=new Map();this.hostReadiness=null;this.broadcastDeadlineMs=null;this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
     this.renewing=false;this.lastRenewLog=0;
     server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
     server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
@@ -183,6 +183,15 @@ export class ClassroomMedia extends EventEmitter {
     this.classroom.act('check',{trigger:'automatic',participants:viewers.map(v=>v.identity)});
     const id=this.current().checks.at(-1).id;for(const v of viewers)v.checkId=id;
   }
+  rememberGrant(grant,record,binding){
+    const now=Date.now();
+    for(const [id,entry] of this.ownedGrants){
+      if(entry.expiresAtMs+40000<=now)this.ownedGrants.delete(id);
+    }
+    this.ownedGrants.set(grant.id,{
+      binding:{...binding}, identity:record.identityId, expiresAtMs:grant.expiresAtMs,
+    });
+  }
   async grantForStudent(record){
     this.current();
     if(!this.broadcast||this.openClass!==record.classroomId)throw Error('Teacher broadcast authorization required');
@@ -209,6 +218,7 @@ export class ClassroomMedia extends EventEmitter {
     const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
     if(!claimed)throw Error('Media grant claim refused');
     if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during grant delivery');}
+    this.rememberGrant(claimed,record,binding);
     v.grantId=claimed.id;v.grantBinding=binding;v.privateBinding=binding;return claimed;
   }
   async grantRenew(record,args={}){
@@ -234,18 +244,24 @@ export class ClassroomMedia extends EventEmitter {
     const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
     if(!claimed)throw Error('Renewed media grant claim refused');
     if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during renewed grant delivery');}
+    this.ownedGrants.delete(args.id);
+    this.rememberGrant(claimed,record,binding);
     v.grantId=claimed.id;v.grantBinding=binding;return claimed;
   }
   async grantRetire(record,args={}){
     const v=this.viewers.get(record.participantId);
-    const binding=v?.grantBinding;
-    const id=v?.grantId;
-    if(!id||typeof this.server?.grantRetire!=='function'||id!==args.id||!sameBinding(binding,args.binding)
-      ||v.session!==record.sessionId||v.identity!==record.identityId
-      ||binding.classroomId!==record.classroomId||binding.participantId!==record.participantId)return {confirmed:false};
+    const id=args.id;
+    const owned=this.ownedGrants.get(id);
+    const binding=owned?.binding;
+    if(!owned||typeof this.server?.grantRetire!=='function'||!sameBinding(binding,args.binding)
+      ||owned.identity!==record.identityId||binding.classroomId!==record.classroomId
+      ||binding.participantId!==record.participantId)return {confirmed:false};
     try{
       const result=await this.server.grantRetire({id,binding,proof:{localStopped:args.proof?.localStopped===true}});
-      if(result?.confirmed===true&&v.grantId===id)v.grantId="";
+      if(result?.confirmed===true){
+        this.ownedGrants.delete(id);
+        if(v?.grantId===id)v.grantId="";
+      }
       return result||{confirmed:false};
     }catch{return {confirmed:false};}
   }

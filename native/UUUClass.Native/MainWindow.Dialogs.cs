@@ -284,7 +284,7 @@ public sealed class StudentMaintenanceWindow : Window
                 _status.Text = result.Bool("active")
                     ? "本机窗口限制已解除，到期或退出维护后自动恢复。"
                     : "窗口限制解除未生效。";
-                Apply(result);
+                Apply(await _core.CallAsync("student-maintenance-status"));
             }
             catch (CoreException error)
             {
@@ -665,7 +665,7 @@ public sealed class ServerProfileWindow : Window
         try
         {
             _status.Text = "正在检查服务器连接…";
-            var check = await _core.CallAsync("server-profiles-check", null, 30);
+            var check = await _core.CallAsync("server-profiles-check", null, 45);
             var state = check.Str("state");
             var reason = check.Str("reason");
             _status.Text = "连接检查：" + (string.IsNullOrEmpty(reason) ? state : reason);

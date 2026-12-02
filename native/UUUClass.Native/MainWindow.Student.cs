@@ -79,11 +79,11 @@ public partial class MainWindow
         }
         if (unmatched != null)
             return $"{unmatched.Str("label", "未知")} · 填报学号：{unmatched.Str("claimedId", "未知")} · 填报姓名：{unmatched.Str("claimedName", "未知")}";
-        var record = classroom.Get("students").Get(id);
+        var record = classroom.Get("students").Get(id) ?? classroom.Get("identityArchive").Get(id);
         var name = record.Str("name", "");
-        var displayId = string.IsNullOrWhiteSpace(id) ? "学号未知" : "学号 " + id;
-        if (id.StartsWith("unknown-") || id.StartsWith("未知"))
-            displayId = record.Str("label", id);
+        var number = record.Str("studentId");
+        if (record == null && id.All(char.IsDigit)) number = id;
+        var displayId = number.Length == 0 ? "学号未知" : "学号 " + number;
         return displayId + " · " + (string.IsNullOrWhiteSpace(name) ? "姓名未知" : name);
     }
 

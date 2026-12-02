@@ -194,16 +194,18 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   // Real authenticated media-host state for the selected profile. The host socket is
   // capability-authenticated on the teacher transport; no RTC session is started to
   // answer a configuration check.
+  let checkedHost = null;
   function mediaHostState() {
     const link = teacherMedia?.hostLink?.();
     const connected = !!link?.socket?.connected;
+    const ready = connected && checkedHost?.socket === link.socket && checkedHost.ready;
     return {
       connected,
-      ready: connected,
+      ready: !!ready,
       authenticated: connected,
       profileId: startupProfile?.id || "",
-      evidence: connected ? "authenticated media host socket (capability)" : "",
-      reason: connected ? "媒体主机已连接" : "媒体主机未连接",
+      evidence: ready ? "authenticated formal host readiness response" : "",
+      reason: ready ? "已连接并确认媒体主机就绪" : connected ? "媒体主机已连接，尚未确认就绪" : "媒体主机未连接",
     };
   }
 
@@ -214,6 +216,17 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     if (!profile?.route) missing.push("中继路由");
     if (!profile?.hostCapability) missing.push("hostCapability");
     if (!profile?.liveIngress) missing.push("liveIngress");
+    if (profile?.id === startupProfile?.id) {
+      if (!tls || !transportHost) missing.push("可用的课堂 TLS 证书、私钥及监听");
+      if (relayConfigPath || frpcPath) {
+        for (const [file, label] of [[relayConfigPath, "frpc 配置"], [frpcPath, "frpc 程序"]]) {
+          try {
+            if (!file || !fs.statSync(file).isFile()) throw Error("missing");
+            fs.accessSync(file, fs.constants.R_OK);
+          } catch { missing.push(label); }
+        }
+      }
+    }
     return missing;
   }
 
@@ -238,6 +251,12 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       };
     try {
       await ensureRelayReady();
+      if (relayConfigPath || frpcPath) {
+        if (!relayState.ready) throw new Error(relayState.error || "中继尚未就绪");
+      } else {
+        const url = new URL(publicEndpoint);
+        await verifyRouteTls(url.hostname, Number(url.port || 443), teacherTrustPem);
+      }
     } catch (error) {
       return {
         state: "failed",
@@ -248,13 +267,21 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     }
     const until = Date.now() + 6000;
     while (Date.now() < until) {
-      if (mediaHostState().connected)
+      const link = teacherMedia.hostLink?.();
+      const socket = link?.socket;
+      if (socket?.connected) {
+        let result;
+        try { result = await link.status(); }
+        catch { return { state: "connected", configured: true, ready: false, reason: "媒体主机已连接，但状态查询失败" }; }
+        const ready = socket === link.socket && socket.connected && result?.readiness?.ready === true;
+        checkedHost = { socket, ready };
         return {
           state: "connected",
           configured: true,
-          ready: true,
-          reason: "已连接媒体主机：" + (selected.name || selected.id),
+          ready,
+          reason: ready ? "已连接并确认媒体主机就绪" : "媒体主机已连接，但未确认正式媒体就绪",
         };
+      }
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     return {
@@ -325,7 +352,8 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       // frpc logs in before the remote proxy is registered; verify with a bounded
       // retry instead of failing the whole route on the first race.
       let lastError;
-      for (let attempt = 0; attempt < 20; attempt += 1) {
+      const deadline = Date.now() + 10000;
+      for (let attempt = 0; attempt < 20 && Date.now() < deadline; attempt += 1) {
         try {
           await verifyRouteTls(url.hostname, remotePort, teacherTrustPem);
           lastError = null;

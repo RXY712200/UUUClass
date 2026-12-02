@@ -1,5 +1,5 @@
 import {EventEmitter} from 'node:events';
-import {readFileSync,writeFileSync,renameSync,existsSync,appendFileSync,readdirSync} from 'node:fs';
+import {readFileSync,writeFileSync,renameSync,existsSync,appendFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -41,6 +41,9 @@ export class LinuxMediaAgent extends EventEmitter {
       if(this.config.mode==='formal'&&body.mode!=='formal')throw Error('Formal host requires formal scope');
       if(this.config.fenceFile&&existsSync(this.config.fenceFile)){const old=JSON.parse(readFileSync(this.config.fenceFile,'utf8'));if((old.classroom===body.classroom&&old.endedClass)||old.broadcast===body.broadcast)throw Error('Persisted retired/uncertain broadcast');}
       this.renewReceipt=null;
+      this.verifiedWorkers=new Map();
+      this.gracefullyRetired=new Set();
+      this.controllerFinal=false;
       this.workers=new Set();this.stopped=false;this.scope={classroom:body.classroom,broadcast:body.broadcast,broadcastGeneration:body.broadcastGeneration};
       this.persist(false,false);
       this.expires=this.now()+Math.min(6000,body.leaseMs||0);this.lastRenewAt=Date.now();this.pending=new Map();
@@ -49,11 +52,10 @@ export class LinuxMediaAgent extends EventEmitter {
       let stderrTail="";
       try{appendFileSync(controllerLog,"spawn config="+String(this.config.controllerConfig)+" cwd="+process.cwd()+" keys="+Object.keys(this.config).join(",")+String.fromCharCode(10),{mode:0o600});}catch{}
       const p=this.process=this.spawnProcess(this.config.python||'python3',[AGENT,'--config',this.config.controllerConfig,'--classroom',body.classroom,'--broadcast',body.broadcast,'--broadcast-generation',String(body.broadcastGeneration)],{windowsHide:true,detached:process.platform!=="win32",stdio:['pipe','pipe','pipe']});
-      // Reclaim slots whose previous controller is gone: a fresh controller owns no
-      // worker, so any app without a live worker process has a reusable resource.
-      // The ledger charges stay untouched; this is only the scheduling proof.
-      setTimeout(()=>this.reclaimResources(),400).unref?.();
-      this.exit=new Promise(resolve=>p.once('close',(code)=>{if(this.process===p)this.process=null;this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Controller ended before ingress readiness'));this.ready=null;for(const task of this.pending.values()){clearTimeout(task.timer);task.reject(Error('Controller ended'));}this.pending.clear();try{if(stderrTail)appendFileSync(controllerLog,'--- controller exit code='+code+' ---'+String.fromCharCode(10)+stderrTail,{mode:0o600});}catch{} this.emit('event',{...this.scope,data:{event:'serverEnded',code,stderrBytes:Buffer.byteLength(stderrTail)}});resolve(code);}));
+      this.exit=new Promise(resolve=>p.once('close',(code)=>{if(this.process===p)this.process=null;
+        if(code===0&&this.controllerFinal&&this.gracefullyRetired.size)
+          this.previousCleanup={scope:{...this.scope},apps:[...this.gracefullyRetired]};
+        this.stopped=true;clearInterval(this.guard);clearTimeout(this.readyTimer);this.ready?.reject(Error('Controller ended before ingress readiness'));this.ready=null;for(const task of this.pending.values()){clearTimeout(task.timer);task.reject(Error('Controller ended'));}this.pending.clear();try{if(stderrTail)appendFileSync(controllerLog,'--- controller exit code='+code+' ---'+String.fromCharCode(10)+stderrTail,{mode:0o600});}catch{} this.emit('event',{...this.scope,data:{event:'serverEnded',code,stderrBytes:Buffer.byteLength(stderrTail)}});resolve(code);}));
       // Controller stderr stays private: bounded tail to an owner-only log.
       p.stderr.on('data',b=>{stderrTail=(stderrTail+b.toString()).slice(-16384);});
       p.on('error',()=>this.lost(false));
@@ -82,12 +84,30 @@ export class LinuxMediaAgent extends EventEmitter {
     throw Error('Unknown host operation');
   }
   event(e){
-    if(e.event==='workerReady'&&typeof e.worker==='string')this.workers.add(e.worker);
+    if(e.event==='workerReady'&&typeof e.worker==='string'){
+      this.workers.add(e.worker);
+      if(e.app===e.worker)this.verifiedWorkers.set(e.worker,e.app);
+    }
+    if(e.event==='controllerFinal')this.controllerFinal=e.ok===true&&e.nativeExit===0&&e.workers===0;
     if(e.event==='workerStartFailed')this.workers.delete(e.worker);
-    if(e.event==='workerRetired')this.workers.delete(e.worker);
-    if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')){
-      clearTimeout(this.readyTimer);this.ready?.resolve({ok:true,noRoom:this.config.mode!=='formal',leaseExpiresAt:Date.now()+6000,broadcastDeadlineMs:Date.now()+Math.max(10,Number(this.config.seconds)||60)*1000,ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
-      this.ready=null;
+    if(e.event==='workerRetired'){
+      this.workers.delete(e.worker);
+      const app=this.verifiedWorkers.get(e.worker);
+      this.verifiedWorkers.delete(e.worker);
+      if(app&&e.graceful===true)this.gracefullyRetired.add(app);
+    }
+    if(e.event==='native'&&e.line?.startsWith('LISTENER_READY')&&this.ready&&!this.recovering){
+      clearTimeout(this.readyTimer);
+      const ready=this.ready;
+      this.recovering=true;
+      void this.reclaimResources().finally(()=>{
+        this.recovering=false;
+        if(this.ready!==ready)return;
+        this.ready=null;
+        ready.resolve({ok:true,noRoom:this.config.mode!=='formal',leaseExpiresAt:Date.now()+6000,
+          broadcastDeadlineMs:Date.now()+Math.max(10,Number(this.config.seconds)||60)*1000,
+          ingress:{host:'127.0.0.1',port:Number(e.line.split(' ')[1]),servername:'s5.test'}});
+      });
     }
     if(e.event==='authorityReceipt'){
       const task=this.pending.get(e.request);if(task){this.pending.delete(e.request);clearTimeout(task.timer);task.resolve({ok:e.ok,result:e.result});}
@@ -101,26 +121,17 @@ export class LinuxMediaAgent extends EventEmitter {
       this.pending.set(request,{resolve,reject,timer});this.process.stdin.write(JSON.stringify({...q,request})+'\n',e=>{if(e){clearTimeout(timer);this.pending.delete(request);reject(e);}});
     });
   }
-  reclaimResources(){
-    try{
-      // Only after the previous controller is confirmed gone (this.process is null
-      // before a new start). Without that evidence a worker could still belong to an
-      // active scope, so nothing is reclaimed.
-      if(this.process)return;
-      const cfg=JSON.parse(readFileSync(this.config.controllerConfig,'utf8'));
-      const appsPath=typeof cfg.config==='string'&&cfg.config?cfg.config:this.config.controllerConfig;
-      const appsCfg=appsPath===this.config.controllerConfig?cfg:JSON.parse(readFileSync(appsPath,'utf8'));
-      const apps=Array.isArray(appsCfg.apps)?appsCfg.apps:Array.isArray(cfg.apps)?cfg.apps:[];
-      if(!apps.length)return;
-      const binary=String(cfg.workerBinary||this.config.workerBinary||'');
-      const ids=apps.map(a=>a&&a.app_id).filter(id=>typeof id==='string'&&id);
-      const running=[];
-      for(const pid of readdirSync('/proc')){if(!/^\d+$/.test(pid))continue;try{const cmd=readFileSync('/proc/'+pid+'/cmdline','utf8').split('\0').join(' ');if(binary&&cmd.includes(binary))running.push(cmd);}catch{}}
-      // A matching worker whose argv does not name a known app is not safely
-      // attributable; skip reclamation rather than guessing.
-      if(running.some(cmd=>!ids.some(id=>cmd.includes(id))))return;
-      for(const app of apps){const id=app&&app.app_id;if(!id)continue;if(running.some(cmd=>cmd.includes(id)))continue;this.command({op:'resourceVerified',app_id:id,workerProcessGone:true,previousControllerExited:true}).catch(()=>{});}
-    }catch{}
+  async reclaimResources(){
+    // Evidence comes from this agent's previous owned controller, its exact
+    // successful ADD/retirement acknowledgements and its clean process exit.
+    // No process-name matching or assumption about an unknown restart.
+    const previous=this.previousCleanup;
+    if(!previous||!this.process||this.workers.size)return;
+    this.previousCleanup=null;
+    await Promise.allSettled(previous.apps.map(app_id=>this.command({
+      op:'resourceVerified',app_id,previousScope:previous.scope,
+      workerProcessGone:true,previousControllerExited:true,
+    })));
   }
   persist(endedClass,stopped){if(!this.config.fenceFile)return;const path=this.config.fenceFile;writeFileSync(path+'.tmp',JSON.stringify({...this.scope,endedClass,stopped}),{mode:0o600});renameSync(path+'.tmp',path);}
   lost(teacherLost=true){
