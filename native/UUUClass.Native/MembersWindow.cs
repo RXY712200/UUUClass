@@ -43,6 +43,7 @@ public sealed class MembersWindow : Window
     private sealed class Row
     {
         public required string Id { get; init; }
+        public required TextBlock Name { get; init; }
         public required TextBlock Status { get; init; }
         public required TextBlock Attendance { get; init; }
         public required TextBlock Submission { get; init; }
@@ -424,6 +425,7 @@ public sealed class MembersWindow : Window
         return new Row
         {
             Id = id,
+            Name = name,
             Status = status,
             Attendance = attendance,
             Submission = submission,
@@ -466,6 +468,7 @@ public sealed class MembersWindow : Window
                 : "从未加入";
         if (admin != null)
             status += admin.Str("status") == "connected" ? "（维护记录：在线）" : "（维护记录：离线）";
+        row.Name.Text = _owner.StudentLabel(classroom, id);
         row.Status.Text = status;
         row.Attendance.Text = AttendanceCell(classroom, id);
         row.Submission.Text = SubmissionCell(classroom, id);
@@ -537,12 +540,19 @@ public sealed class MembersWindow : Window
             if (check.Str("trigger") != trigger) continue;
             if (check.Get("participants").Arr().All(item => item?.GetValue<string>() != id)) continue;
             if (check.Get("delivered").Get(id) != null) delivered++;
-            if (check.Get("confirmed").Get(id) != null) confirmed++;
-            if (check.Get("declined").Get(id) != null) declined++;
-            else if (check.Get("confirmed").Get(id) == null && check.Long("until") < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) missed++;
-            if (check.Get("delivered").Get(id) == null && check.Long("until") < DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) unknown++;
+            switch (check.Get("outcomes").Str(id))
+            {
+                case "confirmed": confirmed++; break;
+                case "declined": declined++; break;
+                case "missed": missed++; break;
+                case "unknown": unknown++; break;
+                default:
+                    if (check.Get("confirmed").Get(id) != null) confirmed++;
+                    else if (check.Get("declined").Get(id) != null) declined++;
+                    break;
+            }
         }
-        if (delivered + confirmed + missed + declined == 0) return "未抽查";
+        if (delivered + confirmed + missed + declined + unknown == 0) return "未抽查";
         return $"{delivered}/{confirmed}/{missed}/{declined}/{unknown}";
     }
 }

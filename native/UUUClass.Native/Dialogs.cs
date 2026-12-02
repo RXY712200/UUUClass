@@ -133,9 +133,10 @@ public sealed class JoinWindow : Window
         root.Children.Add(_text);
         var importButton = Ui.Button("确认加入信息", () =>
         {
-            JoinText = _text.Text.Trim();
-            if (string.IsNullOrWhiteSpace(JoinText)) MessageBox.Show(this, "请先粘贴老师发来的课堂加入文本。", "加入课堂");
-            else DialogResult = true;
+            if (string.IsNullOrWhiteSpace(_text.Text))
+                MessageBox.Show(this, "请先粘贴老师发来的课堂加入文本。", "加入课堂");
+            else
+                _id.Focus();
         });
         root.Children.Add(importButton);
         var fileButton = Ui.Button("导入课堂加入信息文件…", () =>
@@ -172,6 +173,7 @@ public sealed class JoinWindow : Window
                 MessageBox.Show(this, "请填写学号。", "加入课堂");
                 return;
             }
+            JoinText = _text.Text.Trim();
             DialogResult = true;
         }, primary: true));
         actions.Children.Add(Ui.Button("关闭", () => DialogResult = false));
@@ -216,8 +218,8 @@ public sealed class CountdownWindow : Window
         _timer.Tick += (_, _) => UpdateCountdown();
         Loaded += (_, _) =>
         {
-            UpdateCountdown();
             _timer.Start();
+            UpdateCountdown();
         };
         Closed += (_, _) => _timer.Stop();
     }
@@ -226,7 +228,11 @@ public sealed class CountdownWindow : Window
     {
         var remaining = Math.Max(0, (long)Math.Ceiling((_until - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000.0));
         _countdown.Text = remaining > 0 ? $"剩余 {remaining} 秒" : "已到期";
-        if (remaining == 0) _timer.Stop();
+        if (remaining == 0)
+        {
+            _timer.Stop();
+            DialogResult = false;
+        }
     }
 }
 
@@ -248,14 +254,22 @@ public sealed class ImageViewerWindow : Window
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         tools.Children.Add(Ui.Button("放大", () => _scale.ScaleX = _scale.ScaleY = Math.Min(5, _scale.ScaleX + 0.2)));
         tools.Children.Add(Ui.Button("缩小", () => _scale.ScaleX = _scale.ScaleY = Math.Max(0.2, _scale.ScaleX - 0.2)));
-        tools.Children.Add(Ui.Button("适应窗口", () => _scale.ScaleX = _scale.ScaleY = 1));
+        var scroll = new ScrollViewer { Content = _image };
+        tools.Children.Add(Ui.Button("适应窗口", () =>
+        {
+            if (_image.Source == null || scroll.ViewportWidth <= 0 || scroll.ViewportHeight <= 0) return;
+            var sideways = _rotate.Angle is 90 or 270;
+            var width = sideways ? _image.Source.Height : _image.Source.Width;
+            var height = sideways ? _image.Source.Width : _image.Source.Height;
+            _scale.ScaleX = _scale.ScaleY = Math.Min(scroll.ViewportWidth / width, scroll.ViewportHeight / height);
+        }));
         tools.Children.Add(Ui.Button("实际大小", () => _scale.ScaleX = _scale.ScaleY = 1));
         tools.Children.Add(Ui.Button("旋转", () => _rotate.Angle = (_rotate.Angle + 90) % 360));
         tools.Children.Add(Ui.Button("关闭", () => Close()));
         var root = new DockPanel { Margin = new Thickness(16) };
         DockPanel.SetDock(tools, Dock.Top);
         root.Children.Add(tools);
-        root.Children.Add(new ScrollViewer { Content = _image });
+        root.Children.Add(scroll);
         Content = root;
     }
 
@@ -316,12 +330,22 @@ public sealed class StatisticsWindow : Window
         var view = new WebView2();
         Loaded += async (_, _) =>
         {
-            var environment = await CoreWebView2Environment.CreateAsync();
-            await view.EnsureCoreWebView2Async(environment);
-            view.CoreWebView2.Settings.IsScriptEnabled = false;
-            view.CoreWebView2.Settings.AreDevToolsEnabled = false;
-            view.NavigateToString(html);
+            try
+            {
+                var folder = Path.Combine(CoreClient.ResolveDataDirectory("teacher"), "webview2-statistics");
+                var environment = await CoreWebView2Environment.CreateAsync(null, folder);
+                await view.EnsureCoreWebView2Async(environment);
+                view.CoreWebView2.Settings.IsScriptEnabled = false;
+                view.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                view.NavigateToString(html);
+            }
+            catch (Exception error)
+            {
+                view.Dispose();
+                Content = Ui.Note("无法显示学生统计：" + error.Message);
+            }
         };
+        Closed += (_, _) => view.Dispose();
         Content = view;
     }
 }
@@ -344,26 +368,30 @@ public sealed class PendingArchiveWindow : Window
         foreach (var item in array)
         {
             var id = item.Str("id");
-            list.Children.Add(new TextBlock
+            var envelope = item.Get("entry").Get("envelope");
+            var args = envelope.Get("args");
+            var row = new StackPanel();
+            list.Children.Add(row);
+            row.Children.Add(new TextBlock
             {
-                Text = $"原因：{item.Str("reason", "未知")} · {item.Str("at", "")} · {item.Str("operation", "操作")}",
+                Text = $"原因：{item.Str("reason", "未知")} · {item.Str("at", "")} · {envelope.Str("operation", "操作")}",
                 FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 10, 0, 4),
                 TextWrapping = TextWrapping.Wrap,
             });
-            list.Children.Add(new TextBlock
+            row.Children.Add(new TextBlock
             {
-                Text = $"练习：{item.Str("exercise", "未知")} · 版本：{item.Str("version", "未知")}",
+                Text = $"练习：{args.Str("exercise", "未知")} · 版本：{args.Str("version", "未知")}",
                 FontSize = 12,
                 Foreground = Ui.Muted,
                 TextWrapping = TextWrapping.Wrap,
             });
             foreach (var key in new[] { "html", "css" })
             {
-                var value = item.Str(key);
+                var value = args.Str(key);
                 if (string.IsNullOrWhiteSpace(value)) continue;
-                list.Children.Add(new TextBlock { Text = key.ToUpperInvariant(), FontSize = 12, Margin = new Thickness(0, 6, 0, 2) });
-                list.Children.Add(new TextBox
+                row.Children.Add(new TextBlock { Text = key.ToUpperInvariant(), FontSize = 12, Margin = new Thickness(0, 6, 0, 2) });
+                row.Children.Add(new TextBox
                 {
                     Text = value,
                     IsReadOnly = true,
@@ -373,7 +401,19 @@ public sealed class PendingArchiveWindow : Window
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 });
             }
-            list.Children.Add(Ui.Button("删除此条", () => _ = dismiss(id)));
+            row.Children.Add(Ui.Button("删除此条", async () =>
+            {
+                try
+                {
+                    await dismiss(id);
+                    list.Children.Remove(row);
+                    if (list.Children.Count == 0) list.Children.Add(Ui.Note("没有未确认内容。"));
+                }
+                catch (Exception error)
+                {
+                    MessageBox.Show(this, error.Message, "删除未确认内容失败");
+                }
+            }));
         }
         root.Children.Add(list);
         var actions = Ui.Actions();
@@ -392,6 +432,7 @@ internal static class ThumbnailRenderer
     {
         await Gate.WaitAsync();
         Window? host = null;
+        WebView2? view = null;
         try
         {
             var document = await core.CallAsync("preview-build", new JsonObject
@@ -402,7 +443,7 @@ internal static class ThumbnailRenderer
                 ["cssFilename"] = cssFilename,
             });
             if (!document.Bool("ok")) return null;
-            var view = new WebView2 { Width = 960, Height = 540 };
+            view = new WebView2 { Width = 960, Height = 540 };
             host = new Window
             {
                 Width = 960,
@@ -414,14 +455,14 @@ internal static class ThumbnailRenderer
                 Content = view,
             };
             host.Show();
-            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Path.GetTempPath(), "uuuclass-thumbnail"));
+            var environment = await CoreWebView2Environment.CreateAsync(null, Path.Combine(core.DataDirectory, "webview2-thumbnail"));
             await view.EnsureCoreWebView2Async(environment);
             view.CoreWebView2.Settings.IsScriptEnabled = false;
             view.CoreWebView2.Settings.AreDevToolsEnabled = false;
             var loaded = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            view.CoreWebView2.NavigationCompleted += (_, _) => loaded.TrySetResult(true);
+            view.CoreWebView2.NavigationCompleted += (_, args) => loaded.TrySetResult(args.IsSuccess);
             view.CoreWebView2.NavigateToString(document.Str("document"));
-            await Task.WhenAny(loaded.Task, Task.Delay(8000));
+            if (!await loaded.Task.WaitAsync(TimeSpan.FromSeconds(8))) return null;
             await Task.Delay(150);
             using var stream = new MemoryStream();
             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
@@ -435,6 +476,7 @@ internal static class ThumbnailRenderer
         }
         finally
         {
+            view?.Dispose();
             host?.Close();
             Gate.Release();
         }

@@ -91,7 +91,7 @@ public partial class MainWindow
 
     private async void RenderEditorFromState()
     {
-        if (_renderEditorBusy) return;
+        if (IsTeacher || _renderEditorBusy) return;
         var exercise = CurrentExercise();
         var identityId = _state.Get("identity").Str("id");
         var submission = exercise?.Get("submissions").Get(identityId);
@@ -127,9 +127,7 @@ public partial class MainWindow
             _declinedExerciseId = "";
             UpdateSwitchAction();
         }
-        var networkEnabled = !IsTeacher && exercise != null && !exercise.Bool("closed") && submission == null && !string.IsNullOrEmpty(identityId);
-        if (_draftButton != null) _draftButton.IsEnabled = networkEnabled;
-        if (_submitButton != null) _submitButton.IsEnabled = networkEnabled;
+        UpdateAnswerButtons(exercise);
         if (!IsTeacher)
         {
             var title = submission != null ? "已交卷 · " + exercise.Str("title", "") : exercise.Str("title", "暂无练习");
@@ -181,7 +179,8 @@ public partial class MainWindow
             _legacyPreviewCss = false;
         }
         _suppressCssEvents = false;
-        _localBaseline = HtmlEditor.Text + "\u0000" + CssEditor.Text + "\u0000" + CssFilename.Text;
+        _localPath = "";
+        _localBaseline = LocalEditorSnapshot();
         IsLocalDirty = false;
         _declinedExerciseId = "";
         _pendingExerciseId = "";
@@ -346,9 +345,11 @@ public partial class MainWindow
             if (!string.IsNullOrWhiteSpace(joinText))
             {
                 var configured = await _core!.CallAsync("import-join", new JsonObject { ["value"] = joinText }, 60);
-                if (configured.Bool("enabled") == false && !string.IsNullOrEmpty(configured.Str("message")))
-                    ShowError(configured.Str("message"));
-                else ShowInfo("已识别课堂加入信息。请核对学号与姓名后加入。");
+                if (!configured.Bool("enabled"))
+                {
+                    ShowError(configured.Str("message", "未能识别课堂加入信息。"));
+                    return;
+                }
             }
             if (string.IsNullOrWhiteSpace(studentId))
             {
@@ -360,7 +361,7 @@ public partial class MainWindow
                 ["id"] = studentId,
                 ["name"] = studentName,
             }, quiet: true);
-            if (joined == null) return;
+            if (joined == null || string.IsNullOrEmpty(joined.Get("identity").Str("id"))) return;
             var label = _state.Get("identity").Str("label");
             ShowInfo(string.IsNullOrEmpty(label) ? "已加入课堂。" : $"未匹配名单，已作为{label}加入。作答和签到会保留。");
             await RefreshAsync();
@@ -412,9 +413,9 @@ public partial class MainWindow
         if (confirmed) await ActAsync("present", new JsonObject { ["challenge"] = challenge });
     }
 
-    private void ApplyStudentWindowPolicy()
+    private async void ApplyStudentWindowPolicy()
     {
-        if (IsTeacher || _core == null) return;
+        if (IsTeacher || _core == null || _windowPolicyApplying) return;
         var policy = _state.Get("windowPolicy");
         var identity = _state.Get("identity");
         var phase = _joinStatus.Str("phase");
@@ -427,14 +428,27 @@ public partial class MainWindow
         var active = enabled && policy.Bool("active") && !released;
         var onTop = enabled && policy.Bool("onTop") && !released;
         if (active == _windowPolicyActive && onTop == _windowPolicyOnTop) return;
-        _windowPolicyActive = active;
-        _windowPolicyOnTop = onTop;
-        _ = _core.CallAsync("apply-window-policy", new JsonObject
+        _windowPolicyApplying = true;
+        try
         {
-            ["policy"] = new JsonObject { ["active"] = active, ["onTop"] = onTop },
-        });
+            await _core.CallAsync("apply-window-policy", new JsonObject
+            {
+                ["policy"] = new JsonObject { ["active"] = active, ["onTop"] = onTop },
+            });
+            _windowPolicyActive = active;
+            _windowPolicyOnTop = onTop;
+        }
+        catch (CoreException error)
+        {
+            System.Diagnostics.Debug.WriteLine("window policy: " + error.Message);
+        }
+        finally
+        {
+            _windowPolicyApplying = false;
+        }
     }
 
+    private bool _windowPolicyApplying;
     private bool _windowPolicyActive;
     private bool _windowPolicyOnTop;
     private long _windowReleaseUntil;
@@ -571,7 +585,8 @@ public partial class MainWindow
             var items = await _core.CallAsync("pending-archive");
             new PendingArchiveWindow(items, async id =>
             {
-                await _core.CallAsync("dismiss-pending", new JsonObject { ["id"] = id });
+                var removed = await _core.CallAsync("dismiss-pending", new JsonObject { ["id"] = id });
+                if (removed?.GetValue<bool>() != true) throw new CoreException("该条记录未能删除", "NOT_FOUND");
             })
             { Owner = this }.ShowDialog();
         }

@@ -228,12 +228,14 @@ public partial class MainWindow
         if (IsTeacher) policy = _cssPolicySelect.SelectedTag;
         else
         {
-            var exercise = CurrentExercise();
-            policy = exercise.Str("cssPolicy", "choice");
+            var policyExercise = CurrentExercise();
+            policy = policyExercise.Str("cssPolicy", "choice");
         }
         var locked = policy != "choice";
-        var submitted = !IsTeacher && CurrentExercise()?.Get("submissions").Get(_state.Get("identity").Str("id")) != null;
-        var noExercise = !IsTeacher && CurrentExercise() == null;
+        var exercise = CurrentExercise();
+        var submission = exercise.Get("submissions").Get(_state.Get("identity").Str("id"));
+        var submitted = !IsTeacher && submission != null && !(exercise.Bool("closed") && submission.Bool("automatic"));
+        var noExercise = !IsTeacher && exercise == null && string.IsNullOrEmpty(_localPath);
 
         _suppressCssEvents = true;
         if (policy == "external") SelectCssMode(true);
@@ -719,22 +721,32 @@ public partial class MainWindow
     /// submission is immutable afterwards and offline students keep their last draft.
     /// Failure is retried on the next state refresh while the grace is still open.
     /// </summary>
+    private void UpdateAnswerButtons(JsonNode? exercise)
+    {
+        var identity = _state.Get("identity").Str("id");
+        var enabled = exercise != null && Classroom != null && !Classroom.Bool("ended")
+            && exercise.Str("id") == _loadedExerciseId && identity.Length > 0
+            && !exercise.Bool("closed") && exercise.Get("collecting") == null
+            && exercise.Get("submissions").Get(identity) == null;
+        if (_submitButton != null) _submitButton.IsEnabled = enabled;
+        if (_draftButton != null) _draftButton.IsEnabled = enabled;
+    }
+
     private void CollectIfClosing()
     {
         if (IsTeacher || _core == null) return;
         var exercise = CurrentExercise();
         var collecting = exercise != null && !exercise.Bool("closed") && exercise.Get("collecting") != null;
-        if (_submitButton != null) _submitButton.IsEnabled = !collecting;
-        if (_draftButton != null) _draftButton.IsEnabled = !collecting;
+        UpdateAnswerButtons(exercise);
         if (!collecting)
         {
             _collectingSubmit = false;
             return;
         }
         var id = exercise!.Str("id");
-        if (string.IsNullOrEmpty(id) || id == _collectedExercise || _collectingSubmit) return;
+        if (string.IsNullOrEmpty(id) || id != _loadedExerciseId || id == _collectedExercise || _collectingSubmit) return;
         var identity = _state.Get("identity").Str("id");
-        if (exercise.Get("submissions").Get(identity) != null) return;
+        if (identity.Length == 0 || exercise.Get("submissions").Get(identity) != null) return;
         var html = HtmlEditor.Text;
         var css = CssEditor.Text;
         var external = ExternalCssRadio.IsChecked == true;

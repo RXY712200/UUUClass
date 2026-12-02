@@ -224,7 +224,7 @@ public sealed class AboutWindow : Window
             {
                 if (e.Key is >= Key.A and <= Key.Z)
                 {
-                    _keys.Add(char.ToUpperInvariant((char)e.Key));
+                    _keys.Add((char)('A' + (e.Key - Key.A)));
                     if (_keys.Count > 7) _keys.RemoveAt(0);
                     if (new string(_keys.ToArray()) == "QUIVELD")
                     {
@@ -398,22 +398,19 @@ public sealed class ImportRosterWindow : Window
         root.Children.Add(saveButton);
         root.Children.Add(new TextBlock { Text = "Excel 学生名单", Style = (Style)new TextBlock().Style, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 4) });
         root.Children.Add(Ui.Note("创建课堂后导入。仅支持 .xlsx：第一行直接填写，不要表头；A 列为学号，B 列为姓名。长学号和带前导零的学号请按文本保存。缺失学号或姓名会明确标记为未知。每次最多导入 120 条记录。"));
-        var excelButton = Ui.Button("导入 Excel 名单", () =>
+        var excelButton = Ui.Button("导入 Excel 名单", async () =>
         {
             var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "Excel 名单|*.xlsx", Title = "导入 Excel 学生名单" };
             if (dialog.ShowDialog(this) != true) return;
-            var bytes = File.ReadAllBytes(dialog.FileName);
-            _ = Task.Run(async () =>
+            try
             {
-                try
-                {
-                    await Dispatcher.InvokeAsync(async () => await save("", bytes));
-                }
-                catch (Exception error)
-                {
-                    _excelResult.Text = MainWindow.MapError(error.Message);
-                }
-            });
+                var bytes = await File.ReadAllBytesAsync(dialog.FileName);
+                await save("", bytes);
+            }
+            catch (Exception error)
+            {
+                _excelResult.Text = MainWindow.MapError(error.Message);
+            }
         });
         root.Children.Add(excelButton);
         root.Children.Add(_excelResult);
