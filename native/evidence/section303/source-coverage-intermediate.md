@@ -131,3 +131,19 @@ Read full bodies and checked the relevant current domain fields, media payload c
 | `integration/teacher-host.mjs` | `92b5ee346ee81936ba94bd08ef0cb66a5b843b00` |
 | `integration/join-bundle.mjs` | `f077098618351166494b153d4cb668276af44a1f` |
 | `native/UUUClass.Native/Dialogs.cs` | `907371125a7cb5376682c3569bf6d092bebfaefe` |
+
+## Student workflow and corrected source rechecks
+
+Read complete student workflow and shared XAML. Rechecked the corrected archive/statistics fields, installed server entry, private verifier and source download recipe. Statistics and archive regressions passed 21 checks. The server script passed bash syntax checking.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `native/UUUClass.Native/MainWindow.Student.cs` | `14243ff0d7d5b55d5acff95af1ef9a953e28a688` |
+| `native/UUUClass.Native/MainWindow.xaml` | `62e0020f68907fd0e82216dc2404b2b5fe8a9d50` |
+| `native/core/tests/frame-bridge.mjs` | `f86bf255d73c7be329336051c58172615f199410` |
+| `native/core/tests/preview-document.mjs` | `cd3258752d164782264b1c248784ef4600bd10da` |
+| `statistics.cjs` | `c6ef3d9e2ec21d114bfdb29ecd077416b8e78d0d` |
+| `classroom-zip.cjs` | `223a14225e3546b0cd168ad3eaf305d3a5a95e1b` |
+| `deployment/server/start-server.sh` | `562babc687ba433e5204df451e0592a0bc964ab4` |
+| `native/installer/verify-setup.ps1` | `fb8bb71024e34704ec178da0bdfe971a4f6b9a1e` |
+| `modules/local-screen-media/scripts/prepare-runtime.ps1` | `aa86031a04e0c8025246b50e53794661308832f8` |
