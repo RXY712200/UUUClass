@@ -26,7 +26,7 @@ async function freePort() {
 }
 
 function startCore(args) {
-  const child = spawn(node, [coreEntry, ...args], { cwd: repo, stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(node, [coreEntry, ...args], { cwd: repo, env: { ...process.env, UUUCLASS_UPDATE_TEST: "1" }, stdio: ["pipe", "pipe", "pipe"] });
   let buffer = "";
   let nextId = 1;
   const waiting = new Map();

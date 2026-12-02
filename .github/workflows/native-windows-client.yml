@@ -66,6 +66,11 @@ jobs:
           classroom-materials.test.cjs
           student-maintenance-release.test.cjs
           server-profiles.test.cjs
+      - name: Section 307 shared online install and update regressions
+        run: node --test packaging/windows/components.test.cjs packaging/windows/update-gate.test.cjs packaging/windows/atomgit-resolver.test.cjs
+      - name: Safe compiled update handoff boundaries
+        shell: pwsh
+        run: ./native/installer/tests/handoff-fixture.ps1
       - name: Section 306 focused offline regressions
         run: |
           node --test local-source.test.cjs integration/media/tests/*.test.mjs integration/media/readiness-tests/*.test.mjs
@@ -146,6 +151,15 @@ jobs:
       - name: Build both role Setups
         shell: pwsh
         run: ./native/installer/build-setup.ps1 -Version 1.0.0 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+      - name: Compile both online bootstrap roles (no publication)
+        shell: pwsh
+        run: |
+          $bootstrap = Join-Path $env:RUNNER_TEMP 'uuuclass-online-bootstrap'
+          node packaging/windows/build-bootstrap.cjs $PWD $bootstrap native/core/update-defaults.json
+          foreach ($role in @('teacher','student')) {
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" native/installer/inno/uuuclass-setup.iss "/DBootstrapDir=$bootstrap" '/DOnline=1' "/DRole=$role" '/DAppVersion=1.0.0'
+            if ($LASTEXITCODE -ne 0) { throw "Online compilation failed: $role" }
+          }
       - name: Verify the installer contract
         shell: pwsh
         run: ./native/installer/verify-setup.ps1

@@ -248,7 +248,7 @@ public sealed class UpdateWindow : Window
             };
             foreach (var arg in new[] {
                 Environment.ProcessId.ToString(), path, kind, version,
-                Environment.ProcessPath!, _core.DataDirectory, current.Str("sha512"), current.Long("size").ToString(), _core.Role,
+                Environment.ProcessPath!, _core.DataDirectory, current.Str("sha512"), current.Long("size").ToString(), _core.Role, current.Str("componentCache"),
             }) start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new InvalidOperationException("无法启动更新助手");
             using var acknowledgementDeadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
@@ -285,7 +285,8 @@ public sealed class UpdateWindow : Window
         _installFailed = true;
         _progress.Visibility = Visibility.Collapsed;
         _status.Text = title + "。当前版本仍可正常使用。";
-        RecordAttempt(version, code, kind, path);
+        RecordAttempt(version, code, kind, path, pending: code == 1460);
+        if (code == 1460) { _handoffUnknown = true; _install.IsEnabled = false; _check.IsEnabled = false; }
         Decide("进入课堂");
         _enter.IsEnabled = true;
         if (_startup) _install.IsEnabled = false;

@@ -645,6 +645,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     },
     "update-check": async (args) => await update.check(args || {}),
     "update-installer": () => update.installer(),
+    "update-started": () => update.completeStartup(),
     "classroom-export": async () => {      const current = currentClassroom();
       if (!current) throw new RpcError("没有可导出的课堂");
       if (!current.ended) throw new RpcError("只能导出已结束的课堂；请先结束当前课堂");

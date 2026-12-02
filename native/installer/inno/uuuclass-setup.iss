@@ -1,3 +1,9 @@
+#ifndef Online
+  #define Online "0"
+#endif
+#ifndef BootstrapDir
+  #define BootstrapDir "..\..\online-bootstrap"
+#endif
 ; UUUCLASS role setup (Inno Setup 6). One user-facing Setup.exe per role.
 ;
 ; Human-facing naming rule: everything an ordinary user can see uses
@@ -89,7 +95,12 @@ DefaultDirName={#DefaultInstallDir}
 DefaultGroupName=UUU课堂
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
+#if Online == "1"
+OutputBaseFilename=UUUCLASS-Online-{#Role}-x64
+SetupMutex=UUUCLASS-components-{#Role}
+#else
 OutputBaseFilename={#OutputBase}
+#endif
 SetupIconFile=..\..\UUUClass.Native\app.ico
 UninstallDisplayIcon={app}\UUUClass.Native.exe
 UninstallDisplayName={#ProductName}
@@ -121,7 +132,12 @@ chinese.VCRuntimeStatus=正在安装 Microsoft Visual C++ 运行库…
 chinese.LaunchProgram=运行 {#ProductName}
 
 [Files]
+#if Online == "1"
+Source: "{#BootstrapDir}\*"; DestDir: "{tmp}\bootstrap"; Flags: deleteafterinstall recursesubdirs createallsubdirs
+Source: "{code:GetComponentStage}\*"; DestDir: "{app}"; Flags: external ignoreversion recursesubdirs createallsubdirs
+#else
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 Source: "..\prereq\VC_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsVCRuntime
 
 [Icons]
@@ -495,3 +511,7 @@ begin
     Result := False;
   end;
 end;
+
+#if Online == "1"
+#include "online-code.iss"
+#endif

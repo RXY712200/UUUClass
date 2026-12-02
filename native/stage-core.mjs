@@ -44,6 +44,8 @@ export const SOURCE_FILES = [
   "packaging/windows/update-gate.cjs",
   "packaging/windows/version-pointer.cjs",
   "packaging/windows/atomgit-resolver.cjs",
+  "packaging/windows/components.cjs",
+  "packaging/windows/component-cli.cjs",
   // Classroom media: the portable control plane and the native capture/playback
   // module it drives. Staged verbatim so the native client runs the same code.
   "integration/media/coordinator.mjs",

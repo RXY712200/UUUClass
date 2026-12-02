@@ -19,6 +19,7 @@ param(
   [string]$OutputDirectory = '',
   [switch]$TestMode,
   [switch]$SkipPublish,
+  [switch]$PrepareOnly,
   [string]$MediaRuntimeRoot = '',
   [switch]$IncludePrivateReceiver
 )
@@ -244,6 +245,7 @@ if (-not $SkipPublish) {
     Test-PackagedCore $role
   }
 }
+if ($PrepareOnly) { Write-Output "publish trees prepared; installer compilation deferred"; return }
 $artifacts = @()
 foreach ($role in @('teacher', 'student')) {
   Push-Location $inno

@@ -24,30 +24,14 @@ function loadDefaults() {
 
 function loadConfig(dataDir) {
   const defaults = loadDefaults();
-  let stored = {};
-  try {
-    stored = JSON.parse(fs.readFileSync(path.join(dataDir, "update.json"), "utf8")) || {};
-  } catch {
-    stored = {};
+  // Legacy signed-MSI fixtures are an explicit isolated development boundary,
+  // never an implicit replacement of the packaged publisher key.
+  if (process.env.UUUCLASS_UPDATE_TEST === "1") {
+    const stored = JSON.parse(fs.readFileSync(path.join(dataDir, "update.json"), "utf8"));
+    if (stored.testMode !== true || !/^http:\/\/127\.0\.0\.1:\d+\//.test(stored.feedUrl || "")) throw Error("Isolated fixture URL required");
+    return { ...stored, allowedHosts: ["127.0.0.1"], legacyFixture: true };
   }
-  const merged = { ...defaults, ...stored };
-  const env = process.env;
-  const rawHosts = env.UUUCLASS_UPDATE_HOSTS
-    || (Array.isArray(merged.allowedHosts) ? merged.allowedHosts.join(",") : merged.allowedHosts || "");
-  const allowedHosts = String(rawHosts)
-    .split(",")
-    .map((item) => String(item).trim())
-    .filter(Boolean);
-  return {
-    feedUrl: env.UUUCLASS_UPDATE_FEED || merged.feedUrl || "",
-    versionPointerUrl: env.UUUCLASS_UPDATE_POINTER || merged.versionPointerUrl || "",
-    publicKeyPem: env.UUUCLASS_UPDATE_PUBKEY_FILE
-      ? safeRead(env.UUUCLASS_UPDATE_PUBKEY_FILE)
-      : merged.publicKeyPem || "",
-    allowedHosts,
-    atomgitApiBase: env.UUUCLASS_UPDATE_ATOMGIT || merged.atomgitApiBase || "",
-    testMode: env.UUUCLASS_UPDATE_TEST === "1" || merged.testMode === true,
-  };
+  return defaults;
 }
 
 // Installer type from the file signature: MSI compound file vs PE executable (§267 bundles).
@@ -74,7 +58,7 @@ function safeRead(file) {
   }
 }
 
-function createUpdateOps({ dataDir, version, role, canInstall, send }) {
+function createUpdateOps({ dataDir, version, role, canInstall, send, channel: injectedChannel, appRoot: injectedRoot }) {
   let pending = null;
   let checking = null;
 
@@ -92,7 +76,8 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
     return checking;
   }
   async function checkOnce({ manual = false } = {}) {
-    const config = loadConfig(dataDir);
+    const config = injectedChannel || loadConfig(dataDir);
+    if (!config.legacyFixture) return componentCheck(config, manual);
     if (!config.publicKeyPem || !(config.feedUrl || config.versionPointerUrl))
       return { configured: false, action: "enter", notice: NOTICE_UNCONFIGURED, currentVersion: version };
     pending = null;
@@ -165,14 +150,57 @@ function createUpdateOps({ dataDir, version, role, canInstall, send }) {
     };
   }
 
+  const components = require("./app/packaging/windows/components.cjs");
+  const appRoot = path.resolve(injectedRoot || process.env.UUUCLASS_APP_ROOT || path.join(__dirname, ".."));
+  async function componentCheck(channel, manual) {
+    pending = null;
+    if (!channel.publicKeyPem) return { configured: false, action: "enter", notice: "发行签名公钥尚未配置；当前版本可正常使用。正式发布准备完成后才能启用在线更新。" };
+    if (canInstall && canInstall() !== true) return { configured: true, action: "enter", reason: "classroom-active", notice: "课堂进行中，更新已推迟。" };
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 150000);
+    try {
+      const release = await components.resolveRelease(channel, role, controller.signal);
+      const m = release.manifest;
+      if (components.compare(version, m.version) > 0) return { configured: true, action: "enter", current: true, warning: "local-newer" };
+      let attempt = null; try { attempt = JSON.parse(fs.readFileSync(path.join(dataDir,"update-state.json"),"utf8")); } catch {}
+      if (attempt?.pending === true || (!manual && attempt?.success === false && attempt?.version === m.version)) return { configured: true, action: "enter", reason: "install-previously-failed", notice: "上次更新尚未成功；当前版本保持可用。可稍后手动重试。" };
+      if (components.compare(version,m.version) === 0) { try { await components.verifyTree(appRoot,m,controller.signal); return { configured:true,action:"enter",current:true }; } catch (error) { controller.signal.throwIfAborted(); } }
+      announce("update.status",{phase:"downloading",version:m.version});
+      const cache = path.join(dataDir,"component-cache");
+      const plan = await components.prepare({channel,role,root:appRoot,cache,currentVersion:version,signal:controller.signal,release,onProgress:p=>announce("update.progress",p)});
+      if (plan.action !== "ready") return {configured:true,action:"enter",warning:"local-newer"};
+      const bootstrap = await components.getArchive(m.bootstrap,m.tag,path.join(cache,"archives"),release.net,controller.signal,p=>announce("update.progress",p));
+      controller.signal.throwIfAborted();
+      if (canInstall && canInstall() !== true) return {configured:true,action:"enter",reason:"classroom-active"};
+      components.writeJSON(path.join(cache,"selected.json"),release.envelope);
+      pending={path:bootstrap.file,kind:"setup",role,version:m.version,size:m.bootstrap.size,sha512:m.bootstrap.sha512,componentCache:cache,prepared:plan.prepared,envelope:release.envelope};
+      return {configured:true,action:"restart",version:m.version,installer:{...pending,envelope:undefined},downloadedBytes:plan.downloadedBytes+bootstrap.bytes,reused:plan.reused};
+    } catch(error) { pending=null;return {configured:true,action:"enter",notice:NOTICE_ERROR,error:String(error.message)}; }
+    finally { clearTimeout(timer); }
+  }
+  async function completeStartup() {
+    const channel=injectedChannel || loadDefaults();
+    const installed=channel.publicKeyPem?components.readInstalled(appRoot,channel,role):null;
+    if(!installed||installed.manifest.version!==version)return {role,version,verified:false};
+    let previous=null;try{previous=JSON.parse(fs.readFileSync(path.join(dataDir,"update-state.json"),"utf8"));}catch{}
+    if(previous?.success===true&&previous?.version===version)return {role,version,verified:true};
+    await components.verifyTree(appRoot,installed.manifest);
+    components.writeJSON(path.join(dataDir,"update-state.json"),{...previous,version,role,success:true,pending:false,actualStarted:true,at:new Date().toISOString()});
+    return {role,version,verified:true};
+  }
   return {
     check,
+    completeStartup,
     pending: () => pending,
     // The installer path is only handed out after a verified download in this
     // process; nothing is re-derived from user input.
     installer: async () => {
       if (!pending || (typeof canInstall === "function" && canInstall() !== true)) return null;
       const candidate = pending;
+      if (candidate.envelope) {
+        const m=components.verifyEnvelope(candidate.envelope,injectedChannel || loadDefaults(),{role,version:candidate.version});
+        // Setup reconstructs and verifies the payload from signed archives before activation.
+        // The executable handoff here independently rechecks its signed metadata and bytes.
+      }
       const hash = require("node:crypto").createHash("sha512");
       let size = 0;
       for await (const bytes of fs.createReadStream(candidate.path)) { size += bytes.length; hash.update(bytes); }

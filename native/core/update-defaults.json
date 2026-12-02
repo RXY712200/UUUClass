@@ -1,9 +1,8 @@
 {
-  "schema": "uuuclass.update-defaults/1",
-  "feedUrl": "",
-  "versionPointerUrl": "",
+  "schema": "uuuclass.channel/1",
+  "apiBase": "https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases",
   "publicKeyPem": "",
-  "allowedHosts": [],
-  "atomgitApiBase": "",
-  "note": "Release builds ship the owner-published signed update channel here so ordinary users never configure update metadata. Empty values mean this build has no public channel; the client then reports that honestly and lets the classroom start."
+  "fixtureOnly": false,
+  "privateTrial": false,
+  "note": "Official AtomGit-only discovery. Publisher public key and a complete signed release are still required; no test key is trusted by this production channel."
 }

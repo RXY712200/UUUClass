@@ -5,6 +5,10 @@ on: [push, pull_request, workflow_dispatch]
 # runs therefore both execute; read the pull_request run for the PR head.
 jobs:
   validate:
+    # The native product branch has its own relevant core/build/setup coverage.
+    # Keep obsolete Electron GUI checks for legacy branches; do not repeat their
+    # known unattended timeout on the native product delivery.
+    if: github.ref != 'refs/heads/integration/native-windows-client' && github.head_ref != 'integration/native-windows-client'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

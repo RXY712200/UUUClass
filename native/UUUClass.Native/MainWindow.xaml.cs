@@ -149,6 +149,18 @@ public partial class MainWindow : Window
             {
                 await _core.WhenReady.WaitAsync(TimeSpan.FromSeconds(30));
                 App.Trace("core ready");
+                try {
+                    var proof = await _core.CallAsync("update-started", null, 90);
+                    var request = Environment.GetCommandLineArgs().FirstOrDefault(arg => arg.StartsWith("--update-ack=", StringComparison.Ordinal));
+                    if (proof.Bool("verified") && request != null && Guid.TryParse(request[13..], out var token)) {
+                        var receipt = new System.Text.Json.Nodes.JsonObject {
+                            ["token"] = token.ToString("N"), ["role"] = IsTeacher ? "teacher" : "student",
+                            ["version"] = typeof(MainWindow).Assembly.GetName().Version?.ToString(3), ["pid"] = Environment.ProcessId,
+                        };
+                        File.WriteAllText(Path.Combine(_core.DataDirectory, "update-started-" + token.ToString("N") + ".json"), receipt.ToJsonString());
+                    }
+                } catch (Exception error) { App.Trace("update start verification: " + error.Message); }
+
                 if (!headless && !userEntered)
                 {
                     var allowed = await RunStartupUpdateGateAsync();
@@ -380,6 +392,16 @@ public partial class MainWindow : Window
     private bool _refreshInProgress;
     private long _renderGeneration;
 
+    private Mutex? _classroomUpdateFence;
+    private void UpdateClassroomFence()
+    {
+        var active = Classroom != null && !Classroom.HasEnded() && (IsTeacher || !string.IsNullOrEmpty(_state.Get("identity").Str("id")));
+        if (active && _classroomUpdateFence == null) {
+            try { _classroomUpdateFence = new Mutex(false, "Global\\UUUCLASS-classroom-" + (IsTeacher ? "teacher" : "student")); }
+            catch (Exception error) { App.Trace("classroom update fence: " + error.Message); }
+        } else if (!active) { _classroomUpdateFence?.Dispose(); _classroomUpdateFence = null; }
+    }
+
     private async Task RefreshAsync()
     {
         if (_core == null || _busy || _refreshInProgress) return;
@@ -391,6 +413,7 @@ public partial class MainWindow : Window
             if (result != null && observedGeneration == _renderGeneration)
             {
                 _state = result;
+                UpdateClassroomFence();
                 _notice = result.Str("notice");
                 Render();
             }
@@ -487,6 +510,7 @@ public partial class MainWindow : Window
             {
                 _renderGeneration++;
                 _state = result;
+                UpdateClassroomFence();
                 Render();
             }
             else if (operation is "end" or "create")

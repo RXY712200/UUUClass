@@ -27,11 +27,11 @@ function attachmentFilename({ version, role, kind }) {
   return `UUUCLASS-${version}-${role}-x64.${suffix}`;
 }
 
-function attachmentUrl({ version, role, kind, apiBase = ATOMGIT_API_BASE }) {
+function attachmentUrl({ version, role, kind, tag = `v${version}`, apiBase = ATOMGIT_API_BASE }) {
   const filename = attachmentFilename({ version, role, kind });
   const base = String(apiBase || "").replace(/\/+$/, "");
   if (!base) throw new Error("missing release API base");
-  return `${base}/v${version}/attach_files/${encodeURIComponent(filename)}/download`;
+  return `${base}/${encodeURIComponent(tag)}/attach_files/${encodeURIComponent(filename)}/download`;
 }
 
 function loopbackUrl(value) {
@@ -202,7 +202,7 @@ async function downloadArtifact({
         deadline: Math.min(deadline, overallDeadline),
         maxBytes: Math.min(maxBytes, expected.size + 1),
         onChunk: (chunk) => {
-          fs.writeSync(handle, chunk);
+          let offset=0;while(offset<chunk.length){const written=fs.writeSync(handle,chunk,offset,chunk.length-offset);if(written<=0)throw Error("short artifact write");offset+=written;}
           hash.update(chunk);
           if (typeof onProgress === "function")
             onProgress({ received: fs.fstatSync(handle).size, total: expected.size });
@@ -238,6 +238,8 @@ module.exports = {
   MAX_ARTIFACT_BYTES,
   MAX_MANIFEST_BYTES,
   attachmentFilename,
+  releaseAttachmentUrl,
+  latestStableRelease,
   attachmentUrl,
   isAllowedUrl,
   redactUrl,
@@ -245,3 +247,16 @@ module.exports = {
   fetchJson,
   downloadArtifact,
 };
+
+function releaseAttachmentUrl(tag, filename, apiBase = ATOMGIT_API_BASE) {
+  if (!/^[vV]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag) || !/^[A-Za-z0-9._-]{1,180}$/.test(filename)) throw Error("Invalid release attachment identity");
+  return `${apiBase}/${encodeURIComponent(tag)}/attach_files/${encodeURIComponent(filename)}/download`;
+}
+async function latestStableRelease(options = {}) {
+  const apiBase = options.apiBase || ATOMGIT_API_BASE;
+  const { text } = await fetchJson({ ...options, url: `${apiBase}/latest?type=latest`, maxBytes: 256 * 1024 });
+  const release = JSON.parse(text);
+  const tag = release?.tag_name;
+  if (release?.prerelease !== false || release?.draft === true || typeof tag !== "string" || !/^[vV]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(tag)) throw Error("No valid stable three-part release");
+  return { tag, version: tag.replace(/^[vV]/, "") };
+}
