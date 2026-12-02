@@ -67,3 +67,23 @@ The receipt compatibility fallback is restricted to already idempotent stop/rele
 Owner interactive installation, upgrade, uninstall, UAC and ordinary installed-product acceptance remain deferred by explicit owner instruction. Existing `D:\Teacher` and `D:\Student` are preserved. Private receiver/SDK payloads stay on this computer and are never committed or uploaded.
 
 The first full Windows CI run passed 350 tests but failed two claimed-retirement/renewal seams. Internal controller requests now leave a 5-second sampling margin below their 60-second frame envelope (without extending any RPC, media, quota or authority deadline). The two seams now assert the actual retirement receipt before attempting renewal; the final CI result is recorded with delivery evidence.
+
+## Final delivery
+
+Executable source revision: `cd89202b65b55691d72bba87e02de97eebef8db3`.
+Both complete private 1.0.0 installers are on the Desktop in `UUUClass-1.0.0-PR43-cd89202-private`; exact paths and SHA-256 values are in `delivery.json`.
+Each extracted payload contains 7,080 files, all byte-identical to its published tree, including the matching RTC receiver and all 45 existing SDK files. Installer assertions and privacy exclusions passed. The earlier candidate was moved into `.local/section306-superseded-desktop-1341816` to avoid confusing it with this delivery.
+
+Final native CI: **passed**, including headless core, both WPF roles, EXE setup and MSI packaging:
+https://github.com/RXY712200/UUUClass/actions/runs/46914922298
+
+Final general Windows CI: **354 unit tests, 352 passed, 2 skipped, 0 failed**. Its subsequent legacy Electron desktop step did not finish and was cancelled at the job time limit (step 15:30:48–15:43:16 UTC). Later desktop/portable steps are unverified, not counted as passed:
+https://github.com/RXY712200/UUUClass/actions/runs/46914922371
+
+The first CI's two renewal failures did not recur after the internal request sampling-margin correction. No further full run or packaging cycle was initiated after final artifact verification. Duplicate push-triggered CI runs were cancelled; the PR-triggered native run completed successfully.
+
+Existing installed executable hashes remain unchanged:
+- Teacher: `9668b8313d358afdcf58a259b6ade8a6029046224c0f227c49314e03196afc94`.
+- Student: `f1379844c47fd66f012c9469d872de38685b58954e57f0cc1b8a555636001be6`.
+
+Remaining external gates: owner interactive installation/upgrade/uninstall and ordinary installed use; the unfinished legacy desktop CI; authorized code signing if trusted-publisher distribution is required; real provider/room acceptance was not performed or charged. No restricted binaries were uploaded. No Section 304 implementation, deployment, merge, release or update-pointer change.
