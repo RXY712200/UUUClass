@@ -127,7 +127,7 @@ async function createTeacherMedia({
     if (now - lastTickAt > 2000)
       diagnostics.log("warn", "media", "tick-gap", { ms: now - lastTickAt });
     lastTickAt = now;
-    media.heartbeat();
+    if (now - idle.at < 5000 || overrides.idleSeconds) media.heartbeat();
     try {
       await media.tick();
     } catch (error) {
@@ -181,6 +181,7 @@ async function createTeacherMedia({
     "media-idle": ({ seconds } = {}) => {
       idle.seconds = clampIdle(seconds);
       idle.at = Date.now();
+      media.heartbeat();
       return { idleSeconds: idle.seconds, media: media.snapshot };
     },
   };

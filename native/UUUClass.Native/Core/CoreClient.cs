@@ -57,7 +57,11 @@ public sealed class CoreClient : IAsyncDisposable
         var overridden = Environment.GetEnvironmentVariable("UUUCLASS_TEST_USER_DATA");
         if (!string.IsNullOrWhiteSpace(overridden)) return Path.GetFullPath(overridden);
         var root = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+#if INSTALLER_TEST_MODE
+        return Path.Combine(root, "UUUCLASS-InstallerTest", role);
+#else
         return Path.Combine(root, "UUUCLASS", role);
+#endif
     }
 
     public static CoreClient Start(string role, string version, IEnumerable<string>? extraArguments = null)

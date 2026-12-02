@@ -9,7 +9,7 @@ const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&Buffer.byteLength(a
 export class TeacherServerLink extends EventEmitter {
   constructor({transport,hostCapability,ingressConfig}){
     super();if(typeof hostCapability!=='string'||hostCapability.length<43)throw Error('Protected host capability required');
-    this.ingressConfig=ingressConfig;this.pending=0;
+    this.ingressConfig=ingressConfig;this.pending=0;this.renewSequence=0;
     this.ns=transport.io.of(NS);
     // A host reconnects with the same authenticated capability after its transport
     // restarts. The newest authorized session becomes the only live host; a stale
@@ -37,7 +37,7 @@ export class TeacherServerLink extends EventEmitter {
   }
   async start(scope){const result=await this.rpc('start',scope);if(!result?.ingress||typeof result.ingress!=='object')throw Error('Media host did not return an ingress');return {ingress:{...result.ingress,...this.ingressConfig},noRoom:scope?.mode==='no-room',leaseExpiresAt:result.leaseExpiresAt,broadcastDeadlineMs:result.broadcastDeadlineMs};}
   request(body){return this.rpc('command',body);}
-  renew(body){return this.rpc('renew',body);}
+  renew(body){return this.rpc('renew',{...body,renewSequence:++this.renewSequence});}
   finishStop(body){return this.rpc('finishStop',body);}
   async status(body={}){return (await this.rpc('status',body))?.result||null;}
   async grantIssue(body){return (await this.rpc('grantIssue',body))?.result;}

@@ -16,6 +16,7 @@ param(
   [string]$IsccPath = '',
   [string]$DotnetPath = 'dotnet',
   [string]$NodePath = 'node',
+  [string]$OutputDirectory = '',
   [switch]$TestMode,
   [switch]$SkipPublish,
   [string]$MediaRuntimeRoot = '',
@@ -25,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $native = Split-Path -Parent $PSScriptRoot
 $repo = Split-Path -Parent $native
 $inno = Join-Path $PSScriptRoot 'inno'
-$dist = Join-Path $native 'dist'
+$dist = if ($OutputDirectory) { [System.IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $native 'dist' }
 $prereq = Join-Path $PSScriptRoot 'prereq'
 
 if (-not $IsccPath) {
@@ -84,7 +85,8 @@ try {
       # installer (old media runtime, test data, logs or owner configuration).
       $publishDir = Join-Path $native "publish\$role"
       Remove-Item $publishDir -Recurse -Force -ErrorAction SilentlyContinue
-      & $DotnetPath publish (Join-Path $native 'UUUClass.Native\UUUClass.Native.csproj') -c Release "-p:Role=$role" -r win-x64 --self-contained true -o $publishDir -v q --nologo "-p:Version=$Version" "-p:AssemblyVersion=$Version.0" "-p:FileVersion=$Version.0" "-p:InformationalVersion=$Version"
+      $testBuild = if ($TestMode) { "true" } else { "false" }
+      & $DotnetPath publish (Join-Path $native 'UUUClass.Native\UUUClass.Native.csproj') -c Release "-p:Role=$role" -r win-x64 --self-contained true -o $publishDir -v q --nologo "-p:Version=$Version" "-p:AssemblyVersion=$Version.0" "-p:FileVersion=$Version.0" "-p:InformationalVersion=$Version" "-p:InstallerTestMode=$testBuild"
       if ($LASTEXITCODE -ne 0) { throw "publish failed for $role" }
       Copy-Item -LiteralPath $helper -Destination $publishDir
     }
@@ -223,6 +225,7 @@ foreach ($role in @('teacher', 'student')) {
   try {
     $args = @(
       (Join-Path $inno 'uuuclass-setup.iss'),
+      "/O$dist",
       "/DRole=$role",
       "/DAppVersion=$Version",
       "/DPublishDir=..\..\publish\$role"

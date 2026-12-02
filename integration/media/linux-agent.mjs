@@ -16,6 +16,19 @@ export class LinuxMediaAgent extends EventEmitter {
   validScope(body){return this.scope&&body.classroom===this.scope.classroom&&body.broadcast===this.scope.broadcast&&body.broadcastGeneration===this.scope.broadcastGeneration;}
   allowance(){return schedulerAllowance(q=>this.command(q));}
   async handle(q){
+    if(q.op==='renew'&&Number.isSafeInteger(q.body?.renewSequence)){
+      if(!this.validScope(q.body)||this.stopped)throw Error('Retired broadcast');
+      const sequence=q.body.renewSequence,previous=this.renewReceipt;
+      const canonical=JSON.stringify(q);
+      if(sequence<1||sequence<(previous?.sequence||0))throw Error('Stale host renewal');
+      if (previous?.sequence===sequence) {
+        if (previous.canonical!==canonical)throw Error('Host operation conflict');
+        return previous.task;
+      }
+      const task=this.execute(q);
+      this.renewReceipt={canonical,sequence,task};
+      return task;
+    }
     const key=q.request,canonical=JSON.stringify(q);const old=this.receipts.get(key);
     if(old){if(old.canonical!==canonical)throw Error('Host operation conflict');return old.task;}
     if(this.receipts.size>=4096)throw Error('Host receipt bound');
@@ -27,6 +40,7 @@ export class LinuxMediaAgent extends EventEmitter {
       if(!['no-room','formal'].includes(this.config.mode))throw Error('Media mode not provisioned');
       if(this.config.mode==='formal'&&body.mode!=='formal')throw Error('Formal host requires formal scope');
       if(this.config.fenceFile&&existsSync(this.config.fenceFile)){const old=JSON.parse(readFileSync(this.config.fenceFile,'utf8'));if((old.classroom===body.classroom&&old.endedClass)||old.broadcast===body.broadcast)throw Error('Persisted retired/uncertain broadcast');}
+      this.renewReceipt=null;
       this.workers=new Set();this.stopped=false;this.scope={classroom:body.classroom,broadcast:body.broadcast,broadcastGeneration:body.broadcastGeneration};
       this.persist(false,false);
       this.expires=this.now()+Math.min(6000,body.leaseMs||0);this.lastRenewAt=Date.now();this.pending=new Map();
