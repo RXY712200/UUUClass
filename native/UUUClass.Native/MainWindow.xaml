@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        xmlns:local="clr-namespace:UUUClass.Native"
         Title="UUU课堂（教师端）" Width="1440" Height="900" MinWidth="900" MinHeight="600" WindowState="Maximized"
         Background="#F7F8F6" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
         Foreground="#1D2B27" WindowStartupLocation="CenterScreen">
@@ -127,7 +128,7 @@
                        Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
 
             <WrapPanel x:Name="EditorTools" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,4">
-              <CheckBox x:Name="PreviewToggle" Content="网页预览" VerticalAlignment="Center"
+              <local:ToggleSwitch x:Name="PreviewToggle" Content="网页预览" VerticalAlignment="Center"
                         Click="PreviewToggle_Click" />
               <RadioButton x:Name="InternalCssRadio" GroupName="CssMode" Content="内部 CSS" IsChecked="True"
                            Checked="CssMode_Checked" />
