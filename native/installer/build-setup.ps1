@@ -1,4 +1,4 @@
-﻿# Builds the two user-facing UUUCLASS role installers (Inno Setup) from source.
+# Builds the two user-facing UUUCLASS role installers (Inno Setup) from source.
 #
 # Reproducible procedure from a clean checkout:
 #   1. npm ci --omit=dev
@@ -184,8 +184,18 @@ if ($MediaRuntimeRoot) {
     throw 'media runtime profile is not the approved lgpl-mf profile'
   }
   if (-not ($manifest.encoders -contains 'h264_mf_software')) { throw 'media runtime lacks the allowed software encoder' }
-  foreach ($required in @('ffmpeg/bin/ffmpeg.exe','native/surface.exe')) {
-    if (-not (Test-Path (Join-Path $root $required))) { throw "media runtime incomplete: $required" }
+  if ($manifest.sourceRevision -notmatch '^[a-f0-9]{40}$') { throw 'media runtime source revision is missing or invalid' }
+  $sourceFiles = @(
+    "source/ffmpeg-$($manifest.sourceRevision).tar.gz",
+    'source/build-runtime.sh', 'source/prepare-runtime.ps1', 'source/native.cpp', 'source/build.ps1'
+  )
+  foreach ($required in (@('ffmpeg/bin/ffmpeg.exe','native/surface.exe','notices/FFmpeg-LGPL-2.1.txt') + $sourceFiles)) {
+    if (-not (Test-Path -LiteralPath (Join-Path $root $required) -PathType Leaf)) { throw "media runtime incomplete: $required" }
+  }
+  foreach ($relative in $sourceFiles) {
+    $record = $manifest.files | Where-Object { $_.path -eq $relative } | Select-Object -First 1
+    $actual = (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash
+    if (-not $record -or $actual -ne $record.sha256) { throw "media source hash mismatch: $relative" }
   }
   foreach ($role in @('teacher','student')) {
     $target = Join-Path $native "publish\$role\media-runtime"
@@ -193,9 +203,13 @@ if ($MediaRuntimeRoot) {
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     # Explicit runtime inventory: never copy an owner config, certificate, key or
     # test data that happens to sit beside the runtime source.
-    foreach ($item in @('runtime-manifest.json','README.txt','notices','ffmpeg')) {
+    foreach ($item in @('README.txt','notices','ffmpeg')) {
       $source = Join-Path $root $item
       if (Test-Path $source) { Copy-Item $source (Join-Path $target $item) -Recurse -Force }
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $target 'source') | Out-Null
+    foreach ($relative in $sourceFiles) {
+      Copy-Item -LiteralPath (Join-Path $root $relative) -Destination (Join-Path $target $relative)
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $target 'native') | Out-Null
     Copy-Item (Join-Path $root 'native\surface.exe') (Join-Path $target 'native\surface.exe') -Force
@@ -203,7 +217,16 @@ if ($MediaRuntimeRoot) {
       Copy-Item (Join-Path $root 'native\rtc-receiver.exe') (Join-Path $target 'native\rtc-receiver.exe') -Force
       if (Test-Path (Join-Path $root 'sdk')) { Copy-Item (Join-Path $root 'sdk') (Join-Path $target 'sdk') -Recurse -Force }
     }
-    Write-Output "staged media runtime into publish\$role (private receiver: $([bool]$IncludePrivateReceiver))"
+    $manifest.sdkIncluded = [bool]$IncludePrivateReceiver
+    $manifest.files = @(Get-ChildItem -LiteralPath $target -Recurse -File | ForEach-Object {
+      @{
+        path = $_.FullName.Substring($target.Length + 1).Replace('\','/')
+        bytes = $_.Length
+        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+      }
+    })
+    [IO.File]::WriteAllText((Join-Path $target 'runtime-manifest.json'), ($manifest | ConvertTo-Json -Depth 6))
+    Write-Output "staged media runtime and matching source into publish\$role (private receiver: $([bool]$IncludePrivateReceiver))"
   }
 } else {
   # Public/generic builds must never inherit a previously staged private runtime.

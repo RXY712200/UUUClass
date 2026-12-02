@@ -2,21 +2,17 @@
   "schema": "uuuclass.native-core-e2e/1",
   "node": "v24.22.3",
   "transport": "TLS relay fixture over 127.0.0.1",
-  "teacherData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-SW5rxu",
-  "studentData": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-student-OGQscC",
   "checks": [
     {
       "name": "teacher core owns the teacher role",
       "role": "teacher",
-      "version": "0.1.0",
-      "dataDir": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-SW5rxu",
-      "remote": false
+      "version": "0.1.0"
     },
     {
       "name": "teacher transport with TLS is live",
       "enabled": true,
-      "endpoint": "https://127.0.0.1:53426",
-      "classroomId": "2bc1d902-266e-4b3b-b895-577d9be290f9",
+      "endpoint": "https://127.0.0.1:55020",
+      "classroomId": "812b64bf-9f53-4709-a02c-01de2e161327",
       "tls": true,
       "relay": {
         "requested": false,
@@ -28,8 +24,8 @@
     },
     {
       "name": "teacher issues a scoped join bundle",
-      "endpoint": "https://127.0.0.1:53426",
-      "classroomId": "2bc1d902-266e-4b3b-b895-577d9be290f9",
+      "endpoint": "https://127.0.0.1:55020",
+      "classroomId": "812b64bf-9f53-4709-a02c-01de2e161327",
       "hasCapability": true
     },
     {
@@ -40,7 +36,7 @@
     {
       "name": "student connects to the teacher authority",
       "phase": "connecting",
-      "endpoint": "https://127.0.0.1:53426"
+      "endpoint": "https://127.0.0.1:55020"
     },
     {
       "name": "student admission becomes ready through the real join capability",
@@ -70,7 +66,7 @@
     {
       "name": "draft then immutable submit reaches the teacher authority",
       "version": 2,
-      "at": 1796189074589
+      "at": 1796190412062
     },
     {
       "name": "thumbnail upload rejects invalid dimensions",
@@ -78,12 +74,20 @@
       "reason": "Invalid thumbnail dimensions"
     },
     {
+      "name": "student repairs a corrupt image cache against authenticated metadata",
+      "cacheVerified": true
+    },
+    {
+      "name": "forced collection preserves unfinished HTML and CSS over TLS",
+      "automatic": true
+    },
+    {
       "name": "teacher end reaches the student as authority",
       "ended": true
     },
     {
       "name": "diagnostic log directory exists",
-      "folder": "C:\\Users\\rxy71\\AppData\\Local\\Temp\\uuu-native-teacher-SW5rxu\\logs"
+      "exists": true
     }
   ]
 }

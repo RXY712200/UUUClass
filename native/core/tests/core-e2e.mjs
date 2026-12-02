@@ -139,7 +139,7 @@ try {
   await teacher.ready;
   const hello = await teacher.call("hello");
   assert.equal(hello.role, "teacher");
-  record("teacher core owns the teacher role", hello);
+  record("teacher core owns the teacher role", { role: hello.role, version: hello.version });
 
   await teacher.call("command", { op: "create", args: { title: "原生迁移课堂" } });
   await teacher.call("command", {
@@ -317,6 +317,33 @@ try {
   assert.equal(rejectedThumb.ok, false);
   record("thumbnail upload rejects invalid dimensions", rejectedThumb);
 
+  await teacher.call("send-image", { name: "sample.png", dataUrl: "data:image/png;base64," + thumb });
+  const withMaterial = await student.call("command", { op: "state" });
+  const material = withMaterial.classes.at(-1).materials.at(-1);
+  assert.match(material.sha256, /^[0-9a-f]{64}$/);
+  const firstDownload = await student.call("retrieve-material", material);
+  fs.writeFileSync(firstDownload.path, "intentionally corrupt test bytes");
+  const repairedDownload = await student.call("retrieve-material", material);
+  assert.deepEqual(fs.readFileSync(repairedDownload.path), Buffer.from(thumb, "base64"));
+  const cachedDownload = await student.call("retrieve-material", material);
+  assert.equal(cachedDownload.cached, true);
+  record("student repairs a corrupt image cache against authenticated metadata", { cacheVerified: true });
+
+  await teacher.call("command", { op: "stop", args: { exercise: exercise.id } });
+  await until(async () => (await teacher.call("state")).classes.at(-1).exercises.at(-1).closed, 8000, "first exercise closes");
+  await teacher.call("command", { op: "publish", args: { title: "收卷测试", minutes: 10, html: "", css: "" } });
+  const next = (await student.call("command", { op: "state" })).classes.at(-1).exercises.at(-1);
+  await teacher.call("command", { op: "stop", args: { exercise: next.id } });
+  const collection = (await student.call("command", { op: "state" })).classes.at(-1).exercises.at(-1);
+  assert.equal(typeof collection.collecting, "number");
+  const snapshot = { exercise: next.id, html: "<html><body>未完成", css: "p {", cssMode: "external", cssFilename: "", version: 1 };
+  await student.call("command", { op: "submit", args: { ...snapshot, collect: true } });
+  const collected = (await teacher.call("state")).classes.at(-1).exercises.at(-1).submissions["001"];
+  assert.equal(collected.html, snapshot.html);
+  assert.equal(collected.css, snapshot.css);
+  assert.equal(collected.automatic, true);
+  record("forced collection preserves unfinished HTML and CSS over TLS", { automatic: true });
+
   await teacher.call("command", { op: "end", args: {} });
   const endedState = await student.call("command", { op: "state", args: {} });
   assert.ok(endedState.classes.at(-1).ended);
@@ -324,7 +351,7 @@ try {
 
   const diagnosticsFolder = await teacher.call("diagnostics-folder");
   assert.ok(fs.existsSync(diagnosticsFolder));
-  record("diagnostic log directory exists", { folder: diagnosticsFolder });
+  record("diagnostic log directory exists", { exists: true });
 
   fs.mkdirSync(path.join(repo, "native", "evidence"), { recursive: true });
   fs.writeFileSync(
@@ -334,8 +361,6 @@ try {
         schema: "uuuclass.native-core-e2e/1",
         node: process.version,
         transport: "TLS relay fixture over 127.0.0.1",
-        teacherData,
-        studentData,
         checks: results,
       },
       null,
