@@ -824,6 +824,12 @@ public partial class MainWindow
     private static string BuildDiagnostics(JsonNode? diagnostics)
     {
         var segments = new List<string>();
+        foreach (var item in diagnostics.Get("diagnostics").Arr())
+        {
+            var label = item.Str("level") == "error" ? "问题：" : "提示：";
+            var message = item.Str("message");
+            if (message.Length > 0) segments.Add(label + message);
+        }
         foreach (var item in diagnostics.Get("problems").Arr()) segments.Add("问题：" + item?.GetValue<string>() + "；");
         foreach (var item in diagnostics.Get("warnings").Arr()) segments.Add("提示：" + item?.GetValue<string>() + "；");
         foreach (var item in diagnostics.Get("notes").Arr()) segments.Add("说明：" + item?.GetValue<string>() + "；");

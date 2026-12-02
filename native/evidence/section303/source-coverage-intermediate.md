@@ -157,3 +157,12 @@ Read complete controller, scheduler and ledger bodies. Found and corrected old p
 | `modules/server-media/src/s5_controller.py` | `86a1672bfb68fbbe98fd8a93bf5c47a574350fe4` |
 | `modules/server-media/src/s5_usage_sync.py` | `7dd334f7255000c2a67494320052df31959e6e62` |
 | `modules/server-media/src/s5_scheduler.py` | `02e87ea90b805d3c79ebcde522ab8336d2338e01` |
+
+## Corrected runtime and dialog recheck
+
+Reviewed complete modified bodies after correction. Native teacher workbench was read in full and its diagnostic field mismatch corrected. Teacher build and a reflection call to the compiled BuildDiagnostics method confirmed an authoritative warning reaches the displayed text.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `modules/server-media/src/s5_runtime.py` | `41089f8745c1d703d3377ad18d228fdcbdf128ea` |
+| `native/UUUClass.Native/MainWindow.Dialogs.cs` | `5c27032904a63eada66c2a9ca4373166ebfdf452` |
