@@ -4306,3 +4306,29 @@ Read the latest main PROJECT_HANDOFF.md and PROJECT_ROADMAP.md, especially §§2
 
 **Delivery.** One consolidated English report, with exact starting/final SHA and draft PR, 94-item disposition register including source lines and tests, full-source file coverage manifest including exclusions/unread scope, additional issues/fixes, actual installer names/paths/hashes and extracted-payload evidence, CI links and raw reproducible evidence, real installed-user results separated from fixture/source-only results, server cleanup/accounting evidence and genuine remaining gates. Store actual sanitized evidence in the existing repository evidence structure and link immutable revisions. Update canonical PROJECT_ROADMAP.md using its established append-only continuation mechanism under coordinator/owner document authorization; do not overwrite historical sections. No product merge, release or public upload. Report actual limitations, no fabricated PASS. Do not stop after a single patch or only after unit tests. Complete the whole corrective block, the subsequent full-source review and correction, and practical installed-product verification in one assignment; stop only on completion or a genuine evidenced blocker, with useful intermediate progress and no unbounded repetition.
 
+
+
+## 304. 后续大版本规划储备：在线安装、按需组件与模块化升级（2026-12-02）
+
+**所有者决定：仅记录未来方向，不启动施工。** 目前首要任务是 §303 所定义的 1.0.0 可用产品修复、此前搁置的全产品全面独立审查及真实安装验证。继续现有完整安装包、既有原生客户端架构及有效发布协议，不因本节引入新的架构改造、增加本轮验收门槛、推迟当前产品或改变执行者安排。本节候选目标为未来 2.x/3.x 等经所有者明确授权的大版本，未指定确切版本、时间表或具体实施技术。
+
+### 304.1 所有者提出的安装及扩展体验
+
+- 未来考虑将全量安装包转为轻量在线安装器（bootstrapper）加可独立下载的组件。初次安装先检测本机系统、架构、已满足的运行环境和版本，再按实际缺失/不兼容的部分下载、校验、安装；已经满足要求的运行环境不重新下载。区分安装器原本内置的组件、系统已有环境及当前已按需安装的模块；不要为减少体积擅自删除必要运行时、共享依赖或改变兼容性要求。
+- 软件未来可能扩展 HTML/CSS 之外的 C、Java 等课程语言（举例，非本节授权新增语言）。初次安装时由用户选择实际需要的语言或课程能力，仅下载相应的必要组件及依赖；共同基础功能仍应正确安装。无需为轻量或原本可共用的能力机械拆分；按实际工具链体积、依赖、使用频率和维护成本划分，尤其不要把 HTML/CSS 本身错误理解为必须另装语言运行时。
+- 已安装 APP 内提供适当的组件管理/在线安装入口，允许用户以后按需添加原先没有选择的能力，不必重装全软件。是否支持移除组件、共享依赖的回收和版本并存等在后续设计时按实际需求决定；保护个人源文件、课堂历史、配置及正在运行的课堂。
+- 后续普通升级自动继承已选及已安装的组件，不要求用户每次重新勾选；优先下载实际发生变化或新增必需的组件及依赖，不重复下载未变化的内容。未选择的可选语言/课程组件不强制安装。组件级更新是方向，二进制差分补丁并非强制要求。真实更新前验证核心及选装组件兼容性，避免混合版本损坏现有安装；必要时完整下载单个组件。
+- 安装与更新过程显示当前检测、下载、校验、安装进度及清晰错误，使用有界超时/重试、经校验的可复用本地缓存、安全临时文件、失败清理与恢复，网络中断不破坏原有可用版本。是否继续提供完整离线包作为可选补充、首次安装是否允许跳过非必要组件等为后续决策，并非当前授权改变发布方式或增加双发布维护要求。
+
+### 304.2 分发渠道与可行性依据
+
+沿用 §138：AtomGit 是唯一正式发行附件托管渠道，GitHub 仅开发及证据，QUIVELD 固定 version.txt 为最新版本权威，不复活 CNB 或增加其他镜像/CDN 平台。现有公开仓库 https://atomgit.com/Phoenix3084/UUUClass。AtomGit 官方接口文档（2026-12-02 核对）：
+- https://atomgit-api-doc.atomgit.com/14.release/224.download_the_release_attachment_from_the_repository.html — 按 owner/repo/tag/file_name 的稳定 GET 接口，允许公开资源匿名访问，成功返回二进制文件流。可用于应用程序逐组件下载，不要求客户端账号、令牌或网页交互。
+- https://atomgit-api-doc.atomgit.com/14.release/220.get_single_release_of_repository.html — 按标签查询 Release 支持匿名公开资源访问，含附件列表及下载 URL；不得把 AtomGit latest 当作 QUIVELD 版本指针替代品。
+
+稳定入口仍为 https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/{tag}/attach_files/{filename}/download 。官方文档支持程序化下载；§138 已有所有者小文件匿名下载与 SHA-512 匹配证据。尚未由本轮实际验证组件级附件数量/容量限制、HTTP Range/206、断点续传、限流、多请求稳定性、150MB级大文件和真实校园网并发；不能把国内平台或可下载单个大包推导成多组件安装必然可靠。正式实施前做小规模实际验证，若 Range 不支持则按单个组件重新下载，不必强求断点续传。遵循现有可信 HTTPS 重定向、超时、重试、凭据保护及不持久化临时 CDN 地址的边界；不为本规划立即上传文件、测试真实流量或变更发布指针。
+
+未来实施须为可选组件建立可信、版本固定、可验证的发布清单，记录组件标识、角色/架构、版本兼容关系、大小、SHA-512、稳定下载地址及必要依赖，保持现有 Ed25519 签名信任根和校验原则，不允许未授权包或配置/凭据进入公共发行；第三方工具链及运行时须满足真实分发许可和安全维护要求。只有确有必要且获得所有者授权时才修改现有四附件协议、安装器、更新器和组件架构。以上为规划约束和建议，不是本轮代码施工合同。
+
+**当前执行顺序保持不变：先完成 §303、独立验收并获得所有者认可的实际可用 1.0.0，再另行决定未来在线安装与语言组件扩展的研发时间和范围。**
+
