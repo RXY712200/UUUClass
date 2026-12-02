@@ -2,6 +2,7 @@
 // Explicit user actions only: no autosave, no recovery archive.
 const fs = require("node:fs");
 const path = require("node:path");
+const { parse } = require("parse5");
 const {
   createLocalDocument,
   localSavePayload,
@@ -36,20 +37,25 @@ function readSourceFile(filePath) {
       content,
     };
   }
-  // A saved HTML page may reference a sibling stylesheet by its relative name.
-  const link = /<link\b[^>]*\brel\s*=\s*["']?stylesheet["']?[^>]*\bhref\s*=\s*["']([^"']+)["']/i.exec(
-    content,
-  );
+  // Resolve only named sibling stylesheets. Attribute order and the case of
+  // the rel token do not affect the meaning of a stylesheet link.
   let css = "";
   let cssFilename = "";
-  if (link) {
-    const href = link[1].trim();
-    if (validCssFilename(href)) {
-      const sibling = path.join(path.dirname(target), href);
-      if (fs.existsSync(sibling) && fs.statSync(sibling).isFile()) {
-        css = fs.readFileSync(sibling, "utf8");
-        cssFilename = href;
-      }
+  const nodes = [parse(content)];
+  while (!cssFilename && nodes.length) {
+    const node = nodes.pop();
+    if (node.childNodes) nodes.push(...node.childNodes.slice().reverse());
+    if (node.tagName !== "link") continue;
+    const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]));
+    if (!(attrs.rel || "").toLowerCase().split(/\s+/).includes("stylesheet")) continue;
+    let href;
+    try { href = decodeURIComponent((attrs.href || "").trim()).replace(/^\.\//, ""); }
+    catch { continue; }
+    if (!validCssFilename(href)) continue;
+    const sibling = path.join(path.dirname(target), href);
+    if (fs.existsSync(sibling) && fs.statSync(sibling).isFile()) {
+      css = fs.readFileSync(sibling, "utf8");
+      cssFilename = href;
     }
   }
   return {

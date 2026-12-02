@@ -5,8 +5,8 @@ namespace UUUClass.Native.Core;
 /// <summary>Small accessors over the authoritative state document.</summary>
 public static class Json
 {
-    public static JsonNode? Get(this JsonNode? node, string key) =>
-        node is JsonObject obj && obj.TryGetPropertyValue(key, out var value) ? value : null;
+    public static JsonNode? Get(this JsonNode? node, string? key) =>
+        key != null && node is JsonObject obj && obj.TryGetPropertyValue(key, out var value) ? value : null;
 
     public static JsonNode? At(this JsonNode? node, int index)
     {

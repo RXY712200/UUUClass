@@ -96,7 +96,7 @@ function buildPreviewDocument(html, css, cssMode, cssFilename) {
   let inlined = false;
   if (target) {
     for (const link of find(document, (node) => node.tagName === "link")) {
-      if (!/\bstylesheet\b/.test(attr(link, "rel"))) continue;
+      if (!attr(link, "rel").toLowerCase().split(/\s+/).includes("stylesheet")) continue;
       let href = attr(link, "href").trim();
       try {
         href = decodeURIComponent(href);
