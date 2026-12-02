@@ -166,3 +166,16 @@ Reviewed complete modified bodies after correction. Native teacher workbench was
 |---|---|
 | `modules/server-media/src/s5_runtime.py` | `41089f8745c1d703d3377ad18d228fdcbdf128ea` |
 | `native/UUUClass.Native/MainWindow.Dialogs.cs` | `5c27032904a63eada66c2a9ca4373166ebfdf452` |
+
+## Teacher workbench and native wire review
+
+Read complete bodies including teacher library, gallery, review, history, Win32 source monitoring/presentation, S3 queue and wire parsing. Cross-checked thumbnail dimensions against the domain. The teacher diagnostic correction was rechecked in compiled code.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `native/UUUClass.Native/MainWindow.Teacher.cs` | `92f31f0618e6d4a1427ba592deeba2a8ac178726` |
+| `modules/local-screen-media/src/native.cpp` | `eec96222e2002647a07c677cb1387c48811f19d7` |
+| `modules/server-media/src/s3_queue.h` | `63b98094aecb23c1fb5b715b8e7f3ec3692233c0` |
+| `modules/server-media/src/s3_queue.cpp` | `fd24baeb35bf3f56e3be998b29f6aceef7f28c5e` |
+| `modules/server-media/src/s3_wire.h` | `1d6fed01c196c28c317870ed30498b96950cbc54` |
+| `modules/server-media/src/s3_wire.cpp` | `1654d593b06c1a68359af3a1c7d65561c58bb374` |
