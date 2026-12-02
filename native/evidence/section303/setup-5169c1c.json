@@ -1,0 +1,32 @@
+{
+  "source": "5169c1c8c684380ab4b659712384e9717f97aa36",
+  "extractor": "innounp 2.71.4",
+  "artifacts": [
+    {
+      "role": "teacher",
+      "product": "UUU课堂（教师端）",
+      "file": "UUU课堂-教师端-Setup-x64.exe",
+      "bytes": 121528587,
+      "sha256": "520b3a52db80eafcb3b1dd0679527ecdb0d5aa0c62a755c5fe72b6ae7dcd87dd",
+      "version": "1.0.0",
+      "testMode": false,
+      "extractedFiles": 7033,
+      "payloadMatchesPublish": true,
+      "localSourceMatchesRepository": true,
+      "packagedAppSha256": "d2e81eeafbc91d418acfa7c88796dc122e20962a155ffa84d3a5f4c37738b613"
+    },
+    {
+      "role": "student",
+      "product": "UUU课堂（学生端）",
+      "file": "UUU课堂-学生端-Setup-x64.exe",
+      "bytes": 121528602,
+      "sha256": "04e89fc67e7c1aed5edee6db84f1640512015939bbb06a9279d0ceeb280a5dd9",
+      "version": "1.0.0",
+      "testMode": false,
+      "extractedFiles": 7033,
+      "payloadMatchesPublish": true,
+      "localSourceMatchesRepository": true,
+      "packagedAppSha256": "79cc5e74fe5b34f9c44f0061ac360c0077bb405830b50a339c09f8c7f650d900"
+    }
+  ]
+}

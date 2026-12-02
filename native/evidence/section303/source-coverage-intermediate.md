@@ -41,3 +41,25 @@ Revision: `41cdfeb2238dc184870b9bccd6bc346244b79dfe`.
 | `student-maintenance-ipc.cjs` | `7148d0b73bba3ad274f68696a5eb23a285142c26` |
 
 Project-owned historical paths, tests and deployment sources remain in the inventory unless an explicit exclusion has been reviewed. No exclusions are claimed from the checkpoint list.
+
+## Additional reviewed files
+
+These project-owned files were read in full, with changes reviewed against the listed blobs. This is an incremental record. The whole-source review and post-fix pass remain open.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `.github/workflows/formal-server-runtime.yml` | `1f7d8454431c6d2372e0dd306bd26c2bb66e4789` |
+| `.github/workflows/windows.yml` | `8e4cea7b900bfe0342d27cc06e44c62a2a72e8bd` |
+| `css-policy.cjs` | `a7786f250b7c8374882b889dc1d93f24b316be2d` |
+| `desktop-smoke.cjs` | `9f3152d96a1bb2ed0d6ddbfcebed80a7afa04cd3` |
+| `local-document.cjs` | `e476445a2d03c6e776d87dcc33f821f1113c1695` |
+| `local-source.cjs` | `135b6fa5c47cefb8c5344b0d9490b6edabd985ce` |
+| `local-source.test.cjs` | `48ce57ee995ced4c8c9ced5aada1326702715f42` |
+| `native/UUUClass.Native/EvidenceTools.cs` | `8a07cd1a902ca0df4bf41f93f3c183e0bf5d758c` |
+| `native/UUUClass.Native/UpdateWindow.cs` | `7ff819bf237123b987b39865e498e8f4102dd707` |
+| `native/core/update-ops.cjs` | `fb27c13eb22f0bc1faabfc7f9bf45abe69f88618` |
+| `native/installer/UpdateHandoff.cs` | `bf733a11c485303220297edc5ae54f07b446456b` |
+| `native/installer/inno/uuuclass-setup.iss` | `d562f95da5105e2d7b65dca10a5a012cf43df741` |
+| `native/stage-core.mjs` | `787bf71b7b00d000552e9c6d5089072e5dbef27f` |
+| `packaging/windows/cleanup.test.cjs` | `ee1c061e5f29f966b1ea2acfe8e3adfbdfce8992` |
+| `roster-import.cjs` | `f354c0b0013e058dd056a2e8060923c73f9d21af` |
