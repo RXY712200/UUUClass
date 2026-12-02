@@ -61,7 +61,7 @@ test('actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new
   const ctx={binding:context.binding,role:'viewer',workerId:context.worker,classroomActive:true,broadcastActive:true,teacherApproved:true,authorityUntilMs:context.now+60000,isCurrent:()=>true};
   const first=await authority.issue(ctx);
   authority.claim(first,context.binding,'viewer');
-  await authority.retire(first.id,context.binding,{localStopped:true});
+  assert.deepEqual(await authority.retire(first.id,context.binding,{localStopped:true}),{confirmed:true});
   const second=await authority.issue({...ctx,renewal:true});
   assert.notEqual(second.id,first.id);
   assert.notEqual(second.rtc.userId,first.rtc.userId);
@@ -92,7 +92,7 @@ test('formal 15-slot real Scheduler/SQLite actual demand->ready->assignment->gra
   const ctx=()=>({binding:{...context.binding},role:'viewer',workerId:context.worker,classroomActive:true,broadcastActive:true,teacherApproved:true,authorityUntilMs:now+240000,isCurrent:()=>true});
   const first=await authority.issue(ctx());
   assert.ok(first.expiresAtMs-now>120000,'normal-duration grant exceeds the 6s heartbeat');
-  authority.claim(first,context.binding,'viewer');await authority.retire(first.id,context.binding,{localStopped:true});
+  authority.claim(first,context.binding,'viewer');assert.deepEqual(await authority.retire(first.id,context.binding,{localStopped:true}),{confirmed:true});
   now=(await agent.command({op:'advance',ms:1000})).result.now;
   const second=await authority.issue({...ctx(),renewal:true});
   assert.notEqual(second.id,first.id);assert.notEqual(second.rtc.userId,first.rtc.userId);

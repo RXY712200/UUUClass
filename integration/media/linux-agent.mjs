@@ -137,7 +137,8 @@ export class LinuxMediaAgent extends EventEmitter {
   }
   command(q){
     if(!this.process||this.pending.size>=128)return Promise.reject(Error('Controller unavailable/busy'));
-    const request=randomUUID();q={...q,expiresAt:Date.now()+60000};return new Promise((resolve,reject)=>{
+    // Leave a clock-sampling margin below the controller's 60 s envelope.
+    const request=randomUUID();q={...q,expiresAt:Date.now()+55000};return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{this.pending.delete(request);reject(Error('Controller ACK deadline'));},4000);
       this.pending.set(request,{resolve,reject,timer});this.process.stdin.write(JSON.stringify({...q,request})+'\n',e=>{if(e){clearTimeout(timer);this.pending.delete(request);reject(e);}});
     });

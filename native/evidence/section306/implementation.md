@@ -65,3 +65,5 @@ node native/core/tests/update-check.mjs
 The receipt compatibility fallback is restricted to already idempotent stop/release/retirement operations under existing exact-scope and durable ledger fences. Ordinary/authorization-issuing operations cannot use it. Expired authenticated frames are rejected before pruning. Unknown grants/charges are retained, never refunded by resource recovery.
 
 Owner interactive installation, upgrade, uninstall, UAC and ordinary installed-product acceptance remain deferred by explicit owner instruction. Existing `D:\Teacher` and `D:\Student` are preserved. Private receiver/SDK payloads stay on this computer and are never committed or uploaded.
+
+The first full Windows CI run passed 350 tests but failed two claimed-retirement/renewal seams. Internal controller requests now leave a 5-second sampling margin below their 60-second frame envelope (without extending any RPC, media, quota or authority deadline). The two seams now assert the actual retirement receipt before attempting renewal; the final CI result is recorded with delivery evidence.
