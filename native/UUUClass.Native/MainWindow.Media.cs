@@ -302,7 +302,7 @@ public partial class MainWindow
     private byte[] _frameBuffer = Array.Empty<byte>();
     private readonly byte[] _frameMarker = new byte[4];
     private long _lastFrameSeq;
-    private bool _frameReading;
+    private int _frameReading;
     private string _mediaState = "stopped";
     private string _frameBroadcast = "";
     private long _frameGeneration;
@@ -315,7 +315,6 @@ public partial class MainWindow
     private async Task ShowMediaFrameAsync(JsonNode frame)
     {
         if (IsTeacher) return;
-        if (_frameReading) return;
         var seq = frame.Long("seq");
         if (seq <= _lastFrameSeq) return;
         var file = frame.Str("file");
@@ -325,7 +324,7 @@ public partial class MainWindow
         if (file.Length == 0 || width != 1920 || height != 1080 || stride != width * 4) return;
         var broadcast = frame.Str("broadcast");
         var broadcastGeneration = frame.Long("broadcastGeneration");
-        _frameReading = true;
+        if (Interlocked.CompareExchange(ref _frameReading, 1, 0) != 0) return;
         try
         {
             var expected = stride * height;
@@ -396,7 +395,7 @@ public partial class MainWindow
         }
         finally
         {
-            _frameReading = false;
+            Interlocked.Exchange(ref _frameReading, 0);
         }
     }
 
