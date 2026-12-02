@@ -145,7 +145,8 @@ function buildStatistics(c, { now = Date.now() } = {}) {
       id: c.id,
       title: c.title || "",
       ended: Boolean(c.ended),
-      endedAt: c.endedAt ? new Date(c.endedAt).toISOString() : null,
+      endedAt: (c.endedAt || (typeof c.ended === "number" && c.ended > 0))
+        ? new Date(c.endedAt || c.ended).toISOString() : null,
     },
     students,
   };

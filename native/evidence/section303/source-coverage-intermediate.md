@@ -105,3 +105,29 @@ Read full file bodies, including callback memory ownership, stream generation ch
 | `modules/local-screen-media/scripts/build-receiver.ps1` | `a724a61f57fc86d995d2711426102b58a66b749a` |
 | `modules/local-screen-media/scripts/build-runtime.sh` | `bb9386c34d29ea454a9a4b254320f180f5201b72` |
 | `modules/local-screen-media/build.ps1` | `bd6be4ea29bc200ede7563b451f73e2ee84b783c` |
+
+## Classroom archives, review and deployment
+
+Read full bodies and checked the relevant current domain fields, media payload contracts and runtime entry paths. Corrected end-time export and the installed server Node path. Existing statistics/archive regressions passed with a direct numeric-ended timestamp assertion.
+
+| Path | Reviewed Git blob |
+|---|---|
+| `review.cjs` | `6e92f33ebccbfab1713aa7fcee96d78d7afa3df5` |
+| `thumbnails.cjs` | `17a8c0417bd4967d4b56e9a29034fabf0b1282ec` |
+| `update-hooks.cjs` | `5db81559946522c95cd83128be07ca1996ef6c09` |
+| `window-policy-client.js` | `a3ab6c89afafb546147b9c0c09d11d9dc7ac395c` |
+| `maintenance-ipc.cjs` | `1d4e05eceed67f5ce0fc0045d6bd91ae6d8f31b2` |
+| `maintenance-payload.js` | `7d913e559bf9e8d67894cf92fe46707044667e1d` |
+| `maintenance.cjs` | `8e87c14321c04cb7802f1c79e04f40207130e918` |
+| `deployment/business-relay/frp-lifecycle.cjs` | `485cf244666a102ac1de3c1744374e369d64b58b` |
+| `deployment/server/generate-controller-config.mjs` | `0092c143077b637ca762683f04d00e842deb12b7` |
+| `deployment/server/sync-usage.mjs` | `49681b1d5a1f3113d2fa2ad1265bd976ba61ff04` |
+| `deployment/server/install-server.sh` | `083f0dff16f9753288d1015a4aaeda57b67eadb3` |
+| `deployment/server/stop-server.sh` | `bb649d1943c3d7c4087435f03d1764f1a6d2c4e8` |
+| `deployment/server/install-token-tool.sh` | `2b9499965762fd3343ca0fe6032b693d314966a7` |
+| `deployment/server/build-token-tool.sh` | `274de2cab7d12dc4c3ecc47b637be886e02e08ae` |
+| `deployment/business-relay/scripts/start-frpc.ps1` | `b3d5600c5eb504be37bccfc8c360fb7110add6ec` |
+| `deployment/business-relay/scripts/start-frps.sh` | `9b7b55db95d08bdcdf917b351ede8c82a6a9442c` |
+| `integration/teacher-host.mjs` | `92b5ee346ee81936ba94bd08ef0cb66a5b843b00` |
+| `integration/join-bundle.mjs` | `f077098618351166494b153d4cb668276af44a1f` |
+| `native/UUUClass.Native/Dialogs.cs` | `907371125a7cb5376682c3569bf6d092bebfaefe` |

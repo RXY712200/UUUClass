@@ -40,7 +40,7 @@ function describeClassroom(classroom) {
     title: String(classroom.title || "").slice(0, 200),
     ended: Boolean(classroom.ended),
     startedAt: classroom.startedAt ?? null,
-    endedAt: classroom.endedAt ?? null,
+    endedAt: classroom.endedAt ?? (typeof classroom.ended === "number" ? classroom.ended : null),
     roster: Array.isArray(classroom.roster) ? classroom.roster.length : 0,
     exercises: exercises.length,
     submissions: exercises.reduce((total, item) => total + Object.keys(item.submissions || {}).length, 0),
