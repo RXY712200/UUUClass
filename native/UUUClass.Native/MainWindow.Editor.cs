@@ -1,4 +1,7 @@
 using System.IO;
+using System.Xml;
+using ICSharpCode.AvalonEdit.Highlighting;
+using ICSharpCode.AvalonEdit.Highlighting.Xshd;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
@@ -28,6 +31,23 @@ public partial class MainWindow
     {
         if (_editorWired) return;
         _editorWired = true;
+        var highlighting = HighlightingManager.Instance;
+        CssEditor.SyntaxHighlighting = highlighting.GetDefinition("CSS");
+        // The built-in HTML definition handles markup but has no embedded CSS span.
+        // Match style blocks before falling back to its ordinary markup rules.
+        using var htmlDefinition = XmlReader.Create(new StringReader("""
+            <SyntaxDefinition name="Classroom HTML" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+              <Color name="StyleTag" foreground="DarkMagenta" />
+              <RuleSet>
+                <Span ruleSet="CSS/" multiline="true">
+                  <Begin color="StyleTag">(?i:&lt;style\b[^&gt;]*&gt;)</Begin>
+                  <End color="StyleTag">(?i:&lt;/style\s*&gt;)</End>
+                </Span>
+                <Import ruleSet="HTML/" />
+              </RuleSet>
+            </SyntaxDefinition>
+            """));
+        HtmlEditor.SyntaxHighlighting = HighlightingLoader.Load(htmlDefinition, highlighting);
         HtmlEditor.TextChanged += (_, _) => OnEditorChanged();
         CssEditor.TextChanged += (_, _) => OnEditorChanged();
         CssFilename.TextChanged += (_, _) => OnEditorChanged();
