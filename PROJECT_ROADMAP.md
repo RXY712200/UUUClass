@@ -4332,3 +4332,15 @@ Read the latest main PROJECT_HANDOFF.md and PROJECT_ROADMAP.md, especially §§2
 
 **当前执行顺序保持不变：先完成 §303、独立验收并获得所有者认可的实际可用 1.0.0，再另行决定未来在线安装与语言组件扩展的研发时间和范围。**
 
+
+
+## 305. 所有者新增当前版本小功能：教师端与学生端代码语法高亮（2026-12-02）
+
+所有者要求在当前 §303 尚未完成的修复交付中同时加入语法高亮（syntax highlighting）：教师端和学生端的 HTML/CSS 代码编辑框根据代码语法结构呈现不同颜色，正常实时输入、粘贴、打开文件、载入题目/作品、切换内嵌或外部 CSS 时保持正确显示，包括标签、属性名、属性值/字符串、注释、CSS 选择器、属性及值等常见结构。内嵌 <style> 中 CSS 应有合适高亮；代码不完整时仍可继续正常编辑与获得尽可能合理的高亮，不依赖严格完整文档校验。具体颜色采用现有浅色界面上易辨认的配色，不要求新增主题选择或完全模仿某个 IDE。
+
+协调者核实 PR43 c0b59268f35f80fdb53041c03f9b99db51846947 的 native/UUUClass.Native/MainWindow.xaml 已有共用的 AvalonEdit HtmlEditor、CssEditor 两个 TextEditor 控件，均未设置 SyntaxHighlighting；UUUClass.Native.csproj 已引用 AvalonEdit 6.3.1.120，MainWindow.Editor.cs 已有共用编辑器初始化。AvalonEdit 自带 HTML、CSS 定义（https://github.com/icsharpcode/AvalonEdit/blob/master/ICSharpCode.AvalonEdit/Highlighting/Resources/Resources.cs）。优先使用已安装库的内置规则，例如在共同初始化中给 HtmlEditor.SyntaxHighlighting 和 CssEditor.SyntaxHighlighting 分别设置 HighlightingManager.Instance.GetDefinition("HTML")、GetDefinition("CSS")，或者等效 XAML 配置；核实实际引用版本和嵌入式 style 的表现，若内置规则存在具体不足，使用最小必要的本地高亮定义补足。禁止为此更换编辑器或引入额外大型组件、网络服务、重新设计整个界面、实现语言工具链、智能补全或自动格式化。语法高亮仅改变呈现，不修改源文本、保存/草稿/提交内容、课堂权限、预览安全规则、现有撤销与编辑行为。
+
+### English addendum to active Section 303
+
+Add syntax highlighting to both existing shared WPF AvalonEdit HTML and CSS editors for teacher and student in the current 1.0.0 corrective delivery. Use the existing AvalonEdit 6.3.1.120 built-in HTML/CSS highlighting definitions (e.g. assign HighlightingManager.Instance.GetDefinition("HTML") and GetDefinition("CSS") to HtmlEditor.SyntaxHighlighting and CssEditor.SyntaxHighlighting in shared initialization, or equivalent XAML); check the installed library and embedded style highlighting, using a minimal local definition only if necessary. Verify readable distinct token colors, live typing including unfinished code, paste/open/load, internal style and external CSS, both roles, and unchanged original text/undo/save/draft/submission/preview behavior. Include a representative actual WPF visual check in the existing final verification. This is a small addition, not a separate development block, not a reason to interrupt/restart Section 303 or expand future §304 scope. Continue all 94 dispositions, whole-product review and repair, and real installed-product verification as already assigned; no merge or release.
+
