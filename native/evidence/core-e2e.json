@@ -1,6 +1,6 @@
 {
   "schema": "uuuclass.native-core-e2e/1",
-  "node": "v24.22.3",
+  "node": "v22.23.5",
   "transport": "TLS relay fixture over 127.0.0.1",
   "checks": [
     {
@@ -11,8 +11,8 @@
     {
       "name": "teacher transport with TLS is live",
       "enabled": true,
-      "endpoint": "https://127.0.0.1:53178",
-      "classroomId": "7d6a4c17-beb4-4732-b33c-33a3e6e9bde5",
+      "endpoint": "https://127.0.0.1:65290",
+      "classroomId": "2da9b413-eff5-4dc4-b408-0a0771f92553",
       "tls": true,
       "relay": {
         "requested": false,
@@ -24,8 +24,8 @@
     },
     {
       "name": "teacher issues a scoped join bundle",
-      "endpoint": "https://127.0.0.1:53178",
-      "classroomId": "7d6a4c17-beb4-4732-b33c-33a3e6e9bde5",
+      "endpoint": "https://127.0.0.1:65290",
+      "classroomId": "2da9b413-eff5-4dc4-b408-0a0771f92553",
       "hasCapability": true
     },
     {
@@ -36,7 +36,7 @@
     {
       "name": "student connects to the teacher authority",
       "phase": "connecting",
-      "endpoint": "https://127.0.0.1:53178"
+      "endpoint": "https://127.0.0.1:65290"
     },
     {
       "name": "student admission becomes ready through the real join capability",
@@ -50,7 +50,7 @@
     {
       "name": "student cannot create an authoritative classroom",
       "rejected": true,
-      "message": "operation is not permitted"
+      "message": "command/create: operation is not permitted"
     },
     {
       "name": "attendance round with authoritative deadline and confirmation",
@@ -66,7 +66,7 @@
     {
       "name": "draft then immutable submit reaches the teacher authority",
       "version": 2,
-      "at": 1796224542689
+      "at": 1796260673194
     },
     {
       "name": "thumbnail upload rejects invalid dimensions",

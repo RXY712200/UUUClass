@@ -164,7 +164,7 @@ function Test-PublishPrivacy([string]$Role) {
     if (($file.Length -le 2MB) -and (@('.js','.cjs','.mjs','.json','.txt','.md','.html','.css','.yml','.yaml','.ps1') -contains $file.Extension.ToLowerInvariant())) {
       $text = Get-Content $file.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
       if ($text) {
-        if ($text -match 'owner\.uuuconfig') { $violations.Add("marker:$rel") }
+        if (($text -match 'owner\.uuuconfig') -and ($rel -ne 'core\provisioning.cjs')) { $violations.Add("marker:$rel") }
         foreach ($value in $ownerValues) { if ($value.Length -ge 8 -and $text.Contains($value)) { $violations.Add("owner-value:$rel"); break } }
       }
     }

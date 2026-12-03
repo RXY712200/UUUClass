@@ -56,7 +56,9 @@ function inspect(root) {
   if (!reason && missing.length) reason = "媒体运行库不完整：缺少 " + missing.join("、");
   // The receiver loads VolcEngineRTC.dll from the directory passed to --sdk-dir, so
   // the SDK directory must be the actual DLL directory, not merely the sdk folder.
-  const sdkDll = findSdkDll(path.join(root, SDK));
+  const external = require("./provisioning.cjs").trustedRuntime();
+  const receiverRoot = external?.root || root;
+  const sdkDll = findSdkDll(path.join(receiverRoot, SDK));
   return {
     root,
     present: !reason,
@@ -64,11 +66,12 @@ function inspect(root) {
     manifest,
     ffmpeg: path.join(root, "ffmpeg/bin/ffmpeg.exe"),
     surface: path.join(root, "native/surface.exe"),
-    receiver: path.join(root, RECEIVER),
-    sdk: path.join(root, SDK),
+    receiver: path.join(receiverRoot, RECEIVER),
+    sdk: path.join(receiverRoot, SDK),
     sdkDll: sdkDll || "",
     sdkDirectory: sdkDll ? path.dirname(sdkDll) : "",
-    hasReceiver: exists(path.join(root, RECEIVER)),
+    receiverReason: external ? "" : "外部运行组件未导入或已损坏，请在设置中导入可信的 Windows x64 .uuuruntime 后重启",
+    hasReceiver: exists(path.join(receiverRoot, RECEIVER)),
     hasSdk: !!sdkDll,
   };
 }

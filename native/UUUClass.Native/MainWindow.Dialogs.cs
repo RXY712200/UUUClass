@@ -513,22 +513,11 @@ public sealed class ServerProfileWindow : Window
     {
         try
         {
-            var chosen = await _core.CallAsync("server-profiles-choose");
-            if (chosen == null || chosen.Get("profiles") == null)
-            {
-                _status.Text = "未选择配置文件。";
-                return;
-            }
-            var profiles = chosen.Get("profiles").Arr();
-            var names = string.Join("、", profiles.Take(5).Select(item => item.Str("name")));
-            var bytes = chosen.Long("bytes");
-            var decision = await AskImportModeAsync(profiles.Count, names, bytes);
-            if (decision == null) return;
-            var confirmed = await _core.CallAsync("server-profiles-confirm", JsonValue.Create(decision == "replace"));
-            _status.Text = "已导入服务器配置（" + (decision == "replace" ? "替换现有配置" : "合并到现有配置") + "）。";
+            var result = await _core.CallAsync("provision-import", null, 600);
+            if (result == null) return;
+            _status.Text = result.Str("message");
             await LoadAsync();
             await PromptRestartIfNeededAsync();
-            _ = confirmed;
         }
         catch (CoreException error)
         {

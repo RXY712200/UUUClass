@@ -43,10 +43,10 @@ function startCore(args) {
       if (!line.trim()) continue;
       const message = JSON.parse(line);
       if (message.id && waiting.has(message.id)) {
-        const { resolve, reject } = waiting.get(message.id);
+        const { resolve, reject, operation } = waiting.get(message.id);
         waiting.delete(message.id);
         if (message.ok) resolve(message.result);
-        else reject(new Error(message.error?.message || "core error"));
+        else reject(new Error(`${operation}: ${message.error?.message || "core error"}`));
       } else if (message.event) {
         events.push(message);
       }
@@ -73,7 +73,7 @@ function startCore(args) {
           waiting.delete(id);
           reject(new Error(`timeout: ${op}`));
         }, 30000);
-        waiting.set(id, {
+        waiting.set(id, { operation: op + (args?.op ? "/" + args.op : ""),
           resolve: (value) => {
             clearTimeout(timer);
             resolve(value);
@@ -118,6 +118,7 @@ const relay = await startRelay({
 });
 const relayEndpoint = `https://127.0.0.1:${relay.publicPort}`;
 let teacher;
+let teacherHeartbeat;
 let student;
 let agent;
 const results = [];
@@ -137,6 +138,8 @@ try {
     `--tls-key=${path.join(repo, "integration", "fixtures", "tls", "teacher-key.pem")}`,
   ]);
   await teacher.ready;
+  // Emulate the normal WPF heartbeat while collection waits five seconds.
+  teacherHeartbeat = setInterval(() => { void teacher.call("media-idle", { seconds: 0 }).catch(() => {}); }, 2000);
   const hello = await teacher.call("hello");
   assert.equal(hello.role, "teacher");
   record("teacher core owns the teacher role", { role: hello.role, version: hello.version });
@@ -369,6 +372,7 @@ try {
   );
   console.log(`\n${results.length} checks passed`);
 } finally {
+  clearInterval(teacherHeartbeat);
   if (student) await student.close();
   if (teacher) await teacher.close();
   if (agent) agent.close?.();

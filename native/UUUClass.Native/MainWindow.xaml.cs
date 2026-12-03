@@ -300,6 +300,12 @@ public partial class MainWindow : Window
         AppMenu.Items.Add(view);
 
         var settings = new MenuItem { Header = "设置" };
+        settings.Items.Add(Item("导入配置／运行组件…", async (_, _) => {
+            try {
+                var result = await _core!.CallAsync("provision-import", null, 600);
+                if (result != null) MessageBox.Show(this, result.Str("message"), "导入完成", MessageBoxButton.OK, MessageBoxImage.Information);
+            } catch (Exception error) { MessageBox.Show(this, MapError(error.Message), "导入失败", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }));
         if (IsTeacher)
         {
             settings.Items.Add(Item("服务器配置…", (_, _) => ShowServerProfileDialog()));

@@ -1,0 +1,18 @@
+PASS teacher core owns the teacher role
+PASS teacher transport with TLS is live
+PASS teacher issues a scoped join bundle
+PASS student core has no local Classroom
+PASS student connects to the teacher authority
+PASS student admission becomes ready through the real join capability
+PASS student renders authoritative classroom state
+PASS student cannot create an authoritative classroom
+PASS attendance round with authoritative deadline and confirmation
+PASS teacher-configured check duration drives the student countdown
+PASS draft then immutable submit reaches the teacher authority
+PASS thumbnail upload rejects invalid dimensions
+PASS student repairs a corrupt image cache against authenticated metadata
+PASS forced collection preserves unfinished HTML and CSS over TLS
+PASS teacher end reaches the student as authority
+PASS diagnostic log directory exists
+
+16 checks passed

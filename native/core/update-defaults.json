@@ -1,8 +1,8 @@
 {
   "schema": "uuuclass.channel/1",
   "apiBase": "https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases",
-  "publicKeyPem": "",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEASNMx0MJ3wA3wPpgJyFwFitRLSPYf9RofGiX0SkETo+I=\n-----END PUBLIC KEY-----\n",
   "fixtureOnly": false,
   "privateTrial": false,
-  "note": "Official AtomGit-only discovery. Publisher public key and a complete signed release are still required; no test key is trusted by this production channel."
+  "note": "Production Ed25519 publisher identity. Publication requires owner authorization."
 }

@@ -4,7 +4,7 @@ The online installer and native updater share `packaging/windows/components.cjs`
 
 ## Production prerequisites
 
-The anonymous latest API returned **400 `No latest release found`**. The proposed v1.0.0 component attachment returned **404**. There is no real remote installation acceptance yet. An authorized production Ed25519 public key is also absent. Production defaults keep the key empty: installed clients fail open; setup reports publication/trust unavailable. A test key is never silently trusted by production.
+The anonymous latest API returned **400 `No latest release found`**. The proposed v1.0.0 component attachment returned **404**. There is no real remote installation acceptance yet. Section 313 configures the owner production Ed25519 public key in both roles and the bootstrap. The matching private key stays outside the repository and delivery. Publication and actual attachment/CDN acceptance remain separate owner gates. A test key is never silently trusted by production.
 
 Discovery is fixed to `https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/latest?type=latest`. Exact stable tags, including `V`/`v`/no prefix, are retained. Attachment URLs are constructed from that tag and a validated filename under `/releases/{tag}/attach_files/{filename}/download`; release notes and arbitrary asset URLs are ignored. No QUIVELD request or access token is needed.
 

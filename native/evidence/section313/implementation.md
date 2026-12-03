@@ -1,0 +1,7 @@
+# Section 313 implementation checkpoint
+
+Production Ed25519 key-pair equality was verified locally without exporting the private key. Public trust is in both role payloads and the shared bootstrap channel. External SDK/receiver imports use a production-signed bounded inventory; role configuration imports omit ownerOperations, resolve embedded certificate/CA/relay references and require publisher trust for the embedded frpc executable. Students skip the combined configuration member entirely. The runtime directory is shared outside application ownership.
+
+Focused verification: 28 component/update/provisioning tests, 16 media-runtime checks and 16 real local TLS classroom checks passed. The existing TLS fixture omitted the native UI heartbeat during its five-second collection wait; the fixture now sends the same media-idle heartbeat as WPF. Product teacher-loss protections remain unchanged. An actual production-signed private kit was imported into disposable user-data directories: 51 runtime files, SDK 3.60.107.2100, four portable client references plus CA; student configuration extraction was absent and operator-only secrets were excluded from persisted client profiles.
+
+Packaging and CI are recorded separately after the build. No interactive installation, UAC, live room, VPS deployment or publication is claimed. Existing installations and previous deliveries are preserved. Section 313 only; 1.1.0 corrections are deferred.

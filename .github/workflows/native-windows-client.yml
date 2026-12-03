@@ -68,6 +68,8 @@ jobs:
           server-profiles.test.cjs
       - name: Section 307 shared online install and update regressions
         run: node --test packaging/windows/components.test.cjs packaging/windows/update-gate.test.cjs packaging/windows/atomgit-resolver.test.cjs
+      - name: Section 313 external provisioning
+        run: node --test native/core/tests/provisioning.test.cjs
       - name: Safe compiled update handoff boundaries
         shell: pwsh
         run: ./native/installer/tests/handoff-fixture.ps1

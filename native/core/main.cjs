@@ -95,6 +95,16 @@ async function main() {
       ? await require("./student.cjs").startStudentCore({ dataDir, version, joinFile, send })
       : await require("./teacher.cjs").startTeacherCore({ dataDir, version, options, send });
 
+  core.ops["provision-import"] = async () => {
+    if(role === "teacher") {
+      const state = await core.ops["classroom-status"]();
+      if(state.classroomId && !state.ended) throw Error("请先结束当前课堂，再导入部署模块");
+    }
+    const picked=await core.host.dialog.showOpenDialog({properties:["openFile"],filters:[{name:"配置或运行组件",extensions:role==="teacher"?["uuuconfig","uuuruntime","zip"]:["uuuruntime","zip"]}]});
+    if(picked.canceled || !picked.filePaths?.[0])return null;
+    return require("./provisioning.cjs").importFile(picked.filePaths[0],{role,dataDir,importConfig:value=>core.host.ipc.invoke("server-profiles-import",require("./host.cjs").eventFor(role),value,true,false)});
+  };
+
   await send({ event: "core.ready", data: { role, version, dataDir, pid: process.pid } });
 
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
