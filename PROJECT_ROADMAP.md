@@ -4982,3 +4982,7 @@ D. Basic acceptance and delivery. One ordinary multi-student media scenario with
 独立源码核对：domain.cjs:1090–1130 已有指定 participants 的 automatic check、唯一活动轮次、投递与响应及记录；:528–547 已有 confirmed/declined/missed/unknown 冻结逻辑。authority.mjs:700–702 已有 liveConnections/windowPresence；MainWindow.Student.cs:410–429 已有倒计时在场弹窗与 checkAck/checkRespond；coordinator.mjs:198–214/298–303 已有 viewerPrompt→课堂抽查记录及服务器响应桥，复用这些实现。新增需修正的实际相关问题：s5_scheduler.py:361–370 现有自动迁移先 mediaStopRequired/DRAIN 再弹窗，不满足本次普通准入回收先确认后踢；普通容量不足 :394–399 直接拒绝 demand，需要先保留待准入意图并尝试清理候选；s5_runtime.py Presence 固定10秒独立截止、coordinator 等待其他 check 结束后才创建 domain check（使用教师设置时长），两个截止不一致会导致学生按时确认但服务器判超时。应统一实际发起、显示、响应和处理截止，以教师现有有效签到时长为准（不额外指定固定秒数）；同一轮与精确会话关联，避免双重计数。硬费用截止/服务器真实紧急保护不能为等待弹窗而超限。已确认离线的清理继续依 §345 区分访问撤销和财务责任。
 
 本节是所有者最新需求与协调者具体设计记录，覆盖此前冲突规定。当前尚未生成新 Codex 命令或修改产品源码；仍需所有者指示后将全部相关修复合并为一次有限任务，不重启全产品审查。
+
+### 346.1. 实际验收补充：播放失败后必须允许重新连接
+
+所有者实际确认 §345 问题008：加入直播失败后“观看教师屏幕”按钮变灰，无法再尝试。必须与 §346 其他媒体修复同一次交付。MainWindow.Media.cs 的 ApplyMediaState 不得仅凭 assignment 存在判定正在播放；教师仍广播且学生启动/授权失败或播放中途断开时，按钮必须恢复可用，显示“重新连接”，实际播放或正在进行一次连接操作时才可暂时禁用；无广播时不可用。WatchTeacherAsync 不得在存在失效 assignment 时只 Refresh 而不执行有效恢复，复用修复后的同会话授权恢复/清理机制，防止重复签发、无限重试及旧记录卡死。不要求学生退出课堂或重启程序，不影响正常其他学生。一次实际失败后点击重试验证即可。该项为真实问题确认，不是新增独立施工任务；尚未发送 Codex 指令。
