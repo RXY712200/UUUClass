@@ -49,7 +49,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
   try {
     studentMedia = await createStudentMedia({ send, proxy, dataDir });
   } catch (error) {
-    diagnostics.log("error", "media", "receiver-unavailable", { error: error.message });
+    diagnostics.log("error", "media", "receiver-unavailable", { error: error.stack || error.message });
     studentMedia = {
       apply: async (result) =>
         result && result.media ? { ...result, media: { ...result.media, state: "stopped", error: error.message } } : result,
@@ -58,6 +58,12 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       shutdown: async () => {},
     };
   }
+  let latestMediaResult;
+  const runtimeAuto = require('./runtime-auto.cjs').automaticRuntime({onReady:async()=>{
+    const next=await createStudentMedia({send,proxy,dataDir});
+    await studentMedia.shutdown(); studentMedia=next;
+    if(latestMediaResult)await studentMedia.apply(latestMediaResult);
+  }});
   const event = () => eventFor("student");
 
   async function retrieveMaterial(material) {
@@ -216,8 +222,10 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       return { ok: true, path: filePath };
     },
     "diagnostics-folder": () => diagnostics.folder(),
-    "media-state": () => studentMedia.state(),
+    "media-state": () => ({...studentMedia.state(),provisioning:runtimeAuto.state()}),
+    "runtime-retry": async()=>{void runtimeAuto.retry();return runtimeAuto.state();},
     shutdown: async () => {
+      runtimeAuto.close();
       clearInterval(mediaTimer);
       try { await studentMedia.shutdown(); }
       finally {
@@ -240,7 +248,11 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
 
   // Every classroom response can carry a new media view; the receiver follows it.
   const classroomCommand = ops.command;
-  ops.command = async (args) => studentMedia.apply(await classroomCommand(args));
+  ops.command = async (args) => {
+    latestMediaResult=await classroomCommand(args);
+    const result=await studentMedia.apply(latestMediaResult);
+    return result?.media?{...result,media:{...result.media,provisioning:runtimeAuto.state()}}:result;
+  };
 
   registerStudentMaintenanceIpc({
     ipcMain: {

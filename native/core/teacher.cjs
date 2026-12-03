@@ -150,7 +150,8 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   if (tlsCertPath && tlsKeyPath) {
     try {
       teacherCertificatePem = fs.readFileSync(tlsCertPath, "utf8");
-      const caPath = path.join(path.dirname(tlsCertPath), "ca.crt");
+      const caName=/^business-\d+-client\.crt$/.test(path.basename(tlsCertPath))?path.basename(tlsCertPath).replace("client.crt","ca.crt"):"ca.crt";
+      const caPath = path.join(path.dirname(tlsCertPath), caName);
       teacherTrustPem = fs.existsSync(caPath) ? fs.readFileSync(caPath, "utf8") : teacherCertificatePem;
       tls = { cert: teacherCertificatePem, key: fs.readFileSync(tlsKeyPath, "utf8") };
     } catch (error) {
@@ -187,7 +188,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       send,
     });
   } catch (error) {
-    diagnostics.log("error", "media", "control-plane-unavailable", { error: error.message });
+    diagnostics.log("error", "media", "control-plane-unavailable", { error: error.stack || error.message });
     teacherMedia = createUnavailableMedia(error.message);
   }
 
@@ -820,11 +821,16 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const classroomState = ops.state;
   ops.state = async () => {
     const state = await classroomState();
+    for(const classroom of state?.classes||[]){classroom.liveConnections=classroom.ended?{}:authority?.liveConnections(classroom.id)||{};classroom.windowPresence=classroom.ended?{}:authority?.windowPresence(classroom.id)||{};}
     return state && typeof state === "object" ? { ...state, media: teacherMedia.state() } : state;
   };
   const classroomCommand = ops.command;
   ops.command = async (args) => {
     const result = await classroomCommand(args);
+    for (const classroom of result?.classes || []) {
+      classroom.liveConnections=classroom.ended?{}:authority.liveConnections(classroom.id);
+      classroom.windowPresence=classroom.ended?{}:authority.windowPresence(classroom.id);
+    }
     const op = String(args?.op || "");
     try {
       return await teacherMedia.afterCommand(op, result);

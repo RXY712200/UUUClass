@@ -87,12 +87,15 @@ function validateProfile(input, { existing = null, clearProtected = [] } = {}) {
   if (input.liveIngress !== undefined && input.liveIngress !== null) {
     if (typeof input.liveIngress !== "object" || Array.isArray(input.liveIngress)) throw Error("Live ingress is invalid");
     const keys = Object.keys(input.liveIngress);
-    if (keys.length < 1 || keys.length > 8 || keys.some((key) => !/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(key) || FORBIDDEN.test(key)))
+    if (keys.length < 1 || keys.length > 6 || keys.some((key) => !['host','port','ca','cert','key','servername'].includes(key)))
       throw Error("Live ingress is invalid");
     for (const value of Object.values(input.liveIngress)) {
       if (!["string", "number", "boolean"].includes(typeof value) || (typeof value === "string" && value.length > 512))
         throw Error("Live ingress is invalid");
     }
+    for(const field of ['host','servername'])if(input.liveIngress[field]!==undefined && (typeof input.liveIngress[field]!=="string"||!input.liveIngress[field].trim()||/[\s/\\]/.test(input.liveIngress[field])))throw Error('Invalid media ingress '+field);
+    for (const field of ['ca','cert','key']) if (input.liveIngress[field]) localRef(input.liveIngress[field]);
+    if (input.liveIngress.port !== undefined && (!Number.isInteger(input.liveIngress.port) || input.liveIngress.port < 1 || input.liveIngress.port > 65535)) throw Error('Invalid media ingress port');
     if (JSON.stringify(input.liveIngress).length > 2048) throw Error("Live ingress is invalid");
   }
   return {
@@ -109,6 +112,7 @@ function loadStore(file) {
     const value = JSON.parse(fs.readFileSync(file, "utf8"));
     if (value?.schema !== SCHEMA || !Array.isArray(value.profiles)) return emptyStore();
     const profiles = [];
+    for(const item of value.profiles)if(item.liveIngress && Object.keys(item.liveIngress).length===1 && typeof item.liveIngress.room==="string")item.liveIngress=null;
     for (const item of value.profiles) { try { profiles.push(validateProfile(item)); } catch {} }
     const selectedId = profiles.some((p) => p.id === value.selectedId) ? value.selectedId : "";
     return { schema: SCHEMA, selectedId, profiles };

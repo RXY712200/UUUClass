@@ -15,9 +15,9 @@
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.0</Version>
-    <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.0</FileVersion>
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.1.0.0</AssemblyVersion>
+    <FileVersion>1.1.0.0</FileVersion>
     <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
     <!-- Role identity is compiled in, so launching the installed student EXE
          directly can never start the teacher build. -->
@@ -47,6 +47,10 @@
          and the packaged media runtime belong in a distributable payload. Tests,
          evidence, owner profiles, credentials and development data are excluded. -->
     <Content Include="..\core\*.cjs" Link="core\%(Filename)%(Extension)" Condition="Exists('..\core')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\core\runtime-assets\**\*" Link="core\runtime-assets\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

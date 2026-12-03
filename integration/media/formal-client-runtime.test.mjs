@@ -21,7 +21,7 @@ test("formal desktop runtime is fail-closed until every authenticated dependency
   const profile = {
     mode: "volcengine-vps", appIdPool: Array.from({length: 15}, (_, i) => `app-${i + 1}`),
     endpoint: "https://host.example.test", route: "route-1",
-    hostCapability: "x".repeat(43), liveIngress: {room: "r"},
+    hostCapability: "x".repeat(43), liveIngress: {host:"127.0.0.1",port:9000,ca:"integration/fixtures/tls/teacher-cert.pem",cert:"integration/fixtures/tls/teacher-cert.pem",key:"integration/fixtures/tls/teacher-key.pem"},
   };
   assert.equal(formalReadiness(profile).ready, false);
   assert.equal(formalReadiness(profile, {transportReady: true, grantPortReady: true, sdkReady: true}).ready, true);

@@ -25,6 +25,7 @@ public partial class MainWindow
     private Button? _mediaContinue;
     private Button? _mediaRefresh;
     private Button? _studentWatch;
+    private Button? _runtimeRetry;
     private DispatcherTimer? _mediaIdleTimer;
     private bool _mediaWarningOpen;
 
@@ -61,6 +62,9 @@ public partial class MainWindow
     {
         if (MediaControls == null) return;
         MediaControls.Children.Clear();
+        _runtimeRetry=Ui.Button("重试媒体组件准备",async()=>{if(_core!=null)await _core.CallAsync("runtime-retry");});
+        _runtimeRetry.Visibility=Visibility.Collapsed;
+        MediaControls.Children.Add(_runtimeRetry);
         if (!IsTeacher)
         {
             MediaPanel.Visibility = Visibility.Visible;
@@ -128,7 +132,7 @@ public partial class MainWindow
         var token = _mediaSource?.SelectedTag ?? "";
         if (string.IsNullOrWhiteSpace(token))
         {
-            await ShowOperationErrorAsync("没有可广播的屏幕来源", "请先刷新来源并选择一个屏幕或窗口。");
+            await ShowOperationErrorAsync("没有可广播的屏幕来源", "请先刷新来源并选择一个显示器。");
             return;
         }
         MediaStatus.Text = "正在开始广播…";
@@ -254,6 +258,8 @@ public partial class MainWindow
     private void ApplyMediaState(JsonNode? media)
     {
         if (media == null) return;
+        var provisioning=media.Get("provisioning");
+        if(_runtimeRetry!=null)_runtimeRetry.Visibility=provisioning.Str("phase")=="failed"?Visibility.Visible:Visibility.Collapsed;
         var state = media.Str("state", "stopped");
         _mediaState = state;
         _frameBroadcast = media.Str("broadcast");
@@ -262,6 +268,7 @@ public partial class MainWindow
         var label = MediaStateLabel(state, MediaReasonLabel(rawReason));
         MediaStatus.Text = label;
         var live = state is "starting" or "ingress-ready" or "idle-warning" or "stopping";
+        if(IsTeacher)MediaStatus.Text=media.Str("sourceError") is {Length:>0} sourceError?sourceError:label;
         if (_mediaStart != null) _mediaStart.IsEnabled = IsTeacher && !live && Classroom != null && !Classroom.HasEnded();
         if (_mediaStop != null) _mediaStop.IsEnabled = IsTeacher && live;
         if (_mediaContinue != null) _mediaContinue.Visibility = state == "idle-warning" ? Visibility.Visible : Visibility.Collapsed;
@@ -269,7 +276,7 @@ public partial class MainWindow
             _ = LoadMediaSourcesAsync();
         if (!IsTeacher)
         {
-            MediaStatus.Text = label + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
+            MediaStatus.Text = (provisioning.Str("phase") is "preparing" or "failed" ? provisioning.Str("message") : label) + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
             if (_studentWatch != null)
             {
                 var playing = media.Get("assignment") != null && !media.Bool("mustStop");

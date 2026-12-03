@@ -90,7 +90,8 @@ public partial class MainWindow
         group2.Children.Add(_stopExerciseButton);
         group2.Children.Add(Caption("题库练习"));
         _librarySelect = new ChoicePicker();
-        _librarySelect.SetItems(Array.Empty<(string Text, string Tag)>());
+        _librarySelect.SetItems(new[] { ("题库暂无练习", "") });
+        _librarySelect.IsEnabled = false;
         group2.Children.Add(_librarySelect);
         group2.Children.Add(Button2("载入选中练习", LoadLibrarySelectionAsync));
         group2.Children.Add(Button2("删除选中练习", async () =>
@@ -114,11 +115,6 @@ public partial class MainWindow
             var attendance = Classroom.Get("attendance").At(-1);
             if (attendance != null && attendance.Get("closed") == null)
                 await ActAsync("closeAttendance", new JsonObject { ["check"] = attendance.Str("id") });
-        }));
-        group3.Children.Add(Button2("签到与作答明细", () =>
-        {
-            RenderAttendanceDetails();
-            return Task.CompletedTask;
         }));
         group3.Children.Add(Button2("查看学生名单与状态", () =>
         {
@@ -321,6 +317,8 @@ public partial class MainWindow
     private async Task SaveDefinitionAsync()
     {
         await ActAsync("prepare", Definition());
+        var library=_state.Get("library").Arr();
+        if(library.Count>0)_librarySelect.SelectIndex(library.Count-1);
     }
 
     private async Task ApplyCheckDurationAsync()
@@ -562,6 +560,8 @@ public partial class MainWindow
     private void RenderTeacherPanels()
     {
         var classroom = Classroom;
+        var recordsClass = classroom == null || classroom.HasEnded() ? "" : classroom.Str("id");
+        if (_recordsClassroom != recordsClass) { _recordsClassroom = recordsClass; CurrentRecordsToggle.IsChecked = false; CurrentRecordsPanel.Children.Clear(); }
         var exercise = CurrentExercise();
         // One authoritative state: the sidebar switch mirrors the members-window switch.
         var windowPolicy = classroom?.Get("windowPolicy");
@@ -604,6 +604,8 @@ public partial class MainWindow
         var library = _state.Get("library").Arr();
         var titles = new List<string>();
         foreach (var item in library) titles.Add(item.Str("title", "未命名练习"));
+        _librarySelect.IsEnabled = titles.Count > 0;
+        if (titles.Count == 0) { _librarySelect.SetItems(new[] { ("题库暂无练习", "") }); _libraryTitles.Clear(); return; }
         if (titles.SequenceEqual(_libraryTitles)) return;
         _libraryTitles.Clear();
         _libraryTitles.AddRange(titles);
@@ -702,7 +704,7 @@ public partial class MainWindow
                 {
                     await ReviewSubmissionAsync(classroom, exercise, studentId);
                 }));
-                buttons.Children.Add(Button2("复制为纠错练习", () => CopyAsCorrectionAsync(classroom, exercise, studentId)));
+                
                 stack.Children.Add(buttons);
                 _ = LoadThumbnailAsync(classroom, exercise, studentId, image, note);
             }
@@ -807,7 +809,10 @@ public partial class MainWindow
             return;
         }
         if (!await CanReplaceEditorAsync()) return;
+        _cssPolicySelect.Select(exercise.Str("cssPolicy", "choice"));
         LoadSubmissionIntoEditor(submission);
+        _correctionSource = new JsonObject { ["classroom"] = classroom.Str("id"), ["exercise"] = exercise.Str("id"), ["student"] = studentId };
+        _titleInput.Text = "纠错练习";
         _reviewTitle = "批阅 " + StudentLabel(classroom, studentId, true);
         ExerciseTitle.Text = _reviewTitle;
         var diagnostics = await _core!.CallAsync("review", new JsonObject
@@ -816,7 +821,7 @@ public partial class MainWindow
             ["exercise"] = exercise.Str("id"),
             ["student"] = studentId,
         });
-        ReviewDiagnostics.Text = BuildDiagnostics(diagnostics);
+        ReviewDiagnostics.Text = $"来源：{classroom.Str("title")} / {exercise.Str("title")} / {StudentLabel(classroom, studentId, true)}；CSS：{exercise.Str("cssPolicy", "choice")}。 " + BuildDiagnostics(diagnostics);
         ReviewDiagnostics.Visibility = Visibility.Visible;
         PreviewToggle.IsChecked = true;
         UpdatePreviewLayout();
@@ -852,22 +857,6 @@ public partial class MainWindow
         _correctionSource = null;
     }
 
-    private async Task CopyAsCorrectionAsync(JsonNode classroom, JsonNode exercise, string studentId)
-    {
-        var submission = exercise.Get("submissions").Get(studentId);
-        if (submission == null || !await CanReplaceEditorAsync()) return;
-        LoadSubmissionIntoEditor(submission);
-        _titleInput.Text = "纠错练习";
-        ClearReview();
-        _correctionSource = new JsonObject
-        {
-            ["classroom"] = classroom.Str("id"),
-            ["exercise"] = exercise.Str("id"),
-            ["student"] = studentId,
-        };
-        ShowInfo("已创建独立代码副本。请修改要求，在当前练习结束后发布。");
-    }
-
     private void LoadSubmissionIntoEditor(JsonNode submission)
     {
         HtmlEditor.Text = submission.Str("html");
@@ -879,16 +868,20 @@ public partial class MainWindow
         SetLoadedEditorBaseline();
     }
 
+    private string _recordsClassroom = "";
+    private void CurrentRecordsToggle_Changed(object sender, RoutedEventArgs e) { if (IsTeacher && CurrentRecordsPanel != null) RenderAttendanceDetails(); }
+    private void RefreshCurrentRecords_Click(object sender, RoutedEventArgs e) { if (IsTeacher) RenderAttendanceDetails(); }
     private void RenderAttendanceDetails()
     {
-        RecordsPanel.Children.Clear();
+        CurrentRecordsPanel.Children.Clear();
+        if (CurrentRecordsToggle.IsChecked != true) return;
         var classroom = Classroom;
         if (classroom == null) return;
-        RecordsPanel.Children.Add(new TextBlock { Text = "签到与作答明细", FontSize = 15, FontWeight = FontWeights.SemiBold });
+        CurrentRecordsPanel.Children.Add(new TextBlock { Text = "签到与作答明细", FontSize = 15, FontWeight = FontWeights.SemiBold });
         var exercise = CurrentExercise();
         foreach (var round in classroom.Get("attendance").Arr())
         {
-            RecordsPanel.Children.Add(new TextBlock
+            CurrentRecordsPanel.Children.Add(new TextBlock
             {
                 Text = $"签到 {FormatTime(round.Long("started"))} · {(round.Get("closed") != null ? "已结束" : "进行中")}",
                 FontWeight = FontWeights.SemiBold,
@@ -901,10 +894,10 @@ public partial class MainWindow
                 var draft = exercise.Get("drafts").Get(studentId);
                 var answer = submission != null ? "已提交" : draft != null ? "草稿已保存" : "无作答记录";
                 var text = $"{StudentLabel(classroom, studentId)} | {(confirmed != null ? "已签到 " + FormatTime(confirmed.Long()) : "未签到")} | {answer}";
-                RecordsPanel.Children.Add(new TextBlock { Text = text, Padding = new Thickness(0, 6, 0, 6) });
+                CurrentRecordsPanel.Children.Add(new TextBlock { Text = text, Padding = new Thickness(0, 6, 0, 6) });
             }
         }
-        if (RecordsPanel.Children.Count == 1) ShowInfo("当前没有可显示的签到记录");
+        if (CurrentRecordsPanel.Children.Count == 1) ShowInfo("当前没有可显示的签到记录");
     }
 
     private void RenderHistory()
@@ -936,8 +929,8 @@ public partial class MainWindow
                         VerticalAlignment = VerticalAlignment.Center,
                         Margin = new Thickness(0, 0, 8, 0),
                     });
-                    row.Children.Add(Button2("批阅", async () => await ReviewSubmissionAsync(classroom, exercise, studentId)));
-                    row.Children.Add(Button2("复制为纠错练习", () => CopyAsCorrectionAsync(classroom, exercise, studentId)));
+                    row.Children.Add(Button2("批阅／纠错", async () => await ReviewSubmissionAsync(classroom, exercise, studentId)));
+                    
                     RecordsPanel.Children.Add(row);
                 }
             }

@@ -12,7 +12,7 @@ import {sameBinding} from './live-grants.mjs';
 
 export class TeacherScreenSource extends EventEmitter {
   constructor(){super();this.catalog=new LocalMediaController();}
-  sources(){return this.catalog.sources();}
+  sources(){return this.catalog.displaySources();}
   async start(token,ingress){
     const config=this.catalog.catalog.get(token);if(!config)throw Error('Explicit current source required');
     if(this.sender)throw Error('One encoder only');

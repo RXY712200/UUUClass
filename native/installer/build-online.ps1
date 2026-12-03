@@ -27,7 +27,7 @@ if($LASTEXITCODE -ne 0){throw 'Bootstrap preparation failed'}
 $setups=Join-Path $out 'online-installers'
 New-Item -ItemType Directory -Path $setups -Force | Out-Null
 foreach($role in @('teacher','student')){
- $compilerArgs=@((Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss'),"/O$setups",'/DOnline=1',"/DRole=$role",'/DAppVersion=1.0.0',"/DBootstrapDir=$bootstrap")
+ $compilerArgs=@((Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss'),"/O$setups",'/DOnline=1',"/DRole=$role","/DAppVersion=$Version","/DBootstrapDir=$bootstrap")
  if($FixtureOnly){$compilerArgs+='/DTestMode=1'}
  & $IsccPath @compilerArgs
  if($LASTEXITCODE -ne 0){throw "Online bootstrap compilation failed: $role"}

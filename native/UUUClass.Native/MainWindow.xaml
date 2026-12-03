@@ -175,6 +175,10 @@
           </Grid>
 
           <StackPanel x:Name="GalleryPanel" Margin="24,0,24,24" />
+          <StackPanel x:Name="CurrentRecordsSection" Margin="24,0,24,24">
+            <DockPanel><Button Content="刷新" DockPanel.Dock="Right" Click="RefreshCurrentRecords_Click"/><local:ToggleSwitch x:Name="CurrentRecordsToggle" Content="签到与作答明细" IsChecked="False" Checked="CurrentRecordsToggle_Changed" Unchecked="CurrentRecordsToggle_Changed"/></DockPanel>
+            <StackPanel x:Name="CurrentRecordsPanel" />
+          </StackPanel>
           <StackPanel x:Name="RecordsPanel" Margin="24,0,24,24" />
         </StackPanel>
       </ScrollViewer>

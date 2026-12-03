@@ -70,7 +70,7 @@ function inspect(root) {
     sdk: path.join(receiverRoot, SDK),
     sdkDll: sdkDll || "",
     sdkDirectory: sdkDll ? path.dirname(sdkDll) : "",
-    receiverReason: external ? "" : "外部运行组件未导入或已损坏，请在设置中导入可信的 Windows x64 .uuuruntime 后重启",
+    receiverReason: external ? "" : "媒体组件正在自动准备；失败时请点击重试",
     hasReceiver: exists(path.join(receiverRoot, RECEIVER)),
     hasSdk: !!sdkDll,
   };

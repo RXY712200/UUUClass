@@ -87,6 +87,7 @@ public partial class MainWindow : Window
             StudentBar.Visibility = Visibility.Visible;
             GalleryPanel.Visibility = Visibility.Collapsed;
             RecordsPanel.Visibility = Visibility.Collapsed;
+            CurrentRecordsSection.Visibility = Visibility.Collapsed;
             PreviewToggle.IsChecked = false;
         }
         else
@@ -300,12 +301,6 @@ public partial class MainWindow : Window
         AppMenu.Items.Add(view);
 
         var settings = new MenuItem { Header = "设置" };
-        settings.Items.Add(Item("导入配置／运行组件…", async (_, _) => {
-            try {
-                var result = await _core!.CallAsync("provision-import", null, 600);
-                if (result != null) MessageBox.Show(this, result.Str("message"), "导入完成", MessageBoxButton.OK, MessageBoxImage.Information);
-            } catch (Exception error) { MessageBox.Show(this, MapError(error.Message), "导入失败", MessageBoxButton.OK, MessageBoxImage.Warning); }
-        }));
         if (IsTeacher)
         {
             settings.Items.Add(Item("服务器配置…", (_, _) => ShowServerProfileDialog()));
@@ -344,6 +339,7 @@ public partial class MainWindow : Window
     private void EditorCommand(string command)
     {
         var editor = _lastFocusedEditor ?? HtmlEditor;
+        if (!IsTeacher && command == "paste") return;
         switch (command)
         {
             case "undo": editor.Undo(); break;
@@ -415,6 +411,7 @@ public partial class MainWindow : Window
         var observedGeneration = _renderGeneration;
         try
         {
+            if(!IsTeacher)await ReportWindowPresenceAsync();
             var result = await _core.CommandAsync("state", null, 30);
             if (result != null && observedGeneration == _renderGeneration)
             {
@@ -643,8 +640,8 @@ public partial class MainWindow : Window
             {
                 parts.Add($"名单 {capacity.Long("roster")} 人");
                 parts.Add($"历史未知记录 {capacity.Long("historicalUnknown")}");
-                parts.Add($"活动已知 {capacity.Long("activeKnown")} / 未知 {capacity.Long("activeUnknown")}");
-                parts.Add($"总活动 {capacity.Long("total")}/{capacity.Long("limit", 120)} · 余量 {capacity.Long("remaining")}");
+                parts.Add($"当前在线 {classroom.Get("liveConnections").Count()} 人");
+                parts.Add($"占用名额 {capacity.Long("total")}/{capacity.Long("limit", 120)} · 余量 {capacity.Long("remaining")}");
             }
             var attendance = classroom.Get("attendance").At(-1);
             if (attendance != null && IsTeacher)

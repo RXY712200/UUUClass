@@ -1,6 +1,6 @@
 'use strict';
 // Private provisioning stays in user data, outside installer/update ownership.
-const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),ZIP=require('jszip');
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),ZIP=require('./app/node_modules/jszip');
 const engine=require('./app/packaging/windows/components.cjs');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 function sharedRoot(){return path.join(process.env.APPDATA||require('node:os').homedir(),'UUUCLASS','runtimes');}
@@ -49,7 +49,10 @@ function clientConfig(raw,dataDir){
  const ref=result[field];if(!ref)continue;
  if(ref.startsWith('embedded:')){const entry=value.clientFiles?.[ref.slice(9)];if(!entry||typeof entry.base64!=='string')throw Error('配置缺少所引用的本地文件');const b=Buffer.from(entry.base64,'base64');if(b.length>32*1024*1024||sha(b)!==entry.sha256)throw Error('配置附件损坏');const folder=path.join(dataDir,'deployment-files',sha(Buffer.from(JSON.stringify(value.clientFiles))));engine.noLinks(folder);fs.mkdirSync(folder,{recursive:true});const target=safe(folder,ref.slice(9));if(field==='frpcPath'&&!signed)throw Error('frpc 程序附件需要发行者签名');fs.writeFileSync(target,b,{mode:0o600});result[field]=target;}
  else if(!path.isAbsolute(ref)||!fs.existsSync(ref))throw Error('配置引用的本地文件不可用，请使用可移植配置');
- }return validateProfile(result);});return JSON.stringify({schema:value.schema,selectedId:value.selectedId,profiles});
+ }
+ if(result.liveIngress && Object.keys(result.liveIngress).length===1 && typeof result.liveIngress.room==="string")result.liveIngress=null;
+ if(result.liveIngress){result.liveIngress={...result.liveIngress};for(const field of ['ca','cert','key']){const ref=result.liveIngress[field];if(!ref)continue;if(ref.startsWith('embedded:')){const name=ref.slice(9),entry=value.clientFiles?.[name];if(!signed||!entry)throw Error('媒体证书附件缺失或未签名');const folder=path.join(dataDir,'deployment-files',sha(Buffer.from(JSON.stringify(value.clientFiles))));result.liveIngress[field]=safe(folder,name);}else if(!path.isAbsolute(ref)||!fs.existsSync(ref))throw Error('媒体 mTLS '+field+' 文件不可用');}}
+ return validateProfile(result);});return JSON.stringify({schema:value.schema,selectedId:value.selectedId,profiles});
 }
 async function importFile(file,{role,dataDir,importConfig,root,key}={}){
  const stat=fs.statSync(file);if(stat.size>600*1024*1024)throw Error('导入包过大');const bytes=fs.readFileSync(file),ext=path.extname(file).toLowerCase();let config=null,runtime=null;
@@ -63,6 +66,6 @@ async function importFile(file,{role,dataDir,importConfig,root,key}={}){
  if(config){if(Buffer.byteLength(config)>64*1024*1024)throw Error('配置过大');config=clientConfig(config,dataDir);}
  if(runtime)activate(runtime,root);
  if(config)await importConfig(config);
- return {runtime:!!runtime,configuration:!!config,message:'导入成功，已保存到用户资料；请重启应用以应用。'};
+ return {runtime:!!runtime,configuration:!!config,message:'导入成功，部署配置已保存。'};
 }
 module.exports={sharedRoot,verifyManifest,trustedRuntime,runtimeBytes,activate,clientConfig,importFile,sha};

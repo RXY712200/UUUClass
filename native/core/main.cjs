@@ -100,7 +100,7 @@ async function main() {
       const state = await core.ops["classroom-status"]();
       if(state.classroomId && !state.ended) throw Error("请先结束当前课堂，再导入部署模块");
     }
-    const picked=await core.host.dialog.showOpenDialog({properties:["openFile"],filters:[{name:"配置或运行组件",extensions:role==="teacher"?["uuuconfig","uuuruntime","zip"]:["uuuruntime","zip"]}]});
+    const picked=await core.host.dialog.showOpenDialog({properties:["openFile"],filters:[{name:"部署配置",extensions:["uuuconfig","zip"]}]});
     if(picked.canceled || !picked.filePaths?.[0])return null;
     return require("./provisioning.cjs").importFile(picked.filePaths[0],{role,dataDir,importConfig:value=>core.host.ipc.invoke("server-profiles-import",require("./host.cjs").eventFor(role),value,true,false)});
   };

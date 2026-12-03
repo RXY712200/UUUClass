@@ -495,6 +495,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         // Bounded, validated save hints ride the read-only poll so remote seat
         // protection matches the local A behaviour. Liveness stays distinct.
         if (args?.activity && typeof args.activity === "object") {
+          if(typeof args.activity.windowPresent === "boolean")record.windowPresent=args.activity.windowPresent;
           try {
             classroom.act("heartbeat", {
               id: record.identityId,
@@ -693,6 +694,8 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       removalListeners.clear();
     },
     setMedia(value){media=value;},
+    windowPresence(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected).map(r=>[r.identityId,r.windowPresent!==false]));},
+    liveConnections(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected&&r.socketId).map(r=>[r.identityId,true]));},
     // Test/diagnostic helpers.
     get sessionCount() {
       return sessions.size;

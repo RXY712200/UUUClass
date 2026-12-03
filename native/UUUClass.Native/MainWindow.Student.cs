@@ -297,6 +297,7 @@ public partial class MainWindow
 
     private void AutoOpenStudentDialogs(JsonNode? round, bool roundOpen, JsonNode? check, bool checkOpen, string challenge)
     {
+        if (!OnCurrentDesktop()) return;
         if (roundOpen && round.Str("id") != _shownAttendance && !_dismissedAttendance.Contains(round.Str("id")))
         {
             _shownAttendance = round.Str("id");

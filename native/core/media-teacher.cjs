@@ -37,7 +37,8 @@ async function createTeacherMedia({
 }) {
   // Prepare the packaged runtime environment before the local-screen-media modules
   // are imported: their shipping flag is read at module load time.
-  const runtime = prepareRuntime({});
+  let runtime = prepareRuntime({});
+  const runtimeAuto=require("./runtime-auto.cjs").automaticRuntime({onReady:async()=>{runtime=prepareRuntime({});}});
   const usingRealSource = !overrides.source;
   const load = async (key, path) => (overrides.modules?.[key] ? overrides.modules[key] : await import(path));
   const { ClassroomMedia } = await load("coordinator", MEDIA_MODULES.coordinator);
@@ -144,14 +145,17 @@ async function createTeacherMedia({
 
   let cachedSources = [];
   let sourceTask = null;
+  let sourceError="";
   async function refreshSources() {
     if (!source) return cachedSources;
     sourceTask ??= (async () => {
       try {
         const list = await source.sources();
         if (Array.isArray(list)) cachedSources = list;
+        sourceError="";
       } catch (error) {
-        diagnostics.log("warn", "media", "sources-unavailable", { error: error.message });
+        cachedSources=[];sourceError="读取显示器失败："+error.message+"；请刷新重试";
+        diagnostics.log("warn", "media", "sources-unavailable", { error: error.stack || error.message });
       } finally {
         sourceTask = null;
       }
@@ -162,14 +166,19 @@ async function createTeacherMedia({
   void refreshSources();
 
   const ops = {
-    "media-state": () => ({ ...media.snapshot, sources: cachedSources }),
+    "media-state": () => ({ ...media.snapshot, sources: cachedSources, sourceError, provisioning:runtimeAuto.state() }),
+    "runtime-retry":async()=>{void runtimeAuto.retry();return runtimeAuto.state();},
     "media-sources": async () => ({
       sources: await refreshSources(),
       runtime: runtimeSummary(),
-      reason: media.snapshot.reason || "",
+      reason: sourceError || media.snapshot.reason || "",
     }),
     "media-start": async ({ sourceToken } = {}) => {
       if (usingRealSource && !runtime.present) throw Error(runtime.reason);
+      if (mode === 'formal') {
+        const readiness = formalReadiness(profile || {}, {transportReady: !!transportHost, grantPortReady: !!transportHost, sdkReady: true});
+        if (!readiness.ready) throw Error('正式媒体未就绪：' + readiness.missing.join('、'));
+      }
       // The catalog is refreshed by media-sources; refreshing here would invalidate
       // the very token the caller selected. A stale token fails explicitly instead.
       const snapshot = await media.start(sourceToken);
@@ -219,10 +228,11 @@ async function createTeacherMedia({
         return { ...result, media: { ...media.snapshot, sources: cachedSources } };
       return result;
     },
-    state: () => ({ ...media.snapshot, sources: cachedSources }),
+    state: () => ({ ...media.snapshot, sources: cachedSources, sourceError, provisioning: runtimeAuto.state() }),
     snapshot: () => media.snapshot,
     tick,
     async shutdown() {
+      runtimeAuto.close();
       if (timer) clearInterval(timer);
       timer = null;
       await media.stop("teacher-exit");

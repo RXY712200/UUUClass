@@ -51,6 +51,15 @@ public partial class MainWindow
         HtmlEditor.TextChanged += (_, _) => OnEditorChanged();
         CssEditor.TextChanged += (_, _) => OnEditorChanged();
         CssFilename.TextChanged += (_, _) => OnEditorChanged();
+        if (!IsTeacher)
+        {
+            foreach (var editor in new[] { HtmlEditor, CssEditor })
+            {
+                editor.CommandBindings.Add(new System.Windows.Input.CommandBinding(System.Windows.Input.ApplicationCommands.Paste,
+                    (_, e) => { e.Handled = true; }, (_, e) => { e.CanExecute = false; e.Handled = true; }));
+                DataObject.AddPastingHandler(editor, (_, e) => e.CancelCommand());
+            }
+        }
         HtmlEditor.GotKeyboardFocus += (_, _) => _lastFocusedEditor = HtmlEditor;
         CssEditor.GotKeyboardFocus += (_, _) => _lastFocusedEditor = CssEditor;
         // The editor boxes are tall, so a wheel over them used to trap the page.

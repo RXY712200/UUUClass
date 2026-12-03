@@ -578,6 +578,7 @@ export function createStudentTransportProxy({
       // channel; they never block or delay a save.
       if (op === "activity") {
         activityHint = {
+          windowPresent: typeof args.windowPresent === "boolean" ? args.windowPresent : activityHint.windowPresent,
           pendingSave: args.pendingSave === true,
           submitting: args.submitting === true,
         };

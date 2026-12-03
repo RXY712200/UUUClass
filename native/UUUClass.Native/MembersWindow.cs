@@ -199,10 +199,12 @@ public sealed class MembersWindow : Window
             }
 
             var capacity = classroom.Get("capacity");
+            var online=(classroom.Get("liveConnections") as JsonObject ?? new JsonObject()).Select(p=>p.Key).ToList();
+            var knownOnline=online.Count(id=>classroom.Get("students").Get(id)!=null);
             var attendance = classroom.Get("attendance").At(-1);
             var exercise = _owner.CurrentExercise();
             _summary.Text =
-                $"名单 {capacity.Long("roster")} 人 · 当前在线 {capacity.Long("total")} 人（已知 {capacity.Long("activeKnown")}，未知 {capacity.Long("activeUnknown")}）"
+                $"名单 {capacity.Long("roster")} 人 · 当前在线 {online.Count} 人（已知 {knownOnline}，未知 {online.Count-knownOnline}）"
                 + $" · 本轮签到 {attendance?.Get("confirmations").Count() ?? 0}/{attendance?.Get("participants").Count() ?? classroom.Get("roster").Count()}"
                 + $" · 本次交卷 {exercise?.Get("submissions").Count() ?? 0}/{exercise?.Get("participants").Count() ?? classroom.Get("roster").Count()}";
 
@@ -226,7 +228,7 @@ public sealed class MembersWindow : Window
 
     private List<string> VisibleIdentities(JsonNode classroom)
     {
-        var sessions = classroom.Get("sessions");
+        var sessions = classroom.Get("liveConnections");
         var roster = classroom.Get("roster").Arr()
             .Select(item => item?.GetValue<string>() ?? "")
             .Where(item => item.Length > 0)
@@ -459,13 +461,14 @@ public sealed class MembersWindow : Window
     private void Update(Row row, JsonNode classroom)
     {
         var id = row.Id;
-        var live = classroom.Get("sessions").Get(id) is not null;
+        var live = classroom.Get("liveConnections").Get(id) is not null;
         var admin = classroom.Get("adminConnection").Get(id);
         var status = live
             ? "在线"
             : classroom.Get("identityArchive").Get(id) != null
                 ? "曾加入，当前离线"
                 : "从未加入";
+        if(live && classroom.Get("windowPresence").Get(id)?.GetValue<bool>()==false)status+=" · 离开课堂窗口";
         if (admin != null)
             status += admin.Str("status") == "connected" ? "（维护记录：在线）" : "（维护记录：离线）";
         row.Name.Text = _owner.StudentLabel(classroom, id);
@@ -847,4 +850,5 @@ public sealed class MemberRecordWindow : Window
     private static string FormatTime(long milliseconds) =>
         milliseconds <= 0 ? "--:--" : DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).ToLocalTime().ToString("HH:mm:ss");
 }
+
 

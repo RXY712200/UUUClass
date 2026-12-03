@@ -11,7 +11,7 @@ async function build({trees,out,version,tag='v'+version,privateKey,fixtureOnly=f
  for(const role of ['teacher','student']){
   const root=trees[role],files=inventory(root);
   if(files.some(f=>/\.(pem|key|pfx|uuuconfig|log)$/i.test(f)||/(^|\/)(owner|host|server-profiles|classroom|maintenance)\.(json|uuuconfig)$/i.test(f)))throw Error('Private configuration in publish tree');
-  if(!privateTrial&&files.some(f=>f.startsWith('media-runtime/sdk/')||f.endsWith('/rtc-receiver.exe')))throw Error('Restricted media in public payload');
+  if(!privateTrial&&files.some(f=>f.startsWith('media-runtime/sdk/')||f.endsWith('.uuuruntime')||(f.endsWith('/rtc-receiver.exe')&&!f.startsWith('core/runtime-assets/native/'))))throw Error('Restricted media in public payload');
   byRole[role]={root,groups:Object.fromEntries(['runtime','media','application'].map(id=>[id,files.filter(f=>group(f)===id).map(f=>fileRecord(root,f))]))};
  }
  const shared={};for(const id of ['runtime','media'])shared[id]=JSON.stringify(byRole.teacher.groups[id])===JSON.stringify(byRole.student.groups[id]);
