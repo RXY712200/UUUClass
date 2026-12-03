@@ -32,8 +32,8 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        InitializeComponent();
         SourceInitialized += (_,_) => SetShellAlpha(0);
+        InitializeComponent();
         IsTeacher = RoleSelection.IsTeacher;
         ApplyRoleChrome();
         Loaded += MainWindow_Loaded;

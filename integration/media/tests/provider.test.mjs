@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createVolcengineProvider, signV4 } from "../provider-volcengine.mjs";
+import { createVolcengineProvider, signV4, parseRoomUsers } from "../provider-volcengine.mjs";
 
 function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), "uuu-provider-"));
@@ -148,4 +148,18 @@ test("retirement is unconfirmed without local stop/status evidence", async (t) =
   });
   assert.equal(receipt.confirmed, false);
   assert.equal(receipt.reentryBlockedUntilMs, undefined);
+});
+
+test('actual provider UserID/Status response recognizes only documented 0/1 states',()=>{
+ assert.deepEqual(parseRoomUsers({UserList:[{UserID:'u',Status:0}]}),{known:true,present:false,users:[{UserID:'u',Status:0}]});
+ assert.equal(parseRoomUsers({UserList:[{UserID:'u',Status:1}]}).present,true);
+ assert.equal(parseRoomUsers({UserList:[{UserID:'u',Status:2}]}).known,false);
+});
+
+test('retirement reuses its actual ban receipt while waiting for provider departure',async t=>{
+ const f=fixture(t);let banCalls=0,statusCalls=0;
+ const provider=createVolcengineProvider({config:{schema:'uuuclass.provider-volcengine/1',tokenTool:f.tool,appKeyRef:'secret://appkey',accessKeyRef:'secret://ak',secretKeyRef:'secret://sk'},references:{'secret://appkey':f.appKey,'secret://ak':f.ak,'secret://sk':f.sk},now:()=>1700000000000,
+ fetchImpl:async url=>{if(url.includes('BanRoomUser')){banCalls++;return {status:200,json:async()=>({Result:{message:banCalls===1?'success':'User has been banned.'}})};}statusCalls++;return {status:200,json:async()=>({Result:{UserList:[{UserID:'u',Status:statusCalls===1?1:0}]}})};}});
+ const request={operationId:'retire-1',providerIdentity:{appId:'app',roomId:'room',userId:'u'},banUntilMs:1700000060000,localStopped:true};
+ assert.equal((await provider.retire(request)).confirmed,false);const confirmed=await provider.retire(request);assert.equal(confirmed.confirmed,true);assert.equal(confirmed.reentryBlockedUntilMs,request.banUntilMs);assert.equal(banCalls,1);assert.equal(statusCalls,2);
 });

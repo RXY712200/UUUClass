@@ -129,16 +129,18 @@ function parseRoomUsers(status) {
   const lists = [status?.Users, status?.UserList, status?.Result?.Users, status?.Result?.UserList].filter(Array.isArray);
   if (!lists.length) return { known: false, present: false, users: [] };
   const users = lists[0];
-  const known = users.length === 0 || users.every((user) => {
-    const id = user?.UserId ?? user?.userId;
-    const inRoom = user?.InRoom ?? user?.inRoom ?? user?.Online ?? user?.online;
-    return id !== undefined && inRoom !== undefined;
+  // The actual 2023-11-01 response uses UserID and integer Status: 0 absent,
+  // 1 present. Keep legacy boolean fixtures, but never infer absence for an
+  // unknown status or malformed identity.
+  const states=users.map(user=>{
+    const id=user?.UserID ?? user?.UserId ?? user?.userId;
+    if(typeof id!=="string"||!id)return null;
+    if(Object.hasOwn(user,"Status"))return user.Status===0?false:user.Status===1?true:null;
+    const value=user?.InRoom ?? user?.inRoom ?? user?.Online ?? user?.online;
+    return typeof value==="boolean"?value:null;
   });
-  if (!known) return { known: false, present: false, users: [] };
-  const present = users.some((user) => {
-    const inRoom = user?.InRoom ?? user?.inRoom ?? user?.Online ?? user?.online;
-    return inRoom !== false;
-  });
+  if(states.some(value=>value===null))return {known:false,present:false,users:[]};
+  const present=states.some(Boolean);
   return { known: true, present, users };
 }
 
@@ -158,6 +160,7 @@ function createVolcengineProvider({
     return fs.readFileSync(file, "utf8").trim();
   };
 
+  const bans=new Map();
   return Object.freeze({
     kind: "verified-volcengine-server",
     async issue({ appId, roomId, userId, role, expiresAtMs, issuerRef }) {
@@ -200,6 +203,11 @@ function createVolcengineProvider({
     async retire({ operationId, providerIdentity, banUntilMs, localStopped }) {
       if (!providerIdentity) return { confirmed: false };
       const seconds = Math.max(1, Math.ceil((banUntilMs - now()) / 1000));
+      const key=JSON.stringify([operationId,providerIdentity.appId,providerIdentity.roomId,providerIdentity.userId]);
+      for(const [id,until] of bans)if(until<=now())bans.delete(id);
+      let blockedUntil=bans.get(key)||0;
+      if(blockedUntil<banUntilMs){
+      const banStarted=now();
       const result = await callOpenApi({
         action: "BanRoomUser",
         version: "2020-12-01",
@@ -218,13 +226,18 @@ function createVolcengineProvider({
         result === true ||
         result?.Result === true ||
         result?.success === true ||
+        result?.Message === "success" ||
         result?.message === "success" ||
         result?.Result?.message === "success";
-      if (!accepted) return { operationId, confirmed: false };
+      if (!accepted) return { operationId, confirmed: false, reason:"Provider ban expiry not confirmed" };
+      blockedUntil=banStarted+seconds*1000;
+      if(bans.size>=1024)throw Error("Provider ban receipt bound");
+      bans.set(key,blockedUntil);
+      }
       // Acceptance of the ban call is not proof of removal. Query the room and
       // require the user to be absent before settling; otherwise retain
       // uncertainty (the provider may take time, and the lease still owns it).
-      let absent = false;
+      let absent = false,reason="Provider still reports user in room";
       try {
         const status = await callOpenApi({
           action: "GetRoomUsersProperty",
@@ -238,14 +251,17 @@ function createVolcengineProvider({
         });
         const users = parseRoomUsers(status);
         absent = users.known && !users.present;
-      } catch {
+        if(!users.known)reason="Provider room-user response not recognized";
+      } catch(error) {
+        reason=String(error?.message||"Provider status unavailable").slice(0,160);
         absent = false;
       }
       const confirmed = absent && localStopped === true;
       return {
         operationId,
         confirmed,
-        reentryBlockedUntilMs: confirmed ? now() + seconds * 1000 : undefined,
+        reentryBlockedUntilMs: confirmed ? blockedUntil : undefined,
+        reason: confirmed?undefined:reason,
       };
     },
     async status({ appId, roomId, userIds }) {
