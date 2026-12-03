@@ -87,16 +87,16 @@ begin
       LabelText := GetIniString('status', 'label', '正在启动安装组件工具…', StatusFile);
       Detail := GetIniString('status', 'detail', '日志：' + ComponentOperationBase + '.log', StatusFile);
       ComponentProgress.SetText(LabelText, Detail);
-      Position := GetIniInt('status', 'position', 0, StatusFile);
-      Total := GetIniInt('status', 'total', 0, StatusFile);
+      Position := GetIniInt('status', 'position', 0, 0, 2147483647, StatusFile);
+      Total := GetIniInt('status', 'total', 0, 0, 2147483647, StatusFile);
       if Total > 0 then ComponentProgress.SetProgress(Position, 1000)
       else ComponentProgress.SetProgress(0, 0);
-      if GetIniInt('status', 'done', 0, StatusFile) = 1 then
+      if GetIniInt('status', 'done', 0, 0, 2147483647, StatusFile) = 1 then
       begin
-        Result := GetIniInt('status', 'code', 1, StatusFile) = 0;
+        Result := GetIniInt('status', 'code', 1, 0, 2147483647, StatusFile) = 0;
         Break;
       end;
-      PID := GetIniInt('status', 'pid', 0, StatusFile);
+      PID := GetIniInt('status', 'pid', 0, 0, 2147483647, StatusFile);
       if (Handle = 0) and (PID <> 0) then Handle := ComponentOpenProcess($100001, 0, PID);
       if (Handle <> 0) and (ComponentWait(Handle, 0) = 0) then Break;
       if ((PID = 0) and (ComponentTicks - Started > 30000)) or
