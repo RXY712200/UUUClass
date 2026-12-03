@@ -1,0 +1,9 @@
+{
+  "status": "[status]\r\nphase=error\r\npid=2804\r\nposition=0\r\ntotal=0\r\ndetail=\r\ndone=1\r\ncode=1\r\ncomponent=runtime\r\nreceived=7257152\r\nlabel=组件操作失败\r\n",
+  "preparedDirectories": 0,
+  "partialFiles": 0,
+  "targetCreated": false,
+  "seconds": 1.67,
+  "downloadReached": true,
+  "exitCode": 1
+}
