@@ -185,7 +185,7 @@ async function createTeacherMedia({
       return { ok: true, media: { ...snapshot, capture:source?.activeDisplay||null, sources: cachedSources } };
     },
     "media-stop": async () => ({ ok: true, media: await media.stop("teacher-stop") }),
-    "media-continue": () => ({ ok: true, media: media.continueBroadcast() }),
+    "media-continue": () => ({ ok: true, media: {...media.continueBroadcast(),capture:source?.activeDisplay||null} }),
     // The native window owns the Windows idle clock; it reports the system idle
     // seconds so the 30 s warning / 40 s stop stays a teacher-side rule.
     "media-idle": ({ seconds } = {}) => {
