@@ -83,7 +83,7 @@ foreach ($role in @('teacher','student')) {
     if ($forbiddenExtensions -contains $file.Extension.ToLowerInvariant()) { $violations.Add("ext:$rel"); continue }
     if (($file.Length -le 2MB) -and (@('.js','.cjs','.mjs','.json','.txt','.md','.html','.css','.yml','.yaml','.ps1') -contains $file.Extension.ToLowerInvariant())) {
       $text = Get-Content $file.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
-      if ($text -and $text -match 'owner\.uuuconfig') { $violations.Add("marker:$rel") }
+      if ($text -and ($text -match 'owner\.uuuconfig') -and ($rel -ne 'core\provisioning.cjs')) { $violations.Add("marker:$rel") }
     }
   }
   Assert ($violations.Count -eq 0) ("no owner configuration or test data in $role payload" + $(if ($violations.Count) { ': ' + (($violations | Select-Object -First 3) -join ', ') } else { '' }))

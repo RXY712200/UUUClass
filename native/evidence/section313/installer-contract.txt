@@ -1,0 +1,44 @@
+ok   completion page exposes a Launch option
+ok   silent update launch is separated from the interactive checkbox
+ok   launch action runs as the original unelevated user
+ok   production default directory is Program Files\UUUCLASS
+ok   WebView2 runtime is not bundled
+ok   production installer requests standard UAC
+ok   teacher Chinese product name present
+ok   student Chinese product name present
+ok   fixture builds are isolated from production identity
+ok   setup manifest exists
+ok   manifest lists both roles
+ok   artifact exists: UUU课堂-教师端-Setup-x64.exe
+ok   artifact is a full role payload: UUU课堂-教师端-Setup-x64.exe
+ok   recorded SHA-256 matches: UUU课堂-教师端-Setup-x64.exe
+ok   Setup version info is Chinese: UUU课堂-教师端-Setup-x64.exe
+ok   Setup version info carries the release version: UUU课堂-教师端-Setup-x64.exe
+ok   artifact exists: UUU课堂-学生端-Setup-x64.exe
+ok   artifact is a full role payload: UUU课堂-学生端-Setup-x64.exe
+ok   recorded SHA-256 matches: UUU课堂-学生端-Setup-x64.exe
+ok   Setup version info is Chinese: UUU课堂-学生端-Setup-x64.exe
+ok   Setup version info carries the release version: UUU课堂-学生端-Setup-x64.exe
+ok   teacher product name recorded
+ok   student product name recorded
+ok   staged jszip exists
+ok   staged setimmediate exists
+ok   nested readable-stream is staged
+ok   published teacher executable exists
+ok   published teacher executable carries version 1.0.0 (got 1.0.0.0)
+ok   published teacher executable carries the Teacher role
+ok   published student executable exists
+ok   published student executable carries version 1.0.0 (got 1.0.0.0)
+ok   published student executable carries the Student role
+ok   no owner configuration or test data in teacher payload
+ok   no owner configuration or test data in student payload
+ok   staged media runtime uses the lgpl-mf profile
+ok   staged media runtime has no GPL/nonfree parts
+ok   staged media runtime carries the allowed encoder
+ok   staged media runtime file: ffmpeg/bin/ffmpeg.exe
+ok   staged student media runtime file: ffmpeg/bin/ffmpeg.exe
+ok   staged media runtime file: native/surface.exe
+ok   staged student media runtime file: native/surface.exe
+ok   private SDK is not staged by default
+ok   vendor receiver is not staged by default
+all installer assertions passed
