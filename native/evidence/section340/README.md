@@ -24,3 +24,9 @@ Reproduce the focused checks when needed (do not rerun merely for packaging):
 `node --test integration/media/tests/session.test.mjs modules/local-screen-media/tests/adapter.test.mjs native/core/tests/automatic-resources.test.cjs`
 
 Private raw observations and desktop images remain under `D:\UUUClass\.local\section340`; screenshots are excluded from the public PR.
+
+## Final packages
+
+Built once with `native/installer/build-production.ps1 -Version 1.1.2`, using the existing production Ed25519 key and unchanged authorized private runtime bundle. Packaged source is `927f18c4783dfa749f554b89db9f45c13dad62db`. Both role manifests/signatures, bootstrap hashes, component archive hashes and corrected source/assembly content match. Both complete private installers were opened as archives solely to confirm assembly version 1.1.2.0 and the unchanged receiver/SDK bundle bytes. No installer was executed.
+
+Deliverables: `D:\UUUClass-Releases\1.1.2` and `C:\Users\rxy71\Desktop\UUUCLASS-1.1.2-Candidate`. Desktop root contains the two private offline installers; its `AtomGit-Upload` subdirectory contains the nine public assets, excluding restricted runtime bundles. Online installers require the not-yet-published v1.1.2 assets. Existing private teacher deployment configuration is reused. No tag, release, publication or merge.
