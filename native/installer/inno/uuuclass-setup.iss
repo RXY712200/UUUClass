@@ -115,7 +115,13 @@ PrivilegesRequired=lowest
 PrivilegesRequired=admin
 #endif
 UsePreviousAppDir=yes
+#if Online == "1"
+; Old clients do not expose the new classroom fence. Never force-close them;
+; sharing locks fail safely and the user can close the app normally and retry.
+CloseApplications=no
+#else
 CloseApplications=yes
+#endif
 RestartApplications=no
 AllowNoIcons=yes
 VersionInfoVersion={#AppVersion}.0
