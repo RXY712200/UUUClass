@@ -44,7 +44,8 @@ function attachResources({ops,dataDir,command,getBlob}){
   };
   ops['resource-material']=async({material})=>{
     const result=await command('getMaterial',{material:material.id});
-    const b=Buffer.from(result.material.data,'base64'),meta=blobs.put(b);
+    const payload=result.material||result;
+    const b=Buffer.from(payload.data,'base64'),meta=blobs.put(b);
     if(meta.sha256!==material.sha256)throw Error('课堂图片校验失败');
     const ref='materials/'+meta.sha256.slice(0,12)+path.extname(material.name||'.png');
     return {ref,entry:{ref,...meta}};
