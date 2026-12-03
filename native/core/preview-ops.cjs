@@ -140,19 +140,27 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+function validateSource(html) {
+  const validation=validateHtmlDocument(html);if(!validation.ok)return validation;
+  let first;
+  parse5.parse(html,{sourceCodeLocationInfo:true,onParseError:error=>{
+    if(!first&&["eof-in-tag","end-tag-with-attributes","end-tag-with-trailing-solidus","unexpected-character-in-attribute-name","unexpected-character-in-unquoted-attribute-value","missing-attribute-value","duplicate-attribute"].includes(error.code))first=error;
+  }});
+  return first?{ok:false,code:first.code,message:`第 ${first.startLine} 行，第 ${first.startCol} 列：HTML 标签或属性不完整（${first.code}）`}:validation;
+}
 function previewOps() {
   return {
     "validate-html": ({ html }) => {
       if (typeof html !== "string" || html.length > 200000)
         return { ok: false, code: "TOO_LARGE", message: "HTML 内容为空或超过大小限制" };
-      return validateHtmlDocument(html);
+      return validateSource(html);
     },
     "preview-build": ({ html, css, cssMode, cssFilename }) => {
       const safeHtml = typeof html === "string" ? html : "";
       const safeCss = typeof css === "string" ? css : "";
       if (safeHtml.length + safeCss.length > 200000)
         return { ok: false, code: "TOO_LARGE", message: "内容超过大小限制" };
-      const validation = validateHtmlDocument(safeHtml);
+      const validation = validateSource(safeHtml);
       if (!validation.ok)
         return {
           ok: false,

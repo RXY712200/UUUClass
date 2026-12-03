@@ -80,13 +80,23 @@ function readSourceFile(filePath) {
 // internal CSS already lives inside the HTML (<style>), so no extra file is
 // manufactured for internal mode. A standalone CSS file is written when the
 // caller saves an external document.
-function writeSourceFile(filePath, { html, css, cssMode, cssFilename } = {}) {
+function writeSourceFile(filePath, { html, css, cssMode, cssFilename, resources, resourceStore } = {}) {
   const target = ensureHtmlPath(filePath);
   const cssPath = cssMode === "external"
     ? path.join(path.dirname(target), validateCSSFilename(cssFilename))
     : "";
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const entries = [[target, typeof html === "string" ? html : ""]];
+  if(resourceStore)for(const meta of require("./image-resources.cjs").checkMap(resources).entries){
+    const image=resourceStore.get(meta);if(!image)throw Error("缺少图片："+meta.ref);
+    const destination=path.join(path.dirname(target),meta.ref);
+    fs.mkdirSync(path.dirname(destination),{recursive:true});
+    const boundary=fs.realpathSync(path.dirname(target)),parent=fs.realpathSync(path.dirname(destination));
+    if(path.relative(boundary,parent).startsWith(".."))throw Error("图片目录超出保存位置");
+    if(fs.existsSync(destination)){
+      if(fs.lstatSync(destination).isSymbolicLink()||require("./image-resources.cjs").hash(fs.readFileSync(destination))!==meta.sha256)throw Error("同名图片内容不同，请选择其他保存目录："+meta.ref);
+    }else entries.push([destination,image]);
+  }
   if (cssPath) entries.push([cssPath, typeof css === "string" ? css : ""]);
   const staged = [], replaced = [];
   const suffix = ".uuuclass-" + require("node:crypto").randomUUID();

@@ -663,7 +663,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         statistics = null;
       }
       const exported = await exportClassroomZip({
-        classroom: current,
+        classroom: {...current,resourceBlobs:Object.fromEntries([...new Set([...(current.materials||[]).map(m=>m.sha256),...current.exercises.flatMap(e=>[e,...Object.values(e.drafts||{}),...Object.values(e.submissions||{})]).flatMap(d=>(d.resources?.entries||[]).map(r=>r.sha256))])].filter(h=>service.s.resourceBlobs?.[h]).map(h=>[h,service.s.resourceBlobs[h]]))},
         statistics,
         version,
         file: result.filePath,
@@ -839,6 +839,10 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     }
   };
 
+  require('./resource-ops.cjs').attachResources({ops,dataDir,
+    command:async(op,args)=>gateway.command("teacher",1,op,args),
+    getBlob:hash=>{const b=service.s.resourceBlobs?.[hash]||service.s.classes.flatMap(c=>c.materials||[]).find(m=>m.sha256===hash);if(!b)throw Error("图片资源不存在");return b;},
+  });
   return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay, teacherMedia };
 }
 

@@ -84,7 +84,7 @@ async function resolveRelease(channel,role,signal){
 async function getArchive(c,tag,cache,net,signal,onProgress){
   signal?.throwIfAborted();fs.mkdirSync(cache,{recursive:true});noLinks(cache);
   const file=path.join(cache,crypto.createHash('sha256').update(c.sha512).digest('hex')+path.extname(c.file));
-  if(fs.existsSync(file)&&fs.statSync(file).size===c.size&&await hashFile(file,signal)===c.sha512)return {file,bytes:0,cached:true};
+  onProgress?.({phase:'verify'});if(fs.existsSync(file)&&fs.statSync(file).size===c.size&&await hashFile(file,signal)===c.sha512)return {file,bytes:0,cached:true};
   const partial=file+'.'+crypto.randomUUID()+'.partial';
   try{await downloadArtifact({...net,url:releaseAttachmentUrl(tag,c.file,net.apiBase),expected:c,targetPath:partial,maxBytes:MAX_BYTES,timeoutMs:120000,overallTimeoutMs:150000,retries:1,onProgress});signal?.throwIfAborted();if(fs.statSync(partial).size!==c.size||await hashFile(partial,signal)!==c.sha512)throw Error('Stored archive mismatch');fs.renameSync(partial,file);return {file,bytes:c.size,cached:false};}
   finally{fs.rmSync(partial,{force:true});}
@@ -118,6 +118,13 @@ async function extract(file,component,root,signal){
   }
   if(seen.size!==expected.size)throw Error('Missing archive member');
 }
+async function downloadUpdate({channel,role,root,cache,currentVersion='0.0.0',signal,onProgress,release}){
+ noLinks(root);noLinks(cache);const resolved=release||await resolveRelease(channel,role,signal),{envelope,manifest:m,net}=resolved;
+ verifyEnvelope(envelope,channel,{role});let downloadedBytes=0;const reused=[];
+ for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});if((await checkFiles(root,c.files,signal,true)).every(Boolean)){reused.push(c.id);continue;}
+ const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:p.phase||'download',component:c.id}));downloadedBytes+=result.bytes;}
+ writeJSON(path.join(cache,'selected.json'),envelope);return {action:'ready',downloadedBytes,reused};
+}
 async function prepare({channel,role,root,cache,currentVersion='0.0.0',signal,onProgress,release}){
   onProgress?.({phase:'query'});noLinks(root);noLinks(cache);const resolved=release||await resolveRelease(channel,role,signal),{envelope,manifest:m,net}=resolved;
   verifyEnvelope(envelope,channel,{role});const installed=readInstalled(root,channel,role);
@@ -127,7 +134,7 @@ async function prepare({channel,role,root,cache,currentVersion='0.0.0',signal,on
   try{
     for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});const valid=(await checkFiles(root,c.files,signal,true)).every(Boolean);
       if(valid){reused.push(c.id);for(const f of c.files){const to=contained(stage,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(contained(root,f.path),to);}}
-      else{const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:'download',component:c.id}));downloadedBytes+=result.bytes;downloaded.push(c.id);onProgress?.({phase:'extract',component:c.id});await extract(result.file,c,stage,signal);}
+      else{const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:p.phase||'download',component:c.id}));downloadedBytes+=result.bytes;downloaded.push(c.id);onProgress?.({phase:'extract',component:c.id});await extract(result.file,c,stage,signal);}
     }
     onProgress?.({phase:'verify'});await verifyTree(stage,m,signal);signal?.throwIfAborted();
     const plan={envelope,downloadedBytes,reused,downloaded,stage};writeJSON(path.join(prepared,'plan.json'),plan);
@@ -181,4 +188,4 @@ async function applyPrepared({root,prepared,channel,role,canInstall=()=>true,def
   }catch(error){if(!error.interrupted){try{rollback(root,channel,role);}catch(recovery){error.message+='; rollback incomplete: '+recovery.message;}}throw error;}finally{unlock();}
 }
 async function commit({root,channel,role,finalize=false,version}){const unlock=lock(root);try{const record=loadJournal(root,channel,role);const installed=readInstalled(root,channel,role);if(!installed||(version&&installed.manifest.version!==version))throw Error('Missing trusted installation or version mismatch');await verifyTree(root,installed.manifest);if(record){const previous=root+'.uuuclass-previous';if(fs.existsSync(previous)){loadJournal(root,channel,role,true);fs.rmSync(previous,{recursive:true,force:true});}record.j.state='installed-awaiting-start';writeJSON(path.join(record.dir,'journal.json'),record.j);fs.renameSync(record.dir,previous);}return {version:installed.manifest.version,role};}finally{unlock();}}
-module.exports={SCHEMA,BOOTSTRAP,INVENTORY,digest,relative,contained,noLinks,checkZipDirectory,semver,compare,verifyEnvelope,verifyTree,readInstalled,resolveRelease,prepare,getArchive,applyPrepared,recover,commit,hashFile,channelOptions,writeJSON};
+module.exports={SCHEMA,BOOTSTRAP,INVENTORY,digest,relative,contained,noLinks,checkZipDirectory,semver,compare,verifyEnvelope,verifyTree,readInstalled,resolveRelease,downloadUpdate,prepare,getArchive,applyPrepared,recover,commit,hashFile,channelOptions,writeJSON};

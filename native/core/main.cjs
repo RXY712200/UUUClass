@@ -22,6 +22,7 @@ const READ_ONLY_OPS = new Set([
   "is-remote-student",
   "state",
   "join-status",
+  "media-idle",
   "pending-archive",
   "transport",
   "transport-ready",

@@ -90,3 +90,14 @@ test('prepare reports real bounded download and verification phases',async t=>{
  assert.ok(events.some(p=>p.phase==='download'&&p.received>0&&p.total>0&&p.received<=p.total));
  const controller=new AbortController();controller.abort();await assert.rejects(E.prepare({...f.options,signal:controller.signal}));
 });
+
+test('client cache download omits staging; installer performs the single verified preparation',async t=>{
+ const f=await fixture(t),events=[];
+ const started=performance.now();const download=await E.downloadUpdate({...f.options,onProgress:e=>events.push(e)});
+ assert.equal(download.action,'ready');assert.equal(fs.existsSync(path.join(f.cache,'prepared')),false);
+ assert.ok(fs.existsSync(path.join(f.cache,'selected.json')));assert.ok(events.some(e=>e.phase==='download'&&e.received>0));
+ const prepared=await E.prepare(f.options);assert.equal(prepared.downloadedBytes,0);await E.applyPrepared({...f.options,prepared:prepared.prepared});
+ f.select('1.0.1');const next=await E.downloadUpdate({...f.options,currentVersion:'1.0.0'});assert.deepEqual(next.reused,['runtime','media']);
+ assert.equal(next.downloadedBytes,f.envelope('1.0.1').manifest.components.find(c=>c.id==='application').size);
+ t.diagnostic('isolated small-fixture cache download + installer prepare/apply + next download: '+Math.round(performance.now()-started)+' ms; not production timing');
+});

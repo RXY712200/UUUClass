@@ -118,12 +118,12 @@ export class LiveGrantAuthority {
   async finishRetirement(e,localStopped){
     const id=e.id;
     e.state='retiring';delete e.rtc;
-    let receipt;
-    try{receipt=await this.provider.retire({operationId:id,binding:e.binding,providerIdentity:e.providerIdentity,role:e.role,workerId:e.workerId,tokenExpiresAtMs:e.expiresAtMs,banUntilMs:e.expiresAtMs+40000,localStopped});}catch{}
+    let receipt,reason="Provider retirement not confirmed";
+    try{receipt=await this.provider.retire({operationId:id,binding:e.binding,providerIdentity:e.providerIdentity,role:e.role,workerId:e.workerId,tokenExpiresAtMs:e.expiresAtMs,banUntilMs:e.expiresAtMs+40000,localStopped});}catch(error){reason=String(error?.message||"Provider retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180);}
     if(localStopped===true&&receipt?.confirmed===true&&Number.isSafeInteger(receipt.reentryBlockedUntilMs)&&receipt.reentryBlockedUntilMs>=e.expiresAtMs+40000&&receipt.operationId===id){
       try{await this.allowance.settle(e.reservation.id,{operationId:id,confirmedRetirement:true});e.state='retired';return {confirmed:true};}catch{}
     }
-    e.state='uncertain';if(e.reservation?.id)await this.allowance.uncertain(e.reservation.id).catch(()=>{});return {confirmed:false};
+    e.state='uncertain';if(e.reservation?.id)await this.allowance.uncertain(e.reservation.id).catch(()=>{});return {confirmed:false,reason:localStopped?reason:'Local receiver stop not confirmed'};
   }
   info(id){const e=this.#entries.get(id);if(!e)return null;return {id:e.id,binding:{...e.binding},role:e.role,state:e.state,expiresAtMs:e.expiresAtMs,fixture:e.fixture};}
 }

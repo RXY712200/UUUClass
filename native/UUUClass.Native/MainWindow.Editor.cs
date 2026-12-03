@@ -19,10 +19,14 @@ public partial class MainWindow
     private bool _previewReady;
     private bool _suppressCssEvents;
     private string _localPath = "";
+    private string _resourcePath = "";
     private string _localBaseline = "";
     private string? _reviewOverride;
     private Task? _previewInit;
     private bool _previewRecovered;
+    private bool _previewInvalid;
+    private string? _validationBanner;
+    private JsonNode? _resources;
 
     public bool IsLocalDirty { get; private set; }
 
@@ -134,7 +138,7 @@ public partial class MainWindow
             {
                 if (args.IsSuccess)
                 {
-                    PreviewUnavailable.Visibility = Visibility.Collapsed;
+                    if (!_previewInvalid) PreviewUnavailable.Visibility = Visibility.Collapsed;
                     return;
                 }
                 PreviewUnavailable.Text = "预览载入失败：浏览器未完成渲染（" + args.WebErrorStatus + "）。编辑与保存仍然可用。";
@@ -171,6 +175,7 @@ public partial class MainWindow
     private void OnEditorChanged()
     {
         if (_suppressCssEvents) return;
+        ++_previewVersion;
         UpdateLocalDirty();
         if (!IsTeacher) MarkNetworkDirty();
         if (PreviewToggle.IsChecked != true) return;
@@ -324,6 +329,7 @@ public partial class MainWindow
             if (decision == "cancel") return;
             if (decision == "save" && !await SaveLocalAsync(false)) return;
         }
+        if (mode is "blank" or "builtin") { _resources=null; _localPath=""; _resourcePath=""; }
         if (mode == "blank")
         {
             HtmlEditor.Text = "";
@@ -366,9 +372,16 @@ public partial class MainWindow
     private async Task<bool> ValidateAuthoredHtmlAsync()
     {
         var result = await _core!.CallAsync("validate-html", new JsonObject { ["html"] = HtmlEditor.Text });
-        if (result.Bool("ok")) return true;
-        ShowError("预览不可用：" + (result.Str("message") is { Length: > 0 } message ? message : "HTML 文档结构不完整"));
+        if (result.Bool("ok")) { ClearValidationBanner(); return true; }
+        _validationBanner = "预览不可用：" + (result.Str("message") is { Length: > 0 } message ? message : "HTML 文档结构不完整");
+        ShowError(_validationBanner);
         return false;
+    }
+
+    private void ClearValidationBanner()
+    {
+        if (_validationBanner != null && ErrorLine.Text == _validationBanner) { ErrorLine.Text = ""; ErrorLine.Visibility = Visibility.Collapsed; }
+        _validationBanner = null;
     }
 
     private async void RenderPreview(bool force) => await RenderPreviewAsync(force);
@@ -495,10 +508,15 @@ public partial class MainWindow
                     : ExternalCssRadio.IsChecked == true ? "external" : "internal",
                 ["cssFilename"] = CssFilename.Text.Trim(),
                 ["legacyPreviewCSS"] = false,
+                ["resources"] = _resources?.DeepClone(),
+                ["localPath"] = _localPath.Length > 0 ? _localPath : _resourcePath,
             });
             if (!result.Bool("ok"))
             {
                 if (version != _previewVersion) return;
+                _previewInvalid = true;
+                Preview.Visibility = Visibility.Hidden;
+                Preview.CoreWebView2?.NavigateToString("<!doctype html><html><body></body></html>");
                 PreviewUnavailable.Text = "预览不可用：" + result.Str("message") + "（编辑与保存不受影响）";
                 PreviewUnavailable.Visibility = Visibility.Visible;
                 _ = _core!.CallAsync("diagnostics-log", new JsonObject
@@ -522,11 +540,17 @@ public partial class MainWindow
                 PreviewUnavailable.Visibility = Visibility.Visible;
                 return;
             }
+            _previewInvalid = false;
+            Preview.Visibility = Visibility.Visible;
+            ClearValidationBanner();
             PreviewUnavailable.Visibility = Visibility.Collapsed;
             view.NavigateToString(result.Str("document"));
         }
         catch (Exception error)
         {
+            if (version != _previewVersion) return;
+            _previewInvalid=true;
+            Preview.Visibility=Visibility.Hidden;
             PreviewUnavailable.Text = "预览载入失败：" + error.Message;
             PreviewUnavailable.Visibility = Visibility.Visible;
         }
@@ -538,8 +562,37 @@ public partial class MainWindow
 
     private string LocalEditorSnapshot() => System.Text.Json.JsonSerializer.Serialize(new[]
     {
-        ExternalCssRadio.IsChecked == true ? "external" : "internal", HtmlEditor.Text, CssEditor.Text, CssFilename.Text,
+        ExternalCssRadio.IsChecked == true ? "external" : "internal", HtmlEditor.Text, CssEditor.Text, CssFilename.Text, _resources?.ToJsonString() ?? "",
     });
+
+    private async Task ImportResourceAsync()
+    {
+        if (_core == null || HtmlEditor.IsReadOnly) return;
+        var choice=new MessageDialogWindow("图片资源", "选择图片来源", "每张图片上限 700 KB。导入后在 HTML 的 img src 或 CSS 的 url() 中填写显示的相对路径；不会自动改写代码。", new[]{"本地图片", "课堂图片", "取消"}, 0, 2, MessageBoxImage.Information) { Owner=this };
+        if(choice.ShowDialog()!=true || choice.Response==2)return;
+        JsonNode? result;
+        try {
+            if(choice.Response==0){
+                var file=FileDropPicker.Pick(this,"导入代码引用的图片","图片",new[]{"png","jpg","jpeg","gif","webp"});
+                if(file==null)return;
+                result=await _core.CallAsync("resource-import",new JsonObject{["filePath"]=file,["resources"]=_resources?.DeepClone()});
+            }else{
+                var materials=Classroom.Get("materials").Arr();
+                if(materials.Count==0){ShowInfo("教师尚未下发图片。");return;}
+                var picker=new ChoicePicker();picker.SetItems(materials.Select((m,i)=>(m.Str("name"),i.ToString())).ToArray());
+                var panel=new StackPanel{Margin=new Thickness(20)};panel.Children.Add(picker);
+                var dialog=new Window{Title="选择课堂图片",Width=440,SizeToContent=SizeToContent.Height,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel};
+                panel.Children.Add(Ui.Button("使用图片",()=>dialog.DialogResult=true));if(dialog.ShowDialog()!=true||picker.SelectedIndex<0)return;
+                result=await _core.CallAsync("resource-material",new JsonObject{["material"]=materials.At(picker.SelectedIndex)?.DeepClone()});
+            }
+            var map=_resources as JsonObject ?? new JsonObject{["version"]=1,["entries"]=new JsonArray()};
+            var entries=map["entries"] as JsonArray ?? new JsonArray();
+            var name=result.Str("ref");for(var i=entries.Count-1;i>=0;i--)if(entries[i].Str("ref")==name)entries.RemoveAt(i);
+            entries.Add(result.Get("entry")?.DeepClone());map["entries"]=entries;_resources=map;
+            UpdateLocalDirty();QueueNetworkDraft();
+            await ShowMessageAsync("图片已导入", "在源代码中引用："+name, "HTML：<img src=\""+name+"\">\nCSS：url(\""+name+"\")");
+        }catch(Exception error){ShowError("图片导入失败："+error.Message);}
+    }
 
     private void UpdateLocalDirty()
     {
@@ -661,6 +714,8 @@ public partial class MainWindow
             }
             _legacyPreviewCss = false;
             _suppressCssEvents = false;
+            _resources = null;
+            _resourcePath = path;
             _localPath = source.Str("kind") == "css" ? "" : path;
             _localBaseline = LocalEditorSnapshot();
             ApplyCssLayout();
@@ -685,6 +740,8 @@ public partial class MainWindow
             ["css"] = CssEditor.Text,
             ["cssMode"] = ExternalCssRadio.IsChecked == true ? "external" : "internal",
             ["cssFilename"] = CssFilename.Text.Trim(),
+            ["resources"] = _resources?.DeepClone(),
+            ["localPath"] = _localPath.Length > 0 ? _localPath : _resourcePath,
             ["suggestedName"] = "exercise-" + (CurrentExercise()?.Str("id") ?? "source"),
         };
         try
@@ -723,6 +780,7 @@ public partial class MainWindow
 
     private void BuildAnswerActions()
     {
+        EditorTools.Children.Add(Button2("图片资源…", async () => await ImportResourceAsync()));
         AnswerActions.Children.Clear();
         if (IsTeacher) return;
         _draftButton = Button2("保存草稿", async () => await SaveAnswerAsync("draft"));
@@ -770,6 +828,8 @@ public partial class MainWindow
             ["cssFilename"] = cssName,
             ["version"] = version,
             ["collect"] = collecting,
+            ["resources"] = _resources?.DeepClone(),
+            ["localPath"] = _localPath.Length > 0 ? _localPath : _resourcePath,
         };
         if (!quiet)
         {
@@ -858,7 +918,7 @@ public partial class MainWindow
             submission.Str("html"),
             submission.Str("css"),
             submission.Str("cssMode", "external"),
-            submission.Str("cssFilename"));
+            submission.Str("cssFilename"), resources: submission.Get("resources"));
         App.Trace($"thumbnail: png={png?.Length ?? -1} mode={submission.Str("cssMode")}");
         if (png == null) return;
         var captured = await _core!.CallAsync("submit-thumbnail", new JsonObject

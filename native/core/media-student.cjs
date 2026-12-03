@@ -54,6 +54,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
     privateLive:
       live ||
       (process.env.UUUCLASS_MEDIA_PRIVATE_LIVE ? JSON.parse(process.env.UUUCLASS_MEDIA_PRIVATE_LIVE) : null),
+    onDiagnostic: entry => diag(entry),
     onStatus: (status) => {
       diag({ event: "status", status, lastFailure: receiver.lastFailure || "" });
       try {

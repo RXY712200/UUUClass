@@ -64,7 +64,7 @@ export class EncodedReceiver extends EventEmitter {
     if(this.closeTask)return this.closeTask;this.closing=true;
     if(abort || this.failure)this.box.clear();this.box.close();
     this.closeTask=(async()=>{
-      await cleanup([()=>this.pump,()=>this.player.stop({abort:abort || !!this.failure}),async()=>this.box.clear()]);
+      try { await cleanup([()=>this.pump,()=>this.player.stop({abort:abort || !!this.failure}),async()=>this.box.clear()]); } finally { this.localStopConfirmed = this.player.localStopConfirmed === true; }
       this.setState(this.failure?'error':'stopped');if(this.failure)throw this.failure;
     })();return this.closeTask;
   }

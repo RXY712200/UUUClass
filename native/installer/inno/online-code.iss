@@ -20,7 +20,7 @@ function ComponentClose(Handle: LongWord): Integer;
 
 function ComponentUI: Boolean;
 begin
-  Result := not WizardSilent and not ComponentShuttingDown;
+  Result := not (Pos('/VERYSILENT', Uppercase(GetCmdTail)) > 0) and not ComponentShuttingDown;
 end;
 
 procedure ComponentCancelClick(Sender: TObject);

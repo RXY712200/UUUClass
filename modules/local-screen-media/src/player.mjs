@@ -48,7 +48,7 @@ export class Player extends EventEmitter {
     const p=this.decoder=child(ffmpeg,[...BASE,'-max_alloc','67108864','-threads','2','-max_pixels','2088960','-flags','low_delay','-probesize','32','-analyzeduration','0','-fpsprobesize','0','-f','h264','-i','pipe:0','-an','-vf','scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2','-pix_fmt','bgra','-fps_mode','passthrough','-threads','2','-f','rawvideo','pipe:1']);
     this.emit('diagnostic',{event:'decoderStart',pid:p.pid,generation});
     clearTimeout(this.firstFrameTimer);
-    this.firstFrameTimer=setTimeout(()=>{if(this.decoder===p)this.fail(Error('No native presented frame within decoder 3-second startup bound'));},3000);
+    this.firstFrameTimer=setTimeout(()=>{if(this.decoder===p)this.fail(Error('No native presented frame within decoder 8-second startup bound'));},8000);
     p.pump=(async()=>{
       let frame=Buffer.allocUnsafe(RAW_BYTES),offset=0,ordinal=0;
       for await(const chunk of p.stdout){
@@ -97,14 +97,14 @@ export class Player extends EventEmitter {
     if(this.closeTask)return this.closeTask;
     this.stopping=true;clearTimeout(this.firstFrameTimer);
     this.closeTask=(async()=>{
-      await cleanup([
+      try { await cleanup([
         ()=>this.chain,
         async()=>{const p=this.decoder;if(!p)return;p.planned=true;if(abort || this.failure){p.discard=true;await stop(p);}else await finish(p);},
         async()=>{if(this.decoder)await this.decoder.pump.catch(e=>{if(!this.decoder.discard)throw e;});},
         ()=>finish(this.surface),
         ()=>stop(this.decoder),
         ()=>stop(this.surface),
-      ]);
+      ]); } finally { this.localStopConfirmed = (!this.decoder || this.decoder.exitCodeObserved !== undefined) && (!this.surface || this.surface.exitCodeObserved !== undefined); }
       if(this.failure)throw this.failure;
     })();return this.closeTask;
   }

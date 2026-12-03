@@ -99,6 +99,7 @@ export class WindowsRTCBridge extends EventEmitter {
         ()=>stop(this.process),
         ()=>this.receiver.stop({abort:abort||!!this.failure}),
       ]);}catch(e){error=e;}
+      this.localStopConfirmed = (!this.process || this.process.exitCodeObserved !== undefined) && this.receiver.localStopConfirmed === true;
       clearTimeout(this.lifeTimer);this.frames.clear();this.controls.clear();if(this.failure)throw this.failure;if(error)throw error;
     })();return this.closeTask;
   }

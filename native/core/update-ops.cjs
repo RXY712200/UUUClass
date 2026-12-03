@@ -166,13 +166,13 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
       if (components.compare(version,m.version) === 0) { try { await components.verifyTree(appRoot,m,controller.signal); return { configured:true,action:"enter",current:true }; } catch (error) { controller.signal.throwIfAborted(); } }
       announce("update.status",{phase:"downloading",version:m.version});
       const cache = path.join(dataDir,"component-cache");
-      const plan = await components.prepare({channel,role,root:appRoot,cache,currentVersion:version,signal:controller.signal,release,onProgress:p=>announce("update.progress",p)});
+      const plan = await components.downloadUpdate({channel,role,root:appRoot,cache,currentVersion:version,signal:controller.signal,release,onProgress:p=>announce("update.progress",p)});
       if (plan.action !== "ready") return {configured:true,action:"enter",warning:"local-newer"};
       const bootstrap = await components.getArchive(m.bootstrap,m.tag,path.join(cache,"archives"),release.net,controller.signal,p=>announce("update.progress",p));
       controller.signal.throwIfAborted();
       if (canInstall && canInstall() !== true) return {configured:true,action:"enter",reason:"classroom-active"};
       components.writeJSON(path.join(cache,"selected.json"),release.envelope);
-      pending={path:bootstrap.file,kind:"setup",role,version:m.version,size:m.bootstrap.size,sha512:m.bootstrap.sha512,componentCache:cache,prepared:plan.prepared,envelope:release.envelope};
+      pending={path:bootstrap.file,kind:"setup",role,version:m.version,size:m.bootstrap.size,sha512:m.bootstrap.sha512,componentCache:cache,envelope:release.envelope};
       return {configured:true,action:"restart",version:m.version,installer:{...pending,envelope:undefined},downloadedBytes:plan.downloadedBytes+bootstrap.bytes,reused:plan.reused};
     } catch(error) { pending=null;return {configured:true,action:"enter",notice:NOTICE_ERROR,error:String(error.message)}; }
     finally { clearTimeout(timer); }

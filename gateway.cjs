@@ -29,6 +29,7 @@ class Gateway {
   }
   teacherState(result) {
     if (result?.classes) {
+      delete result.resourceBlobs;
       result.recoveryWarning = !!this.domain.recovered;
       for (const c of result.classes) {
         c.capacity = this.domain.counts(c);
@@ -92,6 +93,7 @@ class Gateway {
           css: e.css,
           cssPolicy: e.cssPolicy || "choice",
           cssFilename: e.cssFilename || "",
+          resources: e.resources,
           deadline: e.deadline,
           closed: e.closed,
           collecting: e.collecting ?? null,
@@ -143,6 +145,10 @@ class Gateway {
   }
   command(role, client, op, args = {}) {
     if (role !== "teacher" && role !== "student") throw Error("Unknown role");
+    if (["resourceMissing","resourcePut","resourceGet"].includes(op)) {
+      if(role!=="teacher"&&!this.valid(this.bindings.get(client)))throw Error("Invalid session");
+      return this.domain.resourceCommand(op,args,role==="student"?this.bindings.get(client):null);
+    }
     if (role === "teacher") {
       if (String(op).startsWith("admin"))
         throw Error("Maintenance operations require the owner-authorized boundary");

@@ -284,7 +284,7 @@ export class ClassroomMedia extends EventEmitter {
         if(v?.grantId===id)v.grantId="";
       }
       return result||{confirmed:false};
-    }catch{return {confirmed:false};}
+    }catch(error){return {confirmed:false,reason:String(error?.message||"Media retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180)};}
   }
   async checkEvent(record,op,args){
     const v=this.viewers.get(record.participantId);

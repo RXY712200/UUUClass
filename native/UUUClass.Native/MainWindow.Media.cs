@@ -28,6 +28,7 @@ public partial class MainWindow
     private Button? _runtimeRetry;
     private DispatcherTimer? _mediaIdleTimer;
     private bool _mediaWarningOpen;
+    private BroadcastBorder? _broadcastBorder;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInputInfo
@@ -135,6 +136,7 @@ public partial class MainWindow
             await ShowOperationErrorAsync("没有可广播的屏幕来源", "请先刷新来源并选择一个显示器。");
             return;
         }
+        _broadcastBorder?.Close(); _broadcastBorder=null;
         MediaStatus.Text = "正在开始广播…";
         try
         {
@@ -262,6 +264,11 @@ public partial class MainWindow
         if(_runtimeRetry!=null)_runtimeRetry.Visibility=provisioning.Str("phase")=="failed"?Visibility.Visible:Visibility.Collapsed;
         var state = media.Str("state", "stopped");
         _mediaState = state;
+        if(IsTeacher){
+            var device=media.Get("capture").Str("device");
+            if(state is not ("ingress-ready" or "idle-warning") || device.Length==0){_broadcastBorder?.Close();_broadcastBorder=null;}
+            else if(_broadcastBorder?.Device!=device){_broadcastBorder?.Close();_broadcastBorder=BroadcastBorder.Open(device);}
+        }
         _frameBroadcast = media.Str("broadcast");
         _frameGeneration = media.Long("broadcastGeneration");
         var rawReason = media.Str("reason");

@@ -21,12 +21,13 @@ export class TeacherScreenSource extends EventEmitter {
     const source=new ScreenSource(config,backend),sender=new S3SourceAdapter(source,ingress);this.sender=sender;
     sender.on('fault',e=>this.emit('fault',e));await sender.start();
   }
+  get activeDisplay(){const s=this.sender?.source;return s?.running&&!s.closing&&!s.failure&&s.c.source==='display'?{device:s.selection.device,identity:s.selection.identity}:null;}
   async stopCapture(){await this.sender?.source?.stop();}
   async stop(){const sender=this.sender;this.sender=null;if(sender)await sender.stop();}
 }
 // Main-only receiver. No token/config travels through renderer preload.
 export class StudentMedia {
-  constructor({present,helperPath,leaseMs=6000,privateLive,onStatus}={}){
+  constructor({present,helperPath,leaseMs=6000,privateLive,onStatus,onDiagnostic}={}){
     this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();this.onStatus=onStatus;
     if(privateLive){
       const custom=privateLive.bridgeFactory;
@@ -39,10 +40,12 @@ export class StudentMedia {
         });
       };
       if(custom?.syntheticOnly===true)bridgeFactory.syntheticOnly=true;
-      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onStatus:status=>{this.status=status;this.onStatus?.(status);}});
+      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onDiagnostic,onStatus:status=>{this.status=status;this.onStatus?.(status);}});
     }
   }
+  get lastFailure(){return this.live?.lastFailure||"";}
   apply(view){
+    if(view?.authenticated!==false)this.lastAt=performance.now();
     const revision=this.revision=(this.revision||0)+1;
     if(view?.mustStop||!view?.assignment||view.mode==='no-room')void this.live?.stop().catch(()=>{});
     this.serial=this.serial.catch(()=>{}).then(()=>revision===this.revision?this.update(view):undefined);return this.serial;

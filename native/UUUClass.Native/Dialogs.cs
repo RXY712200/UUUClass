@@ -109,7 +109,7 @@ public sealed class JoinWindow : Window
             if (string.IsNullOrWhiteSpace(_text.Text))
                 MessageBox.Show(this, "请先粘贴老师发来的课堂加入文本。", "加入课堂");
             else
-                _id.Focus();
+                _name.Focus();
         });
         root.Children.Add(importButton);
         root.Children.Add(FileDropPicker.Area(this, "导入课堂加入信息文件", "课堂加入信息",
@@ -124,17 +124,17 @@ public sealed class JoinWindow : Window
                         return;
                     }
                     _text.Text = File.ReadAllText(path);
-                    _id.Focus();
+                    _name.Focus();
                 }
                 catch (Exception error)
                 {
                     MessageBox.Show(this, "无法读取该加入文件：" + error.Message, "加入课堂");
                 }
             }));
-        root.Children.Add(Ui.Label("学号"));
-        root.Children.Add(_id);
         root.Children.Add(Ui.Label("姓名"));
         root.Children.Add(_name);
+        root.Children.Add(Ui.Label("学号"));
+        root.Children.Add(_id);
         if (status != null && !string.IsNullOrEmpty(status.Str("message")))
             root.Children.Add(new Border
             {
@@ -408,15 +408,15 @@ internal static class ThumbnailRenderer
     private static readonly SemaphoreSlim Gate = new(1, 1);
 
     private static readonly Dictionary<string, Task<string?>> Captures = new();
-    public static Task<string?> CaptureAsync(CoreClient core, string html, string css, string cssMode, string cssFilename = "", Func<bool>? current = null)
+    public static Task<string?> CaptureAsync(CoreClient core, string html, string css, string cssMode, string cssFilename = "", Func<bool>? current = null, JsonNode? resources = null)
     {
-        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(core.DataDirectory + "\0" + html + "\0" + css + "\0" + cssMode + "\0" + cssFilename)));
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(core.DataDirectory + "\0" + html + "\0" + css + "\0" + cssMode + "\0" + cssFilename + "\0" + resources?.ToJsonString())));
         if (Captures.TryGetValue(key, out var capture) && !(capture.IsCompletedSuccessfully && capture.Result == null)) return capture;
         foreach (var old in Captures.Where(pair => pair.Value.IsCompleted).Select(pair => pair.Key).ToArray()) { if (Captures.Count < 128) break; Captures.Remove(old); }
         if (Captures.Count >= 128) return Task.FromResult<string?>(null);
-        return Captures[key] = CaptureCoreAsync(core, html, css, cssMode, cssFilename, current);
+        return Captures[key] = CaptureCoreAsync(core, html, css, cssMode, cssFilename, current, resources);
     }
-    private static async Task<string?> CaptureCoreAsync(CoreClient core, string html, string css, string cssMode, string cssFilename, Func<bool>? current)
+    private static async Task<string?> CaptureCoreAsync(CoreClient core, string html, string css, string cssMode, string cssFilename, Func<bool>? current, JsonNode? resources)
     {
         await Gate.WaitAsync();
         Window? host = null;
@@ -430,6 +430,7 @@ internal static class ThumbnailRenderer
                 ["css"] = css,
                 ["cssMode"] = cssMode,
                 ["cssFilename"] = cssFilename,
+                ["resources"] = resources?.DeepClone(),
             });
             if (!document.Bool("ok")) return null;
             view = new WebView2 { Width = 960, Height = 540 };
@@ -471,8 +472,8 @@ internal static class ThumbnailRenderer
         }
     }
 
-    public static Task<string?> RenderAsync(ICSharpCode.AvalonEdit.TextEditor _, WebView2 __, string html, string css, string cssMode, string cssFilename, Func<bool>? current = null) =>
-        CurrentCore() is { } core ? CaptureAsync(core, html, css, cssMode, cssFilename, current) : Task.FromResult<string?>(null);
+    public static Task<string?> RenderAsync(ICSharpCode.AvalonEdit.TextEditor _, WebView2 __, string html, string css, string cssMode, string cssFilename, Func<bool>? current = null, JsonNode? resources = null) =>
+        CurrentCore() is { } core ? CaptureAsync(core, html, css, cssMode, cssFilename, current, resources) : Task.FromResult<string?>(null);
 
     private static CoreClient? CurrentCore() => CoreClient.Last;
 }

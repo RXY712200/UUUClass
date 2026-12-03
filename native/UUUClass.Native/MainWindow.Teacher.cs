@@ -257,6 +257,8 @@ public partial class MainWindow
             ["cssPolicy"] = _cssPolicySelect.SelectedTag,
             ["cssFilename"] = CssFilename.Text.Trim(),
             ["startMode"] = _initialContent.SelectedTag,
+            ["resources"] = _resources?.DeepClone(),
+            ["localPath"] = _localPath.Length > 0 ? _localPath : _resourcePath,
         };
         if (_correctionSource != null) definition["source"] = _correctionSource.DeepClone();
         return definition;
@@ -341,6 +343,7 @@ public partial class MainWindow
     private void SetLoadedEditorBaseline()
     {
         _localPath = "";
+        _resourcePath = "";
         _localBaseline = LocalEditorSnapshot();
         UpdateLocalDirty();
     }
@@ -354,6 +357,7 @@ public partial class MainWindow
         if (definition == null || !await CanReplaceEditorAsync()) return;
         _titleInput.Text = definition.Str("title");
         _minutesInput.Text = definition.Long("minutes", 3).ToString();
+        _resources=definition.Get("resources")?.DeepClone();
         HtmlEditor.Text = definition.Str("html");
         CssEditor.Text = definition.Str("css");
         CssFilename.Text = definition.Str("cssFilename");
@@ -752,7 +756,7 @@ public partial class MainWindow
                 {
                     var rendered = await ThumbnailRenderer.RenderAsync(
                         HtmlEditor, Preview, submission.Str("html"), submission.Str("css"),
-                        submission.Str("cssMode"), submission.Str("cssFilename"), () => galleryEpoch == _galleryKey);
+                        submission.Str("cssMode"), submission.Str("cssFilename"), () => galleryEpoch == _galleryKey, submission.Get("resources"));
                     dataUrl = rendered ?? "";
                     note.Text = dataUrl.Length > 0 ? "网页缩略图已渲染" : "缩略图生成失败；仍可查看源码与网页";
                 }
@@ -859,6 +863,7 @@ public partial class MainWindow
 
     private void LoadSubmissionIntoEditor(JsonNode submission)
     {
+        _resources=submission.Get("resources")?.DeepClone();
         HtmlEditor.Text = submission.Str("html");
         CssEditor.Text = submission.Str("css");
         CssFilename.Text = submission.Str("cssFilename");

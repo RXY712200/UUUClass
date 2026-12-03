@@ -1,3 +1,4 @@
+const imageResources = require("./image-resources.cjs");
 const fs = require("node:fs");
 const { randomBytes, createHash, createHmac } = require("node:crypto");
 const { validateCSSPolicy, validateCSSFilename } = require("./css-policy.cjs");
@@ -333,6 +334,7 @@ class Classroom {
   }
   stateSnapshot() {
     const snapshot = structuredClone(this.s);
+    delete snapshot.resourceBlobs;
     for (const classroom of snapshot.classes || []) delete classroom.thumbnails;
     return snapshot;
   }
@@ -386,6 +388,58 @@ class Classroom {
     for (const removal of removals)
       this.emit({ ...removal, revision });
   }
+  resourcePermission(c,id,hash) {
+    return (c.resourcePermissions?.[id]||[]).includes(hash) || (c.materials||[]).some(m=>m.sha256===hash) || c.exercises.some(e=>(e.resources?.entries||[]).some(r=>r.sha256===hash));
+  }
+  resourceCommand(op,a,identity) {
+    const c=identity?this.current():(this.s.classes.at(-1)||{exercises:[]}),id=identity?.id||"teacher";
+    if(identity && c.sessions[id]!==identity.token)throw Error("Invalid session");
+    const blobs=this.s.resourceBlobs||={}; c.resourcePermissions||={};
+    const permitted=h=>id==="teacher"?!!blobs[h]:this.resourcePermission(c,id,h);
+    if(op==="resourceMissing") {
+      if(!Array.isArray(a.hashes)||a.hashes.length>30||a.hashes.some(h=>!/^[a-f\d]{64}$/.test(h)))throw Error("Invalid resource hashes");
+      return {missing:a.hashes.filter(h=>!permitted(h))};
+    }
+    if(op==="resourcePut") {
+      if(typeof a.data!=="string"||a.data.length>940000)throw Error("Image too large");
+      const chunk=Buffer.from(a.data,"base64");
+      if(chunk.length>131072||!Number.isInteger(a.total)||a.total<1||a.total>imageResources.MAX||!Number.isInteger(a.offset)||a.offset<0||a.offset+chunk.length>a.total||!/^[a-f\d]{64}$/.test(a.sha256))throw Error("Invalid image chunk");
+      if(blobs[a.sha256]&&permitted(a.sha256))return {complete:true,...blobs[a.sha256],data:undefined};
+      this.resourceUploads||=new Map();const key=c.id+":"+id+":"+a.sha256,now=this.clock();
+      for(const [k,v] of this.resourceUploads)if(now-v.at>120000)this.resourceUploads.delete(k);
+      let pending=this.resourceUploads.get(key);
+      if(a.offset===0&&!pending){if(this.resourceUploads.size>=120)throw Error("Image upload busy");pending={at:now,total:a.total,parts:[],length:0};this.resourceUploads.set(key,pending);}
+      if(!pending||pending.total!==a.total)throw Error("Image upload expired; retry");
+      if(a.offset<pending.length)return {complete:false,offset:pending.length};
+      if(a.offset!==pending.length)throw Error("Image chunk out of order");
+      pending.parts.push(chunk);pending.length+=chunk.length;pending.at=now;
+      if(pending.length<a.total)return {complete:false,offset:pending.length};
+      this.resourceUploads.delete(key);
+      const bytes=Buffer.concat(pending.parts),meta=imageResources.image(bytes);
+      if(meta.sha256!==a.sha256)throw Error("Image hash mismatch");
+      if(!blobs[meta.sha256]&&[...new Set(Object.values(c.resourcePermissions).flat())].reduce((n,h)=>n+(blobs[h]?.length||0),0)+bytes.length>64*1024*1024)throw Error("本课堂图片资源超过 64 MB，请使用较小图片");
+      blobs[meta.sha256]||={...meta,data:bytes.toString("base64")};
+      const access=c.resourcePermissions[id]||=[];if(!access.includes(meta.sha256))access.push(meta.sha256);
+      this.save();return {complete:true,...meta};
+    }
+    if(op==="resourceGet") {
+      if(!permitted(a.sha256))throw Error("Resource not authorized");
+      const blob=blobs[a.sha256];
+      if(blob)return structuredClone(blob);
+      const material=(c.materials||[]).find(m=>m.sha256===a.sha256);
+      if(!material)throw Error("Resource unavailable");return {...imageResources.image(Buffer.from(material.data,"base64")),data:material.data};
+    }
+    throw Error("Unknown resource operation");
+  }
+  snapshotResources(a,c,id,allowMissing=false) {
+    const map=imageResources.checkMap(a.resources);
+    let refs;try{refs=imageResources.references(a);}catch(error){if(!allowMissing)throw error;return {...map,missing:[error.message]};}
+    const entries=a.collect===true?map.entries:map.entries.filter(e=>refs.includes(e.ref));
+    const missing=refs.filter(ref=>!entries.some(e=>e.ref===ref));
+    for(const e of entries){let b=this.s.resourceBlobs?.[e.sha256];if(!b&&c){const m=(c.materials||[]).find(m=>m.sha256===e.sha256);if(m?.data){this.s.resourceBlobs||={};b=this.s.resourceBlobs[e.sha256]={...imageResources.image(Buffer.from(m.data,"base64")),data:m.data};}}if(!b || b.length!==e.length || b.mime!==e.mime || (id && !this.resourcePermission(c,id,e.sha256)))missing.push(e.ref);}
+    if(missing.length&&!allowMissing)throw Error("缺少图片："+[...new Set(missing)].join("、"));
+    return {version:1,entries,missing:[...new Set(missing)]};
+  }
   validateDefinition(a) {
     if (a.css && Object.hasOwn(a, "cssFilename"))
       validateCSSFilename(a.cssFilename);
@@ -425,6 +479,13 @@ class Classroom {
       throw Error("Classroom already exists");
     if (classes.length >= 200) throw Error("Too many classrooms");
     const clone = structuredClone(record);
+    this.s.resourceBlobs||={};
+    for(const [hash,blob] of Object.entries(clone.resourceBlobs||{})){
+      const meta=imageResources.image(Buffer.from(blob.data||"","base64"));
+      if(meta.sha256!==hash||meta.mime!==blob.mime||meta.length!==blob.length)throw Error("Archive image hash mismatch");
+      this.s.resourceBlobs[hash]||=blob;
+    }
+    delete clone.resourceBlobs;
     clone.importedAt = this.clock();
     const last = classes.at(-1);
     if (last && !last.ended) classes.splice(classes.length - 1, 0, clone);
@@ -651,7 +712,7 @@ class Classroom {
     } else if (op === "prepare") {
       this.validateDefinition(a);
       this.validateSource(a.source);
-      this.s.library.push({ ...a, id: crypto.randomUUID() });
+      this.s.library.push({ ...a, resources:this.snapshotResources(a,null,null), id: crypto.randomUUID() });
     } else if (op === "deleteDefinition") {
       this.s.library = this.s.library.filter((x) => x.id !== a.definition);
     } else {
@@ -991,13 +1052,16 @@ class Classroom {
         if (typeof a.data !== "string" || !a.data || a.data.length > 900000)
           throw Error("Image is empty or too large");
         c.materials ||= [];
+        const bytes=Buffer.from(a.data,"base64");
+        let imageMeta;try{imageMeta=imageResources.image(bytes);}catch(error){if(a.type!=="image/bmp")throw error;}
+        if(imageMeta){this.s.resourceBlobs||={};this.s.resourceBlobs[imageMeta.sha256]||={...imageMeta,data:a.data};}
         const material = {
           id: crypto.randomUUID(),
           name: String(a.name || "课堂图片").slice(0, 120),
           type: a.type,
           size: Number.isSafeInteger(a.size) ? a.size : 0,
           created: this.clock(),
-          data: a.data,
+          ...(imageMeta?{}:{data:a.data}),
           sha256: digest(Buffer.from(a.data, "base64")),
         };
         c.materials.push(material);
@@ -1005,7 +1069,7 @@ class Classroom {
       } else if (op === "getMaterial") {
         const material = (c.materials || []).find((item) => item.id === a.material);
         if (!material) throw Error("Unknown classroom image");
-        return structuredClone(material);
+        return structuredClone({...material,data:material.data||this.s.resourceBlobs?.[material.sha256]?.data});
       } else if (op === "check") {
         const now = this.clock();
         c.checks ||= [];
@@ -1064,6 +1128,7 @@ class Classroom {
           startMode: a.startMode || "custom",
           cssPolicy: a.cssPolicy || "choice",
           cssFilename: a.cssFilename || "",
+          resources: this.snapshotResources(a,c,null),
           deadline: this.clock() + a.minutes * 60000,
           drafts: {},
           participants: [...new Set([...c.roster, ...Object.keys(c.sessions)])],
@@ -1130,7 +1195,9 @@ class Classroom {
               a.version <= (previous?.version || 0))
           )
             throw Error("Stale draft version");
+          const resources=this.snapshotResources(a,c,a.id,collecting||op==="draft");
           e.drafts[a.id] = {
+            resources,
             html: a.html,
             css: a.css,
             cssMode,

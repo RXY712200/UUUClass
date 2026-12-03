@@ -110,7 +110,7 @@ async function createTeacherMedia({
 
   function emit(state) {
     try {
-      send({ event: "media.state", data: state });
+      send({ event: "media.state", data: {...state,capture:source?.activeDisplay||null} });
     } catch {
       /* the window may be closing */
     }
@@ -166,7 +166,7 @@ async function createTeacherMedia({
   void refreshSources();
 
   const ops = {
-    "media-state": () => ({ ...media.snapshot, sources: cachedSources, sourceError, provisioning:runtimeAuto.state() }),
+    "media-state": () => ({ ...media.snapshot, capture:source?.activeDisplay||null, sources: cachedSources, sourceError, provisioning:runtimeAuto.state() }),
     "runtime-retry":async()=>{void runtimeAuto.retry();return runtimeAuto.state();},
     "media-sources": async () => ({
       sources: await refreshSources(),
@@ -182,7 +182,7 @@ async function createTeacherMedia({
       // The catalog is refreshed by media-sources; refreshing here would invalidate
       // the very token the caller selected. A stale token fails explicitly instead.
       const snapshot = await media.start(sourceToken);
-      return { ok: true, media: { ...snapshot, sources: cachedSources } };
+      return { ok: true, media: { ...snapshot, capture:source?.activeDisplay||null, sources: cachedSources } };
     },
     "media-stop": async () => ({ ok: true, media: await media.stop("teacher-stop") }),
     "media-continue": () => ({ ok: true, media: media.continueBroadcast() }),
@@ -192,7 +192,7 @@ async function createTeacherMedia({
       idle.seconds = clampIdle(seconds);
       idle.at = Date.now();
       media.heartbeat();
-      return { idleSeconds: idle.seconds, media: media.snapshot };
+      return { idleSeconds: idle.seconds, media: {...media.snapshot,capture:source?.activeDisplay||null} };
     },
   };
 
@@ -225,10 +225,10 @@ async function createTeacherMedia({
       if (op === "create" && result?.ok !== false) media.authorizeOpen();
       if (op === "end") await media.stop("classroom-ended");
       if (result && typeof result === "object" && !Array.isArray(result))
-        return { ...result, media: { ...media.snapshot, sources: cachedSources } };
+        return { ...result, media: { ...media.snapshot, capture:source?.activeDisplay||null, sources: cachedSources } };
       return result;
     },
-    state: () => ({ ...media.snapshot, sources: cachedSources, sourceError, provisioning: runtimeAuto.state() }),
+    state: () => ({ ...media.snapshot, capture:source?.activeDisplay||null, sources: cachedSources, sourceError, provisioning: runtimeAuto.state() }),
     snapshot: () => media.snapshot,
     tick,
     async shutdown() {

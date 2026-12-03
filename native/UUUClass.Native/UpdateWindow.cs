@@ -106,7 +106,10 @@ public sealed class UpdateWindow : Window
                 _progress.Visibility = Visibility.Visible;
                 return;
             }
+            var phase=data.Str("phase");
+            var label=phase switch { "detect"=>"正在校验已安装组件…", "download"=>"正在下载缺少的更新组件…", "verify"=>"正在验证更新签名与文件…", _=>"正在下载并校验更新…" };
             var total = data.Long("total");
+            _status.Text = label + (total > 0 ? $" {data.Long("received")/1048576.0:F1} / {total/1048576.0:F1} MB" : "");
             _progress.IsIndeterminate = total <= 0;
             if (total > 0) _progress.Value = Math.Clamp(100.0 * data.Long("received") / total, 0, 100);
             _progress.Visibility = Visibility.Visible;

@@ -17,6 +17,7 @@ const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRY_BYTES = 64 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 const ALLOWED_ENTRIES = new Set(["manifest.json", "classroom.json", "statistics.json", "README.txt"]);
+const allowedEntry=name=>ALLOWED_ENTRIES.has(name)||/^images\/[a-f\d]{64}$/.test(name);
 
 function sha256(buffer) {
   return crypto.createHash("sha256").update(buffer).digest("hex");
@@ -80,7 +81,13 @@ async function exportClassroomZip({ classroom, statistics = null, version = "0.0
   if (!classroom.ended) throw archiveError("NOT_ENDED", "只能导出已结束的课堂；进行中的课堂请先结束");
   const exportedAt = new Date().toISOString();
   const summary = describeClassroom(classroom);
-  const classroomJson = Buffer.from(JSON.stringify(classroom), "utf8");
+  const record=structuredClone(classroom),imageEntries=[];
+  for(const [hash,blob] of Object.entries(record.resourceBlobs||{})){
+    const bytes=Buffer.from(blob.data||"","base64"),meta=require("./image-resources.cjs").image(bytes);
+    if(meta.sha256!==hash||meta.mime!==blob.mime||meta.length!==blob.length)throw archiveError("CHECKSUM","图片校验失败");
+    imageEntries.push(["images/"+hash,bytes]);record.resourceBlobs[hash]={...meta};
+  }
+  const classroomJson = Buffer.from(JSON.stringify(record), "utf8");
   if (classroomJson.length > MAX_ENTRY_BYTES) throw archiveError("TOO_LARGE", "课堂记录超过归档大小限制");
 
   const zip = new JSZip();
@@ -90,6 +97,7 @@ async function exportClassroomZip({ classroom, statistics = null, version = "0.0
     entries.push({ name, bytes: buffer.length, sha256: sha256(buffer) });
   };
   add("classroom.json", classroomJson);
+  for(const [name,bytes] of imageEntries)add(name,bytes);
   if (statistics) {
     const statsJson = Buffer.from(JSON.stringify(statistics), "utf8");
     if (statsJson.length <= MAX_ENTRY_BYTES) add("statistics.json", statsJson);
@@ -116,6 +124,7 @@ async function exportClassroomZip({ classroom, statistics = null, version = "0.0
     ),
   );
 
+  if(entries.reduce((sum,e)=>sum+e.bytes,0)>MAX_TOTAL_BYTES)throw archiveError("TOO_LARGE","归档解压后超过大小限制");
   const buffer = await zip.generateAsync({
     type: "nodebuffer",
     compression: "DEFLATE",
@@ -146,7 +155,7 @@ async function readClassroomZip(file) {
   }
 
   const names = Object.keys(zip.files).filter((name) => !zip.files[name].dir);
-  const unknown = names.filter((name) => !ALLOWED_ENTRIES.has(name));
+  const unknown = names.filter((name) => !allowedEntry(name));
   if (unknown.length) throw archiveError("ENTRY", "归档包含未知文件：" + unknown.slice(0, 3).join("、"));
   const required = ["manifest.json", "classroom.json"];
   for (const name of required) if (!names.includes(name)) throw archiveError("ENTRY", "归档缺少 " + name);
@@ -190,7 +199,7 @@ async function readClassroomZip(file) {
   for (const entry of listed) {
     if (!entry || typeof entry.name !== "string")
       throw archiveError("MANIFEST", "归档清单条目无效");
-    if (!ALLOWED_ENTRIES.has(entry.name))
+    if (!allowedEntry(entry.name))
       throw archiveError("MANIFEST", "归档清单登记了未知文件：" + entry.name);
     if (registered.has(entry.name))
       throw archiveError("MANIFEST", "归档清单重复登记：" + entry.name);
@@ -233,6 +242,13 @@ async function readClassroomZip(file) {
   if (!Array.isArray(classroom.exercises) || classroom.exercises.length > 200)
     throw archiveError("INVALID", "练习数量超过限制");
 
+  for(const [hash,blob] of Object.entries(classroom.resourceBlobs||{})){
+    const bytes=buffers["images/"+hash]||(blob.data?Buffer.from(blob.data,"base64"):null);
+    if(!bytes)throw archiveError("ENTRY","归档缺少图片："+hash);
+    const meta=require("./image-resources.cjs").image(bytes);
+    if(meta.sha256!==hash||meta.mime!==blob.mime||meta.length!==blob.length)throw archiveError("CHECKSUM","归档图片校验失败");
+    blob.data=bytes.toString("base64");
+  }
   let statistics = null;
   if (buffers["statistics.json"]) {
     try {

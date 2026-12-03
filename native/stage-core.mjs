@@ -26,6 +26,7 @@ export const SOURCE_FILES = [
   "review.cjs",
   "roster-import.cjs",
   "material-cache.cjs",
+  "image-resources.cjs",
   "server-profiles.cjs",
   "update-hooks.cjs",
   "preview.js",
@@ -73,6 +74,9 @@ export const SOURCE_FILES = [
 export const RUNTIME_PACKAGES = [
   "exceljs",
   "parse5",
+  "postcss",
+  "postcss-value-parser",
+  "image-size",
   "entities",
   "jszip",
   "socket.io-client",

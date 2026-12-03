@@ -256,6 +256,9 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       : result;
   };
 
+  require('./resource-ops.cjs').attachResources({ops,dataDir,command:async(op,args)=>{
+    const r=await proxy.command("student",1,op,args);if(r?.ok===false)throw Error(r.error?.message||"图片传输失败");return r?.result||r;
+  }});
   registerStudentMaintenanceIpc({
     ipcMain: {
       handle(channel, fn) {

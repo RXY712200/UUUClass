@@ -4,8 +4,8 @@ import {receiverGrant,sameBinding} from './live-grants.mjs';
 // current server records, never from renderer-supplied IDs. No product port is
 // registered until account, issuer, retirement and settlement are approved.
 export class GrantedReceiver {
-  constructor({port,bridgeFactory,sdkDirectory,approved=false,fixture=false,now=Date.now,onStatus=()=>{}}={}){
-    Object.assign(this,{port,bridgeFactory,sdkDirectory,approved,fixture,now,onStatus});
+  constructor({port,bridgeFactory,sdkDirectory,approved=false,fixture=false,now=Date.now,onStatus=()=>{},onDiagnostic=()=>{}}={}){
+    Object.assign(this,{port,bridgeFactory,sdkDirectory,approved,fixture,now,onStatus,onDiagnostic});
     this.epoch=0;this.used=new Map();this.status='disabled';
     // Real local-stop bookkeeping for retirement retries: never infer a successful
     // local stop merely because the bridge reference was cleared.
@@ -56,7 +56,7 @@ export class GrantedReceiver {
     bridge.on('nativeState',e=>{if(current())this.statusChanged(e.code===101?'room-joined':'helper-ready');});
     bridge.on('nativeStream',e=>{if(current())this.statusChanged(e.active?'stream-bound':'stream-unbound');});
     bridge.on('presented',()=>{if(current())this.statusChanged(this.fixture?'playing-synthetic':'playing');});
-    bridge.on('fault',()=>{if(current())void this.stop().catch(()=>{});});
+    bridge.on('fault',error=>{if(current()){this.lastFailure=String(error?.message||error).slice(0,240);this.onDiagnostic({event:'receiver-fault',reason:this.lastFailure,nativeAUs:bridge.stats?.nativeAUs,received:bridge.receiver?.stats?.received,accepted:bridge.receiver?.stats?.accepted,decoded:bridge.receiver?.player?.stats?.decoded,restarts:bridge.receiver?.player?.stats?.decoderRestarts,decoderError:bridge.receiver?.player?.decoder?.stderrTail?.slice(-1200)});void this.stop().catch(()=>{});}});
     this.timer=setTimeout(()=>void this.stop().catch(()=>{}),Math.max(1,grant.stopAtMs-this.now()));this.timer.unref?.();
     this.scheduleRenewal(grant,epoch);
     this.statusChanged('helper-starting');
@@ -120,23 +120,24 @@ export class GrantedReceiver {
       // The local-stop proof comes from a real stop of the owned helper (or from
       // the absence of any owned helper). A missing reference after a failed stop
       // is unknown, never a success.
+      this.lastRetirementError="";
       let localStopped=hadBridge?this.localStopConfirmed===true:true;
       if(bridge){
         try{await bridge.stop({abort:true});localStopped=true;this.localStopConfirmed=true;this.pendingBridge=null;}
-        catch{localStopped=false;this.localStopConfirmed=false;this.pendingBridge=bridge;}
+        catch(error){localStopped=bridge.localStopConfirmed===true;this.lastRetirementError=localStopped?"":String(error?.message||error).slice(0,240);this.localStopConfirmed=localStopped;this.pendingBridge=localStopped?null:bridge;}
       }else if(hadBridge&&this.localStopConfirmed!==true){
         localStopped=false;
       }
       if(grant){
         let confirmed=false;
-        try{confirmed=(await this.port.retire(grant.id,grant.binding,{localStopped}))?.confirmed===true;}catch{}
+        try{const receipt=await this.port.retire(grant.id,grant.binding,{localStopped});confirmed=receipt?.confirmed===true;if(!confirmed&&receipt?.reason)this.lastRetirementError=String(receipt.reason).slice(0,240);}catch(error){this.lastRetirementError=String(error?.message||error).slice(0,240);}
         if(!confirmed){
           // Keep the grant and stay retryable: a later retirement may confirm once
           // the provider observes the user out of the room. Accounting is unchanged
           // and a new acquisition is blocked until this one is settled or expired.
           this.grant=grant;this.retirementPending=true;this.grantHadBridge=hadBridge;
           this.statusChanged('retirement-uncertain');
-          throw Error('Media retirement unconfirmed; explicit reconciliation required');
+          throw Error('Media retirement unconfirmed; explicit reconciliation required'+(this.lastRetirementError?': '+this.lastRetirementError:''));
         }
       }
       this.grant=null;this.retirementPending=false;this.grantHadBridge=false;this.localStopConfirmed=undefined;this.pendingBridge=null;

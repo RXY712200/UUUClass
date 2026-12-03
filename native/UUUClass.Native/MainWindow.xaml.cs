@@ -112,6 +112,15 @@ public partial class MainWindow : Window
             Visibility = Visibility.Hidden;
             ShowInTaskbar = false;
         }
+        Window? initializing = null;
+        if (!headless) {
+            initializing = new Window { Title="UUU课堂 启动检查", Width=640, Height=260, ResizeMode=ResizeMode.NoResize,
+                WindowStartupLocation=WindowStartupLocation.CenterScreen, Background=System.Windows.Media.Brushes.White,
+                Content=new System.Windows.Controls.TextBlock { Text="正在初始化课堂并准备检查更新…", Margin=new Thickness(24), FontSize=16 } };
+            initializing.Closing += (_, args) => { if (initializing != null) args.Cancel=true; };
+            initializing.Show();
+        }
+        void CloseInitializing() { var window=initializing; initializing=null; window?.Close(); }
         _bridge = new UiBridge(this);
         try
         {
@@ -124,11 +133,13 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
+            CloseInitializing();
             App.Trace("core start failed: " + error);
             // The classroom window is still hidden here, so the failure must be a
             // visible native dialog rather than a status line nobody can see.
             ErrorLine.Text = "课堂核心启动失败：" + error.Message;
             ErrorLine.Visibility = Visibility.Visible;
+            Opacity = 1;
             ShowInTaskbar = true;
             Visibility = Visibility.Visible;
             MessageBox.Show(this, "课堂核心启动失败：" + error.Message, "UUUCLASS 无法启动课堂",
@@ -164,6 +175,7 @@ public partial class MainWindow : Window
 
                 if (!headless && !userEntered)
                 {
+                    CloseInitializing();
                     var allowed = await RunStartupUpdateGateAsync();
                     if (!allowed) return;
                 }
@@ -181,6 +193,7 @@ public partial class MainWindow : Window
             }
             catch (Exception error)
             {
+                CloseInitializing();
                 App.Trace("ready handler failed: " + error);
                 RevealAfterGate();
                 ShowError("课堂初始化失败：" + error.Message);
@@ -711,6 +724,7 @@ public partial class MainWindow : Window
 
     internal async Task ExitForUpdateAsync()
     {
+        _broadcastBorder?.Close(); _broadcastBorder=null;
         _closingCommitted = true;
         _stateTimer.Stop();
         _countdownTimer.Stop();
@@ -743,6 +757,7 @@ public partial class MainWindow : Window
         {
             _closeInProgress = false;
         }
+        _broadcastBorder?.Close(); _broadcastBorder=null;
         _closingCommitted = true;
         _stateTimer.Stop();
         _countdownTimer.Stop();
@@ -871,6 +886,7 @@ public partial class MainWindow : Window
     {
         if (_revealed) return;
         _revealed = true;
+        Opacity = 1;
         ShowInTaskbar = true;
         Visibility = Visibility.Visible;
         Activate();

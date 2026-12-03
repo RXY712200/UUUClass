@@ -171,6 +171,7 @@ public partial class MainWindow
                 return false;
             }
         }
+        _resources=(source ?? exercise).Get("resources")?.DeepClone();
         _suppressCssEvents = true;
         if (source != null)
         {
@@ -191,6 +192,7 @@ public partial class MainWindow
         }
         _suppressCssEvents = false;
         _localPath = "";
+        _resourcePath = "";
         _localBaseline = LocalEditorSnapshot();
         IsLocalDirty = false;
         _declinedExerciseId = "";
