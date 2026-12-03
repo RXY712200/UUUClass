@@ -1,0 +1,22 @@
+[
+  {
+    "file": "AtomGit-Upload\\UUUCLASS-Online-student-x64.exe",
+    "version": "1.0.0                                             ",
+    "product": "UUU课堂（学生端）                                                  "
+  },
+  {
+    "file": "AtomGit-Upload\\UUUCLASS-Online-teacher-x64.exe",
+    "version": "1.0.0                                             ",
+    "product": "UUU课堂（教师端）                                                  "
+  },
+  {
+    "file": "Offline-Backup\\UUU课堂-教师端-Setup-x64.exe",
+    "version": "1.0.0                                             ",
+    "product": "UUU课堂（教师端）                                                  "
+  },
+  {
+    "file": "Offline-Backup\\UUU课堂-学生端-Setup-x64.exe",
+    "version": "1.0.0                                             ",
+    "product": "UUU课堂（学生端）                                                  "
+  }
+]
