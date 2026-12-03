@@ -5002,3 +5002,13 @@ D. Basic acceptance and delivery. One ordinary multi-student media scenario with
 014 确认验证覆盖缺口：student-maintenance-release.test.cjs 使用临时目录手工 provision、直接调用 createMaintenance，课堂结束用显式 clearLocal 模拟；不包含实际安装包初始化、实际原生 UI→core→policy 反馈、课堂远端状态。补一条正常私有学生候选真实路径（未预置用户目录首次启动、实际密码认证、解除限制、退出或到期恢复、课堂结束），另检查已有本地配置更新继承；不需要大量边角测试、不反复构建。现有局部测试通过不代表产品实际可用。
 
 015 功能范围核对：student-maintenance-ipc 目前仅 status/authenticate/revoke/export-diagnostics/release-window，教师角色维护更正由独立课堂 authority 实现；没有可由学生远程任意更改教师权威签到/提交记录的接口。保留 §257/299/300 已授权测试能力边界，若需要模拟签到，应仅在明确授权的隔离测试课堂/测试身份通过既有正常确认或教师权威测试路径完成，并保留真实审计，不能把修改真实课堂记录的隐藏权限作为修复密码的副作用。当前所有者只反馈学生本机超级管理员失败，并未提供本次每个子功能的运行结果；不得称其他子功能实测失败。将全部确定缺陷及直接相关的正常使用问题纳入同一集中修复，窗口关闭继续保留。最终施工仍待所有者指示。
+
+## 348. 管理员课堂记录更正、测试权限与教师端数据一致性核对（2026-12-03）
+
+所有者要求继续核对管理员对教师端后台签到、在线等记录的实际能力，与 §347 一次集中完成，教师端现有提示不作修改。本节为独立静态源码审查和待修范围补充，未派发任务。固定 PR43 f2d1067607d6426e04441eb86b287ac5ead1cc1b。实际阅读 domain.cjs:945–1085、640–695，maintenance.cjs:122–176、maintenance-ipc.cjs 全文、MainWindow.Dialogs.cs:148–164/733起、MembersWindow.cs:460–570/695–850、statistics.cjs:1–180、classroom-zip.cjs:1–150、teacher.cjs:823–834 及 authority.mjs:442–527/700–702。既有教师本机直接更正接口已实现五类：连接记录、签到、已结束抽查、窗口豁免、提交统计；具课堂/目标/轮次校验、持久化与 before/after 审核记录。教师角色是权威，无需额外密码。学生本机维护没有这些远端更正接口，transport/authority 学生操作白名单也不允许 admin*；不是修好密码后就能调用教师记录更正。保留这一真实课堂权限边界，隔离测试课堂/明确授权测试身份才可使用既有教师权威测试路径模拟相应结果，标记测试数据，普通教师提示保持现状，不新增多余弹窗；不隐藏真实记录更正审计、不伪造真实在线状态或真实签到来绕过教师管理。
+
+016 数据口径：MembersWindow.cs:202–209/464–474 在线人数与状态使用 liveConnections 实际连接，另显示 adminConnection 维护记录；statistics.cjs:64–82 actualStatus 却按持久 sessions+lastSeen（30秒）推断，recordedStatus 才读取 correction。实际断网宽限期内名单离线而统计仍可能 online。统一真实实时连接投影与统计取样的定义，保留真实观察与人工记录两个字段，结束课堂历史不得冒充当前在线；新媒体离线清理、准入、在场确认必须只使用权威连接和实际确认，不使用 adminConnection 人工覆盖。不是删除已有教师端维护记录提示。
+
+017 提交计数：MembersWindow.cs:209 汇总使用 submissions 实际数，:519–532 行统计与 statistics.cjs:93–132 则纳入 submissionCorrections；ZIP describeClassroom 及清单计数是实际文件数。修正实际 vs 记录口径，让同一统计概念一致，保留原始作品与缩略图，不能凭更正制造作品。抽查进行中 MembersWindow.cs:535–555 会看 confirmed/declined，statistics.cjs:51–63 仅数 outcomes，结束后才一致；统一进行中与冻结后的统计语义。新定向/随机确认每一轮按真正参与对象记录，未抽中不算缺席，不用人工更正触发实时在线保护。
+
+018 记录更正交互与范围：教师两套已有更正窗口使用相同 maintenance-correct；全局 TeacherMaintenanceWindow 列出所有学生和全部轮次（含未参加轮次、未结束抽查），后台拒绝不匹配；成功后只刷新本地控件来源，CorrectRecordAsync 不直接更新 _state；单人窗口按参与者过滤但仍列进行中抽查，ReportAsync LoadAsync。复用现有课堂状态刷新及按参与对象/有效轮次筛选，防正常操作选到无效组合，明确保存结果；现有提示文案和提示方式不改。核对签到确认/撤销、抽查四状态、连接更正/清除、窗口豁免、提交标记/清除及统计、归档的实际一致性，简单验证即可。现有审核记录最大200条是既有设计，不擅自扩大。当前未发现教师五种更正接口整体不存在或完全失效的证据，不把合理的真实数据/人工记录分离当成缺陷。未实际执行原生界面、读取实际教师课堂文件；最终施工待所有者明确指示。
