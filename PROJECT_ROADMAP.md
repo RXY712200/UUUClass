@@ -4520,3 +4520,14 @@ Complete one bounded production 1.0.0 release-preparation assignment for UUUCLAS
 7. Perform focused verification of new import paths, tamper rejection, safe persistence/repair/update retention, clean generic payload privacy exclusions, role builds and package consistency. Run an ordinary relevant CI pass and collect results without repeated reruns, exhaustive directory loops or unrelated legacy GUI suites. Interactive UAC, actual AtomGit download/upgrade, and full real broadcast are owner acceptance later; do not claim unexecuted tests passed. Reuse §307 test evidence. Push implementation and concise sanitized delivery evidence to existing Draft PR43, report exact HEAD/build source, deliverable names, sizes, hashes, actual results and any genuine blocker, then stop. No 1.1.0 implementation, no Stable label, no external release, no purchase, no destructive operations. Existing development allowance remains bounded under prior owner authorization.
 
 The purpose is an owner-installable, production-signed 1.0.0 baseline with external deployment/runtime provisioning, ready for owner-authorized AtomGit publication and subsequent real 1.0.0 → 1.1.0 update testing. Public RTC redistribution is not presumed authorized. Keep scope small, preserve all existing working classroom functions, and avoid overengineering.
+
+
+## 314. §313 阶段交付核对、AtomGit 首次发行门禁与短指令交接（2026-12-03）
+
+协调者独立核对 Draft PR43 最新 HEAD 4b8f051b3ad56abb895e3aa140f9b184dafce576，仍 draft、未合并；安装器产品源码 32b424829dec932d3c2f74f78c531b1fefb08394。读取 native/evidence/section313/completion.md、delivery.json、package-verification.json、private-import.json、installer-contract.txt 与 native/installer/PRODUCTION-1.0.0.md。CI run 47010624732 三个任务通过，role Setup (Inno) 两角色编译成功后仅最终检查失败；直接读取失败日志确认 core\\provisioning.cjs 的 owner.uuuconfig 字符串标记误报，后续 checker 修正有源码和本地通过证据，原 CI 保持 failure，不追加重复检查或重打包。接受本地发行准备阶段交付，不认定实际安装、升级、实播或公开 SDK 分发权限已验收。未独立读取所有者本地 EXE 或私有配置。
+
+交付 D:\\UUUClass-Releases\\1.0.0，在线教师/学生 47495573/47495564 bytes，离线教师/学生 121889608/121891681 bytes。AtomGit-Upload 共九文件：两个在线 EXE、两个 1.0.0 签名 JSON、四个共享/角色 ZIP、release-inventory.json；仅上传此目录。Offline-Backup 本地保留，Private-Deployment 含 owner.uuuconfig、volcengine-windows-x64.uuuruntime、UUUCLASS-Deployment.zip，仅限授权本地；不向学生交付合并包，不上传私有包或签名私钥。运行库持久化于 User Data，导入入口设置→导入配置／运行组件，导入后重启。WebView2 仍属需预先安装的外部依赖；Ed25519 非 Authenticode。
+
+下一步所有者在 AtomGit Phoenix3084/UUUClass 授权上传 v1.0.0 的九个附件。正式 latest 尚无（报告 HTTP 400），附件 404；实际匿名下载 CDN 尚未验证。先保证附件完整，尽可能暂不设 latest；若页面不允许暂存，则将首次发行视为尚未验收的测试发行，先不要使用安装器，待核实匿名附件 URL、重定向主机及实际文件字节。当前配置仅允许 api.atomgit.com；如确有经授权的 CDN 主机，按 PRODUCTION-1.0.0.md 最小修改 allowlist、重新生成受影响的正式发行文件和签名并同步离线备份，不绕过校验；没有必要不重打包。确认后实际安装两角色 1.0.0、导入私有配置/合法运行组件，再授权 §310 的 1.1.0 有限修复。不得提前标 Stable。此记录不授权协调者或执行者自动发布。
+
+所有者明确要求：从本轮后，特别长的 Codex 施工指令完整写入 GitHub 路线图或明确文件，只提供指向章节/文件的简短执行指令，不在聊天中重复整份长合同，以避免客户端卡死。短任务可直接提供。持续遵守此交接方式。
