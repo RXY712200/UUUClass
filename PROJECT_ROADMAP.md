@@ -4986,3 +4986,19 @@ D. Basic acceptance and delivery. One ordinary multi-student media scenario with
 ### 346.1. 实际验收补充：播放失败后必须允许重新连接
 
 所有者实际确认 §345 问题008：加入直播失败后“观看教师屏幕”按钮变灰，无法再尝试。必须与 §346 其他媒体修复同一次交付。MainWindow.Media.cs 的 ApplyMediaState 不得仅凭 assignment 存在判定正在播放；教师仍广播且学生启动/授权失败或播放中途断开时，按钮必须恢复可用，显示“重新连接”，实际播放或正在进行一次连接操作时才可暂时禁用；无广播时不可用。WatchTeacherAsync 不得在存在失效 assignment 时只 Refresh 而不执行有效恢复，复用修复后的同会话授权恢复/清理机制，防止重复签发、无限重试及旧记录卡死。不要求学生退出课堂或重启程序，不影响正常其他学生。一次实际失败后点击重试验证即可。该项为真实问题确认，不是新增独立施工任务；尚未发送 Codex 指令。
+
+## 347. 学生超级管理员/本机维护独立审查与集中修复范围补充（2026-12-03）
+
+所有者实际反馈1.1.2学生超级管理员系统仍失败，要求协调者独立核对完整入口、密码、功能及生命周期，并把发现的全部实际相关问题纳入下一轮一次集中修复。继续 §345、§346、§346.1，窗口普通关闭保留、仅删除学生最小化不变。当前不派发 Codex 指令、不修改产品源码或发布。固定 PR43 HEAD f2d1067607d6426e04441eb86b287ac5ead1cc1b。核对 maintenance.cjs 全文、student-maintenance-ipc.cjs 全文、packaging/private/provision-maintenance.ps1、build-private-provisioning.cjs、native/installer/build-production.ps1 与 build-setup.ps1 的发布排除、Inno/online 安装相关搜索、native/stage-core.mjs、native/core/main.cjs、student.cjs、CoreClient.cs、MainWindow.Dialogs.cs:195–347、MainWindow.Student.cs:443–496、MainWindow.xaml.cs:423–459、Dialogs.cs StudentSettingsWindow、student-maintenance-release.test.cjs。未读取实际学生机 AppData 或重做安装，尚不能确定该次错误具体文字或机器现有 verifier。
+
+010 确认安装部署缺失：maintenance.cjs:13–31,68–79 只从实际 userData/maintenance.json 读取已启用盐化 Scrypt verifier，缺失直接拒绝而不是密码比较失败。现有 provision-maintenance.ps1 需每机手工输入两次并默认写正常 Roaming/UUUCLASS/student；CoreClient.cs:56–66 支持 InstallerTest/显式测试目录，不保证一致。build-setup.ps1:145–147 禁止发布 maintenance.json；build-production.ps1 私有离线变体仅额外放授权媒体 runtime，不放维护初始化材料；stage-core 包含维护代码而非凭据。§337 已明确不接受每机配置，本轮实际仍未满足。实现私有授权学生候选自动初始化，使用此前所有者已指定的测试密码，通过私有构建输入生成 Scrypt verifier，放在与公开发布严格区分的私有安装/首启授权组件中；安装后按实际普通运行用户及角色目录读取，避免写 UAC 提升用户/测试错误目录；不要求每台机器手工输入/额外命令。既有明确的自定义凭据保留；针对本轮私有测试缺失或无效的初始化有明确可恢复方案，不能盲目覆盖所有旧数据。私有部署材料不在公开附件/Git/日志中，不写密码原文，不把共享 verifier 冒充不可提取秘密。更新保留已合法初始化状态。公开通用学生包不擅自内置通用管理员凭据。
+
+011 确认解除状态链路断开：MainWindow.Dialogs.cs:280–286 release 调用只更新弹窗文本，退出维护 :297–300 亦只更新弹窗；ShowStudentMaintenanceAsync:40–45 关闭弹窗未同步。MainWindow.Student.cs:483–496 有 RefreshMaintenanceReleaseAsync 读 windowRelease.releasedUntil，但上述实际操作及 MainWindow.xaml.cs:423–459 常规刷新并未调用；_windowReleaseUntil 默认0，实际 ApplyStudentWindowPolicy 不见新的 release。直接将成功解除/撤销和主窗口有效状态同步，立即应用全屏、置顶；复用原10分钟默认/到期恢复、教师全局与个人豁免，不改普通关闭、不造系统级控制。一次实际主窗口行为为准，不能仅靠返回 active:true 或提示文字。
+
+012 确认生命周期没有绑定：native/core/student.cjs:37 创建 maintenance，:263–274 注册 IPC 未提供 classroom；student-maintenance-ipc.cjs:16 传空 classroomId；maintenance.cjs:47–48 仅在 localClassroomId 非空且 classroom 变化时 clearLocal，native 学生没有 bindClassroom 或基于远端课堂状态的清理。按实际远端 classroom/identity 生命周期关联，课堂结束、切换课堂/退出应用时清除对应本地维护会话及解除状态；未入课的合法本地维护与已有正常语义明确处理，不把短暂网络波动当成课堂结束。维护状态不改变教师权威记录。
+
+013 确认对话框启用状态和操作反馈不足：MainWindow.Dialogs.cs:264–320 所有动作无 provisioned/localActive 的按钮状态更新，Apply:329–345 仅改说明，正确认证前仍可点击解除和撤销；正常错误靠 backend 拒绝。启用/退出/解除时根据真实状态更新按钮，正确错误信息（未初始化/密码错误/限次/核心异常分别提示中文），防连续点击，认证后清除密码输入，失败仍可重新输入；已有退维护时重新验证密码逻辑保留或在既有授权内最小修正，不能误报退出成功。隐藏 About QUIVELD 路径实际存在，当前 KeyDown/Focus 的键盘输入可达性仅静态确认，普通实际输入验证一次，必要时修复焦点；不擅自断言入口坏了或开放可见管理员入口。ShowStudentMaintenanceAsync 的初始 status 异常需可恢复提示。学生设置 dialog.ShowDialog()==true 分支而 StudentSettingsWindow 无相应 DialogResult=true 入口属遗留不可达分支，清理相关死路而非再造入口。
+
+014 确认验证覆盖缺口：student-maintenance-release.test.cjs 使用临时目录手工 provision、直接调用 createMaintenance，课堂结束用显式 clearLocal 模拟；不包含实际安装包初始化、实际原生 UI→core→policy 反馈、课堂远端状态。补一条正常私有学生候选真实路径（未预置用户目录首次启动、实际密码认证、解除限制、退出或到期恢复、课堂结束），另检查已有本地配置更新继承；不需要大量边角测试、不反复构建。现有局部测试通过不代表产品实际可用。
+
+015 功能范围核对：student-maintenance-ipc 目前仅 status/authenticate/revoke/export-diagnostics/release-window，教师角色维护更正由独立课堂 authority 实现；没有可由学生远程任意更改教师权威签到/提交记录的接口。保留 §257/299/300 已授权测试能力边界，若需要模拟签到，应仅在明确授权的隔离测试课堂/测试身份通过既有正常确认或教师权威测试路径完成，并保留真实审计，不能把修改真实课堂记录的隐藏权限作为修复密码的副作用。当前所有者只反馈学生本机超级管理员失败，并未提供本次每个子功能的运行结果；不得称其他子功能实测失败。将全部确定缺陷及直接相关的正常使用问题纳入同一集中修复，窗口关闭继续保留。最终施工仍待所有者指示。
