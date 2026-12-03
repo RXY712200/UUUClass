@@ -517,9 +517,9 @@ public sealed class ServerProfileWindow : Window
         {
             var result = await _core.CallAsync("provision-import", null, 600);
             if (result == null) return;
-            _status.Text = result.Str("message");
             await LoadAsync();
-            await PromptRestartIfNeededAsync();
+            _status.Text = result.Str("message") + " " + _status.Text;
+            if(result.Bool("restartRequired")) await PromptRestartIfNeededAsync();
         }
         catch (CoreException error)
         {

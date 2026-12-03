@@ -251,7 +251,9 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
   ops.command = async (args) => {
     latestMediaResult=await classroomCommand(args);
     const result=await studentMedia.apply(latestMediaResult);
-    return result?.media?{...result,media:{...result.media,provisioning:runtimeAuto.state()}}:result;
+    return result && typeof result==='object'
+      ? {...result,media:{...(result.media || studentMedia.state()),provisioning:runtimeAuto.state()}}
+      : result;
   };
 
   registerStudentMaintenanceIpc({

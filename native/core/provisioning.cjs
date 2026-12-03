@@ -65,7 +65,7 @@ async function importFile(file,{role,dataDir,importConfig,root,key}={}){
  if(!runtime&&!config)throw Error('包内没有此客户端可导入的模块');
  if(config){if(Buffer.byteLength(config)>64*1024*1024)throw Error('配置过大');config=clientConfig(config,dataDir);}
  if(runtime)activate(runtime,root);
- if(config)await importConfig(config);
- return {runtime:!!runtime,configuration:!!config,message:'导入成功，部署配置已保存。'};
+ const configurationResult=config?await importConfig(config):null;
+ return {runtime:!!runtime,configuration:!!config,restartRequired:configurationResult?.restartRequired===true,message:'导入成功，部署配置已保存。'};
 }
 module.exports={sharedRoot,verifyManifest,trustedRuntime,runtimeBytes,activate,clientConfig,importFile,sha};

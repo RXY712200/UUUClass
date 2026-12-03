@@ -102,7 +102,13 @@ async function main() {
     }
     const picked=await core.host.dialog.showOpenDialog({properties:["openFile"],filters:[{name:"部署配置",extensions:["uuuconfig","zip"]}]});
     if(picked.canceled || !picked.filePaths?.[0])return null;
-    return require("./provisioning.cjs").importFile(picked.filePaths[0],{role,dataDir,importConfig:value=>core.host.ipc.invoke("server-profiles-import",require("./host.cjs").eventFor(role),value,true,false)});
+    return require("./provisioning.cjs").importFile(picked.filePaths[0],{role,dataDir,importConfig:async value=>{
+      const profiles=require('./app/server-profiles.cjs');
+      const selected=()=>{const s=profiles.loadStore(profiles.storePath(dataDir));return s.profiles.find(p=>p.id===s.selectedId)||null;};
+      const before=JSON.stringify(selected());
+      await core.ops['server-profiles-import']([value,true,false]);
+      return {restartRequired:before!==JSON.stringify(selected())};
+    }});
   };
 
   await send({ event: "core.ready", data: { role, version, dataDir, pid: process.pid } });

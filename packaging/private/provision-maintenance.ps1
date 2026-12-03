@@ -23,7 +23,7 @@ $start.FileName=$NodePath
 $start.UseShellExecute=$false
 $start.CreateNoWindow=$true
 $start.RedirectStandardInput=$true
-$start.ArgumentList.Add('-e');$start.ArgumentList.Add($script)
+$start.Arguments='-e "'+$script.Replace('"','\"')+'"'
 $process=[Diagnostics.Process]::Start($start)
 try{
  $process.StandardInput.WriteLine((@{password=$plain;userData=[IO.Path]::GetFullPath($UserData)}|ConvertTo-Json -Compress))

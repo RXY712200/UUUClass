@@ -170,6 +170,7 @@ public partial class MainWindow : Window
                 RevealAfterGate();
                 await RefreshAsync();
                 App.Trace("state loaded: " + (_state != null));
+                if (IsTeacher) await LoadMediaSourcesAsync();
                 _stateTimer.Tick += async (_, _) => await RefreshAsync();
                 _stateTimer.Start();
                 _countdownTimer.Tick += (_, _) => RefreshCountdowns();
