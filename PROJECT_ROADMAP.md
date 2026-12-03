@@ -4698,3 +4698,38 @@ Continue the same Codex conversation and Draft PR43 from b5e17bdba48ff80d2a13778
 2. Complete the actual private owner deployment configuration, retaining valid business and provider routing and all existing credentials within their authorized boundary. Add liveIngress host/port/ca/cert/key (servername where needed) and the correct teacher frpc visitor to the portable source. Reuse the existing signed attachment builder/importer and existing production signing identity, preserve the unchanged runtime, and deliver a corrected owner.uuuconfig and compatible combined UUUCLASS-Deployment.zip under D:\UUUClass-Releases\1.1.0\Private-Deployment, retaining prior local backups. The teacher should only import the single corrected deployment configuration, then perform the ordinary restart if required. No additional user-side path entry, SSH setup or student import. Do not expose secret values in chat, logs, evidence, Git or public attachments. Preserve valid saved profiles and the 1.0.0 installed apps. If the remaining issue is solely configuration, DO NOT rebuild installers or regenerate unchanged release assets. If a concrete code defect blocks actual normal operation, fix the minimal affected code, regenerate only the genuinely affected signed 1.1.0 assets once and make final upload set coherent; do not introduce 1.1.1. For optional local maintenance (002), preserve existing legitimate verifier if found; otherwise leave the owner-only password setup helper and exact one-time local procedure for the owner, no hardcoded/shared default password, no student prerequisite.
 
 3. Basic verification only: ensure the corrected private config imports through the existing packaged 1.1.0 teacher operation and resolves actual files; check media certificate/private key match, validity, trust/identity, correct STCP route and normal authenticated control/ingress readiness using existing service checks. One short no-RTC connection/handshake check where available and safe (existing native ingress may only listen during authorized broadcast; don't invent a successful idle handshake or start an unauthorized paid room). No repeated full suites, stress tests, long recordings, latency measurements, GUI automation campaign, or real paid RTC broadcast; owner will personally test live broadcast and real automatic update. Do not treat successful local import/handshake as actual live playback. If a verified short real session would be required to establish playback, explicitly leave that to owner. Finish all feasible work, identify only genuine remaining missing local/server inputs. Do not publish/merge, overwrite existing 1.0.0 release, or replace installed D:\Teacher/D:\Student. Return one concise report with exact corrected configuration path, whether existing installers/AtomGit upload set remain unchanged, basic results and any actual blocker. Update existing PR43 with minimal sanitized code/evidence only if needed; no private material committed. Then stop for owner acceptance.
+
+
+## 329. 实际部署恢复全过程与当前交接点（2026-12-03）
+
+本节是运行中任务的连续交接记录，不是另一个施工合同。所有者要求把已遇到的错误、排查结果、解决办法、当前阻断与下一步及时提交 GitHub，避免 ChatGPT/Codex 上下文长度限制导致新窗口仅知道目标而不知道现场进度。继续以 main 的 PROJECT_HANDOFF.md、完整 PROJECT_ROADMAP.md（最新有效章节优先）、实际 PR43 HEAD 和对应证据恢复，不另建交接文件。所有者当前正在使用原 Codex 窗口执行 §328.1 收尾；协调者本次只记录，不打断、不并行派发施工，不声称执行者已完成正在进行的操作。
+
+### 329.1. 近期完整状态与不可重复的工作
+
+- §320–321 已修复实际在线安装器启动/无响应和安装进度崩溃问题（原 EPERM mkdir D:\、TOutputMarqueeProgressWizardPage.SetProgress 等），1.0.0 正式附件已由所有者替换，安装不再报告原冻结故障；完整双端现场验收仍未完成。§326 最终取消而非延期 §322 的安装/更新读写性能重构，不再主动专项审计、减少重复哈希/备份/复制或改造更新协议。用户接受耗时，只针对真实功能故障修复。保留按需组件下载、同角色原位置覆盖、原有安装标识和 User Data、事务恢复、版本确认。真实 1.0.0→1.1.0 更新仍待验证。
+- §323–325 的13项集中修复候选已由 Codex 构建；源码交付 HEAD b5e17bdba48ff80d2a13778ff2bce66730b342fa，应用构建代码 e147448353c070e5a421c408ec8ed39ce1ee226c（报告应用源码最后修改 6baa034）。§327 记录了实际交付证据，27项针对性测试、打包 GUI、学生自动下载/离线激活51个 SDK 运行文件、真实显示器枚举/本地 H.264 编码、双端 TLS、题库、批阅、签到明细及粘贴限制等。不能将此解释为真实 VPS 广播、最终自动更新或全部13项实机验收已经通过。013 红框、010 关联图片资源仍不做；安装性能重构正式取消。禁止为已交付部分重复全量源码审查、测试套件、压力测试、延迟测量、额外版本或大规模重打包。
+- 候选交付目录 D:\UUUClass-Releases\1.1.0\AtomGit-Upload、Private-Offline、Private-Deployment、Evidence；桌面 UUUCLASS-1.1.0 下 Online 和 Private-Offline。现有 1.0.0 正式安装 D:\Teacher、D:\Student 保留；1.1.0 尚未获发布授权。共享 runtime 与1.0.0相同、9个上传附件，签名和文件大小为原执行者报告，协调者未直接访问本机文件复核。若仅修复私有部署配置，不重编译、不重打包、不变更这些附件。若实际直接阻断需要代码变更，仅针对该问题并更新实际受影响的签名附件，最终交付路径和版本仍为1.1.0。
+
+### 329.2. §328.1 的初次恢复失败及已证实原因
+
+原教师端 ZIP 导入报 Cannot find module 'jszip'，§325 已修复 core 与 core/app/node_modules 的安装布局解析；媒体控制面不可用、无显示器来源、mTLS 参数缺失为随后真实发现的不同阻断。现在候选已能自动准备学生 RTC、正确显示整个物理屏幕并导入已有配置，但旧 portable 部署文件仅含业务 TLS，不含 liveIngress 完整 host/port/ca/cert/key。媒体参数不能拿业务 TLS、示例端口或测试证书代替。历史真实 417 帧及约1.5s延迟仅证明曾经跑通过，并不证明当前私有部署材料完整。
+
+Codex 首次 §328.1 恢复报告、实际 PR43 HEAD 9a4466fbfae9d853cba4a526af7726a766f40873；相对候选仅新增 native/evidence/section328/README.md，未改应用源码或发行包。已从实际本地 frpc 配置恢复 STCP visitor、proxy 引用、受保护 secret 和 loopback bind；没有采用文档样例。旧 Harness 工作区缺失，已查相关保留工作区/备份/回收站、项目私有路径、原1.0.0与当前1.1.0部署包、已存本机 profile；未找到原媒体客户端证书/私钥或可用 SSH 身份。原 SSH 目录仅有 known-host 记录。对已确认 VPS admin 用户/22端口的一次只读连接返回 Permission denied (publickey)，服务器网络可达但未认证。不将本地私钥丢失认作 VPS 程序或数据丢失；无需重装 VPS。报告当时所有安装器、AtomGit 附件、私有包、已安装应用不变，没有 VPS 修改、RTC 会话、重新测试或发布。上述为执行者报告与 GitHub 证据核实，不是协调者亲自执行现场命令。
+
+### 329.3. 已恢复 SSH 访问（现场记录）
+
+所有者通过阿里云轻量应用服务器控制台的 Workbench 以 admin 成功进入原 Ubuntu 24.04.2 LTS x86_64 服务器，截图显示服务器在线、内存37%、磁盘使用11.9%，不能据此断言全部服务及动态调度行为正常。无需进行系统升级、重启、重装、清空旧公钥或更改 SSH 服务策略。先前创建路径漏掉反斜杠导致 Windows 拒绝创建，后改用标准 %USERPROFILE%\.ssh。Codex 报告成功生成专用于该 VPS 的 Ed25519 密钥对，未覆盖其他文件；本机私钥路径为 %USERPROFILE%\.ssh\uuuclass-vps-admin-ed25519，公钥为同名 .pub。只记录定位路径，不提交私钥、公钥正文、authorized_keys 内容或凭据。所有者在 Workbench admin 会话按所给命令创建/修正 ~/.ssh 目录权限700、将新公钥追加到 authorized_keys（不删除已有授权）、设置文件权限600。随后让 Codex 使用该专用身份继续 §328.1。最新 Codex 现场截图明确报告“SSH 已恢复”，因此早先 Permission denied 阻断已经解除；无需再生成密钥、要求找回已丢失的旧私钥或重新跑 SSH 恢复流程。
+
+### 329.4. 当前服务与媒体证书阻断；正在执行的恢复方案
+
+最新 Codex 现场截图报告：VPS 媒体服务和 STCP 转发均在运行，入口端口与本地 visitor 对应；原媒体客户端证书/私钥及原 CA 签发私钥仍未在现有本地和 VPS 材料中找到。此为当前现场报告，尚无本轮最终证据提交；协调者未直接 SSH。原 VPS 动态 AppId 调度、内存充足扩容/紧张停止扩容或缩减、工作迁移、均衡分配、用量统计和额度保护应维持原实现。所有者关心这些是否仍在，已要求 Codex 顺便做简短只读核查部署文件、配置和服务状态；媒体服务在运行不等于这些动态功能已验收，不进行压力测试或触发真实耗费额度的工作负载，不重部署/改写完整调度机制。
+
+为解除真实证书阻断，Codex 已提出范围受限的方案：新增教师媒体客户端专用 CA 和客户端证书/私钥，将新客户端 CA 追加到现有媒体入口信任配置；保留旧 CA、现有服务端证书、业务证书、STCP、现有公网端口、调度和额度配置，CA 签发私钥只保存在 VPS。协调者已向所有者提供明确的英文同意回复供发给当前 Codex，允许该最小必要信任增补；所有者表示 Codex 正在运行任务。此次记录该方案及建议授权边界，不把 CA 已创建、信任已修改、服务已重启或完整配置已生成写成已完成；以 Codex 最终报告/真实现场结果确认。
+
+协调者重新读取 1.1.0 integration/media/formal-client-runtime.mjs：formalReadiness 对 ingress.ca 读入 X509Certificate 并直接以该 CA publicKey 验证客户端证书，同时 S3 TLS 使用同一 ca 文件验证远端。因此新客户端证书须由新 CA 签发，教师信任材料还必须保留可验证现有服务端证书的旧 CA/必要证书链；注意当前单 X509Certificate 解析 PEM bundle 首证书的约束。若采用 CA bundle，确保客户端预检选到正确签发 CA、真实 TLS 验证仍能信任原服务器身份，不得关闭证书验证、复制服务端私钥作为教师凭据或猜测 SAN/servername。如果现有代码确实不能处理必要证书链，最小修正即可，不大规模重构。仅确认没有活动课堂后重启必要的媒体服务；无需重启整台 VPS。正确 host/port 取实际 STCP visitor 及 server ingress 对应关系，不采用历史文档示例值。完整私有 owner.uuuconfig（兼容原 combined ZIP）交付至既定 Private-Deployment 目录，普通教师单次导入即可，学生无需额外文件。只验证实际证书/私钥匹配、信任、必要连接及配置导入；真实直播和自动升级由所有者亲自验收。若本次尚需本机维护凭据，可保留原 verifier 或本机授权设置方式，不在学生包中硬编码密码。
+
+现场截图还报告有一个私有字段因过滤不完整出现在 Codex 工具输出，执行者承诺不复制进证据或 Git；字段类别、暴露范围及是否实际密钥均未确认。只记录事件及待处置，不记录原值。应在不重新输出该字段的情况下确定类别和实际影响，如属于有效秘密且存在非授权暴露则由所有者确认针对性处置/轮换，不因未确认问题重置全部凭据。不得把“未提交 Git”直接等同于不存在泄露，也不得为此自行打断当前部署恢复。
+
+### 329.5. 新窗口接续顺序
+
+当前任务仍是 §328.1 的最后部署恢复，非新开发阶段。若换窗口，先读取本节及最新 PR43 HEAD/证据，等待或接收正在运行的 Codex 实际最终报告；不得将本记录当作需要从头执行的指令。若恢复成功，确认完整私有教师配置的准确路径、9个原/更新后的发行附件是否一致、服务器既有机制的简短核对结果、必要验证结果与尚待所有者实测项。保持 1.0.0 已安装应用，不让所有者提前卸载或手动安装 1.1.0。经所有者另行授权发布1.1.0 AtomGit 附件后，从现有1.0.0分别启动教师端和学生端，真实验证发现版本、按需下载、管理员安装、覆盖、重启和版本；服务器配置在1.0.0导入失败导致无法完整验证跨版本配置保留，先确认实际已有数据（如有），在1.1.0导入完整新配置后验证正常持久保存，未来实际更新时顺便验证配置跨版本保留，不另造测试版本。所有者亲自验收整屏广播及剩余课堂功能，未实测成功前不宣布 Stable。只有真实功能故障才按授权修正，不重新开启已经取消的安装性能审计或其他全量审计。
