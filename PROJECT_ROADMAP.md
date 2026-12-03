@@ -4765,3 +4765,11 @@ Codex 首次 §328.1 恢复报告、实际 PR43 HEAD 9a4466fbfae9d853cba4a526af7
 
 本轮问题004（核心阻断）：教师首次截图显示“广播已停止，但媒体服务器确认未完成”，原因为媒体服务结束了本次广播；学生显示 Media retirement unconfirmed; explicit reconciliation required (retirement-uncertain)。教师随后重新开始广播，教师界面显示“屏幕广播进行中”，学生仍显示相同媒体故障且没有画面。物理屏幕来源 2560×1600 已正确显示。不是课堂业务整体断线，也不能仅凭教师 UI 认定实际推流/学生播放成功。协调者直接核对 6ae5bee8add5d834c4de5fd2916430da33f8e153 的 integration/media/live-receiver.mjs：retire 在 local stop/provider retirement 未确认时保留 grant、retirementPending 并抛出与截图相同错误，限制后续 acquisition；live-grants.mjs 也限制尚未过期且未退休的同参与者/角色授权，并要求确认退休证据后才结算额度。integration/media/coordinator.mjs 在停止清理失败时发布 cleanup-uncertain，WPF MainWindow.Media.cs 将其映射为上述教师提示。§330 历史 uncertain holds 和保护性 AppId block 是调查线索，不等同已确定本次根因；也可能是本次初次加入/启动异常之后的回收失败或停止重启状态不同步。须先核对本次实际师生端诊断日志、VPS controller/agent、授权生命周期与 provider 回执，追踪首个失败而非只消除二次回收报错，不能清空账本、强制释放尚未确认的额度、绕开授权或随意增加付费会话。真实直播目前不通过，Stable 不得确认。所有者仍在集中人工试用，暂只记录，不派发新实施任务或进行实际服务器修改；后续按真实阻断集中安排一次有边界的修复。§331 两个更新体验待办仍延期，§326 整体性能重构仍取消。
 
+## 333. 1.1.0 所有者人工检查问题005：HTML 严格校验及错误预览残留（2026-12-03）
+
+所有者实际学生端纠错练习截图显示第13行 </span 缺少结束 >，右侧仍显示红色 123123，未显示明确的当前错误预览。CSS 最后一条声明 color:red 后省略分号属于合法 CSS，缩进和大括号排版不是语法错误，不将其错误地列入拒绝条件。现象为错误源码仍对应正常显示的预览；尚未确认是本次错误源码实际通过校验、刷新被抑制，还是上一次成功画面残留。
+
+协调者直接核对 PR43 HEAD 6ae5bee8add5d834c4de5fd2916430da33f8e153 的 preview.js、native/core/preview-ops.cjs、native/UUUClass.Native/MainWindow.Editor.cs。validateHtmlDocument 主要校验显式 DOCTYPE、html/head/body 骨架，普通标签匹配未全面校验，扫描未加引号的标签内容时也未阻止遇到下一个 <；对于截图中缺少 > 并紧接 </body> 的具体输入，按当前源码扫描会吞掉 body 结束标签并应拒绝，不认定该样例必然通过。RenderPreviewAsync 的 preview-build 拒绝分支只显示 PreviewUnavailable 提示并返回，没有清除原 WebView2 网页，因此正常旧画面残留是已确认的源码缺陷及可能原因。未重跑实际 GUI，不把可能原因认定为唯一根因。
+
+列入当前人工检查问题005，后续集中修复：复用现有 parse5 的原始解析错误/源码位置信息及必要有限结构检查，拒绝明显的未闭合标签、错误嵌套等实际教学语法错误，尊重 HTML 合法空元素、允许省略的标签规则及 CSS 合法可选分号；不造完整编译器或把格式风格等同语法错误。校验失败时清除或替换旧预览为明确可见的错误说明，尽可能给出行号与原因；有效源码恢复渲染，保持编辑、保存、原始作答及隔离策略。两端共用既有预览路径，兼顾刷新及普通自动预览，不引入大范围重构。当前只记录，不新派任务；所有者继续人工检查，后续按实际问题集中修正。
+
