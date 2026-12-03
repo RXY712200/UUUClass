@@ -4733,3 +4733,14 @@ Codex 首次 §328.1 恢复报告、实际 PR43 HEAD 9a4466fbfae9d853cba4a526af7
 ### 329.5. 新窗口接续顺序
 
 当前任务仍是 §328.1 的最后部署恢复，非新开发阶段。若换窗口，先读取本节及最新 PR43 HEAD/证据，等待或接收正在运行的 Codex 实际最终报告；不得将本记录当作需要从头执行的指令。若恢复成功，确认完整私有教师配置的准确路径、9个原/更新后的发行附件是否一致、服务器既有机制的简短核对结果、必要验证结果与尚待所有者实测项。保持 1.0.0 已安装应用，不让所有者提前卸载或手动安装 1.1.0。经所有者另行授权发布1.1.0 AtomGit 附件后，从现有1.0.0分别启动教师端和学生端，真实验证发现版本、按需下载、管理员安装、覆盖、重启和版本；服务器配置在1.0.0导入失败导致无法完整验证跨版本配置保留，先确认实际已有数据（如有），在1.1.0导入完整新配置后验证正常持久保存，未来实际更新时顺便验证配置跨版本保留，不另造测试版本。所有者亲自验收整屏广播及剩余课堂功能，未实测成功前不宣布 Stable。只有真实功能故障才按授权修正，不重新开启已经取消的安装性能审计或其他全量审计。
+
+
+## 330. §328.1 部署恢复最新提交核对与所有者实际验收交接（2026-12-03）
+
+新协调窗口只读核对 Draft PR43：open/draft、未合并，head `6ae5bee8add5d834c4de5fd2916430da33f8e153`，base `integration/d3-first-release-candidate`（`662991e2936cb4585a90e464f2ae5a39db7f39b3`）。相对 §327 候选 `b5e17bdba48ff80d2a13778ff2bce66730b342fa` 恰好前进两次提交，GitHub compare 确认仅新增/更新 `native/evidence/section328/README.md`、`verification.json` 及修改 `packaging/windows/build-private-provisioning.cjs`。本轮没有应用运行源码变更。该 HEAD 的 push/PR workflow 和 combined statuses 均未返回记录；提交标记 skip ci，不声称 CI 通过。
+
+[最新报告](https://github.com/RXY712200/UUUClass/blob/6ae5bee8add5d834c4de5fd2916430da33f8e153/native/evidence/section328/README.md) 与 [结构化验证](https://github.com/RXY712200/UUUClass/blob/6ae5bee8add5d834c4de5fd2916430da33f8e153/native/evidence/section328/verification.json) 已记录 SSH 恢复、实际 STCP 匹配、新专用客户端 CA、原服务端证书及信任保留、CA 私钥留在 VPS、成品配置导入及 authenticated media-host readiness、实际 STCP TLS 1.3 双向认证探测通过。协调者核对正式 formalReadiness 源码仍以第一个 X509Certificate 校验客户端 issuer；报告采用新客户端 CA 在前、保留全部原信任链的 bundle，与源码要求相符。上述部署/握手结果来自执行者记录，协调者未亲自 SSH、读取私有文件或重跑实验。不是实际 RTC 播放证明。已有服务端证书到期为北京时间 2026-12-29 06:54:45，应在到期前安排续签，不在本次未经另行授权自动实施。
+
+交付路径：`D:\UUUClass-Releases\1.1.0\Private-Deployment\owner.uuuconfig`、同目录 `UUUCLASS-Deployment.zip`；桌面 UUUCLASS-1.1.0/Private-Deployment 有单配置副本。实际文件及原签名发行附件未由协调者访问复算，执行者报告不重建、不变更 AtomGit 上传集合。新增发布者本地工具允许重用既有签名 runtime；源码验证 manifest 签名及固定 SDK 身份，不涉及安装成品代码。VPS 调度、15 个既有 operator 槽位、内存策略、迁移、均衡分配、用量同步和额度保护均据报告仍存在；仅部署/就绪层级检查，未做真实负载验证。原有 uncertain records、保护性 AppId block 保留，历史 controller receipt 并非干净成功停止，不为此新增付费会话或重置账本。§329 现场工具输出私有字段的类别和处置尚未得到明确确认，不记录原值。
+
+当前判定：§328.1 已有配置恢复工程交付证据，可进入所有者实际验收准备；1.1.0 不是已发布或 Stable，不宣布完整功能验收。先接收原 Codex 窗口最终交付报告并核对上述文件位置；若无新真实阻断，不重新派发恢复、审查、打包或测试。待所有者明确授权后上传原一致的 1.1.0 AtomGit 附件，保留 D:\Teacher 与 D:\Student 的 1.0.0，不提前卸载；实际从两端 1.0.0 启动验证版本发现、下载、覆盖安装、重启和版本。升级后教师导入新单配置，学生无配置导入/手工 SDK 操作，实际课堂广播、签到、练习与所余 13 项集中修复的普通使用由所有者验证。仅针对实际阻断修复；§326 安装性能优化永久取消，010 与 013 仍不纳入本轮。不得未经授权发布、合并、启动付费 RTC 或新建任务。此节仅记录事实和交接，不是新施工合同。
