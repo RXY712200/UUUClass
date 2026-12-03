@@ -1,0 +1,12 @@
+{
+  "ownerLogPreserved": true,
+  "error": "EPERM: operation not permitted, mkdir 'D:\\'",
+  "originalBootstrapSha256": "032afa0cab9dac0c673a7796c138def992a9b3014ed45b77f82445586e564c51",
+  "bootstrapIdentity": "Section315 teacher; matches published Section316 inventory",
+  "reproducedWithActualEmbeddedNode": true,
+  "reproducedAt": "component-cli recover -> components.lock -> recursive mkdir of existing volume root",
+  "downloadHadNotStarted": true,
+  "exactOriginalSelectedChildDirectory": "not retained in owner one-line log",
+  "reproductionTarget": "D:\\UUUClass-318-ProbeTeacher",
+  "privateKeyRegenerated": false
+}

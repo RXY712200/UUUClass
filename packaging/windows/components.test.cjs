@@ -78,3 +78,15 @@ test('real Windows file sharing lock refuses replacement and preserves prior pay
  finally{child.stdin.end();await new Promise(resolve=>{const timer=setTimeout(()=>{child.kill();resolve();},5000);child.once('close',()=>{clearTimeout(timer);resolve();});});}
  await E.verifyTree(f.root,first.manifest);
 });
+
+// Ordinary custom installations may be direct children of a Windows volume.
+test('recovery at a Windows volume child does not try to mkdir the existing volume',{skip:process.platform!=='win32'},async()=>{
+ const root=path.join(path.parse(process.cwd()).root,'UUUCLASS-regression-'+crypto.randomUUID());
+ const result=await E.recover({root,role:'teacher',channel:{}});assert.equal(result,false);assert.equal(fs.existsSync(root+'.uuuclass-lock'),false);assert.equal(fs.existsSync(root),false);
+});
+test('prepare reports real bounded download and verification phases',async t=>{
+ const f=await fixture(t),events=[];await E.prepare({...f.options,onProgress:p=>events.push(p)});
+ for(const phase of ['query','detect','download','extract','verify'])assert.ok(events.some(p=>p.phase===phase),phase);
+ assert.ok(events.some(p=>p.phase==='download'&&p.received>0&&p.total>0&&p.received<=p.total));
+ const controller=new AbortController();controller.abort();await assert.rejects(E.prepare({...f.options,signal:controller.signal}));
+});

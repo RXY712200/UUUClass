@@ -119,23 +119,23 @@ async function extract(file,component,root,signal){
   if(seen.size!==expected.size)throw Error('Missing archive member');
 }
 async function prepare({channel,role,root,cache,currentVersion='0.0.0',signal,onProgress,release}){
-  noLinks(root);noLinks(cache);const resolved=release||await resolveRelease(channel,role,signal),{envelope,manifest:m,net}=resolved;
+  onProgress?.({phase:'query'});noLinks(root);noLinks(cache);const resolved=release||await resolveRelease(channel,role,signal),{envelope,manifest:m,net}=resolved;
   verifyEnvelope(envelope,channel,{role});const installed=readInstalled(root,channel,role);
   if(compare(installed?.manifest.version||currentVersion,m.version)>0)return {action:'local-newer',manifest:m};
   const prepared=path.join(cache,'prepared',crypto.randomUUID());fs.mkdirSync(prepared,{recursive:true});
   const stage=path.join(prepared,'payload');fs.mkdirSync(stage);let downloadedBytes=0;const reused=[],downloaded=[];
   try{
-    for(const c of m.components){signal?.throwIfAborted();const valid=(await checkFiles(root,c.files,signal,true)).every(Boolean);
+    for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});const valid=(await checkFiles(root,c.files,signal,true)).every(Boolean);
       if(valid){reused.push(c.id);for(const f of c.files){const to=contained(stage,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(contained(root,f.path),to);}}
-      else{const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,onProgress);downloadedBytes+=result.bytes;downloaded.push(c.id);await extract(result.file,c,stage,signal);}
+      else{const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:'download',component:c.id}));downloadedBytes+=result.bytes;downloaded.push(c.id);onProgress?.({phase:'extract',component:c.id});await extract(result.file,c,stage,signal);}
     }
-    await verifyTree(stage,m,signal);signal?.throwIfAborted();
+    onProgress?.({phase:'verify'});await verifyTree(stage,m,signal);signal?.throwIfAborted();
     const plan={envelope,downloadedBytes,reused,downloaded,stage};writeJSON(path.join(prepared,'plan.json'),plan);
     return {...plan,prepared,manifest:m,action:'ready'};
   }catch(e){fs.rmSync(prepared,{recursive:true,force:true});throw e;}
 }
 function writeJSON(file,value){const temp=file+'.tmp';const fd=fs.openSync(temp,'w',0o600);try{fs.writeFileSync(fd,JSON.stringify(value));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}fs.renameSync(temp,file);}
-function lock(root){noLinks(root);const file=root+'.uuuclass-lock';fs.mkdirSync(path.dirname(root),{recursive:true});
+function lock(root){noLinks(root);const file=root+'.uuuclass-lock';const parent=path.dirname(root);if(!fs.existsSync(parent))fs.mkdirSync(parent,{recursive:true});
   try{const fd=fs.openSync(file,'wx',0o600);fs.writeFileSync(fd,JSON.stringify({pid:process.pid}));fs.closeSync(fd);}catch(error){if(error.code!=='EEXIST')throw error;const old=JSON.parse(fs.readFileSync(file));try{process.kill(old.pid,0);throw Error('Another installer/update is active');}catch(e){if(e.code!=='ESRCH')throw e;}fs.unlinkSync(file);return lock(root);}
   return ()=>fs.rmSync(file,{force:true});}
 function transactionRoot(root){return root+'.uuuclass-transaction';}
