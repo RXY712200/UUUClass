@@ -1,0 +1,33 @@
+{
+  "runtimeRegenerated": false,
+  "published": false,
+  "certificates": {
+    "stcpSecretAndProxyMatch": true,
+    "controlAuthorizationMatches": true,
+    "ingressPortMatches": true,
+    "firstCAValidatesClient": true,
+    "originalServerTrusted": true,
+    "teacherKeyMatches": true,
+    "clientValidTo": "Dec  3 07:48:40 2027 GMT",
+    "existingServerValidTo": "Dec 28 22:54:45 2026 GMT",
+    "caKeyNotExported": true
+  },
+  "merged": false,
+  "installersRebuilt": false,
+  "caPrivateKeyExported": false,
+  "connection": {
+    "actualSTCPRoute": true,
+    "serverIdentityVerified": true,
+    "mutualTLS": true,
+    "protocol": "TLSv1.3",
+    "noRTCSession": true
+  },
+  "configuration": {
+    "importedThroughPackagedOperation": true,
+    "filesResolved": true,
+    "formalReadiness": true,
+    "authenticatedMediaHost": true,
+    "noRTCSessionStarted": true
+  },
+  "atomGitAssetsChanged": false
+}
