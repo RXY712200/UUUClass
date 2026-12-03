@@ -1,0 +1,86 @@
+{
+  "source": "3550ce5bc8062a0f0ba84d4b8a464e8f2b877d60",
+  "files": [
+    {
+      "file": "release-inventory.json",
+      "bytes": 1281,
+      "sha256": "fdc1539946ce2edd9c34c1276b6e7c204df6bd75bff8cdda4a2bc5414c20fbd2",
+      "action": "replace"
+    },
+    {
+      "file": "UUUCLASS-1.0.0-student-x64.components.json",
+      "bytes": 1254085,
+      "sha256": "984253363fa664f5237b035d5f9af5efd76a485a6da72bf5262f1718bf36b993",
+      "action": "replace"
+    },
+    {
+      "file": "UUUCLASS-1.0.0-teacher-x64.components.json",
+      "bytes": 1254085,
+      "sha256": "58ab770ae738dba701da8ba999f337680ae78b492595f5a18df828fae10255c4",
+      "action": "replace"
+    },
+    {
+      "file": "UUUCLASS-Online-student-x64.exe",
+      "bytes": 48586942,
+      "sha256": "a705c85e4941e5f3f4da93756bf38a90ac0363c6b3ee9c1ce6c01ca9c95bea06",
+      "action": "replace"
+    },
+    {
+      "file": "UUUCLASS-Online-teacher-x64.exe",
+      "bytes": 48586968,
+      "sha256": "3a43cacebb77afd5ce912f39c283cb253c4001bbf4e2c14c59664ea6ed5a6152",
+      "action": "replace"
+    },
+    {
+      "file": "UUUCLASS-x64-shared-media-5df3f0f3e8cc8458.zip",
+      "bytes": 20326030,
+      "sha256": "5df3f0f3e8cc8458f5277bdc764391c46907731caff3794e2596992d85f12485",
+      "action": "keep unchanged"
+    },
+    {
+      "file": "UUUCLASS-x64-shared-runtime-86d72e9f9018831c.zip",
+      "bytes": 113792975,
+      "sha256": "86d72e9f9018831c86cba78f5552150d3f2f04ac1b98f57be5487f7f811363ec",
+      "action": "keep unchanged"
+    },
+    {
+      "file": "UUUCLASS-x64-student-application-084b06daafde1ab1.zip",
+      "bytes": 1098111,
+      "sha256": "084b06daafde1ab173a1851b2846affcabab6527e414214135e6fb4247147319",
+      "action": "add"
+    },
+    {
+      "file": "UUUCLASS-x64-teacher-application-f4ec0d9f5f3a09cb.zip",
+      "bytes": 1098114,
+      "sha256": "f4ec0d9f5f3a09cbc331c31205f7ad322376e238274fbad8c99b4223ec894943",
+      "action": "add"
+    }
+  ],
+  "offline": [
+    {
+      "file": "UUU课堂-学生端-Setup-x64.exe",
+      "bytes": 121886944,
+      "sha256": "83074d1a5a8bbec25245a6482de8eef42510c7bf6f03c98b761100f62bcd16d9"
+    },
+    {
+      "file": "UUU课堂-教师端-Setup-x64.exe",
+      "bytes": 121888817,
+      "sha256": "64f7927b12ff62131782d49b3a0efe7e916186413b5050665c5f1443ca930020"
+    }
+  ],
+  "obsolete": [
+    {
+      "file": "UUUCLASS-x64-student-application-45ab0a81ff49df8b.zip",
+      "bytes": 1097854,
+      "sha256": "45ab0a81ff49df8b7fe1cdc70af86837f4a3194655876652cf02cda10947513c",
+      "action": "upload new attachment"
+    },
+    {
+      "file": "UUUCLASS-x64-teacher-application-67e3ca73d69b55eb.zip",
+      "bytes": 1097857,
+      "sha256": "67e3ca73d69b55ebff6ad64bd9e3bb0eac44cf867e472904747113ccf5ab4be0",
+      "action": "upload new attachment"
+    }
+  ],
+  "signatureAndArchiveBindings": true
+}
