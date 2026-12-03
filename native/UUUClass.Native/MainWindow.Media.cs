@@ -29,6 +29,7 @@ public partial class MainWindow
     private DispatcherTimer? _mediaIdleTimer;
     private bool _mediaWarningOpen;
     private BroadcastBorder? _broadcastBorder;
+    private CursorHighlight? _cursorHighlight;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct LastInputInfo
@@ -137,6 +138,7 @@ public partial class MainWindow
             return;
         }
         _broadcastBorder?.Close(); _broadcastBorder=null;
+        _cursorHighlight?.Close(); _cursorHighlight=null;
         MediaStatus.Text = "正在开始广播…";
         try
         {
@@ -266,6 +268,8 @@ public partial class MainWindow
         _mediaState = state;
         if(IsTeacher){
             var device=media.Get("capture").Str("device");
+            if(state is "ingress-ready" or "idle-warning") { if(_cursorHighlight==null){_cursorHighlight=new CursorHighlight(this);_cursorHighlight.Show();} }
+            else {_cursorHighlight?.Close();_cursorHighlight=null;}
             if(state is not ("ingress-ready" or "idle-warning") || device.Length==0){_broadcastBorder?.Close();_broadcastBorder=null;}
             else if(_broadcastBorder?.Device!=device){_broadcastBorder?.Close();_broadcastBorder=BroadcastBorder.Open(device);}
         }

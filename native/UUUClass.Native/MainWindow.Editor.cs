@@ -565,35 +565,6 @@ public partial class MainWindow
         ExternalCssRadio.IsChecked == true ? "external" : "internal", HtmlEditor.Text, CssEditor.Text, CssFilename.Text, _resources?.ToJsonString() ?? "",
     });
 
-    private async Task ImportResourceAsync()
-    {
-        if (_core == null || HtmlEditor.IsReadOnly) return;
-        var choice=new MessageDialogWindow("图片资源", "选择图片来源", "每张图片上限 700 KB。导入后在 HTML 的 img src 或 CSS 的 url() 中填写显示的相对路径；不会自动改写代码。", new[]{"本地图片", "课堂图片", "取消"}, 0, 2, MessageBoxImage.Information) { Owner=this };
-        if(choice.ShowDialog()!=true || choice.Response==2)return;
-        JsonNode? result;
-        try {
-            if(choice.Response==0){
-                var file=FileDropPicker.Pick(this,"导入代码引用的图片","图片",new[]{"png","jpg","jpeg","gif","webp"});
-                if(file==null)return;
-                result=await _core.CallAsync("resource-import",new JsonObject{["filePath"]=file,["resources"]=_resources?.DeepClone()});
-            }else{
-                var materials=Classroom.Get("materials").Arr();
-                if(materials.Count==0){ShowInfo("教师尚未下发图片。");return;}
-                var picker=new ChoicePicker();picker.SetItems(materials.Select((m,i)=>(m.Str("name"),i.ToString())).ToArray());
-                var panel=new StackPanel{Margin=new Thickness(20)};panel.Children.Add(picker);
-                var dialog=new Window{Title="选择课堂图片",Width=440,SizeToContent=SizeToContent.Height,Owner=this,WindowStartupLocation=WindowStartupLocation.CenterOwner,Content=panel};
-                panel.Children.Add(Ui.Button("使用图片",()=>dialog.DialogResult=true));if(dialog.ShowDialog()!=true||picker.SelectedIndex<0)return;
-                result=await _core.CallAsync("resource-material",new JsonObject{["material"]=materials.At(picker.SelectedIndex)?.DeepClone()});
-            }
-            var map=_resources as JsonObject ?? new JsonObject{["version"]=1,["entries"]=new JsonArray()};
-            var entries=map["entries"] as JsonArray ?? new JsonArray();
-            var name=result.Str("ref");for(var i=entries.Count-1;i>=0;i--)if(entries[i].Str("ref")==name)entries.RemoveAt(i);
-            entries.Add(result.Get("entry")?.DeepClone());map["entries"]=entries;_resources=map;
-            UpdateLocalDirty();QueueNetworkDraft();
-            await ShowMessageAsync("图片已导入", "在源代码中引用："+name, "HTML：<img src=\""+name+"\">\nCSS：url(\""+name+"\")");
-        }catch(Exception error){ShowError("图片导入失败："+error.Message);}
-    }
-
     private void UpdateLocalDirty()
     {
         var snapshot = LocalEditorSnapshot();
@@ -780,7 +751,6 @@ public partial class MainWindow
 
     private void BuildAnswerActions()
     {
-        EditorTools.Children.Add(Button2("图片资源…", async () => await ImportResourceAsync()));
         AnswerActions.Children.Clear();
         if (IsTeacher) return;
         _draftButton = Button2("保存草稿", async () => await SaveAnswerAsync("draft"));

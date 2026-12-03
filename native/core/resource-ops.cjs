@@ -3,7 +3,8 @@ const fs=require('node:fs'),path=require('node:path');
 const images=require('./app/image-resources.cjs');
 // Reuse the authenticated classroom channel, with small chunks under its existing
 // 256 KB request bound. The document carries metadata, never repeated image bytes.
-function attachResources({ops,dataDir,command,getBlob}){
+function attachResources({ops,dataDir,command,getBlob,materials=()=>[],scopeKey=()=>"local"}){
+  const staged=new Set();
   const blobs=images.store(path.join(dataDir,'image-blobs'));
   async function fetch(meta){
     let bytes=blobs.get(meta);if(bytes)return bytes;
@@ -18,8 +19,16 @@ function attachResources({ops,dataDir,command,getBlob}){
     for(const ref of refs){
       try{
         const existing=known.entries.find(e=>e.ref===ref);
+        if(doc.localPath){try{const bytes=images.localImage(path.dirname(doc.localPath),ref);entries.push({ref,...blobs.put(bytes)});continue;}catch(error){if(error.code!=="ENOENT")throw error;}}
         if(existing){await fetch(existing);entries.push(existing);continue;}
-        if(!doc.localPath)throw Error('请导入图片或打开已保存的 HTML 文件');
+        const matches=materials().filter(m=>m.name===ref||('materials/'+m.name)===ref);
+        if(new Set(matches.map(m=>m.sha256)).size>1)throw Error('同名课堂图片内容不同：'+ref);
+        if(matches.length){const m=matches[0],cached=require('./app/material-cache.cjs').materialFile(path.join(dataDir,'materials'),m);let bytes;
+          if(fs.existsSync(cached)){const b=fs.readFileSync(cached);if(images.hash(b)===m.sha256)bytes=b;}
+          if(!bytes){const result=await command('getMaterial',{material:m.id});bytes=Buffer.from((result.material||result).data,'base64');}
+          const meta=blobs.put(bytes);if(meta.sha256!==m.sha256)throw Error('课堂图片校验失败');entries.push({ref,...meta});continue;}
+
+        if(!doc.localPath)throw Error('请打开或保存 HTML 文件以确定图片目录');
         const bytes=images.localImage(path.dirname(doc.localPath),ref);entries.push({ref,...blobs.put(bytes)});
       }catch(error){if(!allowMissing)throw Error('图片 '+ref+'：'+error.message);missing.push(ref);}
     }
@@ -28,10 +37,20 @@ function attachResources({ops,dataDir,command,getBlob}){
   async function stage(doc,allowMissing){
     const resources=await resolve(doc,allowMissing);
     if(!resources.entries.length)return resources;
-    const {missing}=await command('resourceMissing',{hashes:[...new Set(resources.entries.map(e=>e.sha256))]});
-    for(const hash of missing){const e=resources.entries.find(e=>e.sha256===hash),b=blobs.get(e);
-      try{for(let offset=0;offset<b.length;offset+=131072)await command('resourcePut',{sha256:hash,total:b.length,offset,data:b.subarray(offset,offset+131072).toString('base64')});}
-      catch(error){if(!allowMissing)throw Error('图片上传失败：'+e.ref+'；'+error.message);resources.missing.push(e.ref);}
+    const scope=scopeKey();
+    const pending=new Set(resources.entries.map(e=>e.sha256).filter(h=>!staged.has(scope+":"+h)));
+    const deadline=Date.now()+20000;
+    while(pending.size){
+      const entries=resources.entries.filter(e=>pending.has(e.sha256));
+      const result=await command('resourceMissing',{hashes:[...pending],resources:entries});
+      for(const hash of [...pending]){
+        if(result.states?.[hash]==='existing'){pending.delete(hash);staged.add(scope+':'+hash);continue;}
+        if(result.states?.[hash]==='pending')continue;
+        const e=entries.find(e=>e.sha256===hash),bytes=blobs.get(e);
+        try{for(let offset=0;offset<bytes.length;offset+=131072){const reply=await command('resourcePut',{sha256:hash,total:bytes.length,offset,data:bytes.subarray(offset,offset+131072).toString('base64')});if(reply.complete){pending.delete(hash);staged.add(scope+":"+hash);break;}if(reply.pending)break;}}
+        catch(error){if(!allowMissing)throw Error('图片上传失败：'+e.ref+'；'+error.message);resources.missing.push(e.ref);pending.delete(hash);}
+      }
+      if(pending.size){if(Date.now()>=deadline){for(const e of entries)if(pending.has(e.sha256))resources.missing.push(e.ref);if(!allowMissing)throw Error('图片同步尚未完成：'+resources.missing.join('、'));break;}await new Promise(r=>setTimeout(r,250));}
     }
     return resources;
   }
@@ -63,6 +82,7 @@ function attachResources({ops,dataDir,command,getBlob}){
   };
   const original=ops.command;
   ops.command=async value=>{
+    if(["join","resume","create","end"].includes(value.op))staged.clear();
     if(['prepare','publish','draft','submit'].includes(value.op)){
       const doc=value.args||{},allowMissing=value.op==='draft'||doc.collect===true;
       const resources=await stage(doc,allowMissing);
@@ -70,7 +90,8 @@ function attachResources({ops,dataDir,command,getBlob}){
     }
     return original(value);
   };
-  for(const name of ['local-save','local-save-as']){const save=ops[name];ops[name]=async doc=>save({...doc,resources:await resolve(doc),resourceStore:blobs});}
+  const save=ops['local-save'];ops['local-save']=async doc=>save({...doc,resources:await resolve({...doc,localPath:doc.localPath||doc.filePath}),resourceStore:blobs});
+  const saveAs=ops['local-save-as'];ops['local-save-as']=doc=>saveAs({...doc,resolveResources:async filePath=>({...doc,resources:await resolve({...doc,localPath:doc.localPath||filePath}),resourceStore:blobs})});
   return {blobs,resolve,stage};
 }
 module.exports={attachResources};

@@ -14,7 +14,7 @@ export function config(c = {}) {
 }
 export function encoderArgs(backend, c) {
   const options = {
-    h264_mf: ['-hw_encoding','1','-rate_control','cbr','-scenario','display_remoting'],
+    h264_mf: ['-hw_encoding','1','-flags','low_delay','-rate_control','cbr','-scenario','display_remoting'],
     h264_mf_software: ['-hw_encoding','0','-flags','low_delay','-rate_control','cbr','-scenario','display_remoting'],
     h264_qsv: ['-preset','veryfast','-look_ahead','0'],
     h264_nvenc: ['-preset','p1','-tune','ull','-rc','cbr','-zerolatency','1','-delay','0','-rc-lookahead','0'],
@@ -27,8 +27,8 @@ export function encoderArgs(backend, c) {
 }
 export function inputArgs(c) {
   if (c.source === 'synthetic') return ['-re','-readrate_initial_burst','0','-readrate_catchup','1','-f','lavfi','-i',`testsrc2=size=1920x1080:rate=${c.fps}`];
-  if (c.source === 'display') return ['-init_hw_device',`d3d11va=cap:${c.adapter}`,'-filter_hw_device','cap','-f','lavfi','-i',`ddagrab=output_idx=${c.display}:framerate=${c.fps}:draw_mouse=0,hwdownload,format=bgra`];
-  return ['-f','gdigrab','-framerate',String(c.fps),'-draw_mouse','0','-i',`hwnd=${c.hwnd}`];
+  if (c.source === 'display') return ['-init_hw_device',`d3d11va=cap:${c.adapter}`,'-filter_hw_device','cap','-f','lavfi','-i',`ddagrab=output_idx=${c.display}:framerate=${c.fps}:draw_mouse=1,hwdownload,format=bgra`];
+  return ['-f','gdigrab','-framerate',String(c.fps),'-draw_mouse','1','-i',`hwnd=${c.hwnd}`];
 }
 export const FILTER = 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,format=nv12';
 

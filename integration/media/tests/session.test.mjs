@@ -60,3 +60,22 @@ test('automatic check is after media fence; manual check does not stop media',as
  await x.media.serverEvent({...x.media.scope(),data:{event:'mediaStopRequired',viewer:r.participantId,worker:'w',generation:1}});
  assert.equal(x.media.view(r).mustStop,false,'old subscription cannot retire renewed assignment');await x.media.stop();
 });
+
+test('normal stop lets confirmed viewer retirement settle before controller teardown',async t=>{
+ const x=setup(t);x.media.authorizeOpen();await x.media.start('source');
+ x.media.ownedGrants.set('viewer-grant',{binding:{broadcastId:x.media.broadcast}});
+ const retire=setTimeout(()=>{x.server.calls.push('viewer-settled');x.media.ownedGrants.delete('viewer-grant');},80);
+ t.after(()=>clearTimeout(retire));
+ await x.media.stop();
+ assert.ok(x.server.calls.indexOf('viewer-settled')<x.server.calls.indexOf('workers-stop'));
+ assert.equal(x.media.snapshot.state,'stopped');
+});
+
+test('capture fault is reported and stops the broadcast instead of disappearing as a relay EOF',async t=>{
+ const x=setup(t),source=Object.assign(new EventEmitter(),x.media.source);
+ const media=new ClassroomMedia({classroom:x.classroom,server:x.server,source});
+ media.authorizeOpen();await media.start('source');
+ let diagnostic;media.on('diagnostic',d=>diagnostic=d);source.emit('fault',Error('Encoder restart budget exhausted'));
+ if(media.stopTask)await media.stopTask;
+ assert.equal(diagnostic.error,'Encoder restart budget exhausted');assert.equal(media.snapshot.state,'stopped');
+});

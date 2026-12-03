@@ -727,6 +727,7 @@ public partial class MainWindow : Window
     internal async Task ExitForUpdateAsync()
     {
         _broadcastBorder?.Close(); _broadcastBorder=null;
+        _cursorHighlight?.Close(); _cursorHighlight=null;
         _closingCommitted = true;
         _stateTimer.Stop();
         _countdownTimer.Stop();
@@ -760,6 +761,7 @@ public partial class MainWindow : Window
             _closeInProgress = false;
         }
         _broadcastBorder?.Close(); _broadcastBorder=null;
+        _cursorHighlight?.Close(); _cursorHighlight=null;
         _closingCommitted = true;
         _stateTimer.Stop();
         _countdownTimer.Stop();

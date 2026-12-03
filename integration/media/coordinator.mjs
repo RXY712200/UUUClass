@@ -8,6 +8,7 @@ export class ClassroomMedia extends EventEmitter {
     super();Object.assign(this,{classroom,server,source,now,idleSeconds,endClassroom,leaseMs,mode,grantMs,appIdPool:Array.isArray(appIdPool)?appIdPool:[],log});
     this.generation=0;this.viewers=new Map();this.ownedGrants=new Map();this.hostReadiness=null;this.broadcastDeadlineMs=null;this.snapshot={state:'stopped',mode,reason:'尚未开始广播'};
     this.renewing=false;this.lastRenewLog=0;
+    source?.on?.('fault',error=>void this.fail(error));
     server?.on('event',e=>void this.serverEvent(e).catch(err=>this.fail(err)));
     server?.on('lost',()=>{clearTimeout(this.lossTimer);this.lossTimer=null;if(this.broadcast)void this.stop('media-host-lost');});
   }
@@ -67,7 +68,15 @@ export class ClassroomMedia extends EventEmitter {
     this.publish('stopping',{reason,firstFrame:false});
     this.stopTask=(async()=>{
       let failed=false;
+      // Receivers observe stopping and retire their grants while the controller
+      // is still alive to record the confirmed settlement. Keep its lease alive
+      // through this short drain; no new grant can be issued after broadcast=null.
+      const canDrain=reason!=='server-media-ended'&&reason!=='media-host-lost'&&reason!=='media-host-lease-expired';
+      let renewing=false;
+      const drainLease=canDrain?setInterval(()=>{if(!renewing){renewing=true;Promise.resolve(this.server?.renew?.(scope)).catch(()=>{}).finally(()=>{renewing=false;});}},1000):null;
       try{await this.source?.stopCapture?.();}catch{failed=true;}
+      if(canDrain){const until=Date.now()+4000;while([...this.ownedGrants.values()].some(g=>g.binding.broadcastId===scope.broadcast)&&Date.now()<until)await new Promise(r=>setTimeout(r,50));}
+      clearInterval(drainLease);
       try{await this.server?.stop({...scope,reason});}catch{failed=true;}
       try{await this.source?.stop();}catch{failed=true;}
       try{await this.server?.finishStop?.({...scope,reason});}catch{failed=true;}

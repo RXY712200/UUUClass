@@ -741,6 +741,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     "local-save-as": async value => {
       const result = await host.dialog.showSaveDialog({title:"保存本地源代码",defaultPath:(value?.suggestedName || "exercise") + ".html",filters:[{name:"网页文件",extensions:["html"]}]});
       if (result.canceled || !result.filePath) return null;
+      if(value?.resolveResources)value=await value.resolveResources(result.filePath);
       if (value?.cssMode === "external") {
         const sibling = path.join(path.dirname(result.filePath), require("./app/css-policy.cjs").validateCSSFilename(value.cssFilename));
         if (fs.existsSync(sibling)) {
@@ -839,7 +840,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     }
   };
 
-  require('./resource-ops.cjs').attachResources({ops,dataDir,
+  require('./resource-ops.cjs').attachResources({ops,dataDir,scopeKey:()=>service.s.classes.at(-1)?.id||"library",materials:()=>service.s.classes.at(-1)?.materials||[],
     command:async(op,args)=>gateway.command("teacher",1,op,args),
     getBlob:hash=>{const b=service.s.resourceBlobs?.[hash]||service.s.classes.flatMap(c=>c.materials||[]).find(m=>m.sha256===hash);if(!b)throw Error("图片资源不存在");return b;},
   });

@@ -180,6 +180,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
         filters: [{ name: "网页文件", extensions: ["html"] }],
       });
       if (result.canceled || !result.filePath) return null;
+      if(value?.resolveResources)value=await value.resolveResources(result.filePath);
       if (value?.cssMode === "external") {
         const sibling = path.join(path.dirname(result.filePath), require("./app/css-policy.cjs").validateCSSFilename(value.cssFilename));
         if (fs.existsSync(sibling)) {
@@ -256,7 +257,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       : result;
   };
 
-  require('./resource-ops.cjs').attachResources({ops,dataDir,command:async(op,args)=>{
+  require('./resource-ops.cjs').attachResources({ops,dataDir,scopeKey:()=>proxy.getView()?.identity?.classroom||"unjoined",materials:()=>proxy.getView()?.classes?.at(-1)?.materials||[],command:async(op,args)=>{
     const r=await proxy.command("student",1,op,args);if(r?.ok===false)throw Error(r.error?.message||"图片传输失败");return r?.result||r;
   }});
   registerStudentMaintenanceIpc({

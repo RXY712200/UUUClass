@@ -122,7 +122,7 @@ export class LiveGrantAuthority {
     try{receipt=await this.provider.retire({operationId:id,binding:e.binding,providerIdentity:e.providerIdentity,role:e.role,workerId:e.workerId,tokenExpiresAtMs:e.expiresAtMs,banUntilMs:e.expiresAtMs+40000,localStopped});}catch(error){reason=String(error?.message||"Provider retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180);}
     if(receipt?.reason)reason=String(receipt.reason).slice(0,180);
     if(localStopped===true&&receipt?.confirmed===true&&Number.isSafeInteger(receipt.reentryBlockedUntilMs)&&receipt.reentryBlockedUntilMs>=e.expiresAtMs+40000&&receipt.operationId===id){
-      try{await this.allowance.settle(e.reservation.id,{operationId:id,confirmedRetirement:true});e.state='retired';return {confirmed:true};}catch{}
+      try{await this.allowance.settle(e.reservation.id,{operationId:id,confirmedRetirement:true});e.state='retired';return {confirmed:true};}catch{reason='Provider departure confirmed; allowance settlement not confirmed';}
     }
     e.state='uncertain';if(e.reservation?.id)await this.allowance.uncertain(e.reservation.id).catch(()=>{});return {confirmed:false,reason:localStopped?reason:'Local receiver stop not confirmed'};
   }

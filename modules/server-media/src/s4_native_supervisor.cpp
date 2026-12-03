@@ -420,7 +420,7 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
     size_t done = 0;
     while (done < size) {
         const int n = SSL_read(ssl, data + done, static_cast<int>(size - done));
-        if (n <= 0) return false;
+        if (n <= 0) { std::cerr << "S5_TLS_READ_FAILED ssl=" << SSL_get_error(ssl,n) << " errno=" << errno << " bytes=" << done << "/" << size << "\n"; return false; }
         done += static_cast<size_t>(n);
     }
     return true;

@@ -389,7 +389,7 @@ class Classroom {
       this.emit({ ...removal, revision });
   }
   resourcePermission(c,id,hash) {
-    return (c.resourcePermissions?.[id]||[]).includes(hash) || (c.materials||[]).some(m=>m.sha256===hash) || c.exercises.some(e=>(e.resources?.entries||[]).some(r=>r.sha256===hash));
+    return c.exercises.some(e=>[e.drafts?.[id],e.submissions?.[id]].some(d=>(d?.resources?.entries||[]).some(r=>r.sha256===hash))) || (c.resourcePermissions?.[id]||[]).includes(hash) || (c.materials||[]).some(m=>m.sha256===hash) || c.exercises.some(e=>(e.resources?.entries||[]).some(r=>r.sha256===hash));
   }
   resourceCommand(op,a,identity) {
     const c=identity?this.current():(this.s.classes.at(-1)||{exercises:[]}),id=identity?.id||"teacher";
@@ -398,14 +398,30 @@ class Classroom {
     const permitted=h=>id==="teacher"?!!blobs[h]:this.resourcePermission(c,id,h);
     if(op==="resourceMissing") {
       if(!Array.isArray(a.hashes)||a.hashes.length>30||a.hashes.some(h=>!/^[a-f\d]{64}$/.test(h)))throw Error("Invalid resource hashes");
-      return {missing:a.hashes.filter(h=>!permitted(h))};
+      if(!a.resources)return {missing:a.hashes.filter(h=>!permitted(h))};
+      const items=a.resources,states={};
+      if(!Array.isArray(items)||items.length>30)throw Error("Invalid resource metadata");
+      this.resourceClaims||=new Map();c.resourceEligibility||={};
+      for(const meta of items){
+        const h=meta.sha256;if(!a.hashes.includes(h)||!Number.isSafeInteger(meta.length)||meta.length<1||meta.length>imageResources.MAX||!["image/png","image/jpeg","image/gif","image/webp"].includes(meta.mime))throw Error("Invalid resource metadata");
+        const key=c.id+":"+h,b=blobs[h];
+        const sameClass=Object.values(c.resourcePermissions).some(list=>list.includes(h))||Object.values(c.resourceEligibility).some(list=>list.includes(h))||(c.materials||[]).some(m=>m.sha256===h)||c.exercises.some(e=>(e.resources?.entries||[]).some(r=>r.sha256===h));
+        if(b&&(sameClass||id==="teacher")&&meta.length===b.length&&meta.mime===b.mime){const eligible=c.resourceEligibility[id]||=[];if(!eligible.includes(h))eligible.push(h);states[h]='existing';continue;}
+        let claim=this.resourceClaims.get(key);
+        if(claim&&(this.clock()-claim.at>15000||(claim.owner!=='teacher'&&c.sessions[claim.owner]!==claim.token))){this.resourceClaims.delete(key);this.resourceUploads?.delete(key);claim=null;}
+        if(!claim){claim={owner:id,token:identity?.token,at:this.clock()};this.resourceClaims.set(key,claim);}
+        states[h]=claim.owner===id?'needed':'pending';
+      }
+      this.save();return {states,missing:Object.keys(states).filter(h=>states[h]==='needed')};
     }
     if(op==="resourcePut") {
       if(typeof a.data!=="string"||a.data.length>940000)throw Error("Image too large");
       const chunk=Buffer.from(a.data,"base64");
       if(chunk.length>131072||!Number.isInteger(a.total)||a.total<1||a.total>imageResources.MAX||!Number.isInteger(a.offset)||a.offset<0||a.offset+chunk.length>a.total||!/^[a-f\d]{64}$/.test(a.sha256))throw Error("Invalid image chunk");
-      if(blobs[a.sha256]&&permitted(a.sha256))return {complete:true,...blobs[a.sha256],data:undefined};
-      this.resourceUploads||=new Map();const key=c.id+":"+id+":"+a.sha256,now=this.clock();
+      if(blobs[a.sha256]&&(permitted(a.sha256)||(c.resourceEligibility?.[id]||[]).includes(a.sha256)))return {complete:true,...blobs[a.sha256],data:undefined};
+      this.resourceUploads||=new Map();const key=c.id+":"+a.sha256,now=this.clock();
+      const claim=this.resourceClaims?.get(key);if(claim&&claim.owner!==id)return {complete:false,pending:true};
+      if(claim)claim.at=now;
       for(const [k,v] of this.resourceUploads)if(now-v.at>120000)this.resourceUploads.delete(k);
       let pending=this.resourceUploads.get(key);
       if(a.offset===0&&!pending){if(this.resourceUploads.size>=120)throw Error("Image upload busy");pending={at:now,total:a.total,parts:[],length:0};this.resourceUploads.set(key,pending);}
@@ -420,6 +436,7 @@ class Classroom {
       if(!blobs[meta.sha256]&&[...new Set(Object.values(c.resourcePermissions).flat())].reduce((n,h)=>n+(blobs[h]?.length||0),0)+bytes.length>64*1024*1024)throw Error("本课堂图片资源超过 64 MB，请使用较小图片");
       blobs[meta.sha256]||={...meta,data:bytes.toString("base64")};
       const access=c.resourcePermissions[id]||=[];if(!access.includes(meta.sha256))access.push(meta.sha256);
+      this.resourceClaims?.delete(key);
       this.save();return {complete:true,...meta};
     }
     if(op==="resourceGet") {
@@ -436,7 +453,7 @@ class Classroom {
     let refs;try{refs=imageResources.references(a);}catch(error){if(!allowMissing)throw error;return {...map,missing:[error.message]};}
     const entries=a.collect===true?map.entries:map.entries.filter(e=>refs.includes(e.ref));
     const missing=refs.filter(ref=>!entries.some(e=>e.ref===ref));
-    for(const e of entries){let b=this.s.resourceBlobs?.[e.sha256];if(!b&&c){const m=(c.materials||[]).find(m=>m.sha256===e.sha256);if(m?.data){this.s.resourceBlobs||={};b=this.s.resourceBlobs[e.sha256]={...imageResources.image(Buffer.from(m.data,"base64")),data:m.data};}}if(!b || b.length!==e.length || b.mime!==e.mime || (id && !this.resourcePermission(c,id,e.sha256)))missing.push(e.ref);}
+    for(const e of entries){let b=this.s.resourceBlobs?.[e.sha256];if(!b&&c){const m=(c.materials||[]).find(m=>m.sha256===e.sha256);if(m?.data){this.s.resourceBlobs||={};b=this.s.resourceBlobs[e.sha256]={...imageResources.image(Buffer.from(m.data,"base64")),data:m.data};}}if(!b || b.length!==e.length || b.mime!==e.mime || (id && !this.resourcePermission(c,id,e.sha256)&&!(c.resourceEligibility?.[id]||[]).includes(e.sha256)))missing.push(e.ref);}
     if(missing.length&&!allowMissing)throw Error("缺少图片："+[...new Set(missing)].join("、"));
     return {version:1,entries,missing:[...new Set(missing)]};
   }
