@@ -14,7 +14,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const start=()=>require(path.join(studentTree,'core/student.cjs')).startStudentCore({dataDir:path.join(data,'student'),version:'1.1.0',send:()=>{}});
   student=await start();await student.ops['import-join']({value:JSON.stringify(bundle)});
   const joined=await student.ops.command({op:'join',args:{id:'001',name:'First'}});
-  const id=joined.identity.id;assert.equal(joined.identity.studentId||joined.identity.id==='001'?'001':joined.classes.at(-1).students[id]?.studentId,'001');
+  const id=joined.identity.id;assert.equal(id,'001');assert.equal(joined.classes.at(-1).students[id].name,'First');
   let state=await teacher.ops.command({op:'state'});assert.equal(state.classes.at(-1).liveConnections[id],true);
   await student.ops.command({op:'activity',args:{windowPresent:false}});await student.ops.command({op:'state'});
   state=await teacher.ops.command({op:'state'});assert.equal(state.classes.at(-1).windowPresence[id],false);
@@ -31,3 +31,4 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   console.log(JSON.stringify({actualPackagedTLS:true,join:true,leadingZeroId:true,disconnectRetainsSession:true,resumeSameIdentity:true,secondIdentity:true,windowPresenceSeparate:true}));
  }finally{if(student)await student.ops.shutdown();await teacher.ops.shutdown({promptStatistics:false});}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
+

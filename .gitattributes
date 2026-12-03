@@ -1,0 +1,2 @@
+# Runtime inventories and recipe signatures bind exact bytes on every checkout.
+native/core/runtime-assets/** -text
