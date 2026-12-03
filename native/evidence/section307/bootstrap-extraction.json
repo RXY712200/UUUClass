@@ -1,0 +1,14 @@
+[
+  {
+    "files": 172,
+    "fixtureOnly": true,
+    "allEmbeddedFilesMatch": true,
+    "role": "teacher"
+  },
+  {
+    "files": 172,
+    "fixtureOnly": true,
+    "allEmbeddedFilesMatch": true,
+    "role": "student"
+  }
+]

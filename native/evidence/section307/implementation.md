@@ -19,3 +19,11 @@ The maintenance executable has its own bounded ten-minute window, independent of
 The legacy Electron GUI job is excluded on this native product branch, whose existing native workflow covers relevant core, WPF, installer and new component tests. It remains available for legacy branches. Its prior unfinished GUI checks are not reported as passing.
 
 Reproduction and production trust/publication prerequisites: `native/installer/ONLINE-RELEASE.md`. Private signing key remains outside Git and delivery. Existing `D:\Teacher` / `D:\Student` are not modified; owner interactive installation/upgrade/repair/uninstall and real authorized AtomGit acceptance remain external gates.
+
+## Delivery status
+
+Final executable source: `f38b09babadfa7b978047da27753140660408a37`.
+Final native CI passed: https://github.com/RXY712200/UUUClass/actions/runs/47005193314
+The owner requested no further checks or waiting. No additional verification is being started.
+The long private-directory end-to-end verification was interrupted across continuation and its resumed complete-tree pass had not produced a final result at reporting time. It is **not counted as passed**. Focused signed-fixture tests, actual Windows lock/rollback tests, safe compiled handoff cases, builds and earlier bootstrap extraction evidence remain valid within their recorded scope. The bootstrap extraction record predates the final small backup/close-policy corrections; it is not represented as a final-byte extraction proof.
+Final private Desktop installers and exact hashes: `delivery.json`. Two signed fixture releases and all referenced private component archives are included. This is an isolated local trial feed, not a working published AtomGit channel. Production remains blocked by absent publisher key/latest release and unverified attachment availability. Owner interactive installation, repair, upgrade and uninstall remain deferred. Existing installed clients and the Section 306 offline fallback are preserved.
