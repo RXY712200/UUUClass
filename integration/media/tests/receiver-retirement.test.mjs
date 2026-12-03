@@ -11,3 +11,16 @@ test('a failed helper with actual confirmed local exit can retire and restart; u
  await assert.rejects(r.stop(),/unconfirmed/);assert.equal(r.grant.id,'g2');assert.equal(r.localStopConfirmed,false);
  bridge.stop=async()=>{bridge.localStopConfirmed=true;};await r.stop();assert.equal(r.grant,null);
 });
+
+test('ordinary broadcast stop retains an unconfirmed grant for reconciliation before restart',async()=>{
+ const {StudentMedia}=await import('../windows-host.mjs');let count=0,confirm=false;
+ const binding={classroomId:'c',sessionId:'s',participantId:'p',broadcastId:'a',broadcastGeneration:1,subscriptionGeneration:1,workerGeneration:1};
+ const factory=()=>{const b=new EventEmitter();b.start=async()=>{};b.stop=async()=>{};return b;};factory.syntheticOnly=true;
+ const port={ready:()=>true,acquire:async b=>({id:'g'+(++count),role:'viewer',fixture:true,binding:b,expiresAtMs:32000,stopAtMs:30000,rtc:{appId:'a',roomId:'r',userId:'u',publisherUserId:'t',streamId:'stream',token:'synthetic-only',maxSeconds:30}}),retire:async()=>({confirmed:confirm})};
+ const s=new StudentMedia({privateLive:{port,bridgeFactory:factory,sdkDirectory:'synthetic',approved:true,fixture:true,now:()=>1000}});
+ await s.update({authenticated:true,assignment:{},mode:'formal',state:'ingress-ready',privateBinding:binding});
+ await assert.rejects(s.update({authenticated:true,state:'stopped',mustStop:true}),/unconfirmed/);
+ assert.equal(s.live.grant.id,'g1');assert.equal(s.live.localStopConfirmed,true);
+ confirm=true;await s.update({authenticated:true,state:'stopped',mustStop:true});assert.equal(s.live.grant,null);
+ await s.update({authenticated:true,assignment:{},mode:'formal',state:'ingress-ready',privateBinding:{...binding,broadcastId:'b',broadcastGeneration:2}});assert.equal(count,2);await s.stop();
+});

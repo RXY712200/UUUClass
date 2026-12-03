@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SourceInitialized += (_,_) => SetShellAlpha(0);
         IsTeacher = RoleSelection.IsTeacher;
         ApplyRoleChrome();
         Loaded += MainWindow_Loaded;
@@ -140,6 +141,7 @@ public partial class MainWindow : Window
             ErrorLine.Text = "课堂核心启动失败：" + error.Message;
             ErrorLine.Visibility = Visibility.Visible;
             Opacity = 1;
+            SetShellAlpha(255);
             ShowInTaskbar = true;
             Visibility = Visibility.Visible;
             MessageBox.Show(this, "课堂核心启动失败：" + error.Message, "UUUCLASS 无法启动课堂",
@@ -879,6 +881,19 @@ public partial class MainWindow : Window
         _ = ShowUpdateAsync(false);
     }
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="GetWindowLongPtrW")]
+    private static extern IntPtr ShellStyle(IntPtr window,int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SetWindowLongPtrW")]
+    private static extern IntPtr ShellStyleSet(IntPtr window,int index,IntPtr style);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint="SetLayeredWindowAttributes")]
+    private static extern bool ShellAlpha(IntPtr window,uint key,byte alpha,uint flags);
+    private void SetShellAlpha(byte alpha)
+    {
+        var window=new System.Windows.Interop.WindowInteropHelper(this).Handle;
+        if(window==IntPtr.Zero)return;
+        ShellStyleSet(window,-20,new IntPtr(ShellStyle(window,-20).ToInt64()|0x80000));
+        ShellAlpha(window,0,alpha,2);
+    }
     private bool _revealed;
 
     /// <summary>Shows the classroom window once the startup gate allowed entry.</summary>
@@ -887,6 +902,7 @@ public partial class MainWindow : Window
         if (_revealed) return;
         _revealed = true;
         Opacity = 1;
+        SetShellAlpha(255);
         ShowInTaskbar = true;
         Visibility = Visibility.Visible;
         Activate();

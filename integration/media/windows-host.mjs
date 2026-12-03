@@ -53,22 +53,12 @@ export class StudentMedia {
   async update(view){
     if(view?.authenticated!==false)this.lastAt=performance.now();
     if(view?.mustStop||!view?.assignment){
-      // A teacher-ended broadcast can no longer be retired on the server. Attempt the
-      // normal stop once; if the scope is already gone, drop the local reference
-      // without claiming settlement (the reservation stays charged server-side).
-      // Never abandon while the owned helper's local stop is unconfirmed.
-      const ended=["stopping","stopped","cleanup-uncertain","media-failed"].includes(view?.state);
-      if(this.live?.retirementPending){
-        // Only a confirmed local stop (or the absence of any owned helper) permits
-        // dropping the pending grant; otherwise the helper may still be running.
-        if(ended && (!this.live.grantHadBridge || this.live.localStopConfirmed===true)) this.live.abandon();
-        await this.stop();return;
-      }
-      try{await this.stop();}
-      catch(error){
-        if(ended && this.live && (!this.live.grantHadBridge || this.live.localStopConfirmed===true)) this.live.abandon();
-        else throw error;
-      }
+      // A stopped broadcast may still have a retryable provider retirement.
+      // Keep its exact opaque grant until confirmed or token expiry; dropping it
+      // here loses the only reconciliation handle and fences ordinary restart.
+      if(this.live?.retirementPending && this.live.grant && this.live.now()>=this.live.grant.expiresAtMs
+        && (!this.live.grantHadBridge || this.live.localStopConfirmed===true))this.live.abandon();
+      await this.stop();
       return;
     }
     // No real RTC grant/credentials exist in the initial composition contract.
