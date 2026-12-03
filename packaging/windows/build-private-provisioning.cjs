@@ -13,6 +13,7 @@ async function build({owner,operator,runtime,out,privateKey}){
  z.file('manifest.json',JSON.stringify({manifest,signature:crypto.sign(null,Buffer.from(JSON.stringify(manifest)),privateKey).toString('base64')}));
  const runtimeBytes=await z.generateAsync({type:'nodebuffer',compression:'DEFLATE'});fs.writeFileSync(path.join(out,'volcengine-windows-x64.uuuruntime'),runtimeBytes);
  const config=JSON.parse(fs.readFileSync(owner,'utf8'));config.clientFiles={};
+ for(const p of config.profiles)if(p.liveIngress&&Object.keys(p.liveIngress).length===1&&typeof p.liveIngress.room==='string')p.liveIngress=null;
  for(const [index,p] of config.profiles.entries()){for(const f of ['tlsCertPath','tlsKeyPath','relayConfigPath','frpcPath']){if(!p[f])continue;const full=p[f];if(!fs.existsSync(full))throw Error('Missing owner reference category: '+f);const name='business-'+index+'-'+(f==='tlsCertPath'?'client.crt':f==='tlsKeyPath'?'client.key':f==='relayConfigPath'?'frpc.toml':'frpc.exe');const b=fs.readFileSync(full);config.clientFiles[name]={base64:b.toString('base64'),sha256:sha(b)};p[f]='embedded:'+name;
  if(f==='tlsCertPath'){const ca=path.join(path.dirname(full),'ca.crt');if(fs.existsSync(ca)){const b=fs.readFileSync(ca);config.clientFiles['business-'+index+'-ca.crt']={base64:b.toString('base64'),sha256:sha(b)};}}
  }}

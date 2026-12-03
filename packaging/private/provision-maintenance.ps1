@@ -6,6 +6,7 @@ param(
 # Run locally by the computer owner. Only a salted Scrypt verifier is persisted.
 $ErrorActionPreference='Stop'
 if(-not $UserData){$UserData=Join-Path ([Environment]::GetFolderPath('ApplicationData')) "UUUCLASS\$Role"}
+if(Test-Path -LiteralPath (Join-Path $UserData 'maintenance.json')){Write-Output "已有维护凭据，保留原文件：$UserData";return}
 $password=Read-Host '设置本机维护密码（不用于学生登录）' -AsSecureString
 $confirm=Read-Host '再次输入密码' -AsSecureString
 $plain=[Net.NetworkCredential]::new('', $password).Password
