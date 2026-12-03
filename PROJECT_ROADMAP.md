@@ -4827,3 +4827,16 @@ Practical acceptance in one existing classroom flow: teacher sends/publishes a p
 
 Delivery amendment: complete §§335.1–335.3 as one integrated implementation, one necessary build and practical regression cycle, and one English consolidated report for items001–009 including actual results and any genuine external blockers. Preserve already written changes; finish all feasible work before reporting. No publication, merging, new cost, or extra infrastructure without owner authorization.
 
+
+## 336. §335 九项 1.1.1 候选工程交付核对，转所有者真实升级与课堂验收（2026-12-03）
+
+协调者独立核对 Draft PR43 open/draft/unmerged，HEAD 5a41e1ce99568b8d3d35bd615fca1e919a22f936；实际打包源码 019cb59c19f09c1130a4e33be2941ac89026d2f6，之后仅新增 native/evidence/section335 下11个证据文件。基线6ae5bee8add5d834c4de5fd2916430da33f8e153 至打包源码5个提交、44个文件变更。阅读 README.md、focused-tests.log、provider-tests.log、update-tests.log、live-start-stop-restart.json、server-cleanup.json、asset-verification.json、installer-contents.json、gui-smoke.json，并抽查资源/边框实现。认可有限工程交付及转真实所有者验收，不宣称 Stable 或全部九项实际通过，不再启动全仓审查。
+
+001–002 客户端仅缺项缓存下载校验，安装器唯一完整 staging，已有可见静默安装反馈，签名更新政策及小型 fixture 测试通过；旧版1.1.0真实生产日志 apply约75.8秒、commit约11秒，不是新版提速证据。1.1.0→1.1.1 前段仍为旧更新器，后段目标安装器可改善，完整新客户端路径在以后真实迭代验证。003 本机所有者 Scrypt helper 与临时环境启用/解除/撤销测试通过，实际 student AppData 尚需所有者通过私有 helper 安全交互设置密码，已存在凭据不覆盖。004 报告真实两次启动/停止/重启各至少1帧抵达生产解码帧桥，playing、ingress-ready、stopState stopped，最终 nativeExit 0/workers 0/activeNativeMediaProcesses 0，账本未重置；不是长时播放或实际安装版 WPF 显示证据。执行者仅修改部署 VPS provider-volcengine.mjs 及旧版 live-grants.mjs 的有限诊断 overlay、备份并重启媒体服务；报告 provider UserID/数字 Status、ban回执及本地实际退出/授权保留修正。部署 grant 文件基线旧于仓库，保留差异及 vps-retirement.patch；不重做部署、重置账本/清除不确定费用、扩大额度。005 校验错误、预览残留及恢复相关测试通过；006 初始透明/启动窗口双端响应测试通过但 HWND 顺序不证明视觉无闪白；007 实际加入窗口姓名后学号顺序（姓名在上、学号在下）通过；008 F01/F03–F05 合并实现，真实 loopback 资源授权传输、去重、纠错/题库、归档恢复及 native core 导入/预览/Save As 测试，限制700000字节/图、30引用/文档、约1.8MB生成预览，非任意文件传输，完整实机仍待确认；009 F02 红框实现并请求 Windows capture exclusion，实际红框与观看画面排除仍待所有者。F06以后不施工。
+
+15项聚焦测试记录11+2+2全通过。独立查阅实际自动CI PR run 47108121165：WPF双角色构建成功；headless core失败，MSI/Inno job跳过。原有 formal-wire.test.mjs 期望 formal 实得 no-room、media-runtime.test.mjs private receiver absent by default 仍失败；新增 grants.test.mjs:168 深比较期望 {confirmed:false}，实际另有 reason: Local receiver stop not confirmed，仍未确认且新增诊断字段造成断言差异，并非证实不安全结算。日志显示本轮其它 listed unit、组件更新、provision、handoff、TLS、host、control plane、frame bridge、preview步骤通过；不能宣称 CI 全绿。当前不为这些记录单独重启全量审查或反复构建；实际运行如遇对应故障再有限纠正。
+
+候选目录 D:\UUUClass-Releases\1.1.1\AtomGit-Upload 九件公共附件、Offline-Backup、Private-Offline、Private-Deployment、Evidence；桌面 UUUCLASS-1.1.1-Candidate\Offline 为完整私有离线师生包。报告两角色生产签名、bootstrap、app内容验证；6930个原运行库文件哈希保持，新增245解析器文件，media archive逐字节复用1.1.0；四个离线EXE抽取核验，私人包教师176104898 bytes SHA256 7a97b7973d0b3392ab17eed30d5445cc83ef7d2a9950672cb009d960b1bec020，学生176095635 bytes SHA256 14621a06d577bb16b93cc841b1257c81e12cf35e3f9154d383ccdd9ffb2dbf8e。协调者不能直接读取本地EXE复算，非 Authenticode 签名；私有配置和受限SDK据报告未进9件公共附件。
+
+下一步推荐遵循 §310.3 既定真实升级验收，若所有者批准1.1.1候选发行，只上传 AtomGit-Upload 九件，保留原已安装1.1.0并启动两角色观察自动升级，不应先手动覆盖离线包而丧失本次升级基线；离线私有包是应急手动试用/恢复选项，不是自动更新证据。上传/发行由所有者授权操作，当前无实际发布或合并授权。实际维护配置须安全交互输入密码，不记录原文。随后普通实机检查广播/停止/重播、预览、图片资源、启动、红框及其他实际使用；保留既有私人配置与运行库。未实测新速度、实际安装版画面、红框排除、长期多人、更新/重启和配置继承。当前无新增施工任务，保留候选及证据。
+
