@@ -9,7 +9,11 @@ function reporter(args){
  const phases={starting:'正在启动组件工具',recover:'正在检查安装目录与恢复状态',query:'正在查询可信发行',detect:'正在检查可复用组件',download:'正在下载组件',extract:'正在校验并解压组件',verify:'正在校验完整安装文件',apply:'正在安装组件',commit:'正在完成安装校验',complete:'组件操作完成',error:'组件操作失败'};
  function write(force=false){const now=Date.now();if(!force&&now-last<250)return;last=now;
   const label=phases[state.phase]||state.phase;
-  if(args.progress){const text='\ufeff[status]\r\n'+Object.entries({...state,label}).map(([k,v])=>k+'='+String(v).replace(/[\r\n]/g,' ')).join('\r\n')+'\r\n';fs.writeFileSync(args.progress+'.tmp',Buffer.from(text,'utf16le'));fs.renameSync(args.progress+'.tmp',args.progress);}
+  if(args.progress){// Windows profile readers may omit FILE_SHARE_DELETE. Do not rename their open INI.
+   // Completion is the last field, so an overlapping read cannot observe early success.
+   const lines=Object.entries({...state,label}).filter(([k])=>k!=='done');lines.push(['done',state.done]);
+   const bytes=Buffer.from('\ufeff[status]\r\n'+lines.map(([k,v])=>k+'='+String(v).replace(/[\r\n]/g,' ')).join('\r\n')+'\r\n','utf16le');
+   for(let attempt=0;;attempt++){try{fs.writeFileSync(args.progress,bytes);break;}catch(e){if(attempt>=9||!['EPERM','EACCES','EBUSY'].includes(e.code))throw e;Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,25);}}}
   if(args.diagnostic)fs.appendFileSync(args.diagnostic,JSON.stringify({at:new Date().toISOString(),command:args.command,role:args.role,root:args.root,cache:args.cache,...state})+'\n');
  }
  function update(p={}){const changed=p.phase&&p.phase!==state.phase;state={...state,...p};state.total=Number(p.total||0);state.position=state.total?Math.floor(Number(p.received||0)*1000/state.total):0;state.detail=state.total?(p.component||'')+' '+(Number(p.received||0)/1048576).toFixed(1)+' / '+(state.total/1048576).toFixed(1)+' MB':(p.component||'');write(changed||p.done===1);}

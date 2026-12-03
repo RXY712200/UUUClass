@@ -97,15 +97,25 @@ DisableProgramGroupPage=yes
 OutputDir=..\..\dist
 #if Online == "1"
 OutputBaseFilename=UUUCLASS-Online-{#Role}-x64
+#if TestMode == "1"
+SetupMutex=UUUCLASS-components-test-{#Role}
+#else
 SetupMutex=UUUCLASS-components-{#Role}
+#endif
 #else
 OutputBaseFilename={#OutputBase}
 #endif
 SetupIconFile=..\..\UUUClass.Native\app.ico
 UninstallDisplayIcon={app}\UUUClass.Native.exe
 UninstallDisplayName={#ProductName}
+#if Online == "1"
+Compression=lzma2/normal
+SolidCompression=no
+#else
 Compression=lzma2/max
 SolidCompression=yes
+#endif
+SetupLogging=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
@@ -139,12 +149,16 @@ chinese.LaunchProgram=运行 {#ProductName}
 
 [Files]
 #if Online == "1"
-Source: "{#BootstrapDir}\*"; DestDir: "{tmp}\bootstrap"; Flags: deleteafterinstall recursesubdirs createallsubdirs
+Source: "..\prereq\VC_redist.x64.exe"; DestDir: "{tmp}"; Flags: dontcopy noencryption
+Source: "{#BootstrapDir}\channel.json"; DestDir: "{tmp}\bootstrap"; Flags: dontcopy noencryption
+Source: "{#BootstrapDir}\node.exe"; DestDir: "{tmp}\bootstrap"; Flags: dontcopy noencryption
+Source: "{#BootstrapDir}\node_modules\*"; DestDir: "{tmp}\bootstrap\node_modules"; Flags: dontcopy noencryption recursesubdirs createallsubdirs
+Source: "{#BootstrapDir}\packaging\*"; DestDir: "{tmp}\bootstrap\packaging"; Flags: dontcopy noencryption recursesubdirs createallsubdirs
 Source: "{code:GetComponentStage}\*"; DestDir: "{app}"; Flags: external ignoreversion recursesubdirs createallsubdirs
 #else
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-#endif
 Source: "..\prereq\VC_redist.x64.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsVCRuntime
+#endif
 
 [Icons]
 Name: "{group}\{#ProductName}"; Filename: "{app}\UUUClass.Native.exe"; IconFilename: "{app}\UUUClass.Native.exe"
@@ -180,6 +194,33 @@ var
   UrlEdit: TNewEdit;
   UrlStatus: TNewStaticText;
   WebView2Opened: Boolean;
+  FirstVisiblePageLogged: Boolean;
+
+procedure InstallerMark(const Phase: String);
+begin
+  Log('UUUCLASS-TIME ' + GetDateTimeString('yyyy-mm-dd hh:nn:ss.zzz', '-', ':') + ' ' + Phase);
+end;
+
+procedure InitializeWizard;
+begin
+  InstallerMark('InitializeWizard entry');
+  InstallerMark('InitializeWizard exit');
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if not FirstVisiblePageLogged then
+  begin
+    InstallerMark('first-page id=' + IntToStr(CurPageID) + ' visible=' + IntToStr(Ord(WizardForm.Visible)));
+    FirstVisiblePageLogged := WizardForm.Visible;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpReady then InstallerMark('Install click');
+end;
 
 function IsValidRuntimeVersion(const Value: String): Boolean;
 var
@@ -465,12 +506,15 @@ var
   output: String;
   needVersion: String;
 begin
+  InstallerMark('InitializeSetup entry');
   needVersion := MinVCRuntime;
 #if TestMode == "1"
   if ExpandConstant('{param:VCMIN|}') <> '' then
     needVersion := ExpandConstant('{param:VCMIN|}');
 #endif
+  InstallerMark('VC runtime check begin');
   EvaluateVCRuntime(needVersion);
+  InstallerMark('VC runtime check end');
 #if TestMode == "1"
   if ExpandConstant('{param:TESTVC|0}') = '1' then
   begin
@@ -502,7 +546,9 @@ begin
   end;
 
 #endif
+  InstallerMark('WebView2 check begin');
   Result := QueryWebView2(version, source);
+  InstallerMark('WebView2 check end');
   WebView2Detail := version + ' via ' + source;
   Log('WebView2 runtime: ' + WebView2Detail);
 #if TestMode == "1"
