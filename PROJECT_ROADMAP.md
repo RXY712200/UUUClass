@@ -5471,3 +5471,7 @@ Use the existing D:\UUUClass workspace, integration/native-windows-client and Dr
 ### 361.8 V1.4.0 版本与过时 CI 断言整理（2026-12-05）
 
 所有者确认 `9bd3659920975ebb6c7ab4789166f59b9ec679ef` 为已验收的改版前产品基线，并将该可选顶层直播入口的产品线定为 **V1.4.0**。Draft PR43 单次产品提交 `ac9f88eaceb03f1a9910d6fb17936f9ecd09a809` 只更新应用、Windows 程序集/文件、安装脚本默认版本，以及与既定行为冲突的 S5 财务准入测试和 formal mTLS 测试夹具；另外隔离媒体运行库测试的用户配置目录，避免误用机器上已安装的私有组件。历史本地额度/使用记录不再作为普通媒体准入权威，直播仍是可选顶层入口。教师、学生 WPF Release 构建通过；本地 Section 306 Node 84/84、Python 45 项（2 项平台跳过）、媒体运行库 16/16 通过；PR43 GitHub Actions 运行 `47373476382` 的核心测试、WPF 构建、原有安装夹具任务均成功。未修改直播后端行为、30/40 秒停播规则或维护密码逻辑；未制作 V1.4.0 发布包、部署 VPS、发布、打标签或合并。
+
+### 361.9 V1.4.0 Candidate 打包交付（2026-12-05）
+
+采用已验收 PR43 源码 `ac9f88eaceb03f1a9910d6fb17936f9ecd09a809`，未改产品源码。完整候选产物位于 `D:\UUUClass-Releases\1.4.0`：`AtomGit-Upload` 含 9 个在线安装/签名更新附件，`Offline-Backup` 含 2 个公开离线安装器，`Private-Offline` 含教师与学生私有离线安装器，`Private-Deployment` 含沿用的 `owner.uuuconfig`、README 和已部署过的 1.3.2 服务器源码归档。桌面 `C:\Users\rxy71\Desktop\UUUCLASS-1.4.0-Candidate` 放有两端完整私有安装器、教师部署导入包和说明。私有教师安装器 `UUU课堂-教师端-Setup-x64.exe` 为 176110206 字节；私有学生安装器 `UUU课堂-学生端-Setup-x64.exe` 为 176104912 字节。两个公开离线包分别为 122184646、122178891 字节；两个在线引导包分别为教师 48587036、学生 48587012 字节。公共共享 runtime/media 归档按 SHA-256 与 1.3.2 一致，已授权私有 RTC 导入包和签名维护初始化文件保持原字节。两端生产发布、安装器编译成功；安装器文件版本为 1.4.0、解出的教师/学生程序集角色和文件版本为 1.4.0.0；签名清单及其引用载荷逐一验证通过，私有组件和桌面副本哈希匹配，教师导入包结构有效。清单记录于 `D:\UUUClass-Releases\1.4.0\Evidence\delivery.json`。未进行人工安装/UAC 验收，未部署 VPS、公开发布、打标签或合并；本候选版不称稳定版。
