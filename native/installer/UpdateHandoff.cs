@@ -16,6 +16,7 @@ internal static class UpdateHandoff
         var app = args[4];
         var data = args[5];
         int code;
+        int installerPid=0;
         FileStream held = null;
         RecordState(data,new Dictionary<string,object>{{"at",DateTimeOffset.UtcNow.ToString("O")},{"version",targetVersion},{"pending",true},{"helperPid",Process.GetCurrentProcess().Id},{"success",false}});
         try
@@ -37,6 +38,8 @@ internal static class UpdateHandoff
             }))
             {
                 if (installer == null) throw new InvalidOperationException();
+                installerPid=installer.Id;
+                RecordState(data,new Dictionary<string,object>{{"at",DateTimeOffset.UtcNow.ToString("O")},{"version",targetVersion},{"pending",true},{"helperPid",Process.GetCurrentProcess().Id},{"installerPid",installer.Id},{"success",false}});
                 Console.WriteLine("started");
                 Console.Out.Flush();
                 code = installer.WaitForExit(1800000) ? installer.ExitCode : 1460;
@@ -67,7 +70,7 @@ internal static class UpdateHandoff
         {
             {"at", DateTimeOffset.UtcNow.ToString("O")}, {"version", targetVersion},
             {"kind", kind}, {"exitCode", code}, {"success", false}, {"pending", code == 1460}, {"filesVersionVerified", success},
-            {"installedVersion", installed}, {"installer", installerPath},
+            {"installedVersion", installed}, {"installer", installerPath}, {"helperPid",Process.GetCurrentProcess().Id}, {"installerPid",installerPid},
         };
         RecordState(data, state);
         if (File.Exists(app) && code != 1460)

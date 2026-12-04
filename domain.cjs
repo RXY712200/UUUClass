@@ -349,6 +349,7 @@ class Classroom {
         revision: (this.s.revision || 0) + 1,
         classroomId: receipt.classroomId || "",
         identityKey: receipt.identityKey || "",
+        ...(receipt.operation.startsWith("admin") ? { audit: structuredClone(this.current().maintenanceAudit.at(-1)) } : {}),
       };
       receipt.applied = true;
       try {

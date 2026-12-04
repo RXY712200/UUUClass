@@ -207,7 +207,7 @@ public sealed class MembersWindow : Window
             var online=(classroom.Get("liveConnections") as JsonObject ?? new JsonObject()).Select(p=>p.Key).ToList();
             var knownOnline=online.Count(id=>classroom.Get("students").Get(id)!=null);
             var attendance = classroom.Get("attendance").At(-1);
-            var exercise = _owner.CurrentExercise();
+            var exercise = classroom.Get("exercises").Arr().LastOrDefault();
             _summary.Text =
                 $"名单 {capacity.Long("roster")} 人 · 当前在线 {online.Count} 人（已知 {knownOnline}，未知 {online.Count-knownOnline}）"
                 + $" · 本轮签到 {attendance?.Get("confirmations").Count() ?? 0}/{attendance?.Get("participants").Count() ?? classroom.Get("roster").Count()}"

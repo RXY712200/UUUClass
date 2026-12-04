@@ -703,7 +703,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     }
     // Ephemeral grants are bound to the current authenticated connection.
     // Persisting them with homework could replay obsolete media operations.
-    const direct = ["administratorAuthenticate","administratorView","administratorCorrect","state", "getMaterial", "resourceMissing", "resourcePut", "resourceGet", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation);
+    const direct = ["confirm", "present", "checkAck", "checkRespond", "mediaDemand", "mediaRelease", "mediaStatus", "administratorAuthenticate","administratorView","administratorCorrect","state", "getMaterial", "resourceMissing", "resourcePut", "resourceGet", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation);
     if (!direct && store.size >= options.maxPendingCommands) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
     }

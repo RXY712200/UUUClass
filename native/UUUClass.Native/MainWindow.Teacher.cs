@@ -307,7 +307,7 @@ public partial class MainWindow
             ShowError("请先创建课堂");
             return;
         }
-        if (!await ValidateAuthoredHtmlAsync()) return;
+        if (_initialContent.SelectedTag == "custom" && !await ValidateAuthoredHtmlAsync()) return;
         var result = await ActAsync("publish", Definition());
         if (result != null && result.Bool("ok", true))
         {

@@ -242,7 +242,7 @@ public partial class MainWindow
         }
     }
 
-    private string SaveStateLabel() => IsLocalDirty ? "本地有未保存修改" : "本地已同步";
+    private string SaveStateLabel() => !IsTeacher && _loadedExerciseId.Length>0 && _localPath.Length==0 ? "尚未选择本地保存位置" : IsLocalDirty ? "本地有未保存修改" : "本地已同步";
 
     private void SelectCssMode(bool external)
     {
@@ -603,6 +603,7 @@ public partial class MainWindow
             _draftTimer.Tick += async (_, _) =>
             {
                 _draftTimer!.Stop();
+                if(_localPath.Length>0 && IsLocalDirty && _localSaveTask==null)_ = SaveLocalAsync(false,quiet:true);
                 await AutoDraftAsync();
             };
         }
@@ -701,9 +702,20 @@ public partial class MainWindow
         }
     }
 
-    public async Task<bool> SaveLocalAsync(bool saveAs)
+    private Task<bool>? _localSaveTask;
+    public async Task<bool> SaveLocalAsync(bool saveAs, bool quiet=false)
+    {
+        if(saveAs && _localSaveTask!=null)return false;
+        while(_localSaveTask!=null)await _localSaveTask;
+        var task=WriteLocalAsync(saveAs,quiet);
+        _localSaveTask=task;
+        try{return await task;}finally{_localSaveTask=null;}
+    }
+
+    private async Task<bool> WriteLocalAsync(bool saveAs, bool quiet)
     {
         if (_core == null || _bridge == null) return false;
+        var exerciseId=_loadedExerciseId;
         var snapshot = LocalEditorSnapshot();
         var value = new JsonObject
         {
@@ -728,13 +740,14 @@ public partial class MainWindow
                 result = await _core.CallAsync("local-save-as", value, 120);
             }
             if (result == null) return false;
+            if(!IsTeacher && exerciseId!=_loadedExerciseId)return false;
             var path = result.Str("path");
             if (string.IsNullOrWhiteSpace(path)) return false;
             _localPath = result.Str("htmlPath", path);
             _localBaseline = snapshot;
             UpdateLocalDirty();
             var cssPath = result.Str("cssPath");
-            ShowInfo("已保存本地文件：" + path + (string.IsNullOrWhiteSpace(cssPath) ? "" : $"（CSS：{cssPath}）"));
+            if(!quiet)ShowInfo("已保存本地文件：" + path + (string.IsNullOrWhiteSpace(cssPath) ? "" : $"（CSS：{cssPath}）"));
             return true;
         }
         catch (CoreException error)
@@ -801,6 +814,7 @@ public partial class MainWindow
             ["resources"] = _resources?.DeepClone(),
             ["localPath"] = _localPath.Length > 0 ? _localPath : _resourcePath,
         };
+        var localSave=operation=="submit" && _localPath.Length>0 ? SaveLocalAsync(false,quiet:true) : Task.FromResult(false);
         if (!quiet)
         {
             await _core!.CommandAsync("activity", new JsonObject
@@ -813,7 +827,8 @@ public partial class MainWindow
         if (result == null) return false;
         if (operation == "submit")
         {
-            if (!quiet) ShowInfo("已提交作答。提交后不会再覆盖。");
+            var localSaved=await localSave;
+            if (!quiet) ShowInfo(localSaved?"已提交作答并保存本地文件。提交后不会再覆盖。":"已提交作答；本地文件尚未保存，请点击“保存到本地”重试。");
             // The submit response is the submission record, not a full classroom
             // snapshot; pull the authoritative state before using its version.
             await RefreshAsync();

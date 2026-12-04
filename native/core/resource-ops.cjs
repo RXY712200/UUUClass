@@ -84,7 +84,9 @@ function attachResources({ops,dataDir,command,getBlob,materials=()=>[],scopeKey=
   ops.command=async value=>{
     if(["join","resume","create","end"].includes(value.op))staged.clear();
     if(['prepare','publish','draft','submit'].includes(value.op)){
-      const doc=value.args||{},allowMissing=value.op==='draft'||doc.collect===true;
+      let doc=value.args||{};
+       if(['prepare','publish'].includes(value.op)&&['blank','builtin'].includes(doc.startMode))doc={...doc,html:doc.startMode==='builtin'?require('./app/preview.js').BUILTIN_HTML:'',css:'',resources:null,localPath:''};
+       const allowMissing=value.op==='draft'||doc.collect===true;
       const resources=await stage(doc,allowMissing);
       const {localPath,...args}=doc;value={...value,args:{...args,resources}};
     }

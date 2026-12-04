@@ -147,11 +147,6 @@ public sealed class JoinWindow : Window
         var actions = Ui.Actions();
         actions.Children.Add(Ui.Button("加入课堂", () =>
         {
-            if (string.IsNullOrWhiteSpace(StudentId))
-            {
-                MessageBox.Show(this, "请填写学号。", "加入课堂");
-                return;
-            }
             JoinText = _text.Text.Trim();
             DialogResult = true;
         }, primary: true));

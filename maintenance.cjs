@@ -188,7 +188,7 @@ function createMaintenance({ userData }) {
   function correct({ classroom, classroomId, action, payload, receipt }) {
     const result = applyCorrection({ classroom, classroomId, action, payload, receipt });
     const current = classroom.current();
-    return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
+    return { ok: true, action, result, audit: (receipt?.receiptKey ? classroom.receiptFor(receipt.receiptKey)?.audit : current.maintenanceAudit?.at(-1)) || null };
   }
   return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, bindLocalScope, activateAuthorizedLocal, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
 }

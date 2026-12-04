@@ -58,6 +58,33 @@ function safeRead(file) {
   }
 }
 
+function processAlive(pid) {
+  if(!Number.isSafeInteger(pid)||pid<=0)return false;
+  try{process.kill(pid,0);return true;}catch(error){return error.code!=='ESRCH';}
+}
+async function installationActive(attempt,root,role) {
+  if(processAlive(attempt.helperPid)||processAlive(attempt.installerPid))return true;
+  try{const lock=JSON.parse(fs.readFileSync(root+'.uuuclass-lock','utf8'));if(processAlive(lock.pid))return true;}catch{}
+  if(process.platform!=='win32')return false;
+  // Inno's existing setup mutex covers elevated children as well as the launcher.
+  // MSI's existing execution mutex covers the older MSI handoff path.
+  const names=['UUUCLASS-components-'+role,'UUUCLASS-components-test-'+role,'Global\\_MSIExecute'];
+  const script=`$active=$false; foreach($name in @(${names.map(n=>"'"+n+"'").join(',')})){try{$m=[Threading.Mutex]::OpenExisting($name);$m.Dispose();$active=$true}catch [Threading.WaitHandleCannotBeOpenedException]{}catch{$active=$true}}; if($active){'active'}else{'idle'}`;
+  try{
+    const run=require('node:util').promisify(require('node:child_process').execFile);
+    const {stdout}=await run('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:8000});
+    return stdout.trim()!=='idle';
+  }catch{return true;}
+}
+async function reconcileAttempt({dataDir,appRoot,role,isActive=installationActive}) {
+  const file=path.join(dataDir,'update-state.json');let attempt;
+  try{attempt=JSON.parse(fs.readFileSync(file,'utf8'));}catch{return null;}
+  if(attempt.pending!==true||await isActive(attempt,appRoot,role))return attempt;
+  attempt={...attempt,pending:false,success:false,interrupted:true,at:new Date().toISOString()};
+  const temporary=file+'.tmp';fs.writeFileSync(temporary,JSON.stringify(attempt));fs.renameSync(temporary,file);
+  return attempt;
+}
+
 function createUpdateOps({ dataDir, version, role, canInstall, send, channel: injectedChannel, appRoot: injectedRoot }) {
   let pending = null;
   let checking = null;
@@ -161,7 +188,7 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
       const release = await components.resolveRelease(channel, role, controller.signal);
       const m = release.manifest;
       if (components.compare(version, m.version) > 0) return { configured: true, action: "enter", current: true, warning: "local-newer" };
-      let attempt = null; try { attempt = JSON.parse(fs.readFileSync(path.join(dataDir,"update-state.json"),"utf8")); } catch {}
+      const attempt = await reconcileAttempt({dataDir,appRoot,role});
       if (attempt?.pending === true || (!manual && attempt?.success === false && attempt?.version === m.version)) return { configured: true, action: "enter", reason: "install-previously-failed", notice: "上次更新尚未成功；当前版本保持可用。可稍后手动重试。" };
       if (components.compare(version,m.version) === 0) { try { await components.verifyTree(appRoot,m,controller.signal); return { configured:true,action:"enter",current:true }; } catch (error) { controller.signal.throwIfAborted(); } }
       announce("update.status",{phase:"downloading",version:m.version});
@@ -184,12 +211,18 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
     let previous=null;try{previous=JSON.parse(fs.readFileSync(path.join(dataDir,"update-state.json"),"utf8"));}catch{}
     if(previous?.success===true&&previous?.version===version)return {role,version,verified:true};
     await components.verifyTree(appRoot,installed.manifest);
+    // Starting the preserved old version is not successful installation of the target.
+    if(previous?.version && previous.version!==version && previous.success!==true){
+      await reconcileAttempt({dataDir,appRoot,role});
+      return {role,version,verified:true};
+    }
     components.writeJSON(path.join(dataDir,"update-state.json"),{...previous,version,role,success:true,pending:false,actualStarted:true,at:new Date().toISOString()});
     return {role,version,verified:true};
   }
   return {
     check,
     completeStartup,
+    attemptStatus:()=>reconcileAttempt({dataDir,appRoot,role}),
     pending: () => pending,
     // The installer path is only handed out after a verified download in this
     // process; nothing is re-derived from user input.
@@ -210,4 +243,4 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
   };
 }
 
-module.exports = { createUpdateOps, loadConfig, NOTICE_UNCONFIGURED, NOTICE_ERROR };
+module.exports = { reconcileAttempt, installationActive, createUpdateOps, loadConfig, NOTICE_UNCONFIGURED, NOTICE_ERROR };

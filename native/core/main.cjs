@@ -166,7 +166,7 @@ async function main() {
     // operation deadlocks the process, so answers are applied immediately.
     // Read-only snapshots bypass it too: the window keeps polling state while a
     // dialog is open, and that snapshot must not stack up behind the dialog.
-    if (message.op === "ui.respond" || message.op === "update-check" || message.op === "media-idle" || (READ_ONLY_OPS.has(String(message.op || "")) || (message.op === "command" && ["state", "checkAck"].includes(message.args?.op)))) {
+    if (["local-save-as", "local-save"].includes(message.op) || message.op === "ui.respond" || message.op === "update-check" || message.op === "media-idle" || (READ_ONLY_OPS.has(String(message.op || "")) || (message.op === "command" && ["state", "checkAck"].includes(message.args?.op)))) {
       void handle(message);
       return;
     }

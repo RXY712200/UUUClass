@@ -217,8 +217,7 @@ public sealed class UpdateWindow : Window
     private async Task InstallAsync()
     {
         try {
-            var stateFile = Path.Combine(_core.DataDirectory, "update-state.json");
-            var previous = File.Exists(stateFile) ? JsonNode.Parse(File.ReadAllText(stateFile)) : null;
+            var previous = await _core.CallAsync("update-attempt-status");
             if (previous.Bool("pending")) {
                 _handoffUnknown = true; _install.IsEnabled = false;
                 _status.Text = "上一份更新交接仍未确认，请先完成或取消现有安装程序。当前版本保持可用。";

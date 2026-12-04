@@ -125,6 +125,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     "update-check": async (args) => await update.check(args || {}),
     "update-installer": () => update.installer(),
     "update-started": () => update.completeStartup(),
+    "update-attempt-status": () => update.attemptStatus(),
     hello: () => ({ role: "student", version, dataDir, remote: true }),
     "app-version": () => version,
     "is-remote-student": () => true,

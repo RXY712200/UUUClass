@@ -202,7 +202,16 @@ public partial class MainWindow
         ApplyCssLayout();
         RenderPreview(true);
         UpdateSwitchAction();
+        if(exerciseId.Length>0)_ = PromptExerciseSaveAsync(exerciseId);
         return true;
+    }
+
+    private async Task PromptExerciseSaveAsync(string exerciseId)
+    {
+        while(_localSaveTask!=null)await _localSaveTask;
+        if(_loadedExerciseId!=exerciseId || _localPath.Length>0)return;
+        if(!await SaveLocalAsync(true) && _loadedExerciseId==exerciseId)
+            ShowError("本练习尚未保存到本地。请点击“保存到本地”重新选择位置；课堂签到和交卷不受影响。");
     }
 
     /// <summary>Explicit escape hatch after a declined prompt; never auto-prompts.</summary>
@@ -371,11 +380,6 @@ public partial class MainWindow
                     ShowError(configured.Str("message", "未能识别课堂加入信息。"));
                     return;
                 }
-            }
-            if (string.IsNullOrWhiteSpace(studentId))
-            {
-                ShowError("请填写学号。");
-                return;
             }
             var joined = await ActAsync("join", new JsonObject
             {
