@@ -231,7 +231,12 @@ test("app-main composes the selected formal profile and remote media fails close
     route: "formal-route",
     appIdPool: Array.from({length: 15}, (_, index) => "app-" + (index + 1)),
     hostCapability: "h".repeat(48),
-    liveIngress: {host: "127.0.0.1", port: 9000},
+    liveIngress: {
+      host: "127.0.0.1", port: 9000,
+      ca: "integration/fixtures/tls/teacher-cert.pem",
+      cert: "integration/fixtures/tls/teacher-cert.pem",
+      key: "integration/fixtures/tls/teacher-key.pem",
+    },
   };
   let setMedia = null;
   const service = {s: {classes: []}, current() { throw Error("no classroom"); }};

@@ -76,10 +76,11 @@ class LedgerTests(unittest.TestCase):
             self.assertFalse(l.commit('b','x'))
             for n in (-1,float('inf'),float('nan'),True):self.assertFalse(l.reserve('a',str(n),n,2))
             l.db.close();l=UsageLedger(p);l.recover();self.assertEqual(l.remaining('a',2),1)
-            self.assertTrue(l.reserve('a','y',60,2,kind='overlap'));self.assertFalse(l.reserve('a','z',1,2))
+            self.assertTrue(l.reserve('a','y',60,2,kind='overlap'))
+            self.assertTrue(l.reserve('a','z',1,2)) # historical usage is informational
             self.assertEqual(l.remaining('a',2,period='new'),0)
             l.db.close()
-    def test_concurrent_connections_no_overbooking_or_double_commit(self):
+    def test_concurrent_reservations_do_not_double_commit(self):
         with tempfile.TemporaryDirectory() as d:
             p=str(Path(d)/'db');seed=UsageLedger(p);seed.db.close()
             barrier=threading.Barrier(8)
@@ -88,8 +89,8 @@ class LedgerTests(unittest.TestCase):
                 if ok:l.commit('a',str(n));l.commit('a',str(n))
                 l.db.close();return ok
             with concurrent.futures.ThreadPoolExecutor(8) as e: results=list(e.map(worker,range(8)))
-            self.assertEqual(sum(results),2)
-            l=UsageLedger(p);self.assertEqual(l.remaining('a',1),0);l.db.close()
+            self.assertEqual(sum(results),8)
+            l=UsageLedger(p);self.assertEqual(l.db.execute('SELECT COUNT(*) FROM s5_ops').fetchone()[0],8);l.db.close()
     def test_concurrent_same_operation_and_provider_observation(self):
         with tempfile.TemporaryDirectory() as d:
             p=str(Path(d)/'db');l=UsageLedger(p);self.assertTrue(l.reserve('a','x',60,3))
@@ -187,8 +188,8 @@ class SchedulerTests(unittest.TestCase):
         self.s.config.apps['b']['capacity']=2
         self.ledger.reserve('a','old',600,20);self.ledger.commit('a','old')
         self.demand('v');self.advance(15)
-        self.assertEqual(self.s.viewers['v']['worker'],'b')
-        self.demand('v2');self.advance(3)
+        self.assertEqual(self.s.viewers['v']['worker'],'a') # old usage does not rank AppIds
+        self.demand('v2');self.advance(15) # second worker must start; first has capacity one
         self.assertEqual(self.s.viewers['v2']['worker'],'b')
         self.assertTrue(self.release('v'));self.assertFalse(self.demand('v'))
         self.assertTrue(self.s.request(dict(op='demand',viewer='v',classroom='c',session='session',generation=2)))
@@ -202,9 +203,9 @@ class SchedulerTests(unittest.TestCase):
         self.demand('v');self.advance(7)
         self.tick(800)
         self.assertGreaterEqual(self.s.startup_peak,110*MiB)
-    def test_denied_reservation_never_adds(self):
+    def test_low_historical_budget_does_not_block_worker_start(self):
         for a in self.s.config.apps.values():a['budget_minutes']=.1
-        self.demand('v');self.advance(12);self.assertFalse(self.ctl.calls)
+        self.demand('v');self.advance(12);self.assertTrue(any(op=='ADD' for op,_,_ in self.ctl.calls))
 
 class IPCTests(unittest.TestCase):
     @unittest.skipUnless(hasattr(socket,'SOCK_SEQPACKET') and os.name=='posix','Linux IPC fixture')

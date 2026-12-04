@@ -15,6 +15,7 @@ const { prepareRuntime } = require("../media-runtime.cjs");
 const { createStudentMedia } = require("../media-student.cjs");
 
 let root;
+const previousAppData = process.env.APPDATA;
 let passed = 0;
 function check(name, condition, detail = "") {
   assert.ok(condition, name + " " + detail);
@@ -38,6 +39,8 @@ function makeRuntime({ manifest = null, ffmpeg = true, surface = true, receiver 
 }
 
 try {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-media-profile-"));
+  process.env.APPDATA = root; // Keep a real installed private runtime out of this fixture.
   // 1. A development process without a runtime must stay non-strict.
   const dev = prepareRuntime({ execPath: path.join(os.tmpdir(), "node.exe"), env: {} });
   check("development runtime absent", dev.present === false && dev.reason.includes("开发"), dev.reason);
@@ -79,7 +82,7 @@ try {
   const layoutRuntime = prepareRuntime({ execPath: path.join(layout, "core", "node.exe"), env: envLayout });
   check("installed layout finds media-runtime beside the app", layoutRuntime.present === true && envLayout.UUUB_MEDIA_RUNTIME_ROOT === path.join(layout, "media-runtime"), layoutRuntime.reason);
 
-  // 4b. Installed layout: the core runs from <app>/core/node.exe and the runtime sits\n  //     beside the application executable, one directory above the core.\n  const layout = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-media-layout-"));\n  fs.mkdirSync(path.join(layout, "core"), { recursive: true });\n  write(path.join(layout, "UUUClass.Native.exe"));\n  write(path.join(layout, "core", "node.exe"));\n  fs.cpSync(good, path.join(layout, "media-runtime"), { recursive: true });\n  const envLayout = {};\n  const layoutRuntime = prepareRuntime({ execPath: path.join(layout, "core", "node.exe"), env: envLayout });\n  check("installed layout finds media-runtime beside the app", layoutRuntime.present === true && envLayout.UUUB_MEDIA_RUNTIME_ROOT === path.join(layout, "media-runtime"), layoutRuntime.reason);\n\n  // 5. Student media builds the transport-backed grant port only when the private
+  // 5. Student media builds the transport-backed grant port only when the private
   //    receiver and sdk exist; the receiver follows the teacher's media view.
   const privateRuntime = makeRuntime({ receiver: true, sdk: true });
   process.env.UUUCLASS_MEDIA_RUNTIME_ROOT = privateRuntime;
@@ -118,5 +121,7 @@ try {
 
   console.log(JSON.stringify({ passed, checks: passed }, null, 2));
 } finally {
+  if (previousAppData === undefined) delete process.env.APPDATA;
+  else process.env.APPDATA = previousAppData;
   if (root) fs.rmSync(root, { recursive: true, force: true });
 }

@@ -1,6 +1,6 @@
 param(
- [string]$Version='1.3.2',
- [string]$OutputRoot='D:\UUUClass-Releases\1.3.2',
+ [string]$Version='1.4.0',
+ [string]$OutputRoot='D:\UUUClass-Releases\1.4.0',
  [string]$SigningKeyFile='D:\UUUClass-ReleaseKeys\release-private.pem',
  [string]$MediaRuntimeRoot='D:\Teacher\media-runtime',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
