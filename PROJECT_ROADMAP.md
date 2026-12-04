@@ -5200,3 +5200,20 @@ Use D:\UUUClass, integration/native-windows-client, existing Draft PR43. Read th
 Build ONE coherent signed 1.3.0 candidate delivery, using the existing production signing identity, role manifests, component pipeline and authorized RTC runtime. Reuse unchanged components where content identities match. Deliver complete private authorized offline x64 teacher/student installers (existing private maintenance provisioning retained; no per-device setup requirement for authorized use), matching online teacher/student setup and complete public AtomGit upload set under D:\UUUClass-Releases\1.3.0. Place the two complete private installers on the owner's Desktop under UUUCLASS-1.3.0-Candidate, with the existing familiar Chinese filenames. Keep public and private assets strictly separate; never include private deployment configuration, signing keys, maintenance credentials/verifiers or restricted SDK payloads in public assets/Git. Reuse the existing valid teacher deployment configuration if unchanged; only produce revised private deployment material if actually needed. Identify any server-side source changes since the deployed 1.2.0 baseline (notably §353 scheduler/expiry changes) and prepare the existing compatible deployment artifacts or concise update instructions if required, clearly distinguish packaged client fixes from pending server activation. Do not modify live VPS or provider settings in this packaging-only assignment.
 
 Run one normal packaging cycle and basic version/manifest/archive integrity checks; confirm both role installers contain the current build and can start in disposable installed-layout paths with bundled dependencies if practical. Do not reinstall over D:\Teacher or D:\Student, repeat previous feature suites, conduct a new audit, run paid RTC or pursue unrelated issues. Fix only a concrete packaging blocker if necessary. If an existing private input is missing, report the specific blocker rather than inventing or exposing credentials. Push version changes and concise sanitized delivery evidence to Draft PR43. Return one concise English report with exact build-source and final commit SHAs, actual package paths, sizes and hashes, public attachment inventory, any required VPS update, actual verification limitations and remaining owner GUI/live/upgrade acceptance. Do not publish, create a release/tag, change the live update pointer, merge or deploy. Stop after delivery.
+
+
+## 358. 后续待办：外部 CSS 本地关联命名；正式版验收以核心功能为准（2026-12-04）
+
+所有者明确：本节仅记录后续待办和长期发布原则，**不追加到正在执行的 §357 V1.3.0 打包任务，不立即修改代码，不重新打包，不另开施工任务**。等待当前打包完成后由所有者测试基本核心业务流程；若核心功能正常，可以经所有者授权直接正式发布，不以本节待办或全部已知小问题清零为前提。
+
+### 358.1. 外部 CSS 文件命名（下次获授权集中修改时顺带处理）
+
+当前源码 575510d12056c276369b7437055582b3dc531691 中，教师发布的 cssPolicy 可为 choice/internal/external；学生收到新作业后调用现有另存为流程，外部模式下若 cssFilename 为空则文件名校验可能使初次本地保存失败。这是针对性源码发现，未实机复现。空白/内置模板发布的旧拦截已在 §355 修复，不重复施工。
+
+所有者最终决定采用现有另存为窗口自动关联命名：教师仅规定 CSS 写法，不强制指定学生本地 CSS 文件名；学生选定 HTML 保存位置及文件名后，内部 CSS 只创建 HTML，外部 CSS 在同目录按 HTML 基名关联创建 CSS（例如 作业一.html / 作业一.css）。保留现有同名覆盖确认，不能静默覆盖其他作业文件；确保 HTML 的实际 CSS 引用和提交字段与保存后的文件名一致，保留模板内容及后续自动保存。复用现有文件路径、CSS 编辑及提交逻辑，不新增专门窗口、不重构协议或批阅流程。空白作业仍使用已有 startMode 标记，不要求教师编写 HTML。暂时可告知教师先填写合法且不易冲突的 CSS 文件名并让学生选独立目录，或暂避该写法；不将该待办作为1.3.0发布阻断。仅在下一轮得到所有者授权时与其他实际问题一起处理。
+
+### 358.2. 正式 Stable 版本的长期验收原则（所有者决定）
+
+本软件由零开始开发，定位个人课堂使用，不要求无 Bug 或理论上的完美。版本号增长不代表稳定性，正式版也不意味着所有已知问题必须消灭。所有者正常人工测试确认核心业务可用后即可决定正式发布；普通可绕过的边缘问题、次要交互问题、辅助测试工具缺陷等允许记录并在后续版本逐步修复，不人为抬高发布门槛。核心包括正常安装启动、师生入课、广播观看、签到、练习发布/编辑/本地保存/提交与教师查看，以及实际需要的更新和管理流程；按日常真实使用判断，不追加机械式全源码覆盖率、全量回归、压力测试或无谓的重复打包。对于实际阻断核心流程、明显作品丢失、授权失效或真实费用风险仍应据实处理，不把失败称为成功。尚未完成的验收明确记录，不虚构稳定性证据。最终是否正式发布由所有者确认，协调者不得擅自发布、合并或部署。
+
+§353.1 固定任务前缀继续有效。本节优先于任何将全部缺陷修复或理论完美作为正式版必要条件的历史表述；§357 当前打包范围不变。
