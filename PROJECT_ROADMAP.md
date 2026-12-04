@@ -5475,3 +5475,76 @@ Use the existing D:\UUUClass workspace, integration/native-windows-client and Dr
 ### 361.9 V1.4.0 Candidate 打包交付（2026-12-05）
 
 采用已验收 PR43 源码 `ac9f88eaceb03f1a9910d6fb17936f9ecd09a809`，未改产品源码。完整候选产物位于 `D:\UUUClass-Releases\1.4.0`：`AtomGit-Upload` 含 9 个在线安装/签名更新附件，`Offline-Backup` 含 2 个公开离线安装器，`Private-Offline` 含教师与学生私有离线安装器，`Private-Deployment` 含沿用的 `owner.uuuconfig`、README 和已部署过的 1.3.2 服务器源码归档。桌面 `C:\Users\rxy71\Desktop\UUUCLASS-1.4.0-Candidate` 放有两端完整私有安装器、教师部署导入包和说明。私有教师安装器 `UUU课堂-教师端-Setup-x64.exe` 为 176110206 字节；私有学生安装器 `UUU课堂-学生端-Setup-x64.exe` 为 176104912 字节。两个公开离线包分别为 122184646、122178891 字节；两个在线引导包分别为教师 48587036、学生 48587012 字节。公共共享 runtime/media 归档按 SHA-256 与 1.3.2 一致，已授权私有 RTC 导入包和签名维护初始化文件保持原字节。两端生产发布、安装器编译成功；安装器文件版本为 1.4.0、解出的教师/学生程序集角色和文件版本为 1.4.0.0；签名清单及其引用载荷逐一验证通过，私有组件和桌面副本哈希匹配，教师导入包结构有效。清单记录于 `D:\UUUClass-Releases\1.4.0\Evidence\delivery.json`。未进行人工安装/UAC 验收，未部署 VPS、公开发布、打标签或合并；本候选版不称稳定版。
+
+### 361.10 V1.4.1 当前施工：管理员认证简化、学生加入界面收敛、安装/更新性能优化（所有者已授权，2026-12-05）
+
+**状态：Codex 当前正在执行，尚未完成、尚未独立验收；本节记录所有者已确认的任务和设计，不得提前写成已实现或 Stable。当前 PR43 在记录时仍以 V1.4.0 已验收基线为准。**
+
+- 版本目标为 **V1.4.1 / Windows 1.4.1.0**。保持课堂、签到、作业、材料、现有可选直播等其它已接受行为不变；本轮不继续修直播后端，不部署 VPS、不公开发布、不打标签、不合并。
+- **管理员认证**：V1.4.0 实机仍出现“维护密码不正确”。已确认不再继续修改已有 scrypt 验证算法或依赖容易打包错版本的独立 `maintenance-init.json` 作为长期密码权威。目标是在私有 Teacher/Student 应用中直接集成固定的 **salt + scrypt verifier + N/r/p 参数**，不把明文密码写入源码、Git、日志、证据或最终报告；旧本机 verifier 不得继续覆盖/阻断当前所有者凭据。V1.4.1 应移除不再需要的维护初始化文件打包依赖；公开材料不得泄露明文秘密。
+- **学生加入课堂 UI**：文本/JSON 粘贴是默认正常流程。默认界面保留加入文本、确认加入信息、姓名、学号、状态、加入课堂/关闭；姓名继续位于学号上方。现有 .json/.txt 文件选择和拖拽功能不删除，但整体移入默认折叠的 **“高级功能”** Expander，避免用户误认为文件是必填步骤。
+- **安装/更新性能**：沿用签名组件架构，不推倒更新器。正常同版本启动只做可信版本/元数据判断，不再为了“已是最新版”扫描并 SHA 整个安装树；更新按已安装 manifest 与目标签名 manifest 比较，**未变化组件不下载、不复制、不全量哈希、不备份、不替换**；只准备、备份、替换并验证本次真正变化/删除的文件。删除普通备份路径逐文件 `fsyncSync`；合并 prepare/apply/commit/首次启动中对同一未变化树的重复完整校验，只保留发布者签名、下载归档 size/hash、变化文件解包校验和一次有意义的应用结果验证。提权执行边界 `UpdateHandoff.exe` 继续在执行前核对可信的 size/hash。生产离线安装器由 `lzma2/max + SolidCompression=yes` 调整为更偏速度的 `lzma2/normal + SolidCompression=no`；允许包体积变大。约 48 MB online bootstrap 的协议级重构/长期缓存不是本轮目标，先观察 1.4.1→后续版本的真实自动更新速度。
+- 过渡预期：V1.4.0→1.4.1 仍由旧版 updater 发起，因此只能部分体验新自动更新优化；**1.4.1→1.4.2 才是第一次从检查到应用完整运行新快速更新逻辑的真实升级**。可靠性不靠重复全盘 I/O：Ed25519 manifest、归档 hash/size、角色/版本边界、变化文件回滚及最终变化结果验证继续保留。
+- 完成条件：只做相关定向测试、Teacher/Student Release 构建与正常 PR CI；之后生成 V1.4.1 Candidate 至 `D:\\UUUClass-Releases\\1.4.1` 和桌面 `UUUCLASS-1.4.1-Candidate`。所有者人工安装/升级验收前不称 Stable。
+
+### 361.11 V1.4.2 已确认产品瘦身与中继方案：永久删除直播/RTC/AppId，改用商业 88 FRP TCP 中继（2026-12-05）
+
+**本节为所有者已确认的 V1.4.2 下一阶段决策。必须等 §361.10 的 V1.4.1 当前任务完整结束并形成干净基线后再实施；不得并行污染 1.4.1。目标版本为 V1.4.2 / Windows 1.4.2.0。**
+
+#### A. 屏幕直播永久退役，不再只是隐藏
+
+所有者最终确认：UUUCLASS 的核心价值是课堂加入、名单/在线、签到/检查、练习发布、学生编辑与本地保存、提交、教师查看/纠错、材料下发与课堂归档；屏幕直播只是“学生不用抬头看大屏”的附加能力，不值得继续承担整套媒体架构复杂度。Git 历史已经保留旧实现，因此 V1.4.2 **彻底删除而不是 feature flag/隐藏/兼容占位**：
+
+- 删除教师/学生直播入口、屏幕来源、开始/停止/继续/加入直播、媒体状态/画面、重连、媒体运行库重试、30/40 秒媒体空闲提醒等全部直播 UI 与调用链；
+- 删除 native media/frame bridge/runtime auto/RTC receiver/媒体 runtime 及只服务直播的 notices、测试、fixture/evidence；
+- 删除当前树中仅服务媒体的 `integration/media/`、`modules/server-media/`、`modules/local-screen-media/`（实施时先确认无非媒体复用后整体删除）；
+- 删除 Volcengine RTC、provider、publisher/viewer token、grant/claim/renew/retire、media lease/heartbeat/reconnect、S5 scheduler/ledger/usage/allowance、AppId/AppIdPool、固定 15 AppId 要求、liveIngress、hostCapability 及媒体 mTLS ingress；
+- 删除媒体专用 CI/测试/打包组件，不再发布 `.uuuruntime`、RTC SDK/receiver 或 media component。Windows 安装器自身用于产品升级身份的 Inno `AppId={GUID}` 与“火山 RTC AppId”不是同一概念，**安装器 AppId 必须保留**。
+
+#### B. 普通课堂业务仍由教师端权威，公网服务只做 TCP 中继
+
+删除直播后，**不得误删**现有非媒体课堂通信：
+
+- 教师端继续本地持有 Classroom/Gateway/authority、学生身份、签到、练习、作业/草稿/提交、材料和课堂数据；不把这些业务迁移到云服务器。
+- 保留 `integration/teacher-host.mjs`、`integration/student-client.mjs`、`modules/classroom-transport` 及其 HTTPS + Socket.IO/WebSocket 协议、自动重连、session/resume/pending reconciliation。
+- 教师课堂服务继续只监听本机 loopback；学生公网链路为 **学生 → TCP 中继 → 教师 frpc → 127.0.0.1 教师课堂服务**。
+- 保留普通课堂 TLS、教师课堂证书/私钥、加入文本中的证书/指纹校验、endpoint/route，以及普通 FRP/business relay 所需部分。课堂 TLS 在教师端终止，中继只转发加密 TCP 字节；中继不需要数据库、作业存储、材料存储或业务逻辑。
+- 因此 V1.4.2 后不再需要自建媒体 VPS；若商业 FRP 可用，自建 VPS/FRPS 也可完全退出 UUUCLASS 正常部署。
+
+#### C. 88 FRP 已购买并确认与当前 FRPC 结构高度兼容
+
+所有者已购买 88 FRP “特惠-建站”月付测试套餐：**5 元/月、200 Mbps 标称共享带宽、488 GB/月、10 条隧道、最多同时使用 2 个节点**；流量超额/长期续费等商业参数按服务商当前规则处理。平台提供大量国内 BGP 节点；节点城市名不作为质量判断，**不预设北京优于呼和浩特**，最终按山西/太原校园网实际延迟、丢包、晚高峰稳定性和集中传输表现选择。当前测试先使用呼和浩特 BGP 节点。
+
+平台创建隧道页面和导出的配置已确认：
+
+- 支持普通 `TCP` 隧道；
+- 本地目标可直接使用 `127.0.0.1:45871`；
+- 远程端口可自动分配；
+- 导出的是标准 FRPC TOML 结构（`serverAddr` / `serverPort` / `user` / heartbeat / `[[proxies]]` / `type="tcp"` / `localIP` / `localPort` / `remotePort` / transport encryption/compression）；
+- 当前 UUUCLASS `FrpLifecycle` 本来就是执行 `frpc -c <config>`，`teacher.cjs` 的课堂中继解析器本来就识别 `[[proxies]]`、TCP、`localPort`、`remotePort`，因此现有代码与该配置形态高度匹配。不要把真实 88 FRP 用户标识、认证值或完整私有配置提交到 GitHub、日志或公开证据。
+
+V1.4.2 实施时优先目标是**配置适配而不是重写 FRP**：若标准 frpc 可直接运行 88 FRP 配置，则只需收敛 server profile/私有部署资产并删除自建 FRPS/媒体专用假设；只有平台客户端启动参数或配置格式确有差异时才写很薄的 launcher/config adapter。不得为 88 FRP 重写/逆向 FRP 协议。
+
+#### D. 正式采用 TLS 方案 A：直接节点 IP，不引入 Quiveld.com/Cloudflare 层
+
+所有者明确选择简单方案 A：
+
+- 正常课堂 endpoint 直接使用 88 FRP 当前节点的 **公网 IP + remotePort**；
+- 为当前节点公网 IP 生成/使用带正确 **IP SAN** 的教师课堂 TLS 证书，学生加入文本继续携带教师证书及 SHA-256 指纹并只信任该教师身份；
+- 不为 UUUCLASS 当前课堂中继增加 `Quiveld.com` 子域名、Cloudflare DNS 或代理层；所有者没有频繁切换节点的需求，避免为了极少发生的迁移增加长期配置复杂度；
+- 若以后节点 IP 真正改变，再重新生成对应 IP SAN 的教师证书、更新中继 endpoint 并重新生成加入信息即可。remotePort 改变本身不要求重签证书，只需更新 endpoint/加入信息。
+
+#### E. 88 FRP 验收与发布边界
+
+V1.4.2 不需要企业级 HA 或自动跨节点故障切换。10 条隧道/2 节点额度可用于测试或人工备用，但当前产品允许节点故障时人工切配置并重新发加入信息。
+
+在正式替代现有阿里云 FRPS 前，用购买的 88 FRP 月付套餐做实际验证：
+
+1. 使用正式/兼容 frpc 启动导出配置，确认教师课堂 TCP/HTTPS/WebSocket/Socket.IO 全链实际通过；
+2. 证明课堂 TLS 仍由教师端终止，证书 IP SAN/加入文本指纹验证正常；
+3. 模拟约 **120–150 条长期 WebSocket/TCP 学生连接**，确认单隧道不存在低于课堂规模的平台并发限制；
+4. 测试普通上课心跳/状态、集中提交和材料集中下载；重点观察断连、重连、晚高峰稳定性、实际吞吐和流量统计；
+5. 88 FRP 的 200 Mbps 属共享带宽，服务商不承诺最低速度/100%可用；这不是阻断条件。无直播版本真正关注的是长连接稳定、单隧道并发、校园网线路和集中文件传输，而不是媒体级持续带宽。
+
+通过上述验证后，V1.4.2 可把 88 FRP 作为默认/推荐的低维护部署方式，自建 VPS/FRPS 仅作为可选替代，不再是产品运行必需条件。V1.4.2 Candidate 仍须在正常构建/CI 通过后由所有者人工验收；未经明确授权不得部署旧 VPS、公开发布、打标签或合并。
+
