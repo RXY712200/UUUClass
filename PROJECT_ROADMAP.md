@@ -5467,3 +5467,7 @@ Use the existing D:\UUUClass workspace, integration/native-windows-client and Dr
 ### 361.7 实施记录（2026-12-04）
 
 按所有者后续明确指令，Draft PR43 的 `integration/native-windows-client` 已通过 force-with-lease 从 1.3.3 施工 HEAD `f7da7cdbb918b080cc9afcdd2837ce73b5acd654` 回到已接受 V1.3.2 基线 `8b90a61521d079f6171f2546f1660af55edbc0f4`，再以单个提交 `9bd3659920975ebb6c7ab4789166f59b9ec679ef` 实施可选直播入口和 §360.4 学生端维护密码覆盖修复。教师/学生主页面默认隐藏媒体大块区域，顶部“直播”入口展开状态与操作；学生须主动“加入直播”，收起面板不会停止媒体；原 30 秒提醒/40 秒停播逻辑未改。有效签名的私有安装包维护初始化在启动时覆盖旧密码；缺失或签名无效时不覆盖。修改文件：`maintenance.cjs`、`native/UUUClass.Native/MainWindow.Media.cs`、`native/UUUClass.Native/MainWindow.xaml`、`student-maintenance-release.test.cjs`。教师/学生 WPF Release 构建成功；定向维护测试 3/3 通过。未进行安装包构建、实际桌面可视验收、RTC 连续播放、VPS 部署、发布或合并；本轮未修复直播后端链路。
+
+### 361.8 V1.4.0 版本与过时 CI 断言整理（2026-12-05）
+
+所有者确认 `9bd3659920975ebb6c7ab4789166f59b9ec679ef` 为已验收的改版前产品基线，并将该可选顶层直播入口的产品线定为 **V1.4.0**。Draft PR43 单次产品提交 `ac9f88eaceb03f1a9910d6fb17936f9ecd09a809` 只更新应用、Windows 程序集/文件、安装脚本默认版本，以及与既定行为冲突的 S5 财务准入测试和 formal mTLS 测试夹具；另外隔离媒体运行库测试的用户配置目录，避免误用机器上已安装的私有组件。历史本地额度/使用记录不再作为普通媒体准入权威，直播仍是可选顶层入口。教师、学生 WPF Release 构建通过；本地 Section 306 Node 84/84、Python 45 项（2 项平台跳过）、媒体运行库 16/16 通过；PR43 GitHub Actions 运行 `47373476382` 的核心测试、WPF 构建、原有安装夹具任务均成功。未修改直播后端行为、30/40 秒停播规则或维护密码逻辑；未制作 V1.4.0 发布包、部署 VPS、发布、打标签或合并。
