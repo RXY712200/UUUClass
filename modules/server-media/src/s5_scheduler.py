@@ -25,7 +25,7 @@ class Scheduler:
         self.formal=formal
         self.deadline=clock()+lease_seconds
         self.workers,self.viewers,self.demands,self.generations={},{},{},{}
-        self.viewer_fences={}
+        self.viewer_fences={};self.departures={}
         self.presence=Presence(); self.policy=None; self.sample=None
         self.executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self.pending=None; self.stopping=False; self.failed=False
@@ -80,10 +80,13 @@ class Scheduler:
         if op in ('release','occupancyUnknown','cancelSession'):
             waiting=self.demands.get(q.get('viewer'))
             if waiting and all(q.get(k)==waiting[k] for k in ('classroom','session','generation')):
+                self.departures[q['viewer']]=tuple(waiting.get(k) for k in ('classroom','session','generation','worker'))
                 self.demands.pop(q['viewer'],None);return True
             migration=self.migrations.get(q.get('viewer'))
             if op=='cancelSession' and migration and all(q.get(k)==migration[k] for k in ('classroom','session','generation')):
                 del self.migrations[q['viewer']]
+            departed=self.departures.get(q.get('viewer'))
+            if op in ('release','cancelSession') and departed and all(q.get(k)==departed[i] for i,k in enumerate(('classroom','session','generation','worker')) if op=='release' or k!='worker'):return True
             v=self.viewers.get(q.get('viewer'))
             required=('classroom','session','generation') if op=='cancelSession' else ('classroom','session','generation','worker')
             if not v or any(q.get(k)!=v[k] for k in required): return False
@@ -228,6 +231,7 @@ class Scheduler:
             return bound
         return self.ledger.grant_bind(q,charge,w['app']['app_id'],role,w['id'],b) or False
     def _release(self,v,reason):
+        self.departures[v['viewer']]=tuple(v.get(k) for k in ('classroom','session','generation','worker'))
         self.ledger.commit(v['app'],v['reservation'],uncertain=v.get('leave_uncertain',False))
         del self.viewers[v['viewer']]
         w=self.workers.get(v['worker'])

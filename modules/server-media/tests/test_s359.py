@@ -25,5 +25,20 @@ class Section359(unittest.TestCase):
   for w in self.s.workers.values():w['checked_at']=self.f.now
   self.s.tick(MemorySample(1000*MiB,900*MiB,self.f.now))
   self.assertEqual(assigned,['early','late'])
+ def test_duplicate_release_is_exact_and_does_not_remove_replacement(self):
+  self.assertTrue(self.s.request(self.f.grant()))
+  v=dict(self.s.viewers['v']);q={k:v[k] for k in ('viewer','classroom','session','generation','worker')}
+  self.assertTrue(self.s.request(dict(q,op='cancelSession')))
+  before=self.f.l.remaining(v['app'],20)
+  self.assertTrue(self.s.request(dict(op='grantAccessRevoked',id='grant',operationId='grant',accessRevoked=True,confirmedRetirement=True)))
+  self.assertNotIn('v',self.s.viewers)
+  for _ in range(2):self.assertTrue(self.s.request(dict(q,op='release')))
+  self.assertTrue(self.s.request(dict(q,op='cancelSession')))
+  self.assertEqual(before,self.f.l.remaining(v['app'],20))
+  self.assertFalse(self.s.request(dict(q,op='release',session='other')))
+  self.assertTrue(self.f.demand(generation=2));self.f.advance(5)
+  self.assertIn('v',self.s.viewers)
+  self.assertTrue(self.s.request(dict(q,op='release')))
+  self.assertEqual(self.s.viewers['v']['generation'],2)
 if __name__=='__main__':unittest.main()
 

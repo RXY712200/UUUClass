@@ -148,8 +148,6 @@ export class ClassroomMedia extends EventEmitter {
     let v=this.viewers.get(record.participantId);
     if(v?.removing)await v.removing;
     if(v?.session===record.sessionId&&!v.stopped&&(v.assignment||v.pending))return this.view(record);
-    for(const [participant,viewer] of this.viewers)if(!viewer.stopped&&this.connectionState?.(participant,viewer.session)?.offline)
-      await this.removeSession({participantId:participant,sessionId:viewer.session,identityId:viewer.identity,classroomId:this.classId});
     const c=this.current();
     if(this.joinOrderClass!==c.id){this.joinOrderClass=c.id;this.joinOrders=new Map(Object.entries(c.firstJoinOrder||{}));}
     for(const [id] of Object.entries(c.presence||{}).sort((a,b)=>a[1].joined-b[1].joined))if(!this.joinOrders.has(id))this.joinOrders.set(id,this.joinOrders.size+1);
@@ -159,7 +157,11 @@ export class ClassroomMedia extends EventEmitter {
     v={session:record.sessionId,identity:record.identityId,mediaGeneration:generation,binding,stopped:false,assignment:null,pending:true,joinOrder};
     this.viewers.set(record.participantId,v);
     try {
-      const response=await this.server.request({...this.scope(),op:'demand',...binding,joinOrder});
+      const demand=this.server.request({...this.scope(),op:'demand',...binding,joinOrder});
+      // Admission does not wait for other receivers' provider/controller cleanup.
+      for(const [participant,viewer] of this.viewers)if((!viewer.stopped||viewer.cleanupPending)&&this.connectionState?.(participant,viewer.session)?.offline)
+        void this.removeSession({participantId:participant,sessionId:viewer.session,identityId:viewer.identity,classroomId:this.classId}).catch(error=>this.emit('diagnostic',{event:'viewer-cleanup-pending',error:error.message}));
+      const response=await demand;
       if(response?.ok===false)throw Error(response.error?.message||'Media demand refused');
     } catch(error) {
       if(this.viewers.get(record.participantId)===v)v.stopped=true;
@@ -171,13 +173,15 @@ export class ClassroomMedia extends EventEmitter {
     const v=this.viewers.get(record.participantId);
     if(!v||v.session!==record.sessionId||!this.broadcast)return;
     const scope=this.scope(),binding={...v.binding};
-    v.stopped=true;v.assignment=null;v.delivery=null;
+    v.stopped=true;v.assignment=null;v.delivery=null;v.cleanupPending=true;
     v.removing??=(async()=>{
       await this.server.request({...scope,...binding,worker:v.worker,op:'cancelSession'});
       if(v.grantId){
         const result=await this.grantRetire({...record,identityId:v.identity,classroomId:binding.classroom},{id:v.grantId,binding:v.grantBinding,proof:{localStopped:false}});
-        if(result?.confirmed===true||result?.accessRevoked===true)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
+        if(result?.confirmed!==true&&result?.accessRevoked!==true)throw Error('Viewer retirement remains unconfirmed');
+        await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
       }else if(v.worker)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
+      v.cleanupPending=false;
     })().catch(error=>{v.removing=null;throw error;});
     return v.removing;
   }
@@ -209,7 +213,8 @@ export class ClassroomMedia extends EventEmitter {
       if(!this.promptTimer)this.promptTimer=setTimeout(()=>{this.promptTimer=null;void this.flushPrompts().catch(error=>this.emit('diagnostic',{event:'presence-failed',error:error.message}));},50);
     }
     if(data.event==='mediaReleaseRequested'&&v&&data.generation===v.binding.generation){
-      await this.removeSession({participantId:data.viewer,sessionId:v.session});
+      try{await this.removeSession({participantId:data.viewer,sessionId:v.session});}
+      catch(error){this.emit('diagnostic',{event:'viewer-cleanup-pending',error:error.message});}
     }
     if(data.event==='teacherLeaseExpired')await this.stop('media-host-lease-expired');
     if(data.event==='serverEnded')await this.stop('server-media-ended');

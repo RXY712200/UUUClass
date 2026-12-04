@@ -53,3 +53,14 @@ test('359 admission priority comes from classroom join order, not watch order',a
  c.presence.early.joined=100;media.joinOrders=null;media.joinOrderClass=null;c.firstJoinOrder={early:1,late:2};await media.command({...record('early'),sessionId:'renewed',generation:3},'mediaDemand',{broadcast:'b',broadcastGeneration:1});assert.equal(requests[3].joinOrder,1);
 });
 
+test('review: a stalled offline cleanup never blocks available admission; cleanup failure never stops broadcast',async()=>{
+ const c={id:'c',ended:false,presence:{old:{joined:1},fresh:{joined:2}}},server=new EventEmitter(),requests=[],diagnostics=[];let finish;
+ server.request=q=>{requests.push(q.op);if(q.op==='cancelSession')return new Promise((resolve,reject)=>{finish={resolve,reject};});return Promise.resolve({ok:true});};
+ const media=new ClassroomMedia({classroom:{s:{classes:[c]}},server,source:new EventEmitter()});Object.assign(media,{broadcast:'b',classId:'c',openClass:'c',generation:1});media.on('diagnostic',e=>diagnostics.push(e));media.connectionState=id=>({offline:id==='old'});
+ media.viewers.set('old',{identity:'old',session:'old-session',binding:{viewer:'old',classroom:'c',session:'old-session',generation:1},worker:'w',stopped:false});
+ const admission=media.command({classroomId:'c',identityId:'fresh',participantId:'fresh',sessionId:'new-session',generation:1},'mediaDemand',{broadcast:'b',broadcastGeneration:1});
+ let timeout;try{await Promise.race([admission,new Promise((_,reject)=>timeout=setTimeout(()=>reject(Error('Admission waited for unrelated cleanup')),500))]);}finally{clearTimeout(timeout);}
+ assert.equal(requests[0],'demand');assert(finish);assert.equal(media.viewers.get('fresh').pending,true);
+ finish.reject(Error('Simulated old connection timeout'));await new Promise(r=>setImmediate(r));assert.equal(media.broadcast,'b');assert.equal(media.viewers.get('old').cleanupPending,true);assert.equal(diagnostics.length,1);
+ const cleanupEvent=media.serverEvent({classroom:'c',broadcast:'b',broadcastGeneration:1,data:{event:'mediaReleaseRequested',viewer:'old',generation:1}});finish.reject(Error('Simulated retry refusal'));await cleanupEvent;assert.equal(media.broadcast,'b');assert.equal(diagnostics.length,2);
+});
