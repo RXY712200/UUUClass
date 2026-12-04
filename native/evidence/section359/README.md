@@ -1,6 +1,6 @@
 # Section 359 — V1.3.1 consolidated candidate
 
-The owner changed the delivery version to 1.3.1 during this assignment; previous 1.3.0 source fixes and files are preserved. Build source: `12cb3de3222de3bf2073bb968204b57e4261c7b8`. Draft PR43, integration/native-windows-client. No publication or merge.
+The owner changed the delivery version to 1.3.1 during this assignment; previous 1.3.0 source fixes and files are preserved. Build source: `041fda24bd3277f888e7de6ad4ce98c113e4d096`. Draft PR43, integration/native-windows-client. No publication or merge.
 
 ## Implemented ordinary workflows
 
@@ -8,6 +8,12 @@ The owner changed the delivery version to 1.3.1 during this assignment; previous
 - Classroom first-join order is recorded in the existing classroom state, retained on resume and used for media pending admission and reclaim candidates. Existing presence prompts protect confirmed-present viewers; genuinely pending recovery is not discarded by the old 180-second timeout. Confirmed-offline media occupancy is cleaned through existing departure/revocation paths without deleting classroom records.
 - Provider revocation, local receiver stop and controller/accounting confirmation are separated. Partial retirement is not a permanently cached terminal result. Proven revoke/stop permits a new funded grant after the existing controller reconciliation; old financial liability remains charged. Explicit completed attempts get new operation IDs; outstanding uncertain commands retain retry IDs.
 - One-second natural encoder IDRs satisfy remote requests without repeated encoder destruction. Real source resize can still restart capture; normal stop directly terminates the owned live capture process without waiting for interactive FFmpeg input. Student Chinese status follows actual receiver frames/failure, never teacher broadcast state plus raw English status. Retry uses the receiver/grant path.
+
+## Independent review follow-up
+
+The two reported cleanup defects are corrected in this candidate. S5 remembers completed departures by exact classroom/session/generation/worker binding; duplicate cancellation/release succeeds without another financial commit, while a stale release cannot remove a newer connection. Teacher sends the new demand before starting other offline cleanup and never waits for that unrelated work. Failed cleanup retains its retry handle and diagnostic, and does not reach the whole-broadcast failure handler. New focused JS admission/failure and real-S5 duplicate/replacement tests passed; previous unchanged checks below are retained evidence, not rerun suites.
+
+Only the updated scheduler was deployed during idle classroom. Service active, remote hash matches source. Additional backup: /opt/uuuclass/private/v131-release-fix-backup-20261204T124751Z.tar. The current server-update.tar is this one-file incremental correction; the four-file initial deployment remains recorded below.
 
 ## Targeted evidence and limits
 
@@ -28,9 +34,9 @@ Delivery: `D:\UUUClass-Releases\1.3.1`. Both complete private installers are on 
 
 | Installer | Bytes | SHA-256 |
 |---|---:|---|
-| AtomGit-Upload\UUUCLASS-Online-student-x64.exe | 48587019 | `cfdf6fee4b2adca329e5265eae9ee4d2c16fca098d99651d1f16609e6bc1bab3` |
-| AtomGit-Upload\UUUCLASS-Online-teacher-x64.exe | 48587035 | `f2b017f7f73787c830292a219cb50140699e6b646cc27c0efed529ea004d8971` |
-| Offline-Backup\UUU课堂-学生端-Setup-x64.exe | 122194693 | `27287e837d5ec3b0a6610864ee9f10ad29f7229450e84ec42b28031a10a16b48` |
-| Offline-Backup\UUU课堂-教师端-Setup-x64.exe | 122190586 | `1d3c78520b75c7d8d1fee61a9b0bc8f3c9fe0786b25b3970268794ba157a637c` |
-| Private-Offline\UUU课堂-学生端-Setup-x64.exe | 176119233 | `9d38bad3507f1e7fb7d28963f749a35f198bd738f7af0e1186aa1623ee4e2d45` |
-| Private-Offline\UUU课堂-教师端-Setup-x64.exe | 176116991 | `fdeb98da333699665fe131b01d3753ea0f9f8c4cd362e672064b7fa937a022ac` |
+| AtomGit-Upload\UUUCLASS-Online-student-x64.exe | 48587019 | `816f635800d2ca3df75b07dcac251bd95a436e97ddaf22ae0f13ceb220d835f2` |
+| AtomGit-Upload\UUUCLASS-Online-teacher-x64.exe | 48587035 | `c65ae3b1139d6c23777c9294888dab382cf4617ebd7fbecd9cbb21b267cc6f74` |
+| Offline-Backup\UUU课堂-学生端-Setup-x64.exe | 122172851 | `87be7cecb6aa2dc4c43df2306c68ada17c2ab30e44c98fe4b0d2f9c48afe9392` |
+| Offline-Backup\UUU课堂-教师端-Setup-x64.exe | 122170631 | `d8f520c0d26159a8973cd916436602dcf269890458917206e69803719139f463` |
+| Private-Offline\UUU课堂-学生端-Setup-x64.exe | 176097549 | `686c29854373ffeb9ad0f7fd2bb1168f2adc0873bc6597e91010df001632eeb8` |
+| Private-Offline\UUU课堂-教师端-Setup-x64.exe | 176095916 | `937f02d4e1df9407f3cb9e512ecd59e3cd56afde3fa0fe1a1c2835e6ae37fd67` |

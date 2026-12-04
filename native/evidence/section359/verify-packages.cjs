@@ -23,6 +23,6 @@ const sha=b=>crypto.createHash('sha512').update(b).digest('base64');
  }
  const prior=JSON.parse(fs.readFileSync('D:/UUUClass-Releases/1.3.0/AtomGit-Upload/release-inventory.json'));
  const current=JSON.parse(fs.readFileSync(path.join(dir,'release-inventory.json')));
- const result={version:'1.3.1',sourceRevision:'12cb3de3222de3bf2073bb968204b57e4261c7b8',roles,privateRoles,publicAttachments:[...attachments].sort(),reusedSharedArchives:current.artifacts.filter(a=>prior.artifacts.some(b=>a.file===b.file&&a.sha512===b.sha512)).map(a=>a.file)};
+ const result={version:'1.3.1',sourceRevision:'041fda24bd3277f888e7de6ad4ce98c113e4d096',roles,privateRoles,publicAttachments:[...attachments].sort(),reusedSharedArchives:current.artifacts.filter(a=>prior.artifacts.some(b=>a.file===b.file&&a.sha512===b.sha512)).map(a=>a.file)};
  fs.writeFileSync(root+'/Evidence/package-integrity.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
 })().catch(e=>{console.error(e);process.exitCode=1;});
