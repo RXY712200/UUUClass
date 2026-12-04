@@ -1,6 +1,6 @@
 # V1.3.0 candidate delivery
 
-Accepted implementation baseline: `575510d12056c276369b7437055582b3dc531691`. Exact build source: `6dd793c7338130af871ac5bff064427ea75aaa39` (version-only commit). Branch: `integration/native-windows-client`, Draft PR43.
+Accepted implementation baseline: `575510d12056c276369b7437055582b3dc531691`. Exact build source: `6b7636954f87845a9ce5a7ed971371f7d40d6067` (version, dependency-lock and CSS association corrections). Branch: `integration/native-windows-client`, Draft PR43.
 
 Delivery: `D:\UUUClass-Releases\1.3.0`. Desktop: `C:\Users\rxy71\Desktop\UUUCLASS-1.3.0-Candidate`.
 
@@ -8,12 +8,12 @@ Delivery: `D:\UUUClass-Releases\1.3.0`. Desktop: `C:\Users\rxy71\Desktop\UUUCLAS
 
 | Directory / file | Bytes | SHA-256 |
 |---|---:|---|
-| AtomGit-Upload\UUUCLASS-Online-student-x64.exe | 48587019 | `3c683ab67d5cf6eb532e262f41a5ea43e34933a4df0a74acc5924fe5114930fb` |
-| AtomGit-Upload\UUUCLASS-Online-teacher-x64.exe | 48587034 | `becbe97cd2e2388112c5e7604b358ad76836737fc3d2fa91f1301c9c923bc3d6` |
-| Offline-Backup\UUU课堂-教师端-Setup-x64.exe | 122159620 | `4da3b0fc6fed43e9c861f50c0c09a989997415fce23307cba55d38d41328d887` |
-| Offline-Backup\UUU课堂-学生端-Setup-x64.exe | 122174340 | `52a731ac93d649a2db9802df777317632e3236f8666159194526601de4d7b2c2` |
-| Private-Offline\UUU课堂-教师端-Setup-x64.exe | 176086111 | `6b0e1dba53a9c363a169981562c9fb908ceb65a0f8502ec6aa627e283120cb8a` |
-| Private-Offline\UUU课堂-学生端-Setup-x64.exe | 176100350 | `4048c86d783487ea917b132030b66de770f121089eabf8fd790ff2ccc62039c2` |
+| AtomGit-Upload\UUUCLASS-Online-student-x64.exe | 48587019 | `220f4daac94cb71fe99e541eb43162c06ab1e5806166c41ede84ec15d43b56c1` |
+| AtomGit-Upload\UUUCLASS-Online-teacher-x64.exe | 48587034 | `40f7625526f53aaabde2c6b17ae657709de5f9d1f174e784cc1e173feba3f1c4` |
+| Offline-Backup\UUU课堂-学生端-Setup-x64.exe | 122177205 | `446fb000c4c5a56fbc96b4dbed3918cc5fb279235b758db305b28ce28d34a13c` |
+| Offline-Backup\UUU课堂-教师端-Setup-x64.exe | 122173935 | `97624f539fa1dbe325093be561218948622394b90059783155bf33d05dfacd8c` |
+| Private-Offline\UUU课堂-学生端-Setup-x64.exe | 176102858 | `c88e3450d5a3f71d9fa1204d20229bebd12ab6f828aac271c1e91b3afb65fa49` |
+| Private-Offline\UUU课堂-教师端-Setup-x64.exe | 176099279 | `8f8f2ee67d3bc1d118b43e8baca9408cc8e728eb5ea429e58c5f8402123e2326` |
 
 Desktop copies match both Private-Offline files byte for byte. Those are the complete authorized private installers. Public Offline-Backup packages intentionally exclude the restricted offline runtime and maintenance provisioning. Do not substitute them for the private owner trial installers.
 
@@ -23,13 +23,13 @@ Desktop copies match both Private-Offline files byte for byte. Those are the com
 - `UUUCLASS-1.3.0-teacher-x64.components.json`
 - `UUUCLASS-Online-student-x64.exe`
 - `UUUCLASS-Online-teacher-x64.exe`
-- `UUUCLASS-x64-shared-media-b711072c7efabaea.zip`
+- `UUUCLASS-x64-shared-media-986b1668510f3edb.zip`
 - `UUUCLASS-x64-shared-runtime-e985f94725ddce81.zip`
-- `UUUCLASS-x64-student-application-476e43847920a190.zip`
-- `UUUCLASS-x64-teacher-application-54b8a5222cef4a55.zip`
+- `UUUCLASS-x64-student-application-b7d1133e9f61033c.zip`
+- `UUUCLASS-x64-teacher-application-c681123e2d4617bb.zip`
 - `release-inventory.json`
 
-The two unchanged shared archives were byte-verified and reused from 1.2.0. Public/private assets remain separate. The authorized signed RTC bundle is embedded unchanged in both private installers; signed maintenance initialization is retained in the private student installer. No deployment configuration, signing key, maintenance initialization or vendor SDK DLL is in the public application archives.
+The unchanged shared runtime archive was reused from 1.2.0; the media archive changed only in runtime-manifest.json metadata. Public/private assets remain separate. The authorized signed RTC bundle is embedded unchanged in both private installers; signed maintenance initialization is retained in the private student installer. No deployment configuration, signing key, maintenance initialization or vendor SDK DLL is in the public application archives.
 
 ## Essential packaging verification
 
@@ -39,9 +39,11 @@ The two unchanged shared archives were byte-verified and reused from 1.2.0. Publ
 - No GUI launch, interactive installation, upgrade, feature-suite rerun, source audit, CI or real RTC test was performed. Original D:\Teacher and D:\Student are preserved.
 - Signing is the existing Ed25519 component/manifest trust pipeline. The installer EXEs remain Windows Authenticode **NotSigned**, as before; this delivery does not claim a trusted Windows publisher certificate.
 
-## Pending server activation
+## Authorized server activation and supplementary corrections
 
-`Private-Deployment/server-update.tar` contains only `integration/media/formal-runtime.mjs` and `modules/server-media/src/s5_scheduler.py`, the server-side runtime differences since the deployed 1.2.0 source baseline (request expiry and UNKNOWN presence interval). Activation is pending: clients do not activate these server fixes. The existing complete private owner.uuuconfig is copied unchanged from 1.1.1. Private instructions describe idle-only backup, applying these two files and restarting only uuuclass-media.service; no provider/route/certificate/accounting changes. No VPS access or deployment occurred.
+The two-file server archive was applied while no media controller/worker was active. Only uuuclass-media.service was restarted and returned active. Remote hashes match local source; backup: /opt/uuuclass/private/v130-source-backup-20261204T104340Z.tar. Configuration, certificates, provider settings and accounting data were preserved. See vps-deployment.log. The existing private owner.uuuconfig is unchanged.
+
+All third-party lockfile entries exactly match the pre-version-bump baseline; only root application versions remain 1.3.0. A focused real-file test verifies Chinese/space-containing sibling CSS names, existing reference rewriting, Save As rename, subsequent saves, blank external mode and internal mode. Existing CSS overwrite confirmation remains in both role Save As handlers. No full test suite or CI rerun was performed.
 
 Full local inventory: `delivery.json`. Signature/content evidence: `package-integrity.json`, version metadata: `versions.json`. Reproducible content checker: `node native/evidence/section357/verify-packages.cjs` from D:\UUUClass after the documented local extraction.
 
