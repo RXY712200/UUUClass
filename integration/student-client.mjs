@@ -592,6 +592,7 @@ export function createStudentTransportProxy({
       return send(op, args);
     },
     async claimMediaGrant(binding){return (await grantCommand("mediaGrantClaim", {binding})).grant;},
+    administrator:(operation,args)=>grantCommand(operation,args),
     async renewMediaGrant(id, binding, proof){return (await grantCommand("mediaGrantRenew", {id, binding, localStopped:proof?.localStopped===true})).grant;},
     async retireMediaGrant(id, binding, proof){return await grantCommand("mediaGrantRetire", {id, binding, proof:{localStopped:proof?.localStopped===true}});},
     authorityAge(){return lastAuthorityContact ? performance.now()-lastAuthorityContact : 0;},

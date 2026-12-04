@@ -45,6 +45,7 @@ public partial class MainWindow
         catch(CoreException error){ShowError("维护状态读取失败，可重新打开重试："+MapError(error.Message));return;}
         var dialog = new StudentMaintenanceWindow(status, _bridge!, _core, RefreshMaintenanceReleaseAsync) { Owner = this };
         dialog.ShowDialog();
+        if(dialog.Authorized){_administratorEnabled=true;BuildMenu();}
         await RefreshMaintenanceReleaseAsync();
     }
 
@@ -101,8 +102,14 @@ public partial class MainWindow
     }
 
     /// <summary>Snapshot used by the members dialog: capacity, rounds and labels.</summary>
-    internal JsonNode? MembersSnapshot() => _state;
-    internal JsonNode? MembersClassroom() => Classroom;
+    private JsonNode? _administratorState;
+    private bool _administratorEnabled;
+    internal JsonNode? MembersSnapshot() => _administratorState??_state;
+    internal JsonNode? MembersClassroom() => _administratorState?.Get("classes").At(-1)??Classroom;
+    internal async Task AuthorizeAdministratorAsync(string id,bool enabled){
+        if(!IsTeacher||_core==null)return;
+        await _core.CallAsync("administrator-authorize",new JsonObject{["identityId"]=id,["enabled"]=enabled});
+    }
 
     internal async Task DisconnectStudentAsync(string studentId)
     {
@@ -155,7 +162,7 @@ public partial class MainWindow
         if (_core == null) return null;
         try
         {
-            var result=await _core.CallAsync("maintenance-correct", new JsonArray(action, payload));
+            var result=IsTeacher?await _core.CallAsync("maintenance-correct", new JsonArray(action, payload)):await _core.CallAsync("student-administrator-correct",new JsonObject{["action"]=action,["payload"]=payload});
             await RefreshAsync();return result;
         }
         catch (CoreException error)
@@ -193,7 +200,13 @@ public partial class MainWindow
         }
     }
 
-    internal Task RefreshMembersAsync() => RefreshAsync();
+    internal async Task RefreshMembersAsync(){if(IsTeacher)await RefreshAsync();else if(_core!=null)_administratorState=await _core.CallAsync("student-administrator-view");}
+    private async Task ShowAdministratorMembersAsync(){
+        _administratorEnabled=false;await ShowStudentMaintenanceAsync();if(!_administratorEnabled||_core==null)return;
+        try{await RefreshMembersAsync();new MembersWindow(this){Owner=this}.ShowDialog();}
+        catch(CoreException error){ShowError(MapError(error.Message));}
+        finally{_administratorState=null;}
+    }
 }
 
 public sealed class AboutWindow : Window
@@ -245,137 +258,19 @@ public sealed class AboutWindow : Window
 
 public sealed class StudentMaintenanceWindow : Window
 {
-    private readonly PasswordBox _password = new() { Width = 240, Margin = new Thickness(0, 6, 0, 6) };
-    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Foreground = Ui.Muted };
-    private readonly UiBridge _bridge;
-    private readonly CoreClient _core;
-
-    public StudentMaintenanceWindow(JsonNode? status, UiBridge bridge, CoreClient core, Func<Task>? onChanged=null)
+    public bool Authorized {get;private set;}
+    public StudentMaintenanceWindow(JsonNode? status,UiBridge bridge,CoreClient core,Func<Task>? onChanged=null)
     {
-        _bridge = bridge;
-        _core = core;
-        _onChanged=onChanged;
-        Title = "本机维护";
-        Width = 480;
-        SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = Brushes.White;
-        var root = new StackPanel { Margin = new Thickness(24, 22, 24, 20) };
-        root.Children.Add(Ui.Heading("本机维护"));
-        _note = Ui.Note("");
-        root.Children.Add(_note);
-        _password.PasswordChar = '●';
-        root.Children.Add(_password);
-        var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        actions.Children.Add(Ui.Button("启用本机维护", async () =>
-        {
-            if(_pending)return;_pending=true;Apply(_lastStatus);
-            try
-            {
-                var result = await _core.CallAsync("student-maintenance-authenticate", JsonValue.Create(_password.Password));
-                _password.Clear();
-                _status.Text = "本机维护已启用，直到您退出或课堂结束。";
-                Apply(result);
-                if(_onChanged!=null)await _onChanged();
-            }
-            catch (CoreException error)
-            {
-                _status.Text = "启用失败：" + MapError(error.Message);
-            }
-            finally{_pending=false;Apply(_lastStatus);}
-        }));
-        actions.Children.Add(Ui.Button("解除本机窗口限制（10 分钟）", async () =>
-        {
-            if(_pending)return;_pending=true;Apply(_lastStatus);
-            try
-            {
-                var result = await _core.CallAsync("student-maintenance-release-window", JsonValue.Create(10));
-                _status.Text = result.Bool("active")
-                    ? "本机窗口限制已解除，到期或退出维护后自动恢复。"
-                    : "窗口限制解除未生效。";
-                Apply(await _core.CallAsync("student-maintenance-status"));
-                if(_onChanged!=null)await _onChanged();
-            }
-            catch (CoreException error)
-            {
-                _status.Text = "解除窗口限制失败：" + MapError(error.Message);
-            }
-            finally{_pending=false;Apply(_lastStatus);}
-        }));
-        actions.Children.Add(Ui.Button("退出本机维护", async () =>
-        {
-            if(_pending)return;_pending=true;Apply(_lastStatus);
-            try
-            {
-                var result = await _core.CallAsync("student-maintenance-revoke", JsonValue.Create(_password.Password));
-                _password.Clear();
-                _status.Text = "本机维护已退出，窗口限制恢复。";
-                Apply(result);
-                if(_onChanged!=null)await _onChanged();
-            }
-            catch (CoreException error)
-            {
-                _status.Text = "退出失败：" + MapError(error.Message);
-            }
-            finally{_pending=false;Apply(_lastStatus);}
-        }));
-        actions.Children.Add(Ui.Button("导出本机诊断日志", async () =>
-        {
-            if(_pending)return;_pending=true;Apply(_lastStatus);
-            try
-            {
-                var result = await _core.CallAsync("student-maintenance-export-diagnostics");
-                _status.Text = result.Bool("ok") ? "诊断日志已导出：" + result.Str("path") : "已取消导出。";
-            }
-            catch (CoreException error)
-            {
-                _status.Text = MapError(error.Message);
-            }
-            finally{_pending=false;Apply(_lastStatus);}
-        }));
-        actions.Children.Add(Ui.Button("关闭", () => Close()));
-        root.Children.Add(actions);
-        root.Children.Add(_status);
-        Content = root;
-        _actions=actions;
-        foreach(var button in actions.Children.OfType<Button>().Take(4)){
-            button.PreviewMouseLeftButtonDown+=(_,e)=>{if(_pending)e.Handled=true;};
-        }
-        Apply(status);
+        Title="管理员认证";Width=380;SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
+        var root=new StackPanel{Margin=new Thickness(24)};
+        var password=new PasswordBox{Margin=new Thickness(0,8,0,8)};root.Children.Add(password);
+        var feedback=Ui.Note("");root.Children.Add(feedback);var actions=Ui.Actions();
+        var confirm=Ui.Button("确定",async()=>{
+            try{var result=await core.CallAsync("student-maintenance-authenticate",JsonValue.Create(password.Password));password.Clear();Authorized=true;DialogResult=true;}
+            catch(CoreException error){feedback.Text=MainWindow.MapError(error.Message);}
+        },primary:true);
+        confirm.IsDefault=true;actions.Children.Add(confirm);actions.Children.Add(Ui.Button("关闭",()=>Close()));root.Children.Add(actions);Content=root;Loaded+=(_,_)=>password.Focus();
     }
-
-    private TextBlock _note = null!;
-    private readonly Func<Task>? _onChanged;
-    private WrapPanel _actions=null!;
-    private bool _pending;
-    private JsonNode? _lastStatus;
-
-    /// <summary>Shows the authoritative local-maintenance state including the window release.</summary>
-    private void Apply(JsonNode? status)
-    {
-        _lastStatus=status;
-        var provisioned = status.Bool("provisioned");
-        var localActive = status.Bool("localActive");
-        var release = status.Get("windowRelease");
-        var released = release.Bool("active");
-        var buttons=_actions.Children.OfType<Button>().ToArray();
-        buttons[0].IsEnabled=provisioned&&!localActive&&!_pending;
-        foreach(var button in buttons.Skip(1).Take(3))button.IsEnabled=provisioned&&localActive&&!_pending;
-        _note.Text = !provisioned
-            ? "本机未配置维护凭据：学生本机维护不可用。请使用所有者提供的私有学生安装包。"
-            : localActive
-                ? "本机维护已启用，仅供本机所有者使用；不会修改其他主机的课堂记录。"
-                : "本机维护凭据已配置。启用后可执行受限诊断操作和本机窗口限制解除。";
-        if(status.Str("initializationError").Length>0)_note.Text=status.Str("initializationError");
-        if (released)
-        {
-            var until = DateTimeOffset.FromUnixTimeMilliseconds(release.Long("releasedUntil")).ToLocalTime();
-            _note.Text += " 窗口限制解除至 " + until.ToString("HH:mm:ss") + "。";
-        }
-    }
-
-    private static string MapError(string message) => MainWindow.MapError(message);
 }
 
 public sealed class ImportRosterWindow : Window

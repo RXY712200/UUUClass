@@ -471,6 +471,13 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       try {
         classroom.act("heartbeat", bound);
       } catch {}
+      if(['administratorAuthenticate','administratorView','administratorCorrect'].includes(operation)){
+        try{
+          const admin=options.administrator;if(!admin)throw Error('Administrator identity is not authorized by the teacher');
+          const result=operation==='administratorAuthenticate'?await admin.authorize(record,args?.password):operation==='administratorView'?await admin.view(record):await admin.correct(record,args||{});
+          return {ok:true,readOnly:true,result,revision:revision()};
+        }catch(error){return {ok:false,error:{code:'ADMIN_REFUSED',message:error.message},revision:revision()};}
+      }
       if (["mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation)) {
         if (!media)
           return { ok: false, error: { code: "MEDIA_UNAVAILABLE", message: "Media not provisioned" }, revision: revision() };

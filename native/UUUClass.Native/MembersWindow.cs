@@ -174,7 +174,7 @@ public sealed class MembersWindow : Window
         // Legacy mixed state (global without topmost) is not fully enabled; the next
         // switch action writes both fields together.
         _fullscreen.IsChecked = policy.Bool("global") && policy.Bool("onTop");
-        _fullscreen.IsEnabled = classroom != null && !classroom.HasEnded();
+        _fullscreen.IsEnabled = _owner.IsTeacher && classroom != null && !classroom.HasEnded();
     }
 
     private async Task RefreshRowsAsync()
@@ -402,6 +402,8 @@ public sealed class MembersWindow : Window
             dialog.ShowDialog();
             _ = RefreshRowsAsync();
         };
+        release.IsEnabled=_owner.IsTeacher;
+        enable.IsEnabled=_owner.IsTeacher;exempt.IsEnabled=_owner.IsTeacher;policy.IsEnabled=_owner.IsTeacher;
         release.Click += async (_, _) =>
         {
             await _owner.DisconnectStudentAsync(capturedId);
@@ -422,6 +424,10 @@ public sealed class MembersWindow : Window
         operations.Children.Add(exempt);
         operations.Children.Add(edit);
         operations.Children.Add(release);
+        if(_owner.IsTeacher){
+            operations.Children.Add(Ui.Button("授权管理",async()=>await _owner.AuthorizeAdministratorAsync(capturedId,true)));
+            operations.Children.Add(Ui.Button("撤销管理",async()=>await _owner.AuthorizeAdministratorAsync(capturedId,false)));
+        }
         Cell(9, operations);
 
         return new Row
@@ -485,8 +491,8 @@ public sealed class MembersWindow : Window
         var mode = classroom.Get("windowPolicy").Get("overrides").Str(id, "follow");
         row.Policy.Select(mode);
         var effective = EffectiveOn(classroom, id);
-        row.Enable.IsEnabled = !effective;
-        row.Exempt.IsEnabled = effective;
+        row.Enable.IsEnabled = _owner.IsTeacher && !effective;
+        row.Exempt.IsEnabled = _owner.IsTeacher && effective;
         row.Release.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
     }
 

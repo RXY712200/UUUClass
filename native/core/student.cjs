@@ -290,6 +290,15 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     dialog: host.dialog,
   });
 
+  ops['student-maintenance-authenticate']=async(password)=>{
+    synchronizeMaintenance(proxy.getView());
+    if(proxy.info().phase==='ready'){
+      await proxy.administrator('administratorAuthenticate',{password});
+    }else{maintenance.activateLocal(password,maintenanceScope);}
+    return maintenance.activateAuthorizedLocal(maintenanceScope);
+  };
+  ops['student-administrator-view']=()=>proxy.administrator('administratorView',{});
+  ops['student-administrator-correct']=args=>proxy.administrator('administratorCorrect',args);
   return { host, ops, diagnostics, proxy };
 }
 

@@ -4,7 +4,6 @@ var
   ComponentActive, ComponentPreparing, ComponentPageShown, ComponentShuttingDown: Boolean;
   ComponentProgress: TOutputProgressWizardPage;
   ComponentUnknown: TNewProgressBar;
-  ComponentCancelButton: TNewButton;
   ComponentOperationBase, ComponentCancelFile, ComponentLogDirectory: String;
 
 function ComponentTicks: LongWord;
@@ -23,14 +22,12 @@ begin
   Result := not (Pos('/VERYSILENT', Uppercase(GetCmdTail)) > 0) and not ComponentShuttingDown;
 end;
 
-procedure ComponentCancelClick(Sender: TObject);
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
-  if (ComponentCancelFile <> '') and ComponentCancelButton.Enabled then
+  if ComponentActive or ComponentPreparing then
   begin
-    ComponentCancelled := True;
-    SaveStringToFile(ComponentCancelFile, 'cancel', False);
-    ComponentCancelButton.Enabled := False;
-    ComponentCancelButton.Caption := '正在取消…';
+    Cancel := False;
+    Confirm := False;
   end;
 end;
 
@@ -48,19 +45,13 @@ begin
     ComponentUnknown.Width := ComponentProgress.SurfaceWidth;
     ComponentUnknown.Height := ScaleY(21);
     ComponentUnknown.Style := npbstMarquee;
-    ComponentCancelButton := TNewButton.Create(WizardForm);
-    ComponentCancelButton.Parent := ComponentProgress.Surface;
-    ComponentCancelButton.Top := ScaleY(90);
-    ComponentCancelButton.Width := ScaleX(130);
-    ComponentCancelButton.Height := WizardForm.CancelButton.Height;
-    ComponentCancelButton.Caption := '取消下载';
-    ComponentCancelButton.OnClick := @ComponentCancelClick;
-    ComponentCancelButton.Enabled := False;
     InstallerMark('progress controls create end');
   end;
   if not ComponentPageShown then
   begin
     InstallerMark('progress Show begin');
+    WizardForm.CancelButton.Visible := False;
+    WizardForm.BorderIcons := [biMinimize];
     ComponentProgress.Show;
     InstallerMark('progress Show end');
     ComponentPageShown := True;
@@ -73,6 +64,8 @@ begin
   begin
     ComponentPageShown := False;
     ComponentProgress.Hide;
+    WizardForm.BorderIcons := [biSystemMenu, biMinimize];
+    WizardForm.CancelButton.Visible := True;
   end;
 end;
 
@@ -151,11 +144,6 @@ begin
     ShowComponentProgress;
     UpdateComponentProgress('正在启动安装组件工具…', '日志：' + ComponentOperationBase + '.log', 0, 0);
     ComponentCancelled := False;
-    if ComponentUI then
-    begin
-      ComponentCancelButton.Caption := '取消下载';
-      ComponentCancelButton.Enabled := Command = 'prepare';
-    end;
     Started := ComponentTicks;
     LastPhase := '';
     try

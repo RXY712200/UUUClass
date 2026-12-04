@@ -111,6 +111,7 @@ function createMaintenance({ userData }) {
     if(localClassroomId&&localClassroomId!==scope)clearLocal();
     else if(scope)localClassroomId=scope;
   }
+  function activateAuthorizedLocal(scope){localActive=true;localClassroomId=scope;windowReleasedUntil=8640000000000000;return status();}
   function windowReleaseStatus() {
     const released = windowReleasedUntil > Date.now();
     return { active: released, releasedUntil: released ? windowReleasedUntil : 0 };
@@ -189,6 +190,6 @@ function createMaintenance({ userData }) {
     const current = classroom.current();
     return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
   }
-  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, bindLocalScope, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
+  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, bindLocalScope, activateAuthorizedLocal, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
 }
 module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath, initializePrivateMaintenance };

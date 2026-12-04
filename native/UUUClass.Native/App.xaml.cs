@@ -19,6 +19,10 @@ public partial class App : Application
         };
         TaskScheduler.UnobservedTaskException += (_, args) => Log("Task", args.Exception);
         base.OnStartup(e);
+        ShutdownMode=ShutdownMode.OnExplicitShutdown;
+        var window=new MainWindow();
+        MainWindow=window;
+        window.InitializeBeforeShow();
     }
 
     private static void Log(string area, Exception? error)

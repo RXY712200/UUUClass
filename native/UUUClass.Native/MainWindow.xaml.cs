@@ -32,7 +32,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        SourceInitialized += (_,_) => SetShellAlpha(0);
+        SourceInitialized += (_,_) => SetShellAlpha(_revealed?(byte)255:(byte)0);
         InitializeComponent();
         IsTeacher = RoleSelection.IsTeacher;
         ApplyRoleChrome();
@@ -99,8 +99,11 @@ public partial class MainWindow : Window
         BuildMenu();
     }
 
+    private bool _startupInitialized;
+    internal void InitializeBeforeShow()=>MainWindow_Loaded(this,new RoutedEventArgs());
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        if(_startupInitialized)return;_startupInitialized=true;
         App.Trace("window loaded");
         var userEntered = false;
         var selfTest = Environment.GetEnvironmentVariable("UUUCLASS_PREVIEW_SELFTEST");
@@ -181,8 +184,8 @@ public partial class MainWindow : Window
                     var allowed = await RunStartupUpdateGateAsync();
                     if (!allowed) return;
                 }
-                RevealAfterGate();
                 await RefreshAsync();
+                RevealAfterGate();
                 App.Trace("state loaded: " + (_state != null));
                 if (IsTeacher) await LoadMediaSourcesAsync();
                 _stateTimer.Tick += async (_, _) => await RefreshAsync();
@@ -342,6 +345,7 @@ public partial class MainWindow : Window
         }
 
         var help = new MenuItem { Header = "帮助" };
+        if(!IsTeacher&&_administratorEnabled)help.Items.Add(Item("学生信息",async(_,_)=>await ShowAdministratorMembersAsync()));
         help.Items.Add(Item("关于 UUUCLASS", async (_, _) => await ShowAboutAsync()));
         help.Items.Add(Item("检查更新…", (_, _) => ShowUpdateStatus()));
         AppMenu.Items.Add(help);
@@ -911,7 +915,9 @@ public partial class MainWindow : Window
         Opacity = 1;
         SetShellAlpha(255);
         ShowInTaskbar = true;
+        WindowState=WindowState.Maximized;
         Visibility = Visibility.Visible;
+        Application.Current.ShutdownMode=ShutdownMode.OnMainWindowClose;
         Activate();
         if (PreviewToggle.IsChecked == true) _ = InitializePreviewAsync();
     }

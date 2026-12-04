@@ -488,6 +488,7 @@ public partial class MainWindow
         {
             var status = await _core.CallAsync("student-maintenance-status");
             _windowReleaseUntil = status.Get("windowRelease").Long("releasedUntil");
+            if(!status.Bool("localActive")&&_administratorEnabled){_administratorEnabled=false;_administratorState=null;BuildMenu();}
             ApplyStudentWindowPolicy();
         }
         catch (CoreException)

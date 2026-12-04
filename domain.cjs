@@ -718,7 +718,7 @@ class Classroom {
         attendance: [],
         checks: [],
         materials: [],
-        windowPolicy: { global: false, onTop: false, overrides: {} },
+        windowPolicy: { global: true, onTop: true, overrides: {} },
         checkDurationSeconds: 10,
         teacherVersion: typeof a.teacherVersion === "string" ? a.teacherVersion.slice(0, 40) : "",
         studentVersions: {},

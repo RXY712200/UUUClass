@@ -5,7 +5,7 @@
         xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
         xmlns:local="clr-namespace:UUUClass.Native"
         Opacity="0" ShowInTaskbar="False"
-        Title="UUU课堂（教师端）" Width="1440" Height="900" MinWidth="900" MinHeight="600" WindowState="Maximized"
+        Title="UUU课堂（教师端）" Width="1440" Height="900" MinWidth="900" MinHeight="600" WindowState="Normal"
         Background="#F7F8F6" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
         Foreground="#1D2B27" WindowStartupLocation="CenterScreen">
   <Window.Resources>

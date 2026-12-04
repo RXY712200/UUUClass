@@ -32,6 +32,8 @@ public sealed class UpdateWindow : Window
     private bool _decided;
     private bool _checking;
     private bool _handoffUnknown;
+    private readonly Button _later;
+    private bool _transferActive;
 
     /// <param name="startup">
     /// Startup mode is the mandatory pre-class gate: the classroom window stays
@@ -80,12 +82,13 @@ public sealed class UpdateWindow : Window
         actions.Children.Add(_check);
         actions.Children.Add(_install);
         if (startup) actions.Children.Add(_enter);
-        else actions.Children.Add(Ui.Button("稍后再说", () => Close()));
+        _later=Ui.Button("稍后再说",()=>Close());
+        if(!startup)actions.Children.Add(_later);
         root.Children.Add(actions);
         Content = root;
         Closing += (_, e) =>
         {
-            if (!StartedUpdate && !_installFailed && (_checking && !_decided || _startup && !_decided))
+            if (!StartedUpdate && !_installFailed && (_transferActive || _checking && !_decided || _startup && !_decided))
                 e.Cancel = true;
         };
 
@@ -100,6 +103,10 @@ public sealed class UpdateWindow : Window
         _ = Dispatcher.InvokeAsync(() =>
         {
             if (!IsVisible || !_checking) return;
+            if(name=="update.progress"||data.Str("phase")=="downloading"){
+                _transferActive=true;_later.Visibility=Visibility.Collapsed;
+                WindowStyle=WindowStyle.None;
+            }
             if (name == "update.status")
             {
                 if (data.Str("phase") == "downloading") _status.Text = "正在下载更新…";
@@ -175,6 +182,8 @@ public sealed class UpdateWindow : Window
         }
         finally
         {
+            _transferActive=false;
+            if(!StartedUpdate){WindowStyle=WindowStyle.SingleBorderWindow;_later.Visibility=Visibility.Visible;}
             _checking = false;
             _check.IsEnabled = !_handoffUnknown;
             if (!StartedUpdate) _progress.Visibility = Visibility.Collapsed;

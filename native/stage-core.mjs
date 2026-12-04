@@ -21,6 +21,7 @@ export const SOURCE_FILES = [
   "gateway.cjs",
   "diagnostics.cjs",
   "maintenance.cjs",
+  "classroom-admin.cjs",
   "statistics.cjs",
   "local-source.cjs",
   "review.cjs",
