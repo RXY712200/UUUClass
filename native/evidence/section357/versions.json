@@ -1,0 +1,26 @@
+[
+  {
+    "productVersion": "1.3.0+6dd793c7338130af871ac5bff064427ea75aaa39",
+    "fileVersion": "1.3.0.0",
+    "file": "UUUClass.Native.exe",
+    "role": "teacher"
+  },
+  {
+    "productVersion": "1.3.0+6dd793c7338130af871ac5bff064427ea75aaa39",
+    "fileVersion": "1.3.0.0",
+    "file": "UUUClass.Native.dll",
+    "role": "teacher"
+  },
+  {
+    "productVersion": "1.3.0+6dd793c7338130af871ac5bff064427ea75aaa39",
+    "fileVersion": "1.3.0.0",
+    "file": "UUUClass.Native.exe",
+    "role": "student"
+  },
+  {
+    "productVersion": "1.3.0+6dd793c7338130af871ac5bff064427ea75aaa39",
+    "fileVersion": "1.3.0.0",
+    "file": "UUUClass.Native.dll",
+    "role": "student"
+  }
+]

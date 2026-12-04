@@ -1,0 +1,87 @@
+{
+  "sourceRevision": "6dd793c7338130af871ac5bff064427ea75aaa39",
+  "version": "1.3.0",
+  "desktop": "C:\\Users\\rxy71\\Desktop\\UUUCLASS-1.3.0-Candidate",
+  "files": [
+    {
+      "sha256": "83273366fea5304829fb51a016d71c081c37304182d86f7ad83038e362c4f167",
+      "bytes": 1281,
+      "file": "AtomGit-Upload\\release-inventory.json"
+    },
+    {
+      "sha256": "868428c44d5a078ffea4f826be05de1c6b796feebd18909e33415716bdf0c87c",
+      "bytes": 1298744,
+      "file": "AtomGit-Upload\\UUUCLASS-1.3.0-student-x64.components.json"
+    },
+    {
+      "sha256": "04d038e45f80f642a58d7c737b1929f640339448aed971274e126556e5eb8a51",
+      "bytes": 1298744,
+      "file": "AtomGit-Upload\\UUUCLASS-1.3.0-teacher-x64.components.json"
+    },
+    {
+      "sha256": "3c683ab67d5cf6eb532e262f41a5ea43e34933a4df0a74acc5924fe5114930fb",
+      "bytes": 48587019,
+      "file": "AtomGit-Upload\\UUUCLASS-Online-student-x64.exe"
+    },
+    {
+      "sha256": "becbe97cd2e2388112c5e7604b358ad76836737fc3d2fa91f1301c9c923bc3d6",
+      "bytes": 48587034,
+      "file": "AtomGit-Upload\\UUUCLASS-Online-teacher-x64.exe"
+    },
+    {
+      "sha256": "b711072c7efabaeaf873ea1718c34b76d920ccb98906de132ec9998e31822e3d",
+      "bytes": 20326031,
+      "file": "AtomGit-Upload\\UUUCLASS-x64-shared-media-b711072c7efabaea.zip"
+    },
+    {
+      "sha256": "e985f94725ddce816934ab46d6ac4f1c47871cb97e7c3c4529806400fa8a328d",
+      "bytes": 114009481,
+      "file": "AtomGit-Upload\\UUUCLASS-x64-shared-runtime-e985f94725ddce81.zip"
+    },
+    {
+      "sha256": "476e43847920a1906fe88cafc7d949d93ddfd73134f6be1c02e013c1727c5253",
+      "bytes": 1311357,
+      "file": "AtomGit-Upload\\UUUCLASS-x64-student-application-476e43847920a190.zip"
+    },
+    {
+      "sha256": "54b8a5222cef4a55c357d2e8ab39a5221a6ffec4d3ada93395064d68c9babbea",
+      "bytes": 1311357,
+      "file": "AtomGit-Upload\\UUUCLASS-x64-teacher-application-54b8a5222cef4a55.zip"
+    },
+    {
+      "sha256": "4da3b0fc6fed43e9c861f50c0c09a989997415fce23307cba55d38d41328d887",
+      "bytes": 122159620,
+      "file": "Offline-Backup\\UUU课堂-教师端-Setup-x64.exe"
+    },
+    {
+      "sha256": "52a731ac93d649a2db9802df777317632e3236f8666159194526601de4d7b2c2",
+      "bytes": 122174340,
+      "file": "Offline-Backup\\UUU课堂-学生端-Setup-x64.exe"
+    },
+    {
+      "sha256": "3384bc8d61df5c0c0b2b14be4113160419a564c135b94c3dc9b12dce54dfe20a",
+      "bytes": 23266510,
+      "file": "Private-Deployment\\owner.uuuconfig"
+    },
+    {
+      "sha256": "c8d3a945cbf64723033d65aa55513bc74234ce85f4b9797047313eca7b785622",
+      "bytes": 2011,
+      "file": "Private-Deployment\\README.md"
+    },
+    {
+      "sha256": "fc3e727b7698ed7444fa8f49cbeb5ac18a301106df0f23c676c6964f126f0d59",
+      "bytes": 71680,
+      "file": "Private-Deployment\\server-update.tar"
+    },
+    {
+      "sha256": "6b0e1dba53a9c363a169981562c9fb908ceb65a0f8502ec6aa627e283120cb8a",
+      "bytes": 176086111,
+      "file": "Private-Offline\\UUU课堂-教师端-Setup-x64.exe"
+    },
+    {
+      "sha256": "4048c86d783487ea917b132030b66de770f121089eabf8fd790ff2ccc62039c2",
+      "bytes": 176100350,
+      "file": "Private-Offline\\UUU课堂-学生端-Setup-x64.exe"
+    }
+  ]
+}
