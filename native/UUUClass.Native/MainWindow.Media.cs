@@ -291,7 +291,16 @@ public partial class MainWindow
             _ = LoadMediaSourcesAsync();
         if (!IsTeacher)
         {
-            MediaStatus.Text = (provisioning.Str("phase") is "preparing" or "failed" ? provisioning.Str("message") : label) + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
+            var receiverStatus=media.Str("receiverStatus");
+            var hasBroadcast=!string.IsNullOrEmpty(media.Str("broadcast"));
+            var receiverFailed=state=="media-failed" || media.Str("error").Length>0 || receiverStatus is "retirement-uncertain" or "stream-unbound";
+            MediaStatus.Text = provisioning.Str("phase") is "preparing" or "failed" ? provisioning.Str("message") :
+                !hasBroadcast ? "等待教师开始广播" :
+                receiverFailed ? "画面连接中断，请点击重新连接" :
+                receiverStatus=="playing" ? "正在观看教师屏幕" :
+                receiverStatus is "grant-pending" or "helper-starting" or "helper-ready" or "room-joined" or "stream-bound" ? "正在连接教师画面…" :
+                media.Get("assignment")!=null ? "画面已停止，可重新连接" :
+                media.Str("reason")=="capacity-or-allowance-unavailable" ? "当前观看容量或额度不足，可稍后重试" : "教师正在广播，等待分配画面";
             if (_studentWatch != null)
             {
                 var receiverState = media.Str("receiverStatus");
@@ -303,7 +312,7 @@ public partial class MainWindow
             }
             // The window owns the actual surface: keep the last painted frame while
             // playback continues, and clear it as soon as playback stops or fails.
-            if (!MediaFrameSelfTest && state is ("stopped" or "media-failed" or "cleanup-uncertain"))
+            if (!MediaFrameSelfTest && (!hasBroadcast || receiverFailed || receiverStatus == "stopped"))
             {
                 ScreenFrameHost.Visibility = Visibility.Collapsed;
                 ScreenFrame.Source = null;

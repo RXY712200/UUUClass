@@ -437,7 +437,7 @@ class FormalPoolRuntime {
     const old = this.grants.info(body.id);
     if (!old || !["issued", "claimed"].includes(old.state)) throw new Error("Only an issued/claimed grant can be renewed");
     const retired = await this.grants.retire(body.id, binding, { localStopped: body.localStopped === true });
-    if (retired?.confirmed !== true) throw new Error("Grant renewal retirement unconfirmed");
+    if (retired?.confirmed !== true && !(body.localStopped === true && retired?.accessRevoked === true)) throw new Error("Grant renewal retirement unconfirmed");
     return this.issueGrant({ ...body, role: body.role || old.role, id: undefined, renewal: true });
   }
   grantInfo(id) {
@@ -465,7 +465,7 @@ class FormalPoolRuntime {
       for(const [id,r] of this.grantReceipts)if(r.until<this.now())this.grantReceipts.delete(id);
       if(this.grantReceipts.size>=1024)throw Error('Grant receipt bound');
       const receipt={canonical,until:this.now()+this.capMs+40000};
-      const task=this.handle({request,op,body,expiresAt},true).then(result=>{if(op!=='grantRetire')receipt.id=result?.id;else if(!result?.confirmed&&!result?.accessRevoked)this.grantReceipts.delete(request);return result;}).catch(error=>{this.grantReceipts.delete(request);throw error;});
+      const task=this.handle({request,op,body,expiresAt},true).then(result=>{if(op!=='grantRetire')receipt.id=result?.id;else if(!result?.confirmed)this.grantReceipts.delete(request);return result;}).catch(error=>{this.grantReceipts.delete(request);throw error;});
       receipt.task=task;this.grantReceipts.set(request,receipt);return task;
     }
     if (op === "grantIssue") return this.issueGrant(body || {});

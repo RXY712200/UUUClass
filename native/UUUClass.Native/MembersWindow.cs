@@ -429,10 +429,6 @@ public sealed class MembersWindow : Window
         operations.Children.Add(exempt);
         operations.Children.Add(edit);
         operations.Children.Add(release);
-        if(_owner.IsTeacher){
-            operations.Children.Add(Ui.Button("授权管理",async()=>await _owner.AuthorizeAdministratorAsync(capturedId,true)));
-            operations.Children.Add(Ui.Button("撤销管理",async()=>await _owner.AuthorizeAdministratorAsync(capturedId,false)));
-        }
         Cell(9, operations);
 
         return new Row

@@ -589,6 +589,14 @@ public partial class MainWindow : Window
 
     private static readonly (string Key, string Text)[] ErrorMap =
     {
+        ("Administrator identity is not authorized", "当前教师部署未启用所有者管理"),
+        ("Administrator authentication required", "请重新输入管理员密码"),
+        ("Media retirement unconfirmed", "上次观看尚未完成退出确认，请稍后重新连接"),
+        ("Provider access revoked", "上次观看访问已撤销，正在完成回收，可重新连接"),
+        ("Grant refused", "当前画面授权未成功，请稍后重新连接；实际额度不足时需等待可用额度"),
+        ("Private media receiver start refused", "画面连接未成功，请重新连接"),
+        ("Media demand refused", "当前无法分配观看连接，请稍后重试"),
+        ("Media host", "媒体服务器暂未连接，请稍后重试"),
         ("Maintenance is not provisioned", "未初始化维护凭据，请使用所有者的私有学生安装包"),
         ("Maintenance authentication failed", "维护密码不正确，请重新输入"),
         ("Too many maintenance attempts", "尝试次数过多，请一分钟后重试"),

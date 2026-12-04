@@ -54,7 +54,7 @@ export class GrantedReceiver {
     const bridge=this.bridge=this.bridgeFactory({maxMs:Math.min(3600000,grant.stopAtMs-this.now()), binding:Object.freeze({...binding})});
     this.grantHadBridge=true;this.localStopConfirmed=false;this.pendingBridge=null;
     const current=()=>epoch===this.epoch&&this.bridge===bridge&&sameBinding(this.grant?.binding,binding);
-    bridge.on('nativeState',e=>{if(current())this.statusChanged(e.code===101?'room-joined':'helper-ready');});
+    bridge.on('nativeState',e=>{if(current()&&!['playing','playing-synthetic'].includes(this.status))this.statusChanged(e.code===101?'room-joined':'helper-ready');});
     bridge.on('nativeStream',e=>{if(current())this.statusChanged(e.active?'stream-bound':'stream-unbound');});
     bridge.on('presented',()=>{if(current())this.statusChanged(this.fixture?'playing-synthetic':'playing');});
     bridge.on('fault',error=>{if(current()){this.lastFailure=String(error?.message||error).slice(0,240);this.onDiagnostic({event:'receiver-fault',reason:this.lastFailure,nativeAUs:bridge.stats?.nativeAUs,received:bridge.receiver?.stats?.received,accepted:bridge.receiver?.stats?.accepted,decoded:bridge.receiver?.player?.stats?.decoded,restarts:bridge.receiver?.player?.stats?.decoderRestarts,decoderError:bridge.receiver?.player?.decoder?.stderrTail?.slice(-1200)});void this.stop().catch(()=>{});}});
@@ -167,7 +167,7 @@ export function privateGrantPort(authority,authenticatedContext){
       const old=authority.info(id);
       if(!old||!['issued','claimed'].includes(old.state)||!sameBinding(old.binding,binding)||old.role!==context.role)throw Error('Only a current issued/claimed grant can be renewed');
       const retired=await authority.retire(id,binding,proof);
-      if(retired?.confirmed!==true)throw Error('Grant renewal retirement unconfirmed');
+      if(retired?.confirmed!==true&&!(proof?.localStopped===true&&retired?.accessRevoked===true))throw Error('Grant renewal retirement unconfirmed');
       if(!context.isCurrent())throw Error('Authenticated media scope unavailable');
       const grant=await authority.issue({...context,renewal:true});
       if(!context.isCurrent()){await authority.retire(grant.id,grant.binding,{localStopped:true});throw Error('Media scope changed during delivery');}

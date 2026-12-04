@@ -1,6 +1,6 @@
 param(
- [string]$Version='1.3.0',
- [string]$OutputRoot='D:\UUUClass-Releases\1.3.0',
+ [string]$Version='1.3.1',
+ [string]$OutputRoot='D:\UUUClass-Releases\1.3.1',
  [string]$SigningKeyFile='D:\UUUClass-ReleaseKeys\release-private.pem',
  [string]$MediaRuntimeRoot='D:\Teacher\media-runtime',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
@@ -34,7 +34,7 @@ if($PrivateRuntimeBundle){
   $bundle=Join-Path $assets 'offline.uuuruntime'
   Copy-Item -LiteralPath $PrivateRuntimeBundle -Destination $bundle
   $maintenance=Join-Path $assets 'maintenance-init.json'
-  if($role -eq 'student' -and $PrivateMaintenanceFile){Copy-Item -LiteralPath $PrivateMaintenanceFile -Destination $maintenance}
+  if($PrivateMaintenanceFile){Copy-Item -LiteralPath $PrivateMaintenanceFile -Destination $maintenance}
   try {
    & $IsccPath (Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss') "/O$privateOut" "/DRole=$role" "/DAppVersion=$Version" "/DPublishDir=$(Join-Path $repo "native\publish\$role")"
    if($LASTEXITCODE -ne 0){throw "Private offline compilation failed: $role"}

@@ -37,13 +37,13 @@ public partial class MainWindow
         return string.IsNullOrEmpty(AppVersion) ? "未知" : AppVersion;
     }
 
-    private async Task ShowStudentMaintenanceAsync()
+    private async Task ShowStudentMaintenanceAsync(bool remote=false)
     {
         if (_core == null) return;
         JsonNode? status=null;
         try{status=await _core.CallAsync("student-maintenance-status");}
         catch(CoreException error){ShowError("维护状态读取失败，可重新打开重试："+MapError(error.Message));return;}
-        var dialog = new StudentMaintenanceWindow(status, _bridge!, _core, RefreshMaintenanceReleaseAsync) { Owner = this };
+        var dialog = new StudentMaintenanceWindow(status, _bridge!, _core, RefreshMaintenanceReleaseAsync, remote) { Owner = this };
         dialog.ShowDialog();
         if(dialog.Authorized){_administratorEnabled=true;BuildMenu();}
         await RefreshMaintenanceReleaseAsync();
@@ -106,10 +106,7 @@ public partial class MainWindow
     private bool _administratorEnabled;
     internal JsonNode? MembersSnapshot() => _administratorState??_state;
     internal JsonNode? MembersClassroom() => _administratorState?.Get("classes").At(-1)??Classroom;
-    internal async Task AuthorizeAdministratorAsync(string id,bool enabled){
-        if(!IsTeacher||_core==null)return;
-        await _core.CallAsync("administrator-authorize",new JsonObject{["identityId"]=id,["enabled"]=enabled});
-    }
+
 
     internal async Task DisconnectStudentAsync(string studentId)
     {
@@ -202,7 +199,7 @@ public partial class MainWindow
 
     internal async Task RefreshMembersAsync(){if(IsTeacher)await RefreshAsync();else if(_core!=null)_administratorState=await _core.CallAsync("student-administrator-view");}
     private async Task ShowAdministratorMembersAsync(){
-        _administratorEnabled=false;await ShowStudentMaintenanceAsync();if(!_administratorEnabled||_core==null)return;
+        _administratorEnabled=false;await ShowStudentMaintenanceAsync(true);if(!_administratorEnabled||_core==null)return;
         try{await RefreshMembersAsync();new MembersWindow(this){Owner=this}.ShowDialog();}
         catch(CoreException error){ShowError(MapError(error.Message));}
         finally{_administratorState=null;}
@@ -259,7 +256,7 @@ public sealed class AboutWindow : Window
 public sealed class StudentMaintenanceWindow : Window
 {
     public bool Authorized {get;private set;}
-    public StudentMaintenanceWindow(JsonNode? status,UiBridge bridge,CoreClient core,Func<Task>? onChanged=null)
+    public StudentMaintenanceWindow(JsonNode? status,UiBridge bridge,CoreClient core,Func<Task>? onChanged=null,bool remote=false)
     {
         Title="管理员认证";Width=380;SizeToContent=SizeToContent.Height;ResizeMode=ResizeMode.NoResize;WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var root=new StackPanel{Margin=new Thickness(24)};
@@ -270,7 +267,7 @@ public sealed class StudentMaintenanceWindow : Window
         var confirm=Ui.Button("确定",async()=>{
             if(pending||closed)return;
             pending=true;
-            try{await core.CallAsync("student-maintenance-authenticate",JsonValue.Create(password.Password));if(closed)return;password.Clear();Authorized=true;DialogResult=true;}
+            try{await core.CallAsync("student-maintenance-authenticate",new JsonObject{["password"]=password.Password,["remote"]=remote});if(closed)return;password.Clear();Authorized=true;DialogResult=true;}
             catch(CoreException error){if(!closed)feedback.Text=MainWindow.MapError(error.Message);}
             finally{pending=false;}
         },primary:true);

@@ -76,7 +76,7 @@ class Scheduler:
             if v not in self.viewer_fences and len(self.viewer_fences)>=4096: return False
             if self.stopping or len(self.viewers)+len(self.demands)>=120: return False
             self.viewer_fences[v]=q['generation']
-            self.demands[v]={k:q[k] for k in required}|{'requested_at':now}; self.event('mediaDemand',viewer=v); return True
+            self.demands[v]={k:q[k] for k in required}|{'requested_at':now,'join_order':q.get('joinOrder',now)}; self.event('mediaDemand',viewer=v); return True
         if op in ('release','occupancyUnknown','cancelSession'):
             waiting=self.demands.get(q.get('viewer'))
             if waiting and all(q.get(k)==waiting[k] for k in ('classroom','session','generation')):
@@ -210,9 +210,9 @@ class Scheduler:
             if role=='viewer' and existing_charge != v['reservation']:
                 return False
             charge=existing_charge
-        elif role=='viewer' and (q.get('renewal') is True or self.ledger.grant_state(charge)=='retired' or v.get('access_revoked')):
+        elif role=='viewer' and (q.get('renewal') is True or self.ledger.grant_state(charge)=='retired' or v.get('access_revoked') or self.ledger.grant_expired(charge,now)):
             self.last_grant_refusal=''
-            if self.ledger.grant_state(charge)!='retired' and not v.get('access_revoked'):
+            if self.ledger.grant_state(charge)!='retired' and not v.get('access_revoked') and not self.ledger.grant_expired(charge,now):
                 self.last_grant_refusal='old_grant_'+str(self.ledger.grant_state(charge));return False
             newop=uuid.uuid4().hex
             if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):
@@ -326,7 +326,7 @@ class Scheduler:
                 if v.get('confirmed') and v.get('old_stopped') and not self.stopping:
                     newgen=v['generation']+1
                     self.viewer_fences[vid]=newgen
-                    self.demands[vid]={k:v[k] for k in ('viewer','classroom','session')}|{'generation':newgen}
+                    self.demands[vid]={k:v[k] for k in ('viewer','classroom','session')}|{'generation':newgen,'join_order':v.get('join_order',now),'requested_at':now}
                     del self.migrations[vid]
                 elif now-v['migration_at']>75:del self.migrations[vid]
         if self.stopping:self.ledger.stop_scope(self.scope)
@@ -390,7 +390,7 @@ class Scheduler:
         due=next((w for w in self.workers.values() if w['state']=='ready' and now-w.get('checked_at',now-30)>=max(2,len(self.workers)+1)),None)
         if due:
             self._rpc('STATUS',due);return
-        for v in list(self.demands.values()):
+        for v in sorted(self.demands.values(),key=lambda v:v.get('join_order',v.get('requested_at',0))):
             running=sorted((w for w in self.workers.values() if w['state']=='ready' and not w['draining'] and self._eligible(w['app']) and len(self._occupants(w))<w['app']['capacity']),key=lambda w:(-self.remaining(w['app']),w['id']))
             if any(self._assign(v,w) for w in running): continue
             if not self.policy.can_start(sample,max(self.startup_peak,self.policy.startup_reserve_bytes),now):
@@ -419,10 +419,12 @@ class Scheduler:
             self.event('viewerPrompt',challenge=cid,viewer=v['viewer'],worker=v['worker'],classroom=v['classroom'],session=v['session'],generation=v['generation'],reason=reason)
         return cid
     def _recover_admission(self,demand,now):
-        candidates=sorted((v for v in self.viewers.values() if not v.get('protected') and v['state']!='releasing'),key=lambda v:(v['state']!='unknown',-v.get('requested_at',0)))
+        candidates=sorted((v for v in self.viewers.values() if not v.get('protected') and v['state']!='releasing' and (v['state']=='unknown' or v.get('join_order',0)>demand.get('join_order',0))),key=lambda v:(v['state']!='unknown',-v.get('join_order',v.get('requested_at',0))))
+        recovering=self.pending is not None or any(v['state']=='releasing' for v in self.viewers.values())
         for candidate in candidates:
-            if self._prompt(candidate,now,'admission-recovery'):break
-        if now-demand.get('requested_at',now)>180:
+            if self._prompt(candidate,now,'admission-recovery'):recovering=True;break
+        recovering=recovering or any(c.response=='pending' and getattr(c,'before_revoke',False) for c in self.presence.items.values())
+        if not recovering and now-demand.get('requested_at',now)>180:
             self.demands.pop(demand['viewer'],None);self.event('mediaDemandRefused',viewer=demand['viewer'],reason='capacity-or-allowance-unavailable')
     def _periodic_presence(self,now):
         due=[]

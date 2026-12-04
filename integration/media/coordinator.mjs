@@ -147,13 +147,19 @@ export class ClassroomMedia extends EventEmitter {
     if(op!=='mediaDemand')throw Error('Unknown media command');
     let v=this.viewers.get(record.participantId);
     if(v?.removing)await v.removing;
-    if(v?.session===record.sessionId&&!v.stopped)return this.view(record);
+    if(v?.session===record.sessionId&&!v.stopped&&(v.assignment||v.pending))return this.view(record);
+    for(const [participant,viewer] of this.viewers)if(!viewer.stopped&&this.connectionState?.(participant,viewer.session)?.offline)
+      await this.removeSession({participantId:participant,sessionId:viewer.session,identityId:viewer.identity,classroomId:this.classId});
+    const c=this.current();
+    if(this.joinOrderClass!==c.id){this.joinOrderClass=c.id;this.joinOrders=new Map(Object.entries(c.firstJoinOrder||{}));}
+    for(const [id] of Object.entries(c.presence||{}).sort((a,b)=>a[1].joined-b[1].joined))if(!this.joinOrders.has(id))this.joinOrders.set(id,this.joinOrders.size+1);
+    const joinOrder=this.joinOrders.get(record.identityId)||this.joinOrders.size+1;
     const generation=Math.max(record.generation,(v?.mediaGeneration||0)+1);
     const binding={...this.bound(record),generation};
-    v={session:record.sessionId,identity:record.identityId,mediaGeneration:generation,binding,stopped:false,assignment:null};
+    v={session:record.sessionId,identity:record.identityId,mediaGeneration:generation,binding,stopped:false,assignment:null,pending:true,joinOrder};
     this.viewers.set(record.participantId,v);
     try {
-      const response=await this.server.request({...this.scope(),op:'demand',...binding});
+      const response=await this.server.request({...this.scope(),op:'demand',...binding,joinOrder});
       if(response?.ok===false)throw Error(response.error?.message||'Media demand refused');
     } catch(error) {
       if(this.viewers.get(record.participantId)===v)v.stopped=true;
@@ -189,13 +195,13 @@ export class ClassroomMedia extends EventEmitter {
   view(record){
     const v=this.viewers.get(record.participantId);
     const assigned=v?.session===record.sessionId&&!v.stopped?v.assignment:null;
-    return {...this.snapshot,assignment:assigned,mustStop:!this.broadcast||!v||v.stopped,mode:this.mode,
+    return {...this.snapshot,assignment:assigned,mustStop:!this.broadcast||!v||v.stopped,mode:this.mode,reason:v?.reason||this.snapshot.reason,
       privateBinding:assigned&&this.mode==='formal'?this.formalBinding(record,v):null};
   }
   async serverEvent(e){
     if(!this.broadcast||e.broadcast!==this.broadcast||e.classroom!==this.classId||e.broadcastGeneration!==this.generation)return false;
     const data=e.data||e;const v=this.viewers.get(data.viewer);
-    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
+    if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.pending=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
     if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
     if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){
       // Existing classroom check owns actual delivery, countdown and history.
@@ -208,7 +214,7 @@ export class ClassroomMedia extends EventEmitter {
     if(data.event==='teacherLeaseExpired')await this.stop('media-host-lease-expired');
     if(data.event==='serverEnded')await this.stop('server-media-ended');
     if(data.event==='broadcastAllowanceStopped')await this.stop('insufficient-allowance');
-    if(data.event==='mediaDemandRefused'&&v){v.stopped=true;v.reason='insufficient-allowance';}
+    if(data.event==='mediaDemandRefused'&&v){v.stopped=true;v.pending=false;v.reason=data.reason||'capacity-or-allowance-unavailable';}
     this.emit('changed');return true;
   }
   async flushPrompts(){
@@ -329,12 +335,13 @@ export class ClassroomMedia extends EventEmitter {
       ||binding.participantId!==record.participantId||binding.sessionId!==record.sessionId)return {confirmed:false};
     try{
       const result=await this.server.grantRetire({id,binding,proof:{localStopped:args.proof?.localStopped===true}});
-      if(result?.confirmed===true||result?.accessRevoked===true){
+      if(result?.confirmed===true){
         if(this.retiredGrants.size>=1024)this.retiredGrants.delete(this.retiredGrants.keys().next().value);
         this.retiredGrants.set(id,{identity:owned.identity,binding,result,until:owned.expiresAtMs+40000});
         this.ownedGrants.delete(id);
         if(v?.grantId===id){v.grantId="";v.delivery=null;}
       }
+      if(result?.accessRevoked===true&&v?.grantId===id){v.grantId="";v.delivery=null;}
       return result||{confirmed:false};
     }catch(error){return {confirmed:false,reason:String(error?.message||"Media retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180)};}
   }

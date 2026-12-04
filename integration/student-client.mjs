@@ -492,7 +492,7 @@ export function createStudentTransportProxy({
       operationId,
     });
     if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作结果不确定");
-    if(operation.startsWith('administrator') && (response.ok || !['ACK_TIMEOUT','COMMIT_UNCONFIRMED','NOT_CONNECTED','NOT_READY'].includes(response.error?.code)))operations.delete(key);
+    if(response.ok || !['ACK_TIMEOUT','COMMIT_UNCONFIRMED','NOT_CONNECTED','NOT_READY'].includes(response.error?.code))operations.delete(key);
     if (!response.ok) throw Error(response.error?.message || "媒体凭据操作失败");
     lastAuthorityContact = performance.now();
     return response.result || {};

@@ -89,6 +89,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const statisticsTempDir = () => path.join(dataDir, "statistics-temp");
 
   const service = new Classroom(path.join(dataDir, "classroom.json"));
+  require('./app/maintenance.cjs').initializePrivateMaintenance({userData:dataDir,initializationFile:path.join(__dirname,'runtime-assets','maintenance-init.json'),publicKey:require('./update-defaults.json').publicKeyPem});
   const maintenance = createMaintenance({ userData: dataDir });
   maintenance.bindClassroom(service);
   const gateway = new Gateway(service);
@@ -818,18 +819,6 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
 
   // Media operations are part of the same framed channel as the classroom.
   Object.assign(ops, teacherMedia.ops);
-  ops['administrator-authorize']=({identityId,enabled=true})=>{
-    const c=service.current();
-    if(c.ended||!c.sessions[identityId])throw Error('请选择已加入当前课堂的身份');
-    const file=path.join(dataDir,'administrator-authorizations.json');
-    const previous=readJsonFile(file,{});
-    const ids=new Set(previous.classroomId===c.id?previous.identities:[]);
-    if(enabled)ids.add(identityId);else ids.delete(identityId);
-    writeJsonAtomic(file,{classroomId:c.id,identities:[...ids]});
-    diagnostics.log('info','maintenance','management-authorization',{ok:true,classroomId:c.id});
-    return {ok:true};
-  };
-
   // Teacher responses carry the live media snapshot (and the source catalog) so the
   // native window never has to guess whether a broadcast is running.
   const classroomState = ops.state;

@@ -99,7 +99,7 @@ export class LinuxMediaAgent extends EventEmitter {
     if(op==='command'){
       if(this.stopped)throw Error('Retired broadcast');
       const {classroom,broadcast,broadcastGeneration,...command}=body;
-      if(!['demand','release','cancelSession','promptDelivered','promptResponse','quotaStop','usageObservation','grantReserve','grantUncertain','grantSettle'].includes(command.op))throw Error('Unsupported media operation');
+      if(!['demand','release','cancelSession','promptStarted','occupancyUnknown','grantAccessRevoked','resourceVerified','promptDelivered','promptResponse','quotaStop','usageObservation','grantReserve','grantUncertain','grantSettle'].includes(command.op))throw Error('Unsupported media operation');
       return this.command({...command,classroom});
     }
     throw Error('Unknown host operation');

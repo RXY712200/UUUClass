@@ -80,6 +80,12 @@ class Classroom {
     }
     this.tick();
   }
+  recordFirstJoin(c, id) {
+    c.firstJoinOrder ||= {};
+    for(const [identity] of Object.entries(c.presence || {}).sort((a,b)=>a[1].joined-b[1].joined))
+      if(!c.firstJoinOrder[identity])c.firstJoinOrder[identity]=Object.keys(c.firstJoinOrder).length+1;
+    if(!c.firstJoinOrder[id])c.firstJoinOrder[id]=Object.keys(c.firstJoinOrder).length+1;
+  }
   identitySnapshot(c, id) {
     c.identityArchive ||= {};
     for (const round of [
@@ -811,6 +817,7 @@ class Classroom {
           lastActivity: this.clock(),
           lastSeen: this.clock(),
         };
+        this.recordFirstJoin(c, key);
         this.identitySnapshot(c, key);
         const resumeCredential = this.issueResume(c, key);
         this.save();
@@ -839,6 +846,7 @@ class Classroom {
         }
         if (this.isRetired(c, a.token)) throw Error("Invalid session");
         c.sessions[a.id] = a.token;
+        this.recordFirstJoin(c, a.id);
         this.identitySnapshot(c, a.id);
       } else if (op === "resume") {
         if (
@@ -870,6 +878,7 @@ class Classroom {
             lastActivity: this.clock(),
           };
         }
+        this.recordFirstJoin(c, record.id);
         this.save();
         return { identityId: record.id };
       } else if (["activity", "heartbeat", "present"].includes(op)) {

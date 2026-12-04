@@ -292,12 +292,13 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     dialog: host.dialog,
   });
 
-  ops['student-maintenance-authenticate']=async(password)=>{
+  ops['student-maintenance-authenticate']=async(input)=>{
+    const password=typeof input==='string'?input:input?.password;
     synchronizeMaintenance(proxy.getView());
-    if(proxy.info().phase==='ready'){
-      await proxy.administrator('administratorAuthenticate',{password});
-    }else{maintenance.activateLocal(password,maintenanceScope);}
-    return maintenance.activateAuthorizedLocal(maintenanceScope);
+    maintenance.activateLocal(password,maintenanceScope);
+    maintenance.activateAuthorizedLocal(maintenanceScope);
+    if(input?.remote===true)await proxy.administrator('administratorAuthenticate',{password});
+    return maintenance.status();
   };
   ops['student-administrator-view']=()=>proxy.administrator('administratorView',{});
   ops['student-administrator-correct']=args=>proxy.administrator('administratorCorrect',args);

@@ -32,10 +32,17 @@ function verifyPassword(config, password) {
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 function initializePrivateMaintenance({userData,initializationFile,publicKey}){
-  if(loadProvisioning(userData)||!initializationFile||!fs.existsSync(initializationFile))return false;
+  if(!initializationFile||!fs.existsSync(initializationFile))return false;
   const envelope=JSON.parse(fs.readFileSync(initializationFile,'utf8'));
   if(!publicKey||!crypto.verify(null,Buffer.from(JSON.stringify(envelope.provisioning)),publicKey,Buffer.from(envelope.signature||'','base64')))throw Error('本机维护初始化签名无效，请重新安装私有学生包');
   const value=envelope.provisioning;
+  const existing=loadProvisioning(userData);
+  if(existing){
+    if(value.ownerRemoteAdministration===true && ['salt','hash','N','r','p'].every(k=>existing[k]===value[k])){
+      fs.writeFileSync(configPath(userData),JSON.stringify({...existing,ownerRemoteAdministration:true}),{mode:0o600});
+    }
+    return false;
+  }
   const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'uuu-maintenance-'));
   try{fs.writeFileSync(configPath(dir),JSON.stringify(value));if(!loadProvisioning(dir))throw Error('本机维护初始化无效，请重新安装私有学生包');}
   finally{fs.rmSync(dir,{recursive:true,force:true});}

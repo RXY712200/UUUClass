@@ -36,6 +36,11 @@ export class LiveGrantAuthority {
     // slot. Once the previous grant's token has expired it can no longer authorise
     // anything, so a fresh grant may proceed instead of blocking the student forever.
     for(const e of this.#entries.values())if(e.binding.classroomId===binding.classroomId&&e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired'&&!e.accessRevoked&&now<e.expiresAtMs)throw Error('Previous grant retirement unconfirmed');
+    // Reconcile proven revocation with the scheduler before a replacement reserve.
+    // A fresh grant still needs its own funded reservation; never refund the old one.
+    for(const e of this.#entries.values())if(e.binding.classroomId===binding.classroomId&&e.binding.participantId===binding.participantId&&e.role===context.role&&e.accessRevoked&&e.state!=='retired'){
+      await this.allowance.revoke?.(e.reservation.id,{localStopped:e.localStopped===true});
+    }
     for(const [id,e] of this.#entries)if(e.state==='retired'&&now>=e.expiresAtMs+40000){this.#entries.delete(id);this.#used.delete(id);}
     if(this.#entries.size>=1024)throw Error('Grant retention bound');
     const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+this.capMs);
@@ -124,7 +129,7 @@ export class LiveGrantAuthority {
     try{return await e.retireTask;}finally{delete e.retireTask;}
   }
   async finishRetirement(e,localStopped){
-    const id=e.id;
+    const id=e.id;e.localStopped=e.localStopped===true||localStopped;localStopped=e.localStopped;
     e.state='retiring';delete e.rtc;
     let receipt,reason="Provider retirement not confirmed";
     try{receipt=await this.provider.retire({operationId:id,binding:e.binding,providerIdentity:e.providerIdentity,role:e.role,workerId:e.workerId,tokenExpiresAtMs:e.expiresAtMs,banUntilMs:e.expiresAtMs+40000,localStopped});}catch(error){reason=String(error?.message||"Provider retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180);}
@@ -136,7 +141,7 @@ export class LiveGrantAuthority {
         try{await this.allowance.revoke(e.reservation.id,{localStopped});
           if(localStopped){e.state='retired';return {confirmed:true,accessRevoked:true};}
           e.state='uncertain';return {confirmed:false,accessRevoked:true,reason:'Access revoked; local stop unconfirmed and reservation remains charged'};
-        }catch{e.state='uncertain';return {confirmed:false,accessRevoked:false,reason:'Provider access revoked; controller reclamation not confirmed'};}
+        }catch{e.state='uncertain';return {confirmed:false,accessRevoked:true,reason:'Provider access revoked; controller reclamation not confirmed'};}
       }
     }
     if(localStopped===true&&revoked){
