@@ -23,7 +23,7 @@ const {
   createPromptBookkeeper,
   hasStatisticsWork,
 } = require("./app/statistics.cjs");
-const { readSourceFile, writeSourceFile } = require("./app/local-source.cjs");
+const { readSourceFile, writeSourceFile, associateCssFile } = require("./app/local-source.cjs");
 const { exportClassroomZip, readClassroomZip } = require("./app/classroom-zip.cjs");
 const { diagnose } = require("./app/review.cjs");
 const { parseRoster } = require("./app/roster-import.cjs");
@@ -743,6 +743,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       const result = await host.dialog.showSaveDialog({title:"保存本地源代码",defaultPath:(value?.suggestedName || "exercise") + ".html",filters:[{name:"网页文件",extensions:["html"]}]});
       if (result.canceled || !result.filePath) return null;
       if(value?.resolveResources)value=await value.resolveResources(result.filePath);
+      value=associateCssFile(result.filePath,value);
       if (value?.cssMode === "external") {
         const sibling = path.join(path.dirname(result.filePath), require("./app/css-policy.cjs").validateCSSFilename(value.cssFilename));
         if (fs.existsSync(sibling)) {

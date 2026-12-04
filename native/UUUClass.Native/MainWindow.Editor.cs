@@ -744,7 +744,13 @@ public partial class MainWindow
             var path = result.Str("path");
             if (string.IsNullOrWhiteSpace(path)) return false;
             _localPath = result.Str("htmlPath", path);
-            _localBaseline = snapshot;
+            if (LocalEditorSnapshot() == snapshot)
+            {
+                if (value.Str("cssMode") == "external") CssFilename.Text = result.Str("cssFilename", CssFilename.Text);
+                HtmlEditor.Text = result.Str("html", HtmlEditor.Text);
+                _localBaseline = LocalEditorSnapshot();
+            }
+            else _localBaseline = snapshot;
             UpdateLocalDirty();
             var cssPath = result.Str("cssPath");
             if(!quiet)ShowInfo("已保存本地文件：" + path + (string.IsNullOrWhiteSpace(cssPath) ? "" : $"（CSS：{cssPath}）"));

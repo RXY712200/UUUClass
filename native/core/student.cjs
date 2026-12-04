@@ -8,7 +8,7 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { createHost, eventFor, RpcError } = require("./host.cjs");
 const { saveMaterialFile, materialFile } = require("./app/material-cache.cjs");
-const { readSourceFile, writeSourceFile } = require("./app/local-source.cjs");
+const { readSourceFile, writeSourceFile, associateCssFile } = require("./app/local-source.cjs");
 const { createDiagnostics } = require("./app/diagnostics.cjs");
 const { createMaintenance } = require("./app/maintenance.cjs");
 const { registerStudentMaintenanceIpc } = require("./app/student-maintenance-ipc.cjs");
@@ -194,6 +194,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
       });
       if (result.canceled || !result.filePath) return null;
       if(value?.resolveResources)value=await value.resolveResources(result.filePath);
+      value=associateCssFile(result.filePath,value);
       if (value?.cssMode === "external") {
         const sibling = path.join(path.dirname(result.filePath), require("./app/css-policy.cjs").validateCSSFilename(value.cssFilename));
         if (fs.existsSync(sibling)) {

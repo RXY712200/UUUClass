@@ -25,6 +25,34 @@ function ensureHtmlPath(filePath) {
     : target + ".html";
 }
 
+// Associate Save As with a sibling CSS file, preserving the student's markup.
+function associateCssFile(filePath, value = {}) {
+  if (value.cssMode !== "external") return value;
+  const target = ensureHtmlPath(filePath);
+  const cssFilename = validateCSSFilename(path.basename(target, path.extname(target)) + ".css");
+  const oldName = value.cssFilename || "";
+  let html = value.html || "";
+  const document = parse(html, { sourceCodeLocationInfo: true }), edits = [];
+  function visit(node) {
+    if (node.tagName === "link") {
+      const attrs = Object.fromEntries(node.attrs.map(a => [a.name, a.value]));
+      if ((attrs.rel || "").toLowerCase().split(/\s+/).includes("stylesheet")) {
+        const href = attrs.href || "";
+        let decoded; try { decoded = decodeURIComponent(href.replace(/^\.\//, "").split(/[?#]/)[0]); } catch {}
+        if (oldName && decoded === oldName) {
+          const loc = node.sourceCodeLocation?.attrs?.href;
+          if (loc) edits.push([loc.startOffset, loc.endOffset, 'href="' + encodeURI(cssFilename).replace(/"/g, "%22") + '"']);
+        }
+      }
+    }
+    for (const child of node.childNodes || []) visit(child);
+    if (node.content) visit(node.content);
+  }
+  visit(document);
+  for (const [start, end, replacement] of edits.sort((a,b) => b[0]-a[0])) html = html.slice(0,start)+replacement+html.slice(end);
+  return { ...value, html, cssFilename };
+}
+
 const MAX_SOURCE_BYTES = 2 * 1024 * 1024;
 function checkSourceSize(file) {
   if (fs.statSync(file).size > MAX_SOURCE_BYTES) throw Error("Source file exceeds 2 MB");
@@ -122,10 +150,11 @@ function writeSourceFile(filePath, { html, css, cssMode, cssFilename, resources,
     for (const entry of staged) { try { fs.rmSync(entry.temp, { force: true }); } catch {} }
   }
   for (const entry of staged) { try { fs.rmSync(entry.backup, { force: true }); } catch {} }
-  return { path: target, cssPath };
+  return { path: target, cssPath, cssFilename: cssMode === "external" ? cssFilename : "", html: typeof html === "string" ? html : "" };
 }
 
 module.exports = {
+  associateCssFile,
   ensureHtmlPath,
   readSourceFile,
   writeSourceFile,
