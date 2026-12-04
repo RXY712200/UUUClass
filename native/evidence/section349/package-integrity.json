@@ -1,0 +1,18 @@
+{
+  "version": "1.2.0",
+  "packagedSource": "9d4e5c6928bb7d41035f4163623da2893d5fac36",
+  "roles": [
+    {
+      "role": "teacher",
+      "productionManifestSignature": true,
+      "archivesAndBootstrapMatch": true,
+      "correctedSourceAndAssemblyMatch": true
+    },
+    {
+      "role": "student",
+      "productionManifestSignature": true,
+      "archivesAndBootstrapMatch": true,
+      "correctedSourceAndAssemblyMatch": true
+    }
+  ]
+}
