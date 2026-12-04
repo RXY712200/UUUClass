@@ -5463,3 +5463,7 @@ Use the existing D:\UUUClass workspace, integration/native-windows-client and Dr
 ### 361.6 当前停止点
 
 本节写入后立即停止。**不因这些方向自动启动 Codex，不修改 PR43 产品源码，不重置分支，不部署 VPS，不重新打包，不发布/合并。** 等所有者下一步指示后，再决定如何从 V1.3.2 基线落实代码和 Git 历史。
+
+### 361.7 实施记录（2026-12-04）
+
+按所有者后续明确指令，Draft PR43 的 `integration/native-windows-client` 已通过 force-with-lease 从 1.3.3 施工 HEAD `f7da7cdbb918b080cc9afcdd2837ce73b5acd654` 回到已接受 V1.3.2 基线 `8b90a61521d079f6171f2546f1660af55edbc0f4`，再以单个提交 `9bd3659920975ebb6c7ab4789166f59b9ec679ef` 实施可选直播入口和 §360.4 学生端维护密码覆盖修复。教师/学生主页面默认隐藏媒体大块区域，顶部“直播”入口展开状态与操作；学生须主动“加入直播”，收起面板不会停止媒体；原 30 秒提醒/40 秒停播逻辑未改。有效签名的私有安装包维护初始化在启动时覆盖旧密码；缺失或签名无效时不覆盖。修改文件：`maintenance.cjs`、`native/UUUClass.Native/MainWindow.Media.cs`、`native/UUUClass.Native/MainWindow.xaml`、`student-maintenance-release.test.cjs`。教师/学生 WPF Release 构建成功；定向维护测试 3/3 通过。未进行安装包构建、实际桌面可视验收、RTC 连续播放、VPS 部署、发布或合并；本轮未修复直播后端链路。
