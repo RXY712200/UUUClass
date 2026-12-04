@@ -89,7 +89,19 @@
                        Text="请先创建课堂" />
           </Border>
 
-          <Border x:Name="MediaPanel" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+          <Border x:Name="BroadcastEntryPanel" Visibility="Collapsed" Background="{StaticResource Surface}"
+                  BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
+            <DockPanel LastChildFill="True">
+              <StackPanel x:Name="BroadcastEntryActions" Orientation="Horizontal" DockPanel.Dock="Right" Margin="12,0,0,0" />
+              <StackPanel>
+                <TextBlock Text="直播" FontSize="14" FontWeight="SemiBold" />
+                <TextBlock x:Name="BroadcastEntryStatus" Text="等待课堂媒体状态" FontSize="12"
+                           Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <Border x:Name="MediaPanel" Visibility="Collapsed" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
                   BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
             <StackPanel>
               <DockPanel LastChildFill="False">

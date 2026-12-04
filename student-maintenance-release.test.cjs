@@ -8,7 +8,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createMaintenance } = require("./maintenance.cjs");
+const { createMaintenance, loadProvisioning, verifyPassword } = require("./maintenance.cjs");
 
 function provision(dir, password) {
   const salt = crypto.randomBytes(16);
@@ -77,7 +77,7 @@ test("classroom end clears the local release so policy is enforced again", () =>
   }
 });
 
-test('signed private first launch initializes the ordinary profile and preserves custom credentials',()=>{
+test('signed private initializer replaces old credentials and rejects an invalid replacement',()=>{
  const {initializePrivateMaintenance}=require('./maintenance.cjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu-first-launch-'));
  try{
   const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');const salt=crypto.randomBytes(32),N=16384,r=8,p=1;
@@ -85,6 +85,14 @@ test('signed private first launch initializes the ordinary profile and preserves
   const init=path.join(dir,'private-init.json');fs.writeFileSync(init,JSON.stringify({provisioning,signature:crypto.sign(null,Buffer.from(JSON.stringify(provisioning)),privateKey).toString('base64')}));
   const userData=path.join(dir,'ordinary-student');assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),true);
   const maintenance=createMaintenance({userData});maintenance.activateLocal('fixture-owner','class:identity');assert.equal(maintenance.releaseWindow(10).active,true);maintenance.deactivateLocal('fixture-owner');assert.equal(maintenance.windowReleaseStatus().active,false);
-  const before=fs.readFileSync(path.join(userData,'maintenance.json'),'utf8');assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),false);assert.equal(fs.readFileSync(path.join(userData,'maintenance.json'),'utf8'),before);
+  const old={...provisioning,salt:crypto.randomBytes(32).toString('base64')};old.hash=crypto.scryptSync('old-owner',Buffer.from(old.salt,'base64'),32,{N,r,p}).toString('base64');
+  fs.writeFileSync(path.join(userData,'maintenance.json'),JSON.stringify(old));
+  assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),true);
+  const replaced=fs.readFileSync(path.join(userData,'maintenance.json'),'utf8');
+  assert.equal(verifyPassword(loadProvisioning(userData),'fixture-owner'),true);
+  assert.equal(verifyPassword(loadProvisioning(userData),'old-owner'),false);
+  fs.writeFileSync(init,JSON.stringify({provisioning,signature:'invalid'}));
+  assert.throws(()=>initializePrivateMaintenance({userData,initializationFile:init,publicKey}),/签名无效/);
+  assert.equal(fs.readFileSync(path.join(userData,'maintenance.json'),'utf8'),replaced);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

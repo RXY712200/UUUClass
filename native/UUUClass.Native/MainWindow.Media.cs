@@ -25,6 +25,8 @@ public partial class MainWindow
     private Button? _mediaContinue;
     private Button? _mediaRefresh;
     private Button? _studentWatch;
+    private Button? _broadcastEntryJoin;
+    private Button? _broadcastEntryStart;
     private bool _watchPending;
     private Button? _runtimeRetry;
     private DispatcherTimer? _mediaIdleTimer;
@@ -66,13 +68,44 @@ public partial class MainWindow
     private void BuildMediaControls()
     {
         if (MediaControls == null) return;
+        MediaPanel.Visibility = Visibility.Collapsed;
+        BroadcastEntryPanel.Visibility = Visibility.Collapsed;
+        HeaderActions.Children.Clear();
+        var entryButton = Ui.Button("直播", () =>
+        {
+            BroadcastEntryPanel.Visibility = BroadcastEntryPanel.Visibility == Visibility.Visible
+                ? Visibility.Collapsed : Visibility.Visible;
+            if (BroadcastEntryPanel.Visibility == Visibility.Collapsed) MediaPanel.Visibility = Visibility.Collapsed;
+        });
+        HeaderActions.Children.Add(entryButton);
+        BroadcastEntryActions.Children.Clear();
+        if (IsTeacher)
+        {
+            _broadcastEntryStart = Ui.Button("启动直播", () => MediaPanel.Visibility = Visibility.Visible, primary: true);
+            BroadcastEntryActions.Children.Add(_broadcastEntryStart);
+        }
+        else
+        {
+            _broadcastEntryJoin = Ui.Button("加入直播", async () =>
+            {
+                MediaPanel.Visibility = Visibility.Visible;
+                if (_state?.Get("media").Str("receiverStatus") is not ("playing" or "playing-synthetic"))
+                    await WatchTeacherAsync();
+            }, primary: true);
+            _broadcastEntryJoin.IsEnabled = false;
+            BroadcastEntryActions.Children.Add(_broadcastEntryJoin);
+        }
+        BroadcastEntryActions.Children.Add(Ui.Button("收起", () =>
+        {
+            MediaPanel.Visibility = Visibility.Collapsed;
+            BroadcastEntryPanel.Visibility = Visibility.Collapsed;
+        }));
         MediaControls.Children.Clear();
         _runtimeRetry=Ui.Button("重试媒体组件准备",async()=>{if(_core!=null)await _core.CallAsync("runtime-retry");});
         _runtimeRetry.Visibility=Visibility.Collapsed;
         MediaControls.Children.Add(_runtimeRetry);
         if (!IsTeacher)
         {
-            MediaPanel.Visibility = Visibility.Visible;
             _studentWatch = Ui.Button("观看教师屏幕", async () => await WatchTeacherAsync(), primary: true);
             MediaControls.Children.Add(_studentWatch);
             return;
@@ -320,6 +353,18 @@ public partial class MainWindow
                 ScreenFrame.Source = null;
                 _frameBitmap = null;
             }
+        }
+        BroadcastEntryStatus.Text = MediaStatus.Text;
+        if (_broadcastEntryJoin != null)
+        {
+            var playing = media.Str("receiverStatus") is "playing" or "playing-synthetic";
+            _broadcastEntryJoin.Content = playing ? "查看直播" : "加入直播";
+            _broadcastEntryJoin.IsEnabled = playing || (_studentWatch?.IsEnabled == true);
+        }
+        if (_broadcastEntryStart != null)
+        {
+            _broadcastEntryStart.Content = live ? "查看直播" : "启动直播";
+            _broadcastEntryStart.IsEnabled = Classroom != null && !Classroom.HasEnded();
         }
     }
 
