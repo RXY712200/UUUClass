@@ -5272,3 +5272,13 @@ Use the existing D:\UUUClass workspace, integration/native-windows-client and Dr
 - 服务器在无活动媒体控制器/worker时仅部署 live-grants.mjs、formal-runtime.mjs、linux-agent.mjs、s5_scheduler.py；哈希与源码一致，仅重启 uuuclass-media.service，active。备份 `/opt/uuuclass/private/v131-source-backup-20261204T123114Z.tar`。配置、证书、端口、provider账户和财务数据保留；历史额度/不确定性封锁未抹除，不声称全部AppId已解封，无新增收费范围。
 - 完整候选位于 `D:\UUUClass-Releases\1.3.1`，匹配公开附件在 AtomGit-Upload；桌面 `UUUCLASS-1.3.1-Candidate` 两份完整私有离线包均更新。实际解包核对双方当前代码/程序集、生产Ed25519组件签名、摘要和私有授权/媒体组件，未变化共享runtime复用。EXE仍无Windows Authenticode签名。
 - 工程交付与所有者验收分开：没有全CLI/全量测试/手动CI/全仓审查/压力测试。当前仅一台Windows PC，未验证三台设备真实RTC持续播放、安装后的窗口交互或UAC安装；未进行新收费RTC实验。最终普通课堂验收由所有者执行，尚不称Stable。复现与包哈希见PR43 `native/evidence/section359/`。
+
+
+**§359 独立复核两项补修（2026-12-04，同一 V1.3.1，不新增版本/阶段）：**
+
+- 按所有者转交的源码复核修正重复回收：S5 对已实际释放的课堂/会话/代次/worker 保存完成记录，同一连接再次 release/cancelSession 按已完成处理；错误绑定不通过，旧代释放不移除新的连接，不重复提交费用。单个观看连接清理失败只保留重试句柄并记录诊断，不再向整个广播的故障处理传播。
+- 新观看请求先发送 demand，旧离线连接清理独立进行，不逐个 await。挂起或失败的旧连接不阻止其他学生在已有可用容量下正常申请；真实无容量时仍由原S5待分配/回收机制处理，不绕过额度。
+- 修正构建源码 `041fda24bd3277f888e7de6ad4ce98c113e4d096`；最终证据 HEAD `c202b3654b00f6a98f46ed044ad534b2a46e3d04`，已推送 PR43。只增加并运行2项相关验证：JS实测挂起/失败清理不阻塞准入且不停止广播，真实S5/SQLite验证撤销后重复释放、错误绑定拒绝及新代连接保护。没有重跑旧全套、手动CI或媒体性能测试。
+- 空闲检查后只更新 VPS 的 s5_scheduler.py，哈希与本地一致；仅重启 uuuclass-media.service，active。备份 `/opt/uuuclass/private/v131-release-fix-backup-20261204T124751Z.tar`；未改配置、证书、AppId、额度或账本。
+- 已更新 `D:\UUUClass-Releases\1.3.1` 全部配套候选资产，以及桌面 `UUUCLASS-1.3.1-Candidate` 两份完整私有安装包。实际包内容/签名与修正源码核对通过，既有私有管理初始化和授权媒体组件保留。证据追加至现有 `native/evidence/section359/`。
+- 原先未验证项不变：未声称完成真实多设备RTC持续播放、安装后GUI验收或精确重现首次断播的全部触发事件；这些不能由上述针对性测试替代。未发布、未合并。
