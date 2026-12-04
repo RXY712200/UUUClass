@@ -22,7 +22,7 @@ export class TeacherScreenSource extends EventEmitter {
     sender.on('fault',e=>this.emit('fault',e));await sender.start();
   }
   get activeDisplay(){const s=this.sender?.source;return s?.running&&!s.closing&&!s.failure&&s.c.source==='display'?{device:s.selection.device,identity:s.selection.identity}:null;}
-  async stopCapture(){await this.sender?.source?.stop();}
+  async stopCapture(){await this.sender?.source?.stop({abort:true});}
   async stop(){const sender=this.sender;this.sender=null;if(sender)await sender.stop();}
 }
 // Main-only receiver. No token/config travels through renderer preload.
