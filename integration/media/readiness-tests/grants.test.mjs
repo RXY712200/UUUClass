@@ -156,16 +156,16 @@ test('128.1 affirmative retirement cannot settle ahead of an outstanding issuer 
   assert.equal(f.calls.some(c=>c[0]==='retire'||c[0]==='settle'),false);assert.notEqual(f.authority.info(id).state,'retired');
   await assert.rejects(f.authority.issue(f.context()),/unconfirmed/);
   gate.resolve();await assert.rejects(issue);assert.throws(()=>f.authority.delivery(id));assert.equal(f.calls.some(c=>c[0]==='settle'),false);
-  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:true});
+  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:true,accessRevoked:true});
   const retirement=f.calls.find(c=>c[0]==='retire')[1];assert.deepEqual(retirement.providerIdentity,{appId:'synthetic-app',roomId:'synthetic-room',userId:'synthetic-user'});
   assert.equal(JSON.stringify(retirement).includes('NOT-A-VALID'),false);assert.equal(f.authority.info(id).state,'retired');
-  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:true});assert.equal(f.calls.filter(c=>c[0]==='settle').length,1);
+  assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:true,accessRevoked:true});assert.equal(f.calls.filter(c=>c[0]==='settle').length,1);
   assert.throws(()=>f.authority.claim({id},binding,'viewer'));
 });
 test('128.1 unknown issuer outcome and uncertain local stop never settle',async()=>{
   const f=fixture();let id;f.authority.provider.issue=async r=>{id=r.operationId;throw Error('Synthetic transport outcome unknown');};
   await assert.rejects(f.authority.issue(f.context()));assert.deepEqual(await f.authority.retire(id,binding,{localStopped:true}),{confirmed:false});assert.equal(f.calls.some(c=>c[0]==='retire'||c[0]==='settle'),false);
-  const x=fixture(),grant=await x.authority.issue(x.context());assert.deepEqual(await x.authority.retire(grant.id,binding,{localStopped:false}),{confirmed:false});assert.equal(x.calls.some(c=>c[0]==='settle'),false);
+  const x=fixture(),grant=await x.authority.issue(x.context());const receipt=await x.authority.retire(grant.id,binding,{localStopped:false});assert.equal(receipt.confirmed,false);assert.equal(receipt.accessRevoked,true);assert.equal(x.calls.some(c=>c[0]==='settle'),false);
 });
 
 test('expired settled grants and receiver replay records do not impose lifetime 1024 limit',async()=>{
@@ -190,4 +190,17 @@ test('receiver keeps explicit authorization after transient renewal failure and 
 test('cached classroom view does not refresh local authenticated receiver lease',async()=>{
  const media=new StudentMedia({leaseMs:1});media.lastAt=performance.now()-1000;
  await media.apply({authenticated:false,assignment:{},mode:'formal'});assert.ok(performance.now()-media.lastAt>500);
+});
+
+test('353 polling during renewal waits for the same receiver instead of starting another',async()=>{
+ const f=fixture();
+ const media=new StudentMedia({privateLive:{approved:true,fixture:true,port:f.port,now:()=>100000,sdkDirectory:'SYNTHETIC',bridgeFactory:f.bridgeFactory}});
+ const view={authenticated:true,assignment:{},privateBinding:binding,mode:'formal'};
+ await media.apply(view);const gate=deferred(),entered=deferred(),renew=f.port.renew;
+ f.port.renew=async(...args)=>{entered.resolve();await gate.promise;return renew(...args);};
+ const renewing=media.live.renew();await entered.promise;
+ const poll=media.apply(view);await Promise.resolve();assert.equal(f.bridges.length,1);
+ gate.resolve();await renewing;await poll;
+ assert.equal(f.bridges.length,2);assert.equal(media.live.lastFailure,'');
+ await media.stop();
 });

@@ -530,11 +530,17 @@ public sealed class StudentSettingsWindow : Window
             ? $"已加入课堂：{identity.Str("studentId", identity.Str("id"))} {identity.Str("name")}（连接状态：{PhaseLabel(phase)}）"
             : $"尚未加入课堂（连接状态：{PhaseLabel(phase)}）。加入课堂需要教师发出的课堂加入文本。";
         var mode = media.Str("mode", "no-room");
-        var mediaState = media.Str("state", "stopped");
+        var mediaState = media.Str("receiverStatus") switch {
+            "playing" or "playing-synthetic" => "playing",
+            "retirement-uncertain" or "media-failed" or "error" => "media-failed",
+            "grant-pending" or "helper-starting" or "helper-ready" or "room-joined" or "stream-bound" or "stream-unbound" => "starting",
+            _ => media.Str("state", "stopped"),
+        };
         _media.Text = "屏幕广播：" + (mediaState switch
         {
             "starting" => "正在连接",
-            "ingress-ready" => "正在播放",
+            "playing" => "正在播放",
+            "ingress-ready" => "教师正在广播，尚未播放或正在连接",
             "stopped" => "未播放" + (media.Str("reason") is { Length: > 0 } reason ? "（" + reason + "）" : ""),
             "media-failed" => "播放失败（" + media.Str("reason") + "）",
             _ => mediaState,

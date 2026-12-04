@@ -17,9 +17,8 @@ internal sealed class CursorHighlight : Window
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
 
-    internal CursorHighlight(Window owner)
+    internal CursorHighlight()
     {
-        Owner = owner;
         Width = Height = 40;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;

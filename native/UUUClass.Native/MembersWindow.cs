@@ -153,8 +153,13 @@ public sealed class MembersWindow : Window
             _timer.Tick += async (_, _) =>
             {
                 if (!IsActive || _refreshing) return;
-                await _owner.RefreshMembersAsync();
-                await RefreshRowsAsync();
+                try {
+                    await _owner.RefreshMembersAsync();
+                    await RefreshRowsAsync();
+                } catch(CoreException) when(!_owner.IsTeacher) {
+                    _timer.Stop();
+                    Close();
+                }
             };
             _timer.Start();
         };

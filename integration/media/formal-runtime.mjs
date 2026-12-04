@@ -324,7 +324,7 @@ class FormalPoolRuntime {
         if (!["stop", "finishStop"].includes(op) && this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
       }
     }
-    if (op === "retire") return this.agent.handle({ request, op: "command", body: { ...body, op: "release" } });
+    if (op === "retire") return this.agent.handle({ request, expiresAt, op: "command", body: { ...body, op: "release" } });
     if (op === "stop") this.scopeState = "stopping";
     const result = await this.agent.handle({ request, op, body, expiresAt });
     if (op === "renew" && result?.ok === true && this.active)
@@ -451,7 +451,8 @@ class FormalPoolRuntime {
     const result = await this.provider.usage({ appId: slot.appId, startTime: body.startTime, endTime: body.endTime });
     return { ...result, delayed: true, reconciled: false };
   }
-  async handle({ request, op, body } = {}, recoveryCall=false) {
+  async handle({ request, op, body, expiresAt } = {}, recoveryCall=false) {
+    if(expiresAt!==undefined&&(!Number.isSafeInteger(expiresAt)||expiresAt<=this.now()||expiresAt>this.now()+60000))throw Error('Host request expired');
     if (typeof request !== "string" || !request || request.length > 128) throw new Error("request id required");
     if (!OPS.has(op)) throw new Error("unsupported media host operation");
     if(op.startsWith('grant')&&!recoveryCall){
@@ -464,7 +465,7 @@ class FormalPoolRuntime {
       for(const [id,r] of this.grantReceipts)if(r.until<this.now())this.grantReceipts.delete(id);
       if(this.grantReceipts.size>=1024)throw Error('Grant receipt bound');
       const receipt={canonical,until:this.now()+this.capMs+40000};
-      const task=this.handle({request,op,body},true).then(result=>{if(op!=='grantRetire')receipt.id=result?.id;else if(!result?.confirmed&&!result?.accessRevoked)this.grantReceipts.delete(request);return result;}).catch(error=>{this.grantReceipts.delete(request);throw error;});
+      const task=this.handle({request,op,body,expiresAt},true).then(result=>{if(op!=='grantRetire')receipt.id=result?.id;else if(!result?.confirmed&&!result?.accessRevoked)this.grantReceipts.delete(request);return result;}).catch(error=>{this.grantReceipts.delete(request);throw error;});
       receipt.task=task;this.grantReceipts.set(request,receipt);return task;
     }
     if (op === "grantIssue") return this.issueGrant(body || {});
@@ -482,10 +483,10 @@ class FormalPoolRuntime {
       };
     if (op === "demand") {
       this.#assertCurrent({ classroomId: body.classroom, broadcastId: body.broadcast, broadcastGeneration: body.broadcastGeneration });
-      return this.agent.handle({ request, op: "command", body: { ...body, op: "demand" } });
+      return this.agent.handle({ request, expiresAt, op: "command", body: { ...body, op: "demand" } });
     }
-    if (op === "start") return this.start({ request, body });
-    return this.forward({ request, op, body });
+    if (op === "start") return this.start({ request, body, expiresAt });
+    return this.forward({ request, op, body, expiresAt });
   }
 }
 

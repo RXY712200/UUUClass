@@ -164,7 +164,14 @@ export function privateGrantPort(authority,authenticatedContext){
     async renew(id,binding,proof){
       const context=await authenticatedContext();
       if(!context||typeof context.isCurrent!=='function'||!context.isCurrent()||!sameBinding(context.binding,binding))throw Error('Authenticated media scope unavailable');
-      return authority.renew(id,binding,proof);
+      const old=authority.info(id);
+      if(!old||!['issued','claimed'].includes(old.state)||!sameBinding(old.binding,binding)||old.role!==context.role)throw Error('Only a current issued/claimed grant can be renewed');
+      const retired=await authority.retire(id,binding,proof);
+      if(retired?.confirmed!==true)throw Error('Grant renewal retirement unconfirmed');
+      if(!context.isCurrent())throw Error('Authenticated media scope unavailable');
+      const grant=await authority.issue({...context,renewal:true});
+      if(!context.isCurrent()){await authority.retire(grant.id,grant.binding,{localStopped:true});throw Error('Media scope changed during delivery');}
+      return authority.claim(grant,context.binding,context.role);
     },
     // Retirement is permitted for a retired session's exact opaque binding; it
     // can only stop/reconcile its own existing grant, never issue a fresh one.

@@ -29,6 +29,8 @@ public partial class MainWindow
     private Button? _runtimeRetry;
     private DispatcherTimer? _mediaIdleTimer;
     private bool _mediaWarningOpen;
+    private MessageDialogWindow? _mediaWarningDialog;
+    private bool _mediaWarningCancelled;
     private BroadcastBorder? _broadcastBorder;
     private CursorHighlight? _cursorHighlight;
 
@@ -264,9 +266,13 @@ public partial class MainWindow
         if(_runtimeRetry!=null)_runtimeRetry.Visibility=provisioning.Str("phase")=="failed"?Visibility.Visible:Visibility.Collapsed;
         var state = media.Str("state", "stopped");
         _mediaState = state;
+        if(state!="idle-warning" && _mediaWarningOpen) {
+            _mediaWarningCancelled=true;
+            _mediaWarningDialog?.Close();
+        }
         if(IsTeacher){
             var device=media.Get("capture").Str("device");
-            if(state is "ingress-ready" or "idle-warning") { if(_cursorHighlight==null){_cursorHighlight=new CursorHighlight(this);_cursorHighlight.Show();} }
+            if(state is "ingress-ready" or "idle-warning") { if(_cursorHighlight==null){_cursorHighlight=new CursorHighlight();_cursorHighlight.Show();} }
             else {_cursorHighlight?.Close();_cursorHighlight=null;}
             if(state is not ("ingress-ready" or "idle-warning") || device.Length==0){_broadcastBorder?.Close();_broadcastBorder=null;}
             else if(_broadcastBorder?.Device!=device){_broadcastBorder?.Close();_broadcastBorder=BroadcastBorder.Open(device);}
@@ -463,6 +469,7 @@ public partial class MainWindow
     {
         try
         {
+            _mediaWarningCancelled=false;
             var remaining = Math.Max(1, seconds);
             var dialog = new MessageDialogWindow(
                 "屏幕广播即将停止",
@@ -475,6 +482,7 @@ public partial class MainWindow
             {
                 Owner = IsLoaded && IsVisible ? this : null,
             };
+            _mediaWarningDialog=dialog;
             // Live countdown: the authority also enforces the same 10 s deadline, so
             // the broadcast stops even if this window is left untouched.
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -491,11 +499,13 @@ public partial class MainWindow
             timer.Start();
             var answer = dialog.ShowDialog();
             timer.Stop();
+            if(_mediaWarningCancelled)return;
             if (answer == true && dialog.Response == 0) await ContinueBroadcastAsync();
             else await StopBroadcastAsync();
         }
         finally
         {
+            _mediaWarningDialog=null;
             _mediaWarningOpen = false;
         }
     }

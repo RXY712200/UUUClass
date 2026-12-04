@@ -171,7 +171,7 @@ function createMaintenance({ userData }) {
     if (!active || !classroomId || classroomId !== currentClassroomId)
       throw Error("Maintenance mode is not active for this classroom");
   }
-  function applyCorrection({ classroom, classroomId, action, payload }) {
+  function applyCorrection({ classroom, classroomId, action, payload, receipt }) {
     // The teacher role is the classroom authority: corrections are audited by the
     // domain and need no maintenance password. The student-local gate is separate.
     if (!classroomId) throw Error("No active classroom");
@@ -183,10 +183,10 @@ function createMaintenance({ userData }) {
       submission: "adminSubmission",
     }[action];
     if (!operation) throw Error("Unsupported maintenance action");
-    return classroom.act(operation, payload);
+    return classroom.act(operation, payload, receipt);
   }
-  function correct({ classroom, classroomId, action, payload }) {
-    const result = applyCorrection({ classroom, classroomId, action, payload });
+  function correct({ classroom, classroomId, action, payload, receipt }) {
+    const result = applyCorrection({ classroom, classroomId, action, payload, receipt });
     const current = classroom.current();
     return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
   }

@@ -417,13 +417,11 @@ public partial class MainWindow
             trigger + "请确认你仍在课堂。超时未确认会按“未应”记录。", check.Long("until"),
             new[] { ("我在课堂", "confirm"), ("无法确认", "decline"), ("稍后", "later") })
         { Owner = this };
-        Task acknowledgement = Task.CompletedTask;
-        dialog.Loaded += (_, _) => acknowledgement = AcknowledgeAsync();
+        dialog.Loaded += (_, _) => _ = AcknowledgeAsync();
         async Task AcknowledgeAsync() {
             if (!_ackedChecks.Contains(id) && await ActAsync("checkAck", new JsonObject { ["check"] = id }) != null) _ackedChecks.Add(id);
         }
         dialog.ShowDialog();
-        await acknowledgement;
         if (dialog.Decision is "confirm" or "decline")
             await ActAsync("checkRespond", new JsonObject { ["check"] = id, ["decision"] = dialog.Decision });
     }

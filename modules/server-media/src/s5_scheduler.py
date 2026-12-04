@@ -414,7 +414,7 @@ class Scheduler:
         cid=self.presence.issue(v['classroom'],v['worker'],v['viewer'],v['generation'],now,v['session'],deferred=True)
         if cid:
             self.presence.items[cid].before_revoke=True
-            v['protected']=False;v['next_presence']=now+random.uniform(1200,2400)
+            v['protected']=False;v['next_presence']=now+random.uniform(*((60,300) if v['state']=='unknown' else (1200,2400)))
             v['last_prompt']=now
             self.event('viewerPrompt',challenge=cid,viewer=v['viewer'],worker=v['worker'],classroom=v['classroom'],session=v['session'],generation=v['generation'],reason=reason)
         return cid

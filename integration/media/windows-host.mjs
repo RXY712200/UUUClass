@@ -69,6 +69,12 @@ export class StudentMedia {
       // Repeated identical views never restart a healthy receiver. A real
       // assignment/worker/subscription change yields a different authoritative
       // binding and follows the retire-then-reacquire lifecycle.
+      if(this.live.renewing){
+        const same=sameBinding(this.live.grant?.binding,view.privateBinding);
+        if(!same)await this.live.stop();
+        await this.live.renewing;
+        if(same)return;
+      }
       if(this.live.starting)return;
       if(this.live.bridge&&sameBinding(this.live.grant?.binding,view.privateBinding))return;
       await this.live.start(view.privateBinding);return;

@@ -265,9 +265,14 @@ public sealed class StudentMaintenanceWindow : Window
         var root=new StackPanel{Margin=new Thickness(24)};
         var password=new PasswordBox{Margin=new Thickness(0,8,0,8)};root.Children.Add(password);
         var feedback=Ui.Note("");root.Children.Add(feedback);var actions=Ui.Actions();
+        bool closed=false,pending=false;
+        Closed+=(_,_)=>closed=true;
         var confirm=Ui.Button("确定",async()=>{
-            try{var result=await core.CallAsync("student-maintenance-authenticate",JsonValue.Create(password.Password));password.Clear();Authorized=true;DialogResult=true;}
-            catch(CoreException error){feedback.Text=MainWindow.MapError(error.Message);}
+            if(pending||closed)return;
+            pending=true;
+            try{await core.CallAsync("student-maintenance-authenticate",JsonValue.Create(password.Password));if(closed)return;password.Clear();Authorized=true;DialogResult=true;}
+            catch(CoreException error){if(!closed)feedback.Text=MainWindow.MapError(error.Message);}
+            finally{pending=false;}
         },primary:true);
         confirm.IsDefault=true;actions.Children.Add(confirm);actions.Children.Add(Ui.Button("关闭",()=>Close()));root.Children.Add(actions);Content=root;Loaded+=(_,_)=>password.Focus();
     }
