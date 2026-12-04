@@ -475,16 +475,20 @@ export function createStudentTransportProxy({
     if (response.result) lastView = response.result;
     return lastView;
   }
+  const grantOperations=new Map();
   async function grantCommand(operation, args) {
     requireConfigured();
     if (!(await ensureReady())) throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
     const scopeClient = client, scopeBundle = bundle, scopeEpoch = authorityEpoch;
     const inScope = () => client === scopeClient && bundle === scopeBundle && authorityEpoch === scopeEpoch && !revoked;
     if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作已取消");
+    const key=JSON.stringify([scopeEpoch,scopeClient.getState()?.session?.sessionId,operation,args]);
+    if(grantOperations.size>=128&&!grantOperations.has(key))grantOperations.delete(grantOperations.keys().next().value);
+    const operationId=grantOperations.get(key)||randomUUID();grantOperations.set(key,operationId);
     const response = await scopeClient.command({
       operation,
       args: args && typeof args === "object" ? structuredClone(args) : {},
-      operationId: randomUUID(),
+      operationId,
     });
     if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作结果不确定");
     if (!response.ok) throw Error(response.error?.message || "媒体凭据操作失败");

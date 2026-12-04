@@ -256,11 +256,13 @@ function createVolcengineProvider({
         reason=String(error?.message||"Provider status unavailable").slice(0,160);
         absent = false;
       }
-      const confirmed = absent && localStopped === true;
+      const accessRevoked = absent && blockedUntil >= banUntilMs;
+      const confirmed = accessRevoked && localStopped === true;
       return {
         operationId,
         confirmed,
-        reentryBlockedUntilMs: confirmed ? blockedUntil : undefined,
+        accessRevoked,
+        reentryBlockedUntilMs: accessRevoked ? blockedUntil : undefined,
         reason: confirmed?undefined:reason,
       };
     },

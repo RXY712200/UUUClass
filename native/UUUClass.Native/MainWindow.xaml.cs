@@ -347,7 +347,7 @@ public partial class MainWindow : Window
         AppMenu.Items.Add(help);
 
         var window = new MenuItem { Header = "窗口" };
-        window.Items.Add(Item("最小化", (_, _) => WindowState = WindowState.Minimized));
+        if(IsTeacher)window.Items.Add(Item("最小化", (_, _) => WindowState = WindowState.Minimized));
         window.Items.Add(Item("关闭", (_, _) => Close()));
         AppMenu.Items.Add(window);
     }
@@ -434,6 +434,7 @@ public partial class MainWindow : Window
                 _state = result;
                 UpdateClassroomFence();
                 _notice = result.Str("notice");
+                if(!IsTeacher)await RefreshMaintenanceReleaseAsync();
                 Render();
             }
         }
@@ -584,6 +585,10 @@ public partial class MainWindow : Window
 
     private static readonly (string Key, string Text)[] ErrorMap =
     {
+        ("Maintenance is not provisioned", "未初始化维护凭据，请使用所有者的私有学生安装包"),
+        ("Maintenance authentication failed", "维护密码不正确，请重新输入"),
+        ("Too many maintenance attempts", "尝试次数过多，请一分钟后重试"),
+        ("Local maintenance session is not active", "请先启用本机维护"),
         ("CSS filename required", "请先为独立 CSS 文件命名（例如 lesson.css）"),
         ("Invalid CSS filename", "CSS 文件名须以 .css 结尾，可用中文、字母、数字、短横线和下划线，不含路径或空格"),
         ("Invalid CSS policy", "CSS 写法设置无效"),
@@ -672,7 +677,7 @@ public partial class MainWindow : Window
                 if (exercise.Bool("closed")) parts.Add("练习已结束");
                 else parts.Add($"{Math.Max(0, (long)Math.Ceiling((exercise.Long("deadline") - Now()) / 1000.0))} 秒剩余");
                 if (IsTeacher)
-                    parts.Add($"已提交 {exercise.Get("submissions").Count()} 份");
+                    parts.Add($"实际作品 {exercise.Get("submissions").Count()} 份");
             }
             if (!IsTeacher)
             {

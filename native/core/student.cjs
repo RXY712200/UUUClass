@@ -34,7 +34,19 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
   diagnostics.log("info", "app", "startup", { phase: "core-ready" });
   const { createStudentTransportProxy } = await import("./app/integration/student-client.mjs");
   const proxy = createStudentTransportProxy({ dataDir, appVersion: version });
+  let maintenanceInitializationError='';
+  try{require('./app/maintenance.cjs').initializePrivateMaintenance({userData:dataDir,initializationFile:path.join(__dirname,'runtime-assets','maintenance-init.json'),publicKey:require('./update-defaults.json').publicKeyPem});}
+  catch(error){maintenanceInitializationError=error.message;}
   const maintenance = createMaintenance({ userData: dataDir });
+  let maintenanceScope='';
+  function synchronizeMaintenance(view){
+    if(!view||!Array.isArray(view.classes)||view.mediaAuthenticated===false)return;
+    const c=view.classes?.at(-1),identity=view.identity;
+    const scope=c&&!c.ended&&identity?.id?`${c.id}:${identity.id}`:'';
+    if(maintenanceScope&&scope!==maintenanceScope)maintenance.clearLocal();
+    maintenanceScope=scope;
+    maintenance.bindLocalScope(scope);
+  }
   if (joinFile) {
     try {
       proxy.configure(fs.readFileSync(joinFile, "utf8"));
@@ -226,6 +238,7 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     "media-state": () => ({...studentMedia.state(),provisioning:runtimeAuto.state()}),
     "runtime-retry": async()=>{void runtimeAuto.retry();return runtimeAuto.state();},
     shutdown: async () => {
+      maintenance.clearLocal();
       runtimeAuto.close();
       clearInterval(mediaTimer);
       try { await studentMedia.shutdown(); }
@@ -250,7 +263,9 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
   // Every classroom response can carry a new media view; the receiver follows it.
   const classroomCommand = ops.command;
   ops.command = async (args) => {
+    if(args?.op==='mediaDemand')studentMedia.retry?.();
     latestMediaResult=await classroomCommand(args);
+    synchronizeMaintenance(latestMediaResult);
     const result=await studentMedia.apply(latestMediaResult);
     return result && typeof result==='object'
       ? {...result,media:{...(result.media || studentMedia.state()),provisioning:runtimeAuto.state()}}
@@ -269,6 +284,8 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     },
     roles: new Map([[1, "student"]]),
     maintenance,
+    classroom:{current:()=>{const view=proxy.getView();synchronizeMaintenance(view);return {id:maintenanceScope};}},
+    initializationError:()=>maintenanceInitializationError,
     diagnostics,
     dialog: host.dialog,
   });

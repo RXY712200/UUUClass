@@ -206,7 +206,7 @@ public sealed class MembersWindow : Window
             _summary.Text =
                 $"名单 {capacity.Long("roster")} 人 · 当前在线 {online.Count} 人（已知 {knownOnline}，未知 {online.Count-knownOnline}）"
                 + $" · 本轮签到 {attendance?.Get("confirmations").Count() ?? 0}/{attendance?.Get("participants").Count() ?? classroom.Get("roster").Count()}"
-                + $" · 本次交卷 {exercise?.Get("submissions").Count() ?? 0}/{exercise?.Get("participants").Count() ?? classroom.Get("roster").Count()}";
+                + $" · 实际作品 {exercise?.Get("submissions").Count() ?? 0} · 记录提交 {exercise.Get("participants").Arr().Count(p=>(exercise.Get("submissionCorrections").Get(p?.GetValue<string>()??"").Str("status",exercise.Get("submissions").Get(p?.GetValue<string>()??"")!=null?"submitted":"none"))=="submitted")}/{exercise?.Get("participants").Count() ?? classroom.Get("roster").Count()}";
 
             var order = VisibleIdentities(classroom);
             if (!_built || !order.SequenceEqual(_order))
@@ -705,6 +705,7 @@ public sealed class MemberRecordWindow : Window
         var checks = new List<(string Text, string Tag)>();
         foreach (var check in classroom.Get("checks").Arr())
         {
+            if(check.Get("finalized")==null)continue;
             if (check.Get("participants").Arr().All(item => item?.GetValue<string>() != _studentId)) continue;
             var trigger = check.Str("trigger") == "manual" ? "手动" : "自动";
             var outcome = check.Get("outcomes").Str(_studentId, "");

@@ -76,3 +76,15 @@ test("classroom end clears the local release so policy is enforced again", () =>
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('signed private first launch initializes the ordinary profile and preserves custom credentials',()=>{
+ const {initializePrivateMaintenance}=require('./maintenance.cjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu-first-launch-'));
+ try{
+  const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');const salt=crypto.randomBytes(32),N=16384,r=8,p=1;
+  const provisioning={enabled:true,salt:salt.toString('base64'),hash:crypto.scryptSync('fixture-owner',salt,32,{N,r,p}).toString('base64'),N,r,p};
+  const init=path.join(dir,'private-init.json');fs.writeFileSync(init,JSON.stringify({provisioning,signature:crypto.sign(null,Buffer.from(JSON.stringify(provisioning)),privateKey).toString('base64')}));
+  const userData=path.join(dir,'ordinary-student');assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),true);
+  const maintenance=createMaintenance({userData});maintenance.activateLocal('fixture-owner','class:identity');assert.equal(maintenance.releaseWindow(10).active,true);maintenance.deactivateLocal('fixture-owner');assert.equal(maintenance.windowReleaseStatus().active,false);
+  const before=fs.readFileSync(path.join(userData,'maintenance.json'),'utf8');assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),false);assert.equal(fs.readFileSync(path.join(userData,'maintenance.json'),'utf8'),before);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});

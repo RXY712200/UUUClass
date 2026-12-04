@@ -32,6 +32,7 @@ export class GrantedReceiver {
     if(!this.approved||!this.port||this.port.ready?.()!==true||typeof this.bridgeFactory!=='function'||!this.sdkDirectory)throw Error('Approved private media grant path unavailable');
     if(this.fixture&&this.bridgeFactory.syntheticOnly!==true)throw Error('Synthetic grants require a synthetic bridge');
     this.statusChanged('grant-pending');
+    this.lastFailure='';
     let grant;
     try{
       grant=await this.port.acquire(binding);
@@ -88,6 +89,7 @@ export class GrantedReceiver {
       this.pendingBridge=null;
       this.localStopConfirmed=true;
       const grant=await this.port.renew(oldGrant.id,oldGrant.binding,{localStopped:true});
+      this.grant=grant;
       receiverGrant(grant,oldGrant.binding,this.now());
       if(epoch!==this.epoch||this.used.has(grant.id)||grant.fixture!==this.fixture)throw Error('Renewed receiver grant retired/replayed/profile mismatch');
       for(const [id,until] of this.used)if(until<=this.now())this.used.delete(id);
@@ -130,7 +132,7 @@ export class GrantedReceiver {
       }
       if(grant){
         let confirmed=false;
-        try{const receipt=await this.port.retire(grant.id,grant.binding,{localStopped});confirmed=receipt?.confirmed===true;if(!confirmed&&receipt?.reason)this.lastRetirementError=String(receipt.reason).slice(0,240);}catch(error){this.lastRetirementError=String(error?.message||error).slice(0,240);}
+        try{const receipt=await this.port.retire(grant.id,grant.binding,{localStopped});confirmed=localStopped&&(receipt?.confirmed===true||receipt?.accessRevoked===true);if(!confirmed&&receipt?.reason)this.lastRetirementError=String(receipt.reason).slice(0,240);}catch(error){this.lastRetirementError=String(error?.message||error).slice(0,240);}
         if(!confirmed){
           // Keep the grant and stay retryable: a later retirement may confirm once
           // the provider observes the user out of the room. Accounting is unchanged

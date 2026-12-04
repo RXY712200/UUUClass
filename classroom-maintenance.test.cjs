@@ -80,7 +80,7 @@ test("authorized corrections persist before/after audit on synthetic records", (
       [["adminWindow", "follow", "exempt"], ["adminConnection", null, { status: "disconnected", at: current.adminConnection["001"].at }], ["adminAttendance", false, true], ["adminCheck", "unknown", "confirmed"]],
     );
     assert.throws(() => gateway.command("teacher", 0, "adminWindow", { studentId: "001", mode: "exempt", reason: "x" }), /owner-authorized/);
-    const stats = buildStatistics(domain.current());
+    const stats = buildStatistics({...domain.current(),liveConnections:{'001':true}});
     assert.equal(stats.students.find((s) => s.identityId === "001").recordedStatus, "corrected-disconnected");
     assert.equal(stats.students.find((s) => s.identityId === "001").actualStatus, "online");
     maintenance.deactivate("owner-test-password");

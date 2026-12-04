@@ -35,7 +35,7 @@ export class LinuxMediaAgent extends EventEmitter {
     for(const [id,receipt] of this.receipts)if(receipt.done&&receipt.expiresAt&&receipt.expiresAt<=now)this.receipts.delete(id);
     const key=q.request,canonical=JSON.stringify(q);const old=this.receipts.get(key);
     if(old){if(old.canonical!==canonical)throw Error('Host operation conflict');return old.task;}
-    const critical=['stop','finishStop'].includes(q.op)||['release','grantSettle','grantUncertain','resourceVerified','occupancyUnknown','quotaStop','cancelSession'].includes(q.body?.op);
+    const critical=['stop','finishStop'].includes(q.op)||['release','grantSettle','grantUncertain','grantAccessRevoked','resourceVerified','occupancyUnknown','quotaStop','cancelSession'].includes(q.body?.op);
     // Teardown is idempotent under the existing exact scope/ledger fences and
     // cannot issue credentials or reserve money. Never let receipt saturation
     // prevent it; known request-ID conflicts above still fail closed.
@@ -139,7 +139,7 @@ export class LinuxMediaAgent extends EventEmitter {
     if(!this.process||this.pending.size>=128)return Promise.reject(Error('Controller unavailable/busy'));
     // Leave a clock-sampling margin below the controller's 60 s envelope.
     const request=randomUUID();q={...q,expiresAt:Date.now()+55000};return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>{this.pending.delete(request);reject(Error('Controller ACK deadline'));},4000);
+      const timer=setTimeout(()=>{this.pending.delete(request);reject(Error('Controller ACK deadline'));},q.op?.startsWith('grant')?12000:4000);
       this.pending.set(request,{resolve,reject,timer});this.process.stdin.write(JSON.stringify({...q,request})+'\n',e=>{if(e){clearTimeout(timer);this.pending.delete(request);reject(e);}});
     });
   }

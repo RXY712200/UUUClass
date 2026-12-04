@@ -250,3 +250,11 @@ test("explicit disabled runtime gate blocks start before issuing publisher crede
  await assert.rejects(f.runtime.start({request:'disabled-start',body:{classroom:'class',broadcast:'broadcast',broadcastGeneration:1}}),/disabled/);
  assert.equal(f.issued.length,0);
 });
+
+test('the same grant RPC recovers issued and claimed results but never a retired token',async t=>{
+ const f=await started(t);const q={request:'recover-issue',op:'grantIssue',body:{binding,workerId:'worker-1',appId:'app-01',role:'viewer',authorityUntilMs:160000}};
+ const [a,b]=await Promise.all([f.runtime.handle(q),f.runtime.handle(q)]);assert.equal(a.id,b.id);assert.equal(f.issued.length,1);
+ const claim={request:'recover-claim',op:'grantClaim',body:{delivery:a,binding,role:'viewer'}};
+ assert.equal((await f.runtime.handle(claim)).id,a.id);assert.equal((await f.runtime.handle(claim)).id,a.id);
+ await f.runtime.retireGrant(a.id,binding,{localStopped:true});await assert.rejects(f.runtime.handle(q),/retired/);
+});

@@ -25,6 +25,7 @@ public partial class MainWindow
     private Button? _mediaContinue;
     private Button? _mediaRefresh;
     private Button? _studentWatch;
+    private bool _watchPending;
     private Button? _runtimeRetry;
     private DispatcherTimer? _mediaIdleTimer;
     private bool _mediaWarningOpen;
@@ -201,7 +202,7 @@ public partial class MainWindow
     /// </summary>
     private async Task WatchTeacherAsync()
     {
-        if (_core == null || IsTeacher) return;
+        if (_core == null || IsTeacher || _watchPending) return;
         var media = _state?.Get("media");
         var broadcast = media.Str("broadcast");
         if (string.IsNullOrEmpty(broadcast))
@@ -209,14 +210,10 @@ public partial class MainWindow
             MediaStatus.Text = "教师尚未开始屏幕广播";
             return;
         }
-        if (media.Get("assignment") != null)
-        {
-            await RefreshAsync();
-            return;
-        }
         MediaStatus.Text = "正在请求观看教师屏幕…";
         try
         {
+            _watchPending=true;if(_studentWatch!=null)_studentWatch.IsEnabled=false;
             var result = await ActAsync("mediaDemand", new JsonObject
             {
                 ["broadcast"] = broadcast,
@@ -229,6 +226,7 @@ public partial class MainWindow
         {
             MediaStatus.Text = "无法观看教师屏幕：" + MapError(error.Message);
         }
+        finally{_watchPending=false;ApplyMediaState(_state?.Get("media"));}
     }
 
     private static string MediaStateLabel(string state, string reason) => state switch
@@ -290,9 +288,12 @@ public partial class MainWindow
             MediaStatus.Text = (provisioning.Str("phase") is "preparing" or "failed" ? provisioning.Str("message") : label) + (media.Str("receiverStatus") is { Length: > 0 } receiver ? $"（{receiver}）" : "");
             if (_studentWatch != null)
             {
-                var playing = media.Get("assignment") != null && !media.Bool("mustStop");
-                _studentWatch.Content = playing ? "正在观看教师屏幕" : "观看教师屏幕";
-                _studentWatch.IsEnabled = !playing && !string.IsNullOrEmpty(media.Str("broadcast"));
+                var receiverState = media.Str("receiverStatus");
+                var playing = receiverState is "playing" or "playing-synthetic";
+                var connecting = receiverState is "grant-pending" or "helper-starting" or "helper-ready" or "room-joined" or "stream-bound";
+                var failed = state == "media-failed" || media.Str("error").Length > 0 || receiverState is "retirement-uncertain" or "stopped" or "stream-unbound";
+                _studentWatch.Content = playing ? "正在观看教师屏幕" : connecting && !failed ? "正在连接…" : media.Get("assignment") != null || failed ? "重新连接" : "观看教师屏幕";
+                _studentWatch.IsEnabled = !_watchPending && !playing && (!connecting || failed) && !string.IsNullOrEmpty(media.Str("broadcast"));
             }
             // The window owns the actual surface: keep the last painted frame while
             // playback continues, and clear it as soon as playback stops or fails.
@@ -432,6 +433,11 @@ public partial class MainWindow
 
     private async void OnCoreEvent(string name, JsonNode? data)
     {
+        if(name=="media.status"&&data!=null&&!IsTeacher){
+            var status=data.Str("status");
+            Dispatcher.BeginInvoke(new Action(()=>{if(_state?.Get("media") is JsonObject media){media["receiverStatus"]=status;ApplyMediaState(media);}}));
+            return;
+        }
         if (name == "media.frame" && data != null && !IsTeacher)
         {
             await ShowMediaFrameAsync(data);

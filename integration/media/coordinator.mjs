@@ -107,7 +107,7 @@ export class ClassroomMedia extends EventEmitter {
     const effective=Math.min(idle*1000,elapsed);
     if(effective>=40000)return this.stop('teacher-system-idle');
     if(effective>=30000&&!this.warningAt){this.warningAt=this.now();this.idleDeadline=this.now()+10000;this.publish('idle-warning',{idleWarning:true,seconds:10});}
-    this.flushPrompts();
+    void this.flushPrompts().catch(error=>this.emit('diagnostic',{event:'presence-failed',error:error.message}));
     if(this.renewing)return;
     const generation=this.generation,started=Date.now();
     this.renewing=true;
@@ -146,7 +146,7 @@ export class ClassroomMedia extends EventEmitter {
     if(!this.broadcast||this.openClass!==record.classroomId)throw Error('Teacher broadcast authorization required');
     if(op!=='mediaDemand')throw Error('Unknown media command');
     let v=this.viewers.get(record.participantId);
-    if(v?.session!==record.sessionId&&v?.removing)await v.removing;
+    if(v?.removing)await v.removing;
     if(v?.session===record.sessionId&&!v.stopped)return this.view(record);
     const generation=Math.max(record.generation,(v?.mediaGeneration||0)+1);
     const binding={...this.bound(record),generation};
@@ -165,13 +165,15 @@ export class ClassroomMedia extends EventEmitter {
     const v=this.viewers.get(record.participantId);
     if(!v||v.session!==record.sessionId||!this.broadcast)return;
     const scope=this.scope(),binding={...v.binding};
-    v.stopped=true;v.assignment=null;
-    v.removing??=this.server.request({...scope,...binding,worker:v.worker,op:'cancelSession'});
-    await v.removing;
-    if(v.grantId){
-      const result=await this.server.grantRetire?.({id:v.grantId,binding:v.grantBinding,proof:{localStopped:false}});
-      if(result?.confirmed===true)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
-    }else if(v.worker)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
+    v.stopped=true;v.assignment=null;v.delivery=null;
+    v.removing??=(async()=>{
+      await this.server.request({...scope,...binding,worker:v.worker,op:'cancelSession'});
+      if(v.grantId){
+        const result=await this.grantRetire({...record,identityId:v.identity,classroomId:binding.classroom},{id:v.grantId,binding:v.grantBinding,proof:{localStopped:false}});
+        if(result?.confirmed===true||result?.accessRevoked===true)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
+      }else if(v.worker)await this.server.request({...scope,...binding,worker:v.worker,op:'release'});
+    })().catch(error=>{v.removing=null;throw error;});
+    return v.removing;
   }
   formalBinding(record,v){
     // The binding is the authoritative assignment of this viewer. It stays stable
@@ -196,9 +198,12 @@ export class ClassroomMedia extends EventEmitter {
     if(data.event==='mediaAssignment'&&v&&data.generation>=v.binding.generation&&(!v.stopped||(v.confirmed&&data.generation>v.binding.generation))){v.stopped=false;v.confirmed=false;v.worker=data.worker;v.binding={...v.binding,generation:data.generation};v.mediaGeneration=data.generation;v.workerGeneration=data.workerGeneration||1;v.appId=data.appId||(this.appIdPool.includes(data.worker)?data.worker:v.appId||'');v.assignment={worker:data.worker,generation:data.generation,workerGeneration:data.workerGeneration||1,appId:v.appId,noRoom:this.mode==='no-room'};}
     if(data.event==='mediaStopRequired'&&v&&data.generation===v.binding.generation){v.stopped=true;v.assignment=null;v.worker=data.worker;this.emit('changed');}
     if(data.event==='viewerPrompt'&&v&&data.generation===v.binding.generation){
-      // Stop is already initiated. Existing check API owns delivery, response and history.
+      // Existing classroom check owns actual delivery, countdown and history.
       v.challenge=data;this.promptQueue??=new Map();this.promptQueue.set(v.identity,v);
-      if(!this.promptTimer)this.promptTimer=setTimeout(()=>{this.promptTimer=null;this.flushPrompts();},50);
+      if(!this.promptTimer)this.promptTimer=setTimeout(()=>{this.promptTimer=null;void this.flushPrompts().catch(error=>this.emit('diagnostic',{event:'presence-failed',error:error.message}));},50);
+    }
+    if(data.event==='mediaReleaseRequested'&&v&&data.generation===v.binding.generation){
+      await this.removeSession({participantId:data.viewer,sessionId:v.session});
     }
     if(data.event==='teacherLeaseExpired')await this.stop('media-host-lease-expired');
     if(data.event==='serverEnded')await this.stop('server-media-ended');
@@ -206,12 +211,25 @@ export class ClassroomMedia extends EventEmitter {
     if(data.event==='mediaDemandRefused'&&v){v.stopped=true;v.reason='insufficient-allowance';}
     this.emit('changed');return true;
   }
-  flushPrompts(){
-    if(!this.broadcast||!this.promptQueue?.size)return;
+  async flushPrompts(){
+    if(this.promptFlushing||!this.broadcast||!this.promptQueue?.size)return;
     const c=this.current();if(c.checks?.some(x=>!x.finalized&&x.until>Date.now()))return;
-    const viewers=[...this.promptQueue.values()];this.promptQueue.clear();
-    this.classroom.act('check',{trigger:'automatic',participants:viewers.map(v=>v.identity)});
-    const id=this.current().checks.at(-1).id;for(const v of viewers)v.checkId=id;
+    this.promptFlushing=true;
+    try{
+      const queued=[...this.promptQueue.entries()].sort((a,b)=>(a[1].challenge?.reason==='admission-recovery'?-1:0)-(b[1].challenge?.reason==='admission-recovery'?-1:0));
+      const reason=queued[0][1].challenge?.reason||'resource-pressure',viewers=[];
+      for(const [id,v] of queued){
+        if(v.challenge?.reason&&v.challenge.reason!==reason)continue;
+        const state=this.connectionState?.(v.binding.viewer,v.session);
+        if(state?.offline){this.promptQueue.delete(id);await this.removeSession({participantId:v.binding.viewer,sessionId:v.session});continue;}
+        if(v.stopped){this.promptQueue.delete(id);continue;}
+        this.promptQueue.delete(id);viewers.push(v);
+      }
+      if(!viewers.length)return;
+      this.classroom.act('check',{trigger:'automatic',reason,participants:viewers.map(v=>v.identity),mediaBindings:Object.fromEntries(viewers.map(v=>[v.identity,{...v.binding,grantId:v.grantId||''}]))});
+      const check=this.current().checks.at(-1);
+      for(const v of viewers){v.checkId=check.id;await this.server.request({...this.scope(),...v.challenge,op:'promptStarted',until:check.until});}
+    }finally{this.promptFlushing=false;}
   }
   rememberGrant(grant,record,binding){
     const now=Date.now();
@@ -222,7 +240,15 @@ export class ClassroomMedia extends EventEmitter {
       binding:{...binding}, identity:record.identityId, expiresAtMs:grant.expiresAtMs,
     });
   }
-  async grantForStudent(record){
+  grantForStudent(record){
+    const v=this.viewers.get(record.participantId);
+    if(!v||v.session!==record.sessionId)return Promise.reject(Error('Current student media assignment required'));
+    const binding=this.formalBinding(record,v);
+    if(v.delivery&&sameBinding(v.delivery.binding,binding)&&v.delivery.stopAtMs>Date.now()&&!v.stopped)return Promise.resolve(v.delivery);
+    if(v.grantTask)return v.grantTask;
+    v.grantTask=this.issueForStudent(record).finally(()=>{v.grantTask=null;});return v.grantTask;
+  }
+  async issueForStudent(record){
     this.current();
     if(!this.broadcast||this.openClass!==record.classroomId)throw Error('Teacher broadcast authorization required');
     if(this.mode!=='formal')throw Error('Formal media grant path is not enabled');
@@ -240,18 +266,28 @@ export class ClassroomMedia extends EventEmitter {
       const now=this.formalBinding(record,v);
       return ["classroomId","sessionId","participantId","broadcastId","broadcastGeneration","subscriptionGeneration","workerGeneration"].every(k=>now[k]===binding[k]);
     };
-    const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
+    const retireLate=async(id)=>{await this.grantRetire(record,{id,binding,proof:{localStopped:false}});};
     const authorityUntilMs=Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs);
     const issued=await this.server.grantIssue({binding,workerId:v.worker,appId:v.appId,role:'viewer',authorityUntilMs});
     if(!issued)throw Error('Media grant issue refused');
+    this.rememberGrant(issued,record,binding);v.grantId=issued.id;v.grantBinding=binding;
     if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant issuance');}
-    const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
+    let claimed;
+    try{claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});}
+    catch(error){await retireLate(issued.id);throw error;}
     if(!claimed)throw Error('Media grant claim refused');
     if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during grant delivery');}
     this.rememberGrant(claimed,record,binding);
-    v.grantId=claimed.id;v.grantBinding=binding;v.privateBinding=binding;return claimed;
+    v.grantId=claimed.id;v.grantBinding=binding;v.privateBinding=binding;v.delivery=claimed;return claimed;
   }
-  async grantRenew(record,args={}){
+  grantRenew(record,args={}){
+    this.renewReceipts??=new Map();
+    const key=JSON.stringify([record.classroomId,record.sessionId,record.participantId,args.id,args.operationId]);
+    if(this.renewReceipts.has(key))return this.renewReceipts.get(key);
+    if(this.renewReceipts.size>=256)this.renewReceipts.delete(this.renewReceipts.keys().next().value);
+    const task=this.renewForStudent(record,args).catch(error=>{this.renewReceipts.delete(key);throw error;});this.renewReceipts.set(key,task);return task;
+  }
+  async renewForStudent(record,args={}){
     const v=this.viewers.get(record.participantId);
     if(!v||v.session!==record.sessionId||!v.grantId)throw Error('Current student media grant required');
     if(typeof this.server?.grantRenew!=='function')throw Error('Media grant renewal unavailable');
@@ -267,30 +303,37 @@ export class ClassroomMedia extends EventEmitter {
       const now=this.formalBinding(record,v);
       return ["classroomId","sessionId","participantId","broadcastId","broadcastGeneration","subscriptionGeneration","workerGeneration"].every(k=>now[k]===binding[k]);
     };
-    const retireLate=async(id)=>{try{await this.server.grantRetire({id,binding,proof:{localStopped:false}});}catch{}};
+    const retireLate=async(id)=>{await this.grantRetire(record,{id,binding,proof:{localStopped:false}});};
     const issued=await this.server.grantRenew({id:v.grantId,binding,workerId:v.worker,appId:v.appId,localStopped:true,authorityUntilMs:Math.min(Date.now()+this.grantMs,this.broadcastDeadlineMs||Date.now()+this.grantMs)});
     if(!issued)throw Error('Media grant renewal refused');
+    this.rememberGrant(issued,record,binding);v.grantId=issued.id;v.grantBinding=binding;
     if(!current()){await retireLate(issued.id);throw Error('Media scope changed during grant renewal');}
-    const claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});
+    let claimed;try{claimed=await this.server.grantClaim({delivery:issued,binding,role:'viewer'});}catch(error){await retireLate(issued.id);throw error;}
     if(!claimed)throw Error('Renewed media grant claim refused');
     if(!current()){await retireLate(claimed.id);throw Error('Media scope changed during renewed grant delivery');}
     this.ownedGrants.delete(args.id);
     this.rememberGrant(claimed,record,binding);
-    v.grantId=claimed.id;v.grantBinding=binding;return claimed;
+    v.grantId=claimed.id;v.grantBinding=binding;v.delivery=claimed;return claimed;
   }
   async grantRetire(record,args={}){
     const v=this.viewers.get(record.participantId);
     const id=args.id;
+    this.retiredGrants??=new Map();
+    for(const [key,r] of this.retiredGrants)if(r.until<Date.now())this.retiredGrants.delete(key);
+    const prior=this.retiredGrants.get(id);
+    if(prior&&prior.identity===record.identityId&&sameBinding(prior.binding,args.binding)&&prior.binding.sessionId===record.sessionId)return prior.result;
     const owned=this.ownedGrants.get(id);
     const binding=owned?.binding;
     if(!owned||typeof this.server?.grantRetire!=='function'||!sameBinding(binding,args.binding)
       ||owned.identity!==record.identityId||binding.classroomId!==record.classroomId
-      ||binding.participantId!==record.participantId)return {confirmed:false};
+      ||binding.participantId!==record.participantId||binding.sessionId!==record.sessionId)return {confirmed:false};
     try{
       const result=await this.server.grantRetire({id,binding,proof:{localStopped:args.proof?.localStopped===true}});
-      if(result?.confirmed===true){
+      if(result?.confirmed===true||result?.accessRevoked===true){
+        if(this.retiredGrants.size>=1024)this.retiredGrants.delete(this.retiredGrants.keys().next().value);
+        this.retiredGrants.set(id,{identity:owned.identity,binding,result,until:owned.expiresAtMs+40000});
         this.ownedGrants.delete(id);
-        if(v?.grantId===id)v.grantId="";
+        if(v?.grantId===id){v.grantId="";v.delivery=null;}
       }
       return result||{confirmed:false};
     }catch(error){return {confirmed:false,reason:String(error?.message||"Media retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180)};}

@@ -482,7 +482,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
             return { ok: true, readOnly: true, result: { grant }, revision: revision() };
           }
           if (operation === "mediaGrantRenew") {
-            const grant = await media.grantRenew(record, args || {});
+            const grant = await media.grantRenew(record, {...args,operationId});
             return { ok: true, readOnly: true, result: { grant }, revision: revision() };
           }
           const retirement = await media.grantRetire(record, args || {});
@@ -661,6 +661,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       if (socketId && record.socketId && socketId !== record.socketId) return;
       try { classroom.markCheckPresence(record.identityId, "leave"); } catch {}
       record.connected = false;
+      record.disconnectedAt=Date.now();
       record.socketId = "";
       clearTimer(record.sessionId);
       if (reconnectGraceMs > 0) {
@@ -697,7 +698,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       changeListeners.clear();
       removalListeners.clear();
     },
-    setMedia(value){media=value;},
+    setMedia(value){media=value;if(media)media.connectionState=(participantId,sessionId)=>{const r=sessions.get(sessionId);return r&&r.participantId===participantId&&!r.revoked?{online:!!(r.connected&&r.socketId),offline:!r.connected&&Date.now()-(r.disconnectedAt||Date.now())>=reconnectGraceMs}: {online:false,offline:true};};},
     windowPresence(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected).map(r=>[r.identityId,r.windowPresent!==false]));},
     liveConnections(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected&&r.socketId).map(r=>[r.identityId,true]));},
     // Test/diagnostic helpers.

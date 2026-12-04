@@ -451,9 +451,22 @@ class FormalPoolRuntime {
     const result = await this.provider.usage({ appId: slot.appId, startTime: body.startTime, endTime: body.endTime });
     return { ...result, delayed: true, reconciled: false };
   }
-  async handle({ request, op, body } = {}) {
+  async handle({ request, op, body } = {}, recoveryCall=false) {
     if (typeof request !== "string" || !request || request.length > 128) throw new Error("request id required");
     if (!OPS.has(op)) throw new Error("unsupported media host operation");
+    if(op.startsWith('grant')&&!recoveryCall){
+      this.grantReceipts??=new Map();
+      const canonical=JSON.stringify({op,body}),old=this.grantReceipts.get(request);
+      if(old){if(old.canonical!==canonical)throw Error('Grant operation conflict');
+        if(old.id){const info=this.grants.info(old.id);if(!info||!['issued','claimed'].includes(info.state)||info.expiresAtMs<=this.now())throw Error('Grant operation retired');}
+        return old.task;
+      }
+      for(const [id,r] of this.grantReceipts)if(r.until<this.now())this.grantReceipts.delete(id);
+      if(this.grantReceipts.size>=1024)throw Error('Grant receipt bound');
+      const receipt={canonical,until:this.now()+this.capMs+40000};
+      const task=this.handle({request,op,body},true).then(result=>{if(op!=='grantRetire')receipt.id=result?.id;else if(!result?.confirmed&&!result?.accessRevoked)this.grantReceipts.delete(request);return result;}).catch(error=>{this.grantReceipts.delete(request);throw error;});
+      receipt.task=task;this.grantReceipts.set(request,receipt);return task;
+    }
     if (op === "grantIssue") return this.issueGrant(body || {});
     if (op === "grantClaim") return this.claim(body.delivery, body.binding, body.role);
     if (op === "grantRenew") return this.renewGrant(body || {});

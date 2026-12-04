@@ -721,7 +721,7 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     // This ACK path still uses the exact session and connection fence.
     if (direct) {
       const fence = { epoch: connectionEpoch, sessionId: state.session.sessionId, identityRef: state.identityRef, socket };
-      const response = await withAck("classroom:command", envelope);
+      const response = await withAck("classroom:command", envelope,operation==='mediaGrantRenew'?105000:operation.startsWith('mediaGrant')?65000:options.ackTimeoutMs);
       if (!sameFence(fence))
         return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "session or connection changed during command" } };
       if (response.ok) updateRevision(response.revision);

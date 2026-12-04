@@ -67,6 +67,8 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
 
   let lastView = { state: "stopped", mode: "no-room", reason: "尚未加入课堂" };
   let lastError = "";
+  let failedBinding='';
+  let retryRequested=false;
   const diagFile = dataDir ? path.join(dataDir, "media-diag.jsonl") : "";
   function diag(entry) {
     if (!diagFile) return;
@@ -99,10 +101,15 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
       retirementPending: receiver.retirementPending === true,
     });
     try {
+      const key=JSON.stringify(view.privateBinding||null);
+      if(view.assignment&&!view.mustStop&&failedBinding===key&&!retryRequested){lastView={...view,state:'media-failed',reason:lastError};return {...result,media:viewForWindow()};}
+      if(!retryRequested&&receiver.lastFailure&&receiver.status!=='playing'&&view.assignment){failedBinding=key;lastError=receiver.lastFailure;lastView={...view,state:'media-failed',reason:lastError};return {...result,media:viewForWindow()};}
+      retryRequested=false;
       await receiver.apply({ ...view, authenticated: result.mediaAuthenticated !== false });
-      lastError = "";
+      lastError = "";failedBinding='';
     } catch (error) {
       lastError = String(error?.message || error);
+      failedBinding=JSON.stringify(view.privateBinding||null);
       lastView = { ...view, state: "media-failed", reason: lastError };
       diag({
         event: "apply-failed",
@@ -131,6 +138,7 @@ async function createStudentMedia({ send, proxy, helperPath, privateLive = null,
 
   return {
     apply,
+    retry(){retryRequested=true;failedBinding='';},
     state: () => viewForWindow(),
     async tick() {
       await receiver.tick();

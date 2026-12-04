@@ -40,9 +40,12 @@ public partial class MainWindow
     private async Task ShowStudentMaintenanceAsync()
     {
         if (_core == null) return;
-        var status = await _core.CallAsync("student-maintenance-status");
-        var dialog = new StudentMaintenanceWindow(status, _bridge!, _core) { Owner = this };
+        JsonNode? status=null;
+        try{status=await _core.CallAsync("student-maintenance-status");}
+        catch(CoreException error){ShowError("维护状态读取失败，可重新打开重试："+MapError(error.Message));return;}
+        var dialog = new StudentMaintenanceWindow(status, _bridge!, _core, RefreshMaintenanceReleaseAsync) { Owner = this };
         dialog.ShowDialog();
+        await RefreshMaintenanceReleaseAsync();
     }
 
     private async Task ShowStudentSettingsAsync()
@@ -51,7 +54,7 @@ public partial class MainWindow
         var join = await _core.CallAsync("join-status");
         var media = await _core.CallAsync("media-state");
         var dialog = new StudentSettingsWindow(_core, _state, join, media) { Owner = this };
-        if (dialog.ShowDialog() == true) await ShowStudentMaintenanceAsync();
+        dialog.ShowDialog();
     }
 
     private void ShowTeacherMaintenance()
@@ -152,7 +155,8 @@ public partial class MainWindow
         if (_core == null) return null;
         try
         {
-            return await _core.CallAsync("maintenance-correct", new JsonArray(action, payload));
+            var result=await _core.CallAsync("maintenance-correct", new JsonArray(action, payload));
+            await RefreshAsync();return result;
         }
         catch (CoreException error)
         {
@@ -219,11 +223,13 @@ public sealed class AboutWindow : Window
         Content = root;
         if (!isTeacher)
         {
-            KeyDown += (_, e) =>
+            InputMethod.SetIsInputMethodEnabled(root,false);
+            PreviewKeyDown += (_, e) =>
             {
-                if (e.Key is >= Key.A and <= Key.Z)
+                var key=e.Key==Key.ImeProcessed?e.ImeProcessedKey:e.Key==Key.System?e.SystemKey:e.Key;
+                if (key is >= Key.A and <= Key.Z)
                 {
-                    _keys.Add((char)('A' + (e.Key - Key.A)));
+                    _keys.Add((char)('A' + (key - Key.A)));
                     if (_keys.Count > 7) _keys.RemoveAt(0);
                     if (new string(_keys.ToArray()) == "QUIVELD")
                     {
@@ -244,10 +250,11 @@ public sealed class StudentMaintenanceWindow : Window
     private readonly UiBridge _bridge;
     private readonly CoreClient _core;
 
-    public StudentMaintenanceWindow(JsonNode? status, UiBridge bridge, CoreClient core)
+    public StudentMaintenanceWindow(JsonNode? status, UiBridge bridge, CoreClient core, Func<Task>? onChanged=null)
     {
         _bridge = bridge;
         _core = core;
+        _onChanged=onChanged;
         Title = "本机维护";
         Width = 480;
         SizeToContent = SizeToContent.Height;
@@ -263,20 +270,24 @@ public sealed class StudentMaintenanceWindow : Window
         var actions = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
         actions.Children.Add(Ui.Button("启用本机维护", async () =>
         {
+            if(_pending)return;_pending=true;Apply(_lastStatus);
             try
             {
                 var result = await _core.CallAsync("student-maintenance-authenticate", JsonValue.Create(_password.Password));
                 _password.Clear();
                 _status.Text = "本机维护已启用，直到您退出或课堂结束。";
                 Apply(result);
+                if(_onChanged!=null)await _onChanged();
             }
             catch (CoreException error)
             {
                 _status.Text = "启用失败：" + MapError(error.Message);
             }
+            finally{_pending=false;Apply(_lastStatus);}
         }));
         actions.Children.Add(Ui.Button("解除本机窗口限制（10 分钟）", async () =>
         {
+            if(_pending)return;_pending=true;Apply(_lastStatus);
             try
             {
                 var result = await _core.CallAsync("student-maintenance-release-window", JsonValue.Create(10));
@@ -284,28 +295,34 @@ public sealed class StudentMaintenanceWindow : Window
                     ? "本机窗口限制已解除，到期或退出维护后自动恢复。"
                     : "窗口限制解除未生效。";
                 Apply(await _core.CallAsync("student-maintenance-status"));
+                if(_onChanged!=null)await _onChanged();
             }
             catch (CoreException error)
             {
                 _status.Text = "解除窗口限制失败：" + MapError(error.Message);
             }
+            finally{_pending=false;Apply(_lastStatus);}
         }));
         actions.Children.Add(Ui.Button("退出本机维护", async () =>
         {
+            if(_pending)return;_pending=true;Apply(_lastStatus);
             try
             {
                 var result = await _core.CallAsync("student-maintenance-revoke", JsonValue.Create(_password.Password));
                 _password.Clear();
                 _status.Text = "本机维护已退出，窗口限制恢复。";
                 Apply(result);
+                if(_onChanged!=null)await _onChanged();
             }
             catch (CoreException error)
             {
                 _status.Text = "退出失败：" + MapError(error.Message);
             }
+            finally{_pending=false;Apply(_lastStatus);}
         }));
         actions.Children.Add(Ui.Button("导出本机诊断日志", async () =>
         {
+            if(_pending)return;_pending=true;Apply(_lastStatus);
             try
             {
                 var result = await _core.CallAsync("student-maintenance-export-diagnostics");
@@ -315,28 +332,42 @@ public sealed class StudentMaintenanceWindow : Window
             {
                 _status.Text = MapError(error.Message);
             }
+            finally{_pending=false;Apply(_lastStatus);}
         }));
         actions.Children.Add(Ui.Button("关闭", () => Close()));
         root.Children.Add(actions);
         root.Children.Add(_status);
         Content = root;
+        _actions=actions;
+        foreach(var button in actions.Children.OfType<Button>().Take(4)){
+            button.PreviewMouseLeftButtonDown+=(_,e)=>{if(_pending)e.Handled=true;};
+        }
         Apply(status);
     }
 
     private TextBlock _note = null!;
+    private readonly Func<Task>? _onChanged;
+    private WrapPanel _actions=null!;
+    private bool _pending;
+    private JsonNode? _lastStatus;
 
     /// <summary>Shows the authoritative local-maintenance state including the window release.</summary>
     private void Apply(JsonNode? status)
     {
+        _lastStatus=status;
         var provisioned = status.Bool("provisioned");
         var localActive = status.Bool("localActive");
         var release = status.Get("windowRelease");
         var released = release.Bool("active");
+        var buttons=_actions.Children.OfType<Button>().ToArray();
+        buttons[0].IsEnabled=provisioned&&!localActive&&!_pending;
+        foreach(var button in buttons.Skip(1).Take(3))button.IsEnabled=provisioned&&localActive&&!_pending;
         _note.Text = !provisioned
-            ? "本机未配置维护凭据：学生本机维护不可用。需要本机所有者先完成配置。"
+            ? "本机未配置维护凭据：学生本机维护不可用。请使用所有者提供的私有学生安装包。"
             : localActive
                 ? "本机维护已启用，仅供本机所有者使用；不会修改其他主机的课堂记录。"
                 : "本机维护凭据已配置。启用后可执行受限诊断操作和本机窗口限制解除。";
+        if(status.Str("initializationError").Length>0)_note.Text=status.Str("initializationError");
         if (released)
         {
             var until = DateTimeOffset.FromUnixTimeMilliseconds(release.Long("releasedUntil")).ToLocalTime();
@@ -772,6 +803,7 @@ public sealed class TeacherMaintenanceWindow : Window
             _action.Items.Add(new ComboBoxItem { Content = action.Item1, Tag = action.Item2 });
         _action.SelectedIndex = 0;
         _action.SelectionChanged += (_, _) => RefreshCorrectionTargets();
+        _student.SelectionChanged += (_, _) => RefreshCorrectionTargets();
         var actionRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
         actionRow.Children.Add(_action);
         actionRow.Children.Add(Ui.Note("  对象："));
@@ -803,8 +835,12 @@ public sealed class TeacherMaintenanceWindow : Window
     private string SelectedTag(ComboBox box) =>
         (box.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
 
+    private bool _refreshingCorrections;
     private void RefreshCorrectionTargets()
     {
+        if(_refreshingCorrections)return;_refreshingCorrections=true;
+        try{
+        var selected=SelectedTag(_student);
         var classroom = _owner.Classroom;
         _student.Items.Clear();
         foreach (var (id, record) in _owner.StudentKeys(classroom))
@@ -812,7 +848,9 @@ public sealed class TeacherMaintenanceWindow : Window
             var name = record.Str("name", id);
             _student.Items.Add(new ComboBoxItem { Content = name + "（" + id + "）", Tag = id });
         }
+        _student.SelectedItem=_student.Items.OfType<ComboBoxItem>().FirstOrDefault(x=>(string?)x.Tag==selected);
         if (_student.Items.Count > 0 && _student.SelectedIndex < 0) _student.SelectedIndex = 0;
+        var target=SelectedTag(_student);
 
         var action = SelectedTag(_action);
         _scope.Items.Clear();
@@ -823,14 +861,14 @@ public sealed class TeacherMaintenanceWindow : Window
 
         if (action == "attendance")
         {
-            foreach (var round in classroom.Get("attendance").Arr())
+            foreach (var round in classroom.Get("attendance").Arr().Where(x=>x.Get("participants").Arr().Any(p=>p?.GetValue<string>()==target)))
                 AddScope("签到 " + round.Str("id"), round.Str("id"));
             AddValue("已签到", "true");
             AddValue("未签到", "false");
         }
         else if (action == "check")
         {
-            foreach (var check in classroom.Get("checks").Arr())
+            foreach (var check in classroom.Get("checks").Arr().Where(x=>x.Get("finalized")!=null&&x.Get("participants").Arr().Any(p=>p?.GetValue<string>()==target)))
                 AddScope("抽查 " + check.Str("id"), check.Str("id"));
             AddValue("已确认", "confirmed");
             AddValue("已拒绝", "declined");
@@ -839,7 +877,7 @@ public sealed class TeacherMaintenanceWindow : Window
         }
         else if (action == "submission")
         {
-            foreach (var exercise in classroom.Get("exercises").Arr())
+            foreach (var exercise in classroom.Get("exercises").Arr().Where(x=>x.Get("participants").Arr().Any(p=>p?.GetValue<string>()==target)))
                 AddScope("练习 " + exercise.Str("title", exercise.Str("id")), exercise.Str("id"));
             AddValue("按已提交计", "submitted");
             AddValue("按未提交计", "none");
@@ -861,6 +899,8 @@ public sealed class TeacherMaintenanceWindow : Window
         }
         if (_scope.Items.Count > 0) _scope.SelectedIndex = 0;
         if (_value.Items.Count > 0) _value.SelectedIndex = 0;
+        _apply.IsEnabled=target.Length>0&&(_scopeRow.Visibility!=Visibility.Visible||_scope.Items.Count>0);
+        }finally{_refreshingCorrections=false;}
     }
 
     private async Task ApplyCorrectionAsync()

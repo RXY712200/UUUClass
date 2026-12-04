@@ -543,6 +543,7 @@ class Classroom {
         }
       }
       check.finalized = this.clock();
+      check.outcomeAt=Object.fromEntries(check.participants.map(id=>[id,check.confirmed[id]||check.declined[id]||check.until]));
       changed = true;
     }
     return changed;
@@ -1107,6 +1108,8 @@ class Classroom {
           started: now,
           until: now + c.checkDurationSeconds * 1000,
           trigger,
+          reason: trigger==='automatic'&&['periodic','admission-recovery','resource-pressure'].includes(a.reason)?a.reason:trigger,
+          mediaBindings:trigger==='automatic'&&a.mediaBindings?structuredClone(a.mediaBindings):undefined,
           participants,
           delivered: {},
           confirmed: {},

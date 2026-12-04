@@ -32,7 +32,9 @@ export class TeacherServerLink extends EventEmitter {
     const limit=op.startsWith('grant')?16384:8192;
     if(this.pending>=128||!bounded(body,limit))throw Error('Media host request bound');
     this.pending++;
-    try{return await new Promise((resolve,reject)=>this.socket.timeout(op==='stop'?30000:op==='renew'?2500:8000).emit('media:control',{request:randomUUID(),op,body,expiresAt:Date.now()+60000},(error,result)=>error?reject(Error('Media host ACK deadline')):result?.ok===false?reject(Error(result.reason||'Media host refused')):resolve(result)));}
+    const frame={request:randomUUID(),op,body,expiresAt:Date.now()+60000};
+    const send=()=>new Promise((resolve,reject)=>this.socket.timeout(op==='grantRenew'?50000:op.startsWith('grant')?30000:op==='stop'?30000:op==='renew'?2500:8000).emit('media:control',frame,(error,result)=>error?reject(Error('Media host ACK deadline')):result?.ok===false?reject(Error(result.reason||'Media host refused')):resolve(result)));
+    try{try{return await send();}catch(error){if(op.startsWith('grant')&&/ACK deadline/.test(error.message)&&this.socket?.connected)return await send();throw error;}}
     finally{this.pending--;}
   }
   async start(scope){const result=await this.rpc('start',scope);if(!result?.ingress||typeof result.ingress!=='object')throw Error('Media host did not return an ingress');return {ingress:{...result.ingress,...Object.fromEntries(['host','port','ca','cert','key','servername'].filter(k=>this.ingressConfig?.[k]).map(k=>[k,this.ingressConfig[k]]))},noRoom:scope?.mode==='no-room',leaseExpiresAt:result.leaseExpiresAt,broadcastDeadlineMs:result.broadcastDeadlineMs};}

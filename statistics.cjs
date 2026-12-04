@@ -54,7 +54,7 @@ function checkCounts(c, sid) {
     if (!check.participants?.includes(sid)) continue;
     const bucket = result[check.trigger === "automatic" ? "automatic" : "manual"];
     if (check.delivered?.[sid]) bucket.delivered += 1;
-    const final = check.outcomes?.[sid];
+    const final = check.outcomes?.[sid] || (check.confirmed?.[sid]?'confirmed':check.declined?.[sid]?'declined':null);
     if (final === "confirmed") bucket.confirmed += 1;
     else if (final === "declined") bucket.declined += 1;
     else if (final === "missed") bucket.missed += 1;
@@ -64,12 +64,8 @@ function checkCounts(c, sid) {
 }
 
 function actualStatus(c, sid, now) {
-  const presence = c.presence?.[sid];
-  if (c.sessions?.[sid]) {
-    const recentlySeen = presence?.lastSeen && now - presence.lastSeen < 30000;
-    return recentlySeen ? "online" : "joined";
-  }
-  return c.identityArchive?.[sid] ? "offline-after-join" : "never-joined";
+  if(!c.ended&&c.liveConnections?.[sid])return 'online';
+  return c.identityArchive?.[sid]||c.sessions?.[sid] ? "offline-after-join" : "never-joined";
 }
 function recordedStatus(c, sid, now) {
   const correction = c.adminConnection?.[sid]?.status;
@@ -123,6 +119,7 @@ function buildStatistics(c, { now = Date.now() } = {}) {
       exerciseSummary: {
         total: exercises.length,
         submitted: exercises.filter((item) => item.submitted).length,
+        actualSubmitted: exercises.filter((item) => item.actualSubmitted).length,
         drafted: exercises.filter((item) => item.draft).length,
       },
       checks: {

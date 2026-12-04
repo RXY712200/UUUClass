@@ -35,7 +35,7 @@ export class LiveGrantAuthority {
     // One outstanding interval per participant/role; uncertainty is never a free
     // slot. Once the previous grant's token has expired it can no longer authorise
     // anything, so a fresh grant may proceed instead of blocking the student forever.
-    for(const e of this.#entries.values())if(e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired'&&now<e.expiresAtMs)throw Error('Previous grant retirement unconfirmed');
+    for(const e of this.#entries.values())if(e.binding.classroomId===binding.classroomId&&e.binding.participantId===binding.participantId&&e.role===context.role&&e.state!=='retired'&&!e.accessRevoked&&now<e.expiresAtMs)throw Error('Previous grant retirement unconfirmed');
     for(const [id,e] of this.#entries)if(e.state==='retired'&&now>=e.expiresAtMs+40000){this.#entries.delete(id);this.#used.delete(id);}
     if(this.#entries.size>=1024)throw Error('Grant retention bound');
     const id=randomUUID(),expiresAtMs=Math.min(context.authorityUntilMs,now+this.capMs);
@@ -48,8 +48,8 @@ export class LiveGrantAuthority {
     // reduces) allowance; the grant expiry, privileges and settlement are
     // unchanged.
     const RESERVATION_START_MARGIN_MS=1000;
-    const reservationFromMs=Math.max(0,now-RESERVATION_START_MARGIN_MS);
-    const coverageUntilMs=expiresAtMs+40000;
+    const reservationFromMs=Math.max(0,Math.floor((now-RESERVATION_START_MARGIN_MS)/1000)*1000);
+    const coverageUntilMs=Math.ceil((expiresAtMs+40000)/1000)*1000;
     const participantSeconds=Math.ceil((coverageUntilMs-reservationFromMs)/1000);
     const entry={id,binding,role:context.role,workerId:context.workerId,expiresAtMs,stopAtMs:expiresAtMs-2000,state:'reserving',fixture:this.fixture,inFlight:true};
     const current=()=>{
@@ -87,10 +87,18 @@ export class LiveGrantAuthority {
       entry.rtc=Object.freeze({...entry.providerIdentity,streamId:token.streamId,publisherUserId:entry.role==='viewer'?token.publisherUserId:undefined,token:token.token,maxSeconds});entry.state='issued';
       return this.delivery(id);
     }catch(error){
+      entry.issueFailed=true;
       if(!entry.explicitRefusal)entry.state='uncertain';if(!entry.explicitRefusal&&entry.reservation?.id)await this.allowance.uncertain(entry.reservation.id).catch(()=>{});
       const safe = String(error?.message || error).replace(/[^\x20-\x7e]/g, ' ').replace(/\b(token|appkey|secret|password|authorization)\b[^,;]*/ig, '[redacted]').slice(0, 180);
       throw Error('Grant refused: ' + safe + '; any outstanding reservation remains charged');
-    }finally{entry.inFlight=false;}
+    }finally{
+      entry.inFlight=false;
+      if(entry.issueFailed&&entry.reservationApproved){
+        if(!entry.issuanceAttempted){
+          try{await this.allowance.settle(entry.reservation.id,{operationId:id,confirmedRetirement:true});entry.state='retired';entry.accessRevoked=true;}catch{}
+        }else if(entry.providerIdentity){try{await this.retire(id,binding,{localStopped:false});}catch{}}
+      }
+    }
   }
   delivery(id){
     const e=this.#entries.get(id);if(!e||e.state!=='issued'||this.now()>=e.stopAtMs)throw Error('Grant is not deliverable');
@@ -103,7 +111,7 @@ export class LiveGrantAuthority {
   }
   async retire(id,binding,{localStopped=false}={}){
     const e=this.#entries.get(id);if(!e||!sameBinding(e.binding,binding))throw Error('Retirement binding mismatch');
-    if(e.state==='retired')return {confirmed:true};
+    if(e.state==='retired')return {confirmed:true,accessRevoked:true};
     e.retireRequested=true;e.state='retiring';delete e.rtc;
     // Refuse promptly; pending work is NOT remotely cancelled. Caller may retry
     // only after the real issuer result is known. Never settle ahead of it.
@@ -121,10 +129,20 @@ export class LiveGrantAuthority {
     let receipt,reason="Provider retirement not confirmed";
     try{receipt=await this.provider.retire({operationId:id,binding:e.binding,providerIdentity:e.providerIdentity,role:e.role,workerId:e.workerId,tokenExpiresAtMs:e.expiresAtMs,banUntilMs:e.expiresAtMs+40000,localStopped});}catch(error){reason=String(error?.message||"Provider retirement failed").replace(/(token|secret|password|authorization)[=: ]+[^ ,;]+/gi,"$1=[redacted]").slice(0,180);}
     if(receipt?.reason)reason=String(receipt.reason).slice(0,180);
-    if(localStopped===true&&receipt?.confirmed===true&&Number.isSafeInteger(receipt.reentryBlockedUntilMs)&&receipt.reentryBlockedUntilMs>=e.expiresAtMs+40000&&receipt.operationId===id){
-      try{await this.allowance.settle(e.reservation.id,{operationId:id,confirmedRetirement:true});e.state='retired';return {confirmed:true};}catch{reason='Provider departure confirmed; allowance settlement not confirmed';}
+    const revoked=(receipt?.accessRevoked===true||receipt?.confirmed===true)&&Number.isSafeInteger(receipt.reentryBlockedUntilMs)&&receipt.reentryBlockedUntilMs>=e.expiresAtMs+40000&&receipt.operationId===id;
+    if(revoked){
+      e.accessRevoked=true;
+      if(this.allowance.revoke){
+        try{await this.allowance.revoke(e.reservation.id,{localStopped});
+          if(localStopped){e.state='retired';return {confirmed:true,accessRevoked:true};}
+          e.state='uncertain';return {confirmed:false,accessRevoked:true,reason:'Access revoked; local stop unconfirmed and reservation remains charged'};
+        }catch{e.state='uncertain';return {confirmed:false,accessRevoked:false,reason:'Provider access revoked; controller reclamation not confirmed'};}
+      }
     }
-    e.state='uncertain';if(e.reservation?.id)await this.allowance.uncertain(e.reservation.id).catch(()=>{});return {confirmed:false,reason:localStopped?reason:'Local receiver stop not confirmed'};
+    if(localStopped===true&&revoked){
+      try{await this.allowance.settle(e.reservation.id,{operationId:id,confirmedRetirement:true});e.state='retired';return {confirmed:true,accessRevoked:true};}catch{reason='Provider departure confirmed; allowance settlement not confirmed';}
+    }
+    e.state='uncertain';if(e.reservation?.id)await this.allowance.uncertain(e.reservation.id).catch(()=>{});return {confirmed:false,accessRevoked:e.accessRevoked===true,reason:localStopped?reason:'Local receiver stop not confirmed; reservation remains charged'};
   }
   info(id){const e=this.#entries.get(id);if(!e)return null;return {id:e.id,binding:{...e.binding},role:e.role,state:e.state,expiresAtMs:e.expiresAtMs,fixture:e.fixture};}
 }

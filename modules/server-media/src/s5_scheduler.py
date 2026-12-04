@@ -1,5 +1,5 @@
 """Single S5 scheduler. The native supervisor alone owns media worker processes."""
-import concurrent.futures, time, uuid
+import concurrent.futures, time, uuid, math, random
 from s5_runtime import MemoryPolicy, Presence, MiB
 
 class Scheduler:
@@ -76,7 +76,7 @@ class Scheduler:
             if v not in self.viewer_fences and len(self.viewer_fences)>=4096: return False
             if self.stopping or len(self.viewers)+len(self.demands)>=120: return False
             self.viewer_fences[v]=q['generation']
-            self.demands[v]={k:q[k] for k in required}; self.event('mediaDemand',viewer=v); return True
+            self.demands[v]={k:q[k] for k in required}|{'requested_at':now}; self.event('mediaDemand',viewer=v); return True
         if op in ('release','occupancyUnknown','cancelSession'):
             waiting=self.demands.get(q.get('viewer'))
             if waiting and all(q.get(k)==waiting[k] for k in ('classroom','session','generation')):
@@ -91,8 +91,20 @@ class Scheduler:
                 self._release(v,'retired-session-no-live-grant');return True
             if op in ('occupancyUnknown','cancelSession'):
                 v['state']='unknown';v['leave_uncertain']=True;v['session_cancelled']=op=='cancelSession';return True
-            if self.ledger.grant_state(v['reservation']) not in (None,'retired') or self.live and self.ledger.grant_state(v['reservation'])!='retired':return False
+            if not v.get('access_revoked') and (self.ledger.grant_state(v['reservation']) not in (None,'retired') or self.live and self.ledger.grant_state(v['reservation'])!='retired'):return False
             self._release(v,'confirmed-release'); return True
+        if op=='grantAccessRevoked':
+            if q.get('accessRevoked') is not True or q.get('operationId')!=q.get('id'):return False
+            charge=self.ledger.grant_charge(q.get('id'))
+            if not charge:return False
+            # Only the authenticated grant authority sends this after exact provider
+            # ban + departure verification. Financial liability is left untouched.
+            self.ledger.grant_finish(q['id'],q['id'],confirmed=q.get('confirmedRetirement') is True)
+            for v in list(self.viewers.values()):
+                if v['reservation']==charge:
+                    v['access_revoked']=True
+                    if v.get('session_cancelled') or v['state']=='releasing':self._release(v,'provider-access-revoked')
+            return True
         if op in ('grantReserve','grantUncertain','grantSettle'):
             return self.grant_request(q)
         if op=='usageObservation':
@@ -133,11 +145,15 @@ class Scheduler:
             if not app_id or not safe:
                 self.stop_all('allowance-cutoff');self.event('broadcastAllowanceStopped',reason='allowance-cutoff')
             return True
-        if op in ('promptDelivered','promptResponse'):
+        if op in ('promptStarted','promptDelivered','promptResponse'):
             v=self.viewers.get(q.get('viewer')) or self.migrations.get(q.get('viewer'))
             if not v: return False
             binding=(v['classroom'],v['worker'],v['viewer'],v['session'],v['generation'])
             if any(q.get(k)!=v[k] for k in ('classroom','worker','viewer','session','generation')): return False
+            if op=='promptStarted':
+                c=self.presence._match(q.get('challenge'),binding);until=q.get('until')
+                if not c or c.response!='pending' or type(until) is not int or not 0<until-int(self.wall()*1000)<=300000:return False
+                c.deadline=now+(until-self.wall()*1000)/1000;return True
             if op=='promptDelivered': return self.presence.delivered(q.get('challenge'),binding,now)
             result=self.presence.respond(q.get('challenge'),binding,q.get('answer'),now)
             self.event('promptOutcome',viewer=v['viewer'],outcome=result)
@@ -194,9 +210,9 @@ class Scheduler:
             if role=='viewer' and existing_charge != v['reservation']:
                 return False
             charge=existing_charge
-        elif role=='viewer' and (q.get('renewal') is True or self.ledger.grant_state(charge)=='retired'):
+        elif role=='viewer' and (q.get('renewal') is True or self.ledger.grant_state(charge)=='retired' or v.get('access_revoked')):
             self.last_grant_refusal=''
-            if self.ledger.grant_state(charge)!='retired':
+            if self.ledger.grant_state(charge)!='retired' and not v.get('access_revoked'):
                 self.last_grant_refusal='old_grant_'+str(self.ledger.grant_state(charge));return False
             newop=uuid.uuid4().hex
             if not self.ledger.reserve(w['app']['app_id'],newop,int(q['participantSeconds']),w['app']['budget_minutes'],'viewer',self.period,q['fromMs']/1000.0):
@@ -208,6 +224,7 @@ class Scheduler:
                 self.provider_blocked.add(w['app']['app_id'])
                 return False
             v['reservation']=newop
+            v['access_revoked']=False
             return bound
         return self.ledger.grant_bind(q,charge,w['app']['app_id'],role,w['id'],b) or False
     def _release(self,v,reason):
@@ -219,12 +236,12 @@ class Scheduler:
     def _occupants(self,w): return [v for v in self.viewers.values() if v['worker']==w['id']]
     def _assign(self,v,w):
         if self.stopping or w['state']!='ready' or w['draining'] or not self._eligible(w['app']):return False
-        a=w['app']; duration=max(1,self.deadline-self.clock())+40
+        a=w['app']; start=math.floor(self.wall()-1); end=math.ceil(self.wall()+max(1,self.deadline-self.clock())+40); duration=end-start
         if self.ledger.remaining(a['app_id'],a['budget_minutes'],self.period)*60<duration:return False
         op=uuid.uuid4().hex
-        if not self.ledger.reserve(a['app_id'],op,duration,a['budget_minutes'],'viewer',self.period,self.wall()):
+        if not self.ledger.reserve(a['app_id'],op,duration,a['budget_minutes'],'viewer',self.period,start):
             self.event('allowanceRefused',app=a['app_id'],kind='viewer'); return False
-        data=dict(v,worker=w['id'],app=a['app_id'],reservation=op,state='assigned',protected=False)
+        data=dict(v,worker=w['id'],app=a['app_id'],reservation=op,state='assigned',protected=False,reservation_from_ms=start*1000,reservation_until_ms=end*1000)
         self.viewers[v['viewer']]=data; self.demands.pop(v['viewer'],None)
         self.event('mediaAssignment',viewer=v['viewer'],worker=w['id'],appId=a['app_id'],generation=v['generation'],workerGeneration=w['generation'],leaseEndsAt=self.deadline,remainingMs=max(0,int((self.deadline-self.clock())*1000)),deadlineEpochMs=int((self.wall()+max(0,self.deadline-self.clock()))*1000))
         return True
@@ -325,7 +342,7 @@ class Scheduler:
                     w['draining']=True; w['state']='rollback'
                 elif now-w['ready_at']>=5: w['state']='ready'; w['empty_since']=now; self.event('workerReady',worker=w['id'],generation=w['generation'],app=w['app']['app_id'])
         for c in list(self.presence.items.values()):
-            if self.break_before_make:continue
+            if self.break_before_make and not getattr(c,'before_revoke',False):continue
             if c.response=='unknown':
                 v=self.viewers.get(c.viewer_id)
                 if v and v['generation']==c.generation and v['session']==c.session: v['state']='unknown'
@@ -361,13 +378,8 @@ class Scheduler:
                 if self.break_before_make:
                     affected=list(self._occupants(w))
                     for v in affected:
-                        v['state']='stopping'
-                        self.migrations[v['viewer']]=dict(v,migration_at=now,confirmed=False,old_stopped=False)
-                        self.event('mediaStopRequired',viewer=v['viewer'],worker=w['id'],generation=v['generation'],reason='automatic-migration')
-                    self._rpc('DRAIN',w,'automatic-migration')
-                    for v in affected:
-                        cid=self.presence.issue(v['classroom'],w['id'],v['viewer'],v['generation'],now,v['session'])
-                        if cid:self.event('viewerPrompt',challenge=cid,viewer=v['viewer'],worker=w['id'],classroom=v['classroom'],session=v['session'],generation=v['generation'],seconds=10,text='随机抽查：是否继续观看教师屏幕',action='继续观看')
+                        if not v.get('protected'):self._prompt(v,now,'resource-pressure')
+                    w['draining']=False
                     return
                 for v in self._occupants(w):
                     if v['protected'] or v['state'] in ('unknown','releasing'): continue
@@ -381,23 +393,48 @@ class Scheduler:
         for v in list(self.demands.values()):
             running=sorted((w for w in self.workers.values() if w['state']=='ready' and not w['draining'] and self._eligible(w['app']) and len(self._occupants(w))<w['app']['capacity']),key=lambda w:(-self.remaining(w['app']),w['id']))
             if any(self._assign(v,w) for w in running): continue
-            if not self.policy.can_start(sample,max(self.startup_peak,self.policy.startup_reserve_bytes),now): return
+            if not self.policy.can_start(sample,max(self.startup_peak,self.policy.startup_reserve_bytes),now):
+                self._recover_admission(v,now);return
             unused=sorted((a for a in self.config.eligible() if a['app_id'] not in self.workers and self._eligible(a)),key=lambda a:(-self.remaining(a),a['app_id']))
             for a in unused:
                 if self.break_before_make and self.ledger.remaining(a['app_id'],a['budget_minutes'],self.period)*60 < 2*(max(1,self.deadline-now)+40):continue
                 rid=uuid.uuid4().hex
-                if not self.ledger.reserve(a['app_id'],rid,max(1,self.deadline-now)+40,a['budget_minutes'],'publisher',self.period,self.wall()): continue
+                start=math.floor(self.wall()-1);end=math.ceil(self.wall()+max(1,self.deadline-now)+40)
+                if not self.ledger.reserve(a['app_id'],rid,end-start,a['budget_minutes'],'publisher',self.period,start): continue
                 gen=self.generations.get(a['app_id'],0)+1; self.generations[a['app_id']]=gen
                 w=dict(id=a['app_id'],app=a,generation=gen,state='starting',reservation=rid,empty_since=now,draining=False,before_available=sample.available_bytes)
                 self.workers[w['id']]=w
                 self._rpc('ADD',w,'demand'); return
             self.event('demandBlocked',reason='no-eligible-allowance')
-            if self.break_before_make:
-                self.demands.pop(v['viewer'],None)
-                self.event('mediaDemandRefused',viewer=v['viewer'],reason='insufficient-allowance')
-                if not self.workers:
-                    self.stop_all('no-eligible-allowance');self.event('broadcastAllowanceStopped',reason='no-eligible-allowance')
+            self._recover_admission(v,now)
             return
+        self._periodic_presence(now)
+    def _prompt(self,v,now,reason):
+        if now-v.get('last_prompt',-100000)<(5 if reason=='admission-recovery' else 60):return None
+        cid=self.presence.issue(v['classroom'],v['worker'],v['viewer'],v['generation'],now,v['session'],deferred=True)
+        if cid:
+            self.presence.items[cid].before_revoke=True
+            v['protected']=False;v['next_presence']=now+random.uniform(1200,2400)
+            v['last_prompt']=now
+            self.event('viewerPrompt',challenge=cid,viewer=v['viewer'],worker=v['worker'],classroom=v['classroom'],session=v['session'],generation=v['generation'],reason=reason)
+        return cid
+    def _recover_admission(self,demand,now):
+        candidates=sorted((v for v in self.viewers.values() if not v.get('protected') and v['state']!='releasing'),key=lambda v:(v['state']!='unknown',-v.get('requested_at',0)))
+        for candidate in candidates:
+            if self._prompt(candidate,now,'admission-recovery'):break
+        if now-demand.get('requested_at',now)>180:
+            self.demands.pop(demand['viewer'],None);self.event('mediaDemandRefused',viewer=demand['viewer'],reason='capacity-or-allowance-unavailable')
+    def _periodic_presence(self,now):
+        due=[]
+        for v in self.viewers.values():
+            if v['state'] not in ('assigned','unknown'):continue
+            interval=(60,300) if v['state']=='unknown' else (1200,2400)
+            if v.get('presence_band')!=v['state']:
+                v['presence_band']=v['state'];v['next_presence']=now+random.uniform(*interval)
+            v.setdefault('next_presence',now+random.uniform(*interval))
+            if now>=v['next_presence']:due.append(v)
+        if due:
+            for v in random.sample(due,random.randint(1,min(3,len(due)))):self._prompt(v,now,'periodic')
     def close(self):
         self.stop_all('controller-close')
         self.executor.shutdown(wait=True,cancel_futures=False)

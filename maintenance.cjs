@@ -17,6 +17,7 @@ function loadProvisioning(userData) {
     if (value?.enabled !== true) return null;
     if (typeof value.salt !== "string" || typeof value.hash !== "string") return null;
     if (!Number.isSafeInteger(value.N) || !Number.isSafeInteger(value.r) || !Number.isSafeInteger(value.p)) return null;
+    if(value.N<2||(value.N&(value.N-1))!==0||value.r<1||value.p<1||128*value.N*value.r>=128*1024*1024||Buffer.from(value.salt,'base64').length<16||Buffer.from(value.hash,'base64').length!==32)return null;
     return value;
   } catch {
     return null;
@@ -29,6 +30,18 @@ function verifyPassword(config, password) {
   });
   const expected = Buffer.from(config.hash, "base64");
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
+}
+function initializePrivateMaintenance({userData,initializationFile,publicKey}){
+  if(loadProvisioning(userData)||!initializationFile||!fs.existsSync(initializationFile))return false;
+  const envelope=JSON.parse(fs.readFileSync(initializationFile,'utf8'));
+  if(!publicKey||!crypto.verify(null,Buffer.from(JSON.stringify(envelope.provisioning)),publicKey,Buffer.from(envelope.signature||'','base64')))throw Error('本机维护初始化签名无效，请重新安装私有学生包');
+  const value=envelope.provisioning;
+  const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'uuu-maintenance-'));
+  try{fs.writeFileSync(configPath(dir),JSON.stringify(value));if(!loadProvisioning(dir))throw Error('本机维护初始化无效，请重新安装私有学生包');}
+  finally{fs.rmSync(dir,{recursive:true,force:true});}
+  fs.mkdirSync(userData,{recursive:true});
+  if(fs.existsSync(configPath(userData)))fs.copyFileSync(configPath(userData),configPath(userData)+'.invalid-backup');
+  fs.writeFileSync(configPath(userData),JSON.stringify(value),{mode:0o600});return true;
 }
 function createMaintenance({ userData }) {
   let active = false;
@@ -92,6 +105,11 @@ function createMaintenance({ userData }) {
     localClassroomId = "";
     windowReleasedUntil = 0;
     return status();
+  }
+  function bindLocalScope(scope){
+    if(!localActive)return;
+    if(localClassroomId&&localClassroomId!==scope)clearLocal();
+    else if(scope)localClassroomId=scope;
   }
   function windowReleaseStatus() {
     const released = windowReleasedUntil > Date.now();
@@ -171,6 +189,6 @@ function createMaintenance({ userData }) {
     const current = classroom.current();
     return { ok: true, action, result, audit: current.maintenanceAudit?.at(-1) || null };
   }
-  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
+  return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, bindLocalScope, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
 }
-module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };
+module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath, initializePrivateMaintenance };

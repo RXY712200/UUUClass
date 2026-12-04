@@ -14,6 +14,7 @@ export function schedulerAllowance(request){
       return receipt.result;
     },
     uncertain:id=>invoke({op:'grantUncertain',id,operationId:id}),
+    revoke:(id,{localStopped=false}={})=>invoke({op:'grantAccessRevoked',id,operationId:id,accessRevoked:true,confirmedRetirement:localStopped}),
     settle:(id,proof)=>{
       if(proof?.operationId!==id||proof.confirmedRetirement!==true)throw Error('Confirmed retirement required');
       return invoke({op:'grantSettle',id,operationId:id,confirmedRetirement:true});

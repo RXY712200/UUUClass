@@ -442,7 +442,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       filters: [{ name: "学生统计 JSON", extensions: ["json"] }],
     });
     if (result.canceled || !result.filePath) return { saved: false };
-    saveManualSnapshot(result.filePath, current);
+    saveManualSnapshot(result.filePath, {...current,liveConnections:current.ended?{}:authority.liveConnections(current.id)});
     return { saved: true, path: result.filePath };
   }
 
@@ -503,7 +503,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     return startMedia(args);
   };
   const statisticsScheduler = createStatisticsScheduler({
-    save: (classroom) => saveTempSnapshot(statisticsTempDir(), classroom),
+    save: (classroom) => saveTempSnapshot(statisticsTempDir(), {...classroom,liveConnections:classroom.ended?{}:authority.liveConnections(classroom.id)}),
   });
 
   let tickError = "";

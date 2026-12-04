@@ -400,11 +400,11 @@ class Presence:
     def __init__(self, challenge_s=10.):
         if challenge_s != 10: raise ValueError('ten second prompt required')
         self.items, self.by_viewer = {}, {}
-    def issue(self, classroom_id, worker_id, viewer_id, generation, now, session):
+    def issue(self, classroom_id, worker_id, viewer_id, generation, now, session, deferred=False):
         self.tick(now)
         if viewer_id in self.by_viewer or len(self.items)>=512: return None
         cid = uuid.uuid4().hex
-        self.items[cid] = Challenge(cid,classroom_id,worker_id,viewer_id,session,generation,now+10)
+        self.items[cid] = Challenge(cid,classroom_id,worker_id,viewer_id,session,generation,float('inf') if deferred else now+10)
         self.by_viewer[viewer_id] = cid
         return cid
     def _match(self,cid, binding):

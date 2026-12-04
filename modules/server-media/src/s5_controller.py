@@ -26,7 +26,7 @@ def authority_request(scheduler,q,request_ids):
     canonical=json.dumps(q,sort_keys=True,allow_nan=False)
     old=request_ids.get(rid)
     if old:return old[1] if old[0]==canonical else False
-    critical=q.get('op') in ('stop','release','grantSettle','grantUncertain','resourceVerified','occupancyUnknown','quotaStop','cancelSession')
+    critical=q.get('op') in ('stop','release','grantSettle','grantUncertain','grantAccessRevoked','resourceVerified','occupancyUnknown','quotaStop','cancelSession')
     # These operations have durable/exact-scope idempotency of their own and
     # cannot issue authorization or reserve money. Receipt fullness must not
     # block safety cleanup, and no active receipt is evicted to make room.

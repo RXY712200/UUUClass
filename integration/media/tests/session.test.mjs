@@ -44,17 +44,16 @@ test('teacher lease ends classroom immediately, quota stops only media',async t=
  const x=setup(t);x.media.authorizeOpen();await x.media.start('s');x.setTime(6001,0);await x.media.tick();assert.ok(x.classroom.s.classes.at(-1).ended);
  const y=setup(t);y.media.authorizeOpen();await y.media.start('s');await y.media.serverEvent({...y.media.scope(),data:{event:'broadcastAllowanceStopped'}});assert.ok(!y.classroom.current().ended);assert.equal(y.media.broadcast,null);
 });
-test('automatic check is after media fence; manual check does not stop media',async t=>{
+test('targeted admission check precedes revocation and waits for manual check',async t=>{
  const x=setup(t);x.media.authorizeOpen();await x.media.start('s');const r=await student(x);await x.media.command(r,'mediaDemand',x.media.scope());
  const v=x.media.viewers.get(r.participantId);v.worker='w';
  x.classroom.act('check',{trigger:'manual'});assert.ok(x.media.broadcast);assert.equal(v.stopped,false);
  // Let the manual check finish before the ordinary automatic prompt.
  x.classroom.current().checks.at(-1).until=0;x.classroom.tick();
- await x.media.serverEvent({...x.media.scope(),data:{event:'mediaStopRequired',viewer:r.participantId,worker:'w',generation:1}});assert.equal(x.media.view(r).mustStop,true);
  await x.media.serverEvent({...x.media.scope(),data:{event:'viewerPrompt',viewer:r.participantId,worker:'w',classroom:r.classroomId,session:r.sessionId,generation:1,challenge:'prompt'}});
  await new Promise(r=>setTimeout(r,70));assert.equal(x.classroom.current().checks.at(-1).trigger,'automatic');
  const check=x.classroom.current().checks.at(-1).id;await x.media.checkEvent(r,'checkAck',{check});await x.media.checkEvent(r,'checkRespond',{check,decision:'confirm'});
- assert.equal(x.media.view(r).mustStop,true);
+ assert.equal(x.media.view(r).mustStop,false);
  await x.media.serverEvent({...x.media.scope(),data:{event:'mediaAssignment',viewer:r.participantId,worker:'other',generation:2,workerGeneration:1}});
  assert.equal(x.media.view(r).mustStop,false);assert.equal(v.binding.generation,2);
  await x.media.serverEvent({...x.media.scope(),data:{event:'mediaStopRequired',viewer:r.participantId,worker:'w',generation:1}});
@@ -78,4 +77,31 @@ test('capture fault is reported and stops the broadcast instead of disappearing 
  let diagnostic;media.on('diagnostic',d=>diagnostic=d);source.emit('fault',Error('Encoder restart budget exhausted'));
  if(media.stopTask)await media.stopTask;
  assert.equal(diagnostic.error,'Encoder restart budget exhausted');assert.equal(media.snapshot.state,'stopped');
+});
+
+test('three distinct viewers, duplicate claim recovery, failed claim cleanup and offline rejoin',async t=>{
+ const x=setup(t);x.media.mode='formal';x.media.authorizeOpen();await x.media.start('source');
+ let issued=0,claims=0,failClaim=false;const live=new Map();
+ x.server.grantIssue=async q=>{const g={id:'g'+(++issued),binding:q.binding,expiresAtMs:Date.now()+60000,stopAtMs:Date.now()+58000};live.set(g.id,g);return g;};
+ x.server.grantClaim=async q=>{claims++;if(failClaim){failClaim=false;throw Error('lost claim');}return q.delivery;};
+ x.server.grantRetire=async q=>{assert.ok(live.has(q.id));live.delete(q.id);return {confirmed:q.proof.localStopped,accessRevoked:true};};
+ const records=[];
+ for(let i=1;i<=3;i++){
+  const joined=await x.authority.admitJoin({classroomId:x.classroom.current().id,admissionId:('admission-'+i).padEnd(40,'x'),studentId:String(i),name:'Fixture '+i,socketId:'sock'+i});assert.equal(joined.ok,true);
+  const r=x.authority.sessionFor(x.classroom.current().id,Object.keys(x.classroom.current().sessions).at(-1));records.push(r);
+  await x.media.command(r,'mediaDemand',x.media.scope());
+  await x.media.serverEvent({...x.media.scope(),data:{event:'mediaAssignment',viewer:r.participantId,worker:'w',appId:'app',generation:1,workerGeneration:1}});
+ }
+ const [a,b,c]=records;
+ const duplicate=await Promise.all([x.media.grantForStudent(a),x.media.grantForStudent(a)]);assert.equal(issued,1);assert.equal(duplicate[0].id,duplicate[1].id);
+ await x.media.grantForStudent(b);failClaim=true;await assert.rejects(x.media.grantForStudent(c),/lost claim/);assert.equal(live.size,2,'undelivered grant revoked');
+ const retry=await x.media.grantForStudent(c);assert.ok(retry.id);assert.equal(live.size,3);
+ const receipt=await x.media.grantRetire(c,{id:retry.id,binding:retry.binding,proof:{localStopped:true}});
+ assert.deepEqual(await x.media.grantRetire(c,{id:retry.id,binding:retry.binding,proof:{localStopped:true}}),receipt,'lost retire ACK recovers result');
+ await x.media.removeSession({participantId:b.participantId,sessionId:b.sessionId});assert.equal(x.media.view(a).mustStop,false);
+ await x.media.command(b,'mediaDemand',x.media.scope());const v=x.media.viewers.get(b.participantId);
+ await x.media.serverEvent({...x.media.scope(),data:{event:'mediaAssignment',viewer:b.participantId,worker:'w',appId:'app',generation:v.mediaGeneration,workerGeneration:1}});
+ await x.media.grantForStudent(b);assert.equal(x.media.view(b).mustStop,false);
+ x.media.ownedGrants.clear();await x.media.stop();await x.media.start('source');await x.media.stop();
+ assert.ok(claims>=5);
 });

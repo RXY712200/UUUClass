@@ -2,14 +2,14 @@
 // Local-owner maintenance for the student host. This never changes another
 // host's classroom records; it only authenticates the provisioned local owner,
 // supports explicit revoke, and exports the local diagnostic log.
-function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom = null }) {
+function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom = null,initializationError=()=>'' }) {
   const student = (event) => {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
       throw Error("Student only");
   };
   ipcMain.handle("student-maintenance-status", (event) => {
     student(event);
-    return maintenance.status();
+    classroom?.current?.();return {...maintenance.status(),initializationError:initializationError()};
   });
   ipcMain.handle("student-maintenance-authenticate", (event, password) => {
     student(event);
