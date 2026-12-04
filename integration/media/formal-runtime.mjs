@@ -1,5 +1,5 @@
 "use strict";
-// Formal 15-slot runtime adapter. The authenticated host owns scope and lease;
+// Formal provider-pool runtime adapter. The authenticated host owns scope and lease;
 // clients never send approval booleans or functions. The existing S5 scheduler
 // remains the only worker owner; this module issues receiver grants through
 // LiveGrantAuthority and forwards lifecycle commands over the existing path.
@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { LiveGrantAuthority } from "./live-grants.mjs";
-import { loadProtected, materializeControllerConfig, missingFields, normalize } from "./formal-config.mjs";
+import { loadProtected, materializeControllerConfig, missingFields, normalize, toS5Config } from "./formal-config.mjs";
 import { createVolcengineProvider } from "./provider-volcengine.mjs";
 import { schedulerAllowance } from "./s5-allowance.mjs";
 
@@ -186,8 +186,8 @@ class FormalPoolRuntime {
     fs.mkdirSync(this.credentialDir, { recursive: true, mode: 0o700 });
     const references = {};
     const slots = this.pool.apps.filter((app) => app.status === "provisioned");
-    if (slots.length !== 15) throw new Error("formal pool requires 15 provisioned slots");
-    const grants = await Promise.all(
+    if (!slots.length) throw new Error("No provisioned media AppId");
+    const grants = await Promise.allSettled(
       slots.map((slot) =>
         this.provider.issue({
           appId: slot.appId,
@@ -200,11 +200,13 @@ class FormalPoolRuntime {
       ),
     );
     if (pending && this.pendingStart !== pending) throw new Error("Start was cancelled before credential write");
+    const usable = new Set();
     for (let index = 0; index < slots.length; index += 1) {
       const slot = slots[index];
-      const grant = grants[index];
-      if (grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
-        throw new Error("publisher credential issuance refused " + slot.slot);
+      const grant = grants[index].status === "fulfilled" ? grants[index].value : null;
+      if (!grant || grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
+        continue;
+      usable.add(slot.appId);
       if (grant.streamId) this.publisherStreams.set(slot.appId, grant.streamId);
       if (grant.userId) this.publisherUsers.set(slot.appId, grant.userId);
       const file = path.join(this.credentialDir, "publisher-" + slot.slot + ".env");
@@ -223,9 +225,13 @@ class FormalPoolRuntime {
       );
       references[slot.publisherCredentialRef] = file;
     }
+    if (!usable.size) throw new Error("所有媒体 AppId 均未能取得发布授权，请检查服务商配置后重试");
     this.publisherReferences = references;
     if (this.materialized) {
       fs.writeFileSync(this.materialized.credentialMap, JSON.stringify(references), { mode: 0o600 });
+      const config = toS5Config(this.pool);
+      config.apps = config.apps.filter(app => usable.has(app.app_id));
+      fs.writeFileSync(this.materialized.s5Config, JSON.stringify(config), { mode: 0o600 });
     }
     return true;
   }
@@ -344,10 +350,8 @@ class FormalPoolRuntime {
     const approved = this.pool.allowance.approvedAppIds || [];
     const missing = [];
     if (this.liveEnabled === false) missing.push("explicit runtime live enable");
-    if (provisioned.length !== 15) missing.push("15 provisioned slots");
-    if (approved.length !== 15) missing.push("15 approved AppIds");
-    for (const app of provisioned)
-      if (!approved.includes(app.appId)) missing.push("approved " + app.slot);
+    if (provisioned.length < 1) missing.push("provisioned AppId");
+
     for (const key of ["ownerApproved", "providerContractApproved", "accountPolicyApproved", "assetRightsApproved"])
       if (this.approvals[key] !== true) missing.push(key);
     if (this.provider.kind !== "verified-volcengine-server") missing.push("verified provider");

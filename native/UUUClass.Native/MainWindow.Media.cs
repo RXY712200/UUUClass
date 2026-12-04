@@ -300,7 +300,9 @@ public partial class MainWindow
                 receiverStatus=="playing" ? "正在观看教师屏幕" :
                 receiverStatus is "grant-pending" or "helper-starting" or "helper-ready" or "room-joined" or "stream-bound" ? "正在连接教师画面…" :
                 media.Get("assignment")!=null ? "画面已停止，可重新连接" :
-                media.Str("reason")=="capacity-or-allowance-unavailable" ? "当前观看容量或额度不足，可稍后重试" : "教师正在广播，等待分配画面";
+                media.Str("reason")=="capacity-or-allowance-unavailable" ? "当前观看容量不足，可稍后重试" :
+                media.Str("reason").StartsWith("所有可用媒体 AppId", StringComparison.Ordinal) ? media.Str("reason") :
+                "教师正在广播，等待分配画面";
             if (_studentWatch != null)
             {
                 var receiverState = media.Str("receiverStatus");

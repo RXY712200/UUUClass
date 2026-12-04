@@ -1,7 +1,7 @@
 "use strict";
 // Formal operator pool configuration (server-only, never shipped to clients).
-// The 15 slots are the product capacity contract; active workers remain
-// demand-driven. All secrets are references resolved by the protected host.
+// Up to 15 configured slots; active workers remain demand-driven.
+// All secrets are references resolved by the protected host.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,8 +15,8 @@ function missingFields(operator) {
   const missing = [];
   if (!operator || operator.schema !== SCHEMA) missing.push("schema");
   const apps = Array.isArray(operator?.apps) ? operator.apps : [];
-  if (apps.length !== SLOT_COUNT) missing.push(`apps[${SLOT_COUNT}]`);
-  for (let i = 0; i < SLOT_COUNT; i += 1) {
+  if (apps.length < 1 || apps.length > SLOT_COUNT) missing.push("apps[1..15]");
+  for (let i = 0; i < apps.length; i += 1) {
     const slot = String(i + 1).padStart(2, "0");
     const app = apps[i];
     if (!app || app.slot !== slot) {
@@ -36,10 +36,6 @@ function missingFields(operator) {
         missing.push(`slot:${slot}.capacity/budgetMinutes`);
     }
   }
-  const allowance = operator?.allowance || {};
-  for (const key of ["approvedAppIds", "mediaUnitConversion", "expiryPolicy", "overagePolicy"])
-    if (!allowance[key] || (Array.isArray(allowance[key]) && !allowance[key].length))
-      missing.push(`allowance.${key}`);
   const server = operator?.server || {};
   for (const key of ["endpoint", "port", "route", "trustReference", "tokenIssuerEndpoint"])
     if (!server[key]) missing.push(`server.${key}`);
@@ -75,18 +71,14 @@ function normalize(operator, { allowIncomplete = false } = {}) {
   const appIds = apps.filter((app) => app.status === "provisioned" && app.appId).map((app) => app.appId);
   if (new Set(appIds).size !== appIds.length) throw new Error("duplicate provisioned appId");
   const approved = operator.allowance?.approvedAppIds || [];
-  if (!allowIncomplete) {
-    if (approved.length !== SLOT_COUNT) throw new Error("allowance.approvedAppIds must list 15 AppIds");
-    for (const id of appIds) if (!approved.includes(id)) throw new Error("approvedAppIds does not cover " + id);
-  }
   return Object.freeze({
     schema: SCHEMA,
     apps: Object.freeze(apps),
     allowance: Object.freeze({
       approvedAppIds: Object.freeze([...approved]),
-      mediaUnitConversion: operator.allowance.mediaUnitConversion,
-      expiryPolicy: operator.allowance.expiryPolicy,
-      overagePolicy: operator.allowance.overagePolicy,
+      mediaUnitConversion: operator.allowance?.mediaUnitConversion,
+      expiryPolicy: operator.allowance?.expiryPolicy,
+      overagePolicy: operator.allowance?.overagePolicy,
     }),
     server: Object.freeze({ ...operator.server }),
     missing,

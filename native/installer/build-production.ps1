@@ -1,6 +1,6 @@
 param(
- [string]$Version='1.3.1',
- [string]$OutputRoot='D:\UUUClass-Releases\1.3.1',
+ [string]$Version='1.3.2',
+ [string]$OutputRoot='D:\UUUClass-Releases\1.3.2',
  [string]$SigningKeyFile='D:\UUUClass-ReleaseKeys\release-private.pem',
  [string]$MediaRuntimeRoot='D:\Teacher\media-runtime',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
@@ -9,12 +9,13 @@ param(
  [string]$PrivateMaintenanceFile=''
 )
 $ErrorActionPreference='Stop'
+if(-not $PrivateMaintenanceFile){throw 'Signed owner maintenance initializer required for every production installer variant'}
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out=[IO.Path]::GetFullPath($OutputRoot)
 $work=Join-Path $repo ".local\production-$Version"
 $channel=Join-Path $repo 'native\core\update-defaults.json'
 # One publication of each role is shared by online payloads and offline setups.
-& (Join-Path $PSScriptRoot 'build-online.ps1') -Version $Version -ChannelFile $channel -SigningKeyFile $SigningKeyFile -OutputDirectory $work -MediaRuntimeRoot $MediaRuntimeRoot -IsccPath $IsccPath -DotnetPath $DotnetPath
+& (Join-Path $PSScriptRoot 'build-online.ps1') -Version $Version -ChannelFile $channel -SigningKeyFile $SigningKeyFile -OutputDirectory $work -MediaRuntimeRoot $MediaRuntimeRoot -MaintenanceFile $PrivateMaintenanceFile -IsccPath $IsccPath -DotnetPath $DotnetPath
 if(-not $?){throw 'Production preparation failed'}
 $upload=Join-Path $out 'AtomGit-Upload'
 $offline=Join-Path $out 'Offline-Backup'

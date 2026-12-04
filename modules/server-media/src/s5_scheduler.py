@@ -6,17 +6,13 @@ class Scheduler:
     def __init__(self,config,ledger,control,emit,lease_seconds=60,period='owner-allocation',clock=time.monotonic,wall=time.time,live=False,resolver=None,break_before_make=True,scope=None,formal=False,formal_max_budget=None):
         if not 10<=lease_seconds<=3600: raise ValueError('bounded host lease required')
         if live and not formal and (lease_seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in config.apps.values())):raise ValueError('live experiment cap')
-        if formal and (not live or len([a for a in config.apps.values() if a['status']=='provisioned'])!=15):raise ValueError('formal 15-slot pool required')
+        if formal and not live:raise ValueError('formal live runtime required')
         self.formal=formal
         if formal and formal_max_budget is None: formal_max_budget=int(__import__('os').environ.get('UUUCLASS_FORMAL_TOTAL_BUDGET','100000'))
         self.formal_max_budget=formal_max_budget
-        self.formal_max_per_app=int(__import__('os').environ.get('UUUCLASS_FORMAL_MAX_BUDGET_PER_APP','100000'))
-        if formal:
-            provisioned=[a for a in config.apps.values() if a['status']=='provisioned']
-            if any(a['budget_minutes']>self.formal_max_per_app for a in provisioned):raise ValueError('formal per-app budget above policy')
-            if sum(a['budget_minutes'] for a in provisioned)>int(formal_max_budget):raise ValueError('formal total budget above policy')
+        # Historical estimated usage is informational; real active grants remain fenced.
         ledger.recover() # Charge and fence every unresolved previous process interval.
-        self.break_before_make=break_before_make;self.migrations={};self.provider_blocked=ledger.blocked()
+        self.break_before_make=break_before_make;self.migrations={};self.provider_blocked=ledger.active_grant_apps(int(wall()*1000))
         self.scope=scope
         if scope:ledger.open_scope(scope)
         self.config,self.ledger,self.control,self.emit=config,ledger,control,emit
@@ -30,6 +26,9 @@ class Scheduler:
         self.executor=concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self.pending=None; self.stopping=False; self.failed=False
         self.startup_peak=40*MiB
+        pool=sorted(a['app_id'] for a in config.eligible())
+        previous=ledger.last_publisher_app()
+        self.rotation=(pool.index(previous)+1)%len(pool) if previous in pool else 0
         self.last_idle=clock(); self.events=0
     def event(self,name,**data):
         self.events+=1; self.emit(dict(event=name,at=self.clock(),sequence=self.events,**data))
@@ -49,7 +48,7 @@ class Scheduler:
         self.pending=(future,op,w,reason)
         self.event('workerOperation',op=op,worker=w['id'],generation=w['generation'],reason=reason)
         return True
-    def remaining(self,a): return self.ledger.remaining(a['app_id'],a['budget_minutes'],self.period)/a['budget_minutes']
+    def remaining(self,a): return 1
     def _fence_worker(self,w,reason):
         w['draining']=True
         for v in self._occupants(w):
@@ -114,11 +113,9 @@ class Scheduler:
             app_id=q.get('app_id');a=self.config.apps.get(app_id)
             if not a:return False
             if q.get('status')=='verified':
-                if not self.ledger.reconcile(app_id,q.get('watermark'),q.get('seconds'),self.period,q.get('observed'),q.get('covered',())):return self.request({'op':'quotaStop','app_id':app_id})
-                if q.get('hardExhausted') is False and self.ledger.remaining(app_id,a['budget_minutes'],self.period)*60>=2*(max(1,self.deadline-now)+40):
-                    if self.ledger.unblock_verified(app_id):self.provider_blocked.discard(app_id)
-                    return True # Never clears stopping or resumes a retired broadcast.
-            return self.request({'op':'quotaStop','app_id':app_id})
+                self.ledger.reconcile(app_id,q.get('watermark'),q.get('seconds'),self.period,q.get('observed'),q.get('covered',()))
+            if q.get('hardExhausted') is True:return self.request({'op':'quotaStop','app_id':app_id})
+            return True
         if op=='resourceVerified':
             # The agent confirms no owned worker process remains for this app. Only
             # resource-proven grants are retired (the stopped publisher, or viewers
@@ -144,7 +141,7 @@ class Scheduler:
                     for v in self._occupants(w):
                         v['state']='stopping'
                         self.event('mediaStopRequired',viewer=v['viewer'],worker=w['id'],generation=v['generation'],reason='allowance-cutoff')
-            safe=any(a['app_id'] not in self.provider_blocked and a['status']=='provisioned' and not self.ledger.overdrawn(a['app_id'],a['budget_minutes'],self.period) and ((a['app_id'] in self.workers and not self.workers[a['app_id']]['draining'] and self.workers[a['app_id']]['state']=='ready') or self.ledger.remaining(a['app_id'],a['budget_minutes'],self.period)*60>=2*(max(1,self.deadline-now)+40)) for a in self.config.apps.values())
+            safe=any(a['app_id'] not in self.provider_blocked and a['status']=='provisioned' for a in self.config.apps.values())
             if not app_id or not safe:
                 self.stop_all('allowance-cutoff');self.event('broadcastAllowanceStopped',reason='allowance-cutoff')
             return True
@@ -241,7 +238,6 @@ class Scheduler:
     def _assign(self,v,w):
         if self.stopping or w['state']!='ready' or w['draining'] or not self._eligible(w['app']):return False
         a=w['app']; start=math.floor(self.wall()-1); end=math.ceil(self.wall()+max(1,self.deadline-self.clock())+40); duration=end-start
-        if self.ledger.remaining(a['app_id'],a['budget_minutes'],self.period)*60<duration:return False
         op=uuid.uuid4().hex
         if not self.ledger.reserve(a['app_id'],op,duration,a['budget_minutes'],'viewer',self.period,start):
             self.event('allowanceRefused',app=a['app_id'],kind='viewer'); return False
@@ -265,6 +261,7 @@ class Scheduler:
         if op=='ADD':
             if not r['ok'] or r['status']!='READY':
                 w['state']='fault'; w['draining']=True; self.failed=True
+                self.provider_blocked.add(w['id'])
                 self.ledger.commit(w['id'],w['reservation'],uncertain=True)
                 self.event('workerStartFailed',worker=w['id'],outcome=r['status'])
             else:
@@ -366,7 +363,7 @@ class Scheduler:
             w=next((w for w in self.workers.values() if w['state']!='unresolved'),None)
             if w: self._rpc('DRAIN',w,'lease-or-host-stop')
             return
-        ordered=sorted(self.workers.values(),key=lambda w:(len(self._occupants(w)), - (1-self.remaining(w['app'])),w['id']))
+        ordered=sorted(self.workers.values(),key=lambda w:(len(self._occupants(w)),w['id']))
         # Unknown occupancy counts as affected, never confirmed-empty.
         for w in ordered:
             vs=self._occupants(w)
@@ -395,21 +392,26 @@ class Scheduler:
         if due:
             self._rpc('STATUS',due);return
         for v in sorted(self.demands.values(),key=lambda v:v.get('join_order',v.get('requested_at',0))):
-            running=sorted((w for w in self.workers.values() if w['state']=='ready' and not w['draining'] and self._eligible(w['app']) and len(self._occupants(w))<w['app']['capacity']),key=lambda w:(-self.remaining(w['app']),w['id']))
+            running=sorted((w for w in self.workers.values() if w['state']=='ready' and not w['draining'] and self._eligible(w['app']) and len(self._occupants(w))<w['app']['capacity']),key=lambda w:w['id'])
             if any(self._assign(v,w) for w in running): continue
             if not self.policy.can_start(sample,max(self.startup_peak,self.policy.startup_reserve_bytes),now):
                 self._recover_admission(v,now);return
-            unused=sorted((a for a in self.config.eligible() if a['app_id'] not in self.workers and self._eligible(a)),key=lambda a:(-self.remaining(a),a['app_id']))
+            pool=sorted(a['app_id'] for a in self.config.eligible())
+            unused=sorted((a for a in self.config.eligible() if a['app_id'] not in self.workers and self._eligible(a)),key=lambda a:(pool.index(a['app_id'])-self.rotation)%len(pool))
             for a in unused:
-                if self.break_before_make and self.ledger.remaining(a['app_id'],a['budget_minutes'],self.period)*60 < 2*(max(1,self.deadline-now)+40):continue
                 rid=uuid.uuid4().hex
                 start=math.floor(self.wall()-1);end=math.ceil(self.wall()+max(1,self.deadline-now)+40)
                 if not self.ledger.reserve(a['app_id'],rid,end-start,a['budget_minutes'],'publisher',self.period,start): continue
                 gen=self.generations.get(a['app_id'],0)+1; self.generations[a['app_id']]=gen
                 w=dict(id=a['app_id'],app=a,generation=gen,state='starting',reservation=rid,empty_since=now,draining=False,before_available=sample.available_bytes)
                 self.workers[w['id']]=w
+                self.rotation=(pool.index(a['app_id'])+1)%len(pool)
                 self._rpc('ADD',w,'demand'); return
-            self.event('demandBlocked',reason='no-eligible-allowance')
+            if not any(self._eligible(a) for a in self.config.eligible()):
+                self.demands.pop(v['viewer'],None)
+                self.event('mediaDemandRefused',viewer=v['viewer'],reason='所有可用媒体 AppId 启动失败，请检查服务器媒体配置后重试')
+                return
+            self.event('demandBlocked',reason='no-usable-provider-or-capacity')
             self._recover_admission(v,now)
             return
         self._periodic_presence(now)

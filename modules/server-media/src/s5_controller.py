@@ -57,10 +57,9 @@ def main():
         scope=dict(classroom=args.classroom,broadcast=args.broadcast,broadcastGeneration=args.broadcast_generation)
     if args.formal:
         provisioned=[a for a in cfg.apps.values() if a['status']=='provisioned']
-        if len(provisioned)!=15:raise ValueError('formal pool requires 15 provisioned slots')
+        if not provisioned:raise ValueError('formal pool requires a provisioned slot')
         if not args.allow_live:raise ValueError('formal mode requires explicit live gate')
         if not 10<=args.seconds<=args.formal_max_seconds:raise ValueError('formal session duration out of policy')
-        if sum(a['budget_minutes'] for a in provisioned)>args.formal_total_budget:raise ValueError('formal total allowance above policy')
     elif not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
     if args.ingress_port and not 1024<=args.ingress_port<=65535:raise ValueError('ingress port out of range')
     if args.formal:

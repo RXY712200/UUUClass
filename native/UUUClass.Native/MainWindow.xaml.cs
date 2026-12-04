@@ -597,7 +597,7 @@ public partial class MainWindow : Window
         ("Private media receiver start refused", "画面连接未成功，请重新连接"),
         ("Media demand refused", "当前无法分配观看连接，请稍后重试"),
         ("Media host", "媒体服务器暂未连接，请稍后重试"),
-        ("Maintenance is not provisioned", "未初始化维护凭据，请使用所有者的私有学生安装包"),
+        ("Maintenance is not provisioned", "未初始化维护凭据，请重新安装或更新当前版本"),
         ("Maintenance authentication failed", "维护密码不正确，请重新输入"),
         ("Too many maintenance attempts", "尝试次数过多，请一分钟后重试"),
         ("Local maintenance session is not active", "请先启用本机维护"),

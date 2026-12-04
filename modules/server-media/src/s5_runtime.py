@@ -227,9 +227,9 @@ class UsageLedger:
             if r: return r[:5] == (app_id,kind,period,float(seconds),float(budget_minutes)) and r[5] != 'rejected'
             count = self.db.execute('SELECT COUNT(*) FROM s5_ops').fetchone()[0]
             if count >= 100000: return False # Fail closed, retain every outstanding/uncertain liability.
-            allowed = self._liability(app_id,period)+seconds <= budget_minutes*60
-            self.db.execute('INSERT INTO s5_ops VALUES(?,?,?,?,?,?,?,?,?)',(op_id,app_id,kind,period,seconds,budget_minutes,'reserved' if allowed else 'rejected',now,now+seconds))
-            return allowed
+            # The provider, not this historical estimate, enforces paid usage.
+            self.db.execute('INSERT INTO s5_ops VALUES(?,?,?,?,?,?,?,?,?)',(op_id,app_id,kind,period,seconds,budget_minutes,'reserved',now,now+seconds))
+            return True
     def commit(self, app_id, op_id, uncertain=False):
         with self.tx():
             r = self.db.execute('SELECT app,state FROM s5_ops WHERE op=?',(op_id,)).fetchone()
@@ -276,6 +276,13 @@ class UsageLedger:
         with self.tx(): self.db.execute('INSERT OR REPLACE INTO s5_blocks VALUES(?,?)',(app,reason))
     def blocked(self):
         with self.tx(): return {r[0] for r in self.db.execute('SELECT app FROM s5_blocks')}
+    def active_grant_apps(self,now_ms):
+        with self.tx():
+            return {r[0] for r in self.db.execute("SELECT DISTINCT o.app FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE g.state!='retired' AND g.coverage_ms>?",(now_ms,))}
+    def last_publisher_app(self):
+        with self.tx():
+            row=self.db.execute("SELECT app FROM s5_ops WHERE kind='publisher' AND state!='rejected' ORDER BY start DESC LIMIT 1").fetchone()
+            return row[0] if row else None
     def unblock_verified(self,app):
         with self.tx():
             if self.db.execute("SELECT 1 FROM s5_ops WHERE app=? AND state IN ('reserved','uncertain') AND op NOT IN (SELECT op FROM s5_covered) LIMIT 1",(app,)).fetchone():return False

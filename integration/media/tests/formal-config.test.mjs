@@ -56,6 +56,14 @@ test("all 15 provisioned slots validate; missing slots are reported", () => {
   assert.throws(() => normalize(duplicate), /duplicate/);
 });
 
+test("a smaller configured pool works without local allowance approval", () => {
+  const pool = completePool();
+  pool.apps = pool.apps.slice(0, 2);
+  delete pool.allowance;
+  assert.equal(normalize(pool).apps.length, 2);
+  assert.equal(toS5Config(pool).apps.length, 2);
+});
+
 test("disabled slots are legal but provisioned slots require refs and budget", () => {
   const pool = completePool();
   pool.apps[0].status = "disabled";
