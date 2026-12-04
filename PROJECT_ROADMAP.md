@@ -5143,3 +5143,8 @@ After Stage 1, freeze the actual source revision. Do not modify product source, 
 以下完整段落由所有者指定，适用于今后每一次任务（短触发指令及路线图内正式施工合同均置于最前面），不删减、不改写、不仅以 Save tokens 替代。后续任务的实际范围、检查深度和停止条件也必须符合此段，不能同时附加相矛盾的无谓验证要求。新窗口恢复项目后同样遵守；覆盖此前过度审查规定。
 
 Save tokens. Minimize token consumption and unnecessary output. This is a personal-use application, not an enterprise-grade, mission-critical, or banking transaction system. Keep engineering rigor proportional to the project's actual needs. Avoid excessive verification, redundant testing, repeated reviews, overengineering, and unnecessary defensive programming. Focus on functional correctness, practical usability, and resolving actual problems. Perform only necessary and relevant tests. Once the requirements are satisfied and essential functionality is verified, stop. Do not pursue theoretical perfection.
+
+
+## 354. §353 集中修复交付核对（2026-12-04）
+
+Codex 已完成指定1–8、10–13及14直接相关测试预期的修复，PR43 实际 HEAD bb9e9fe535429a07b41e1aa0625c3a06e166cde2，较 dcaeed9a50b35089798abd89f6a63ce4a0e542c2 新增1次提交、26个文件；PR仍open/draft/未合并。协调者只核对本轮差异文件清单、native/evidence/section353/README.md及实际日志，不重新审查源码或执行测试。真实 TLS 学生代理到教师管理认证/查看/更正、重放冲突、撤权的针对性网络测试通过，已不再是仅直接后台调用的证据；不等同于实际安装后GUI或生产VPS测试。focused-tests.log 为36/36，network-expiry-tests.log 为2/2，admin-final.log 为1/1，后两项是针对性重测，不重复相加为独立功能数量。报告原生学生编译0错误24既有警告，UNKNOWN抽查60–300秒，已分配1200–2400秒；续期测试使用真实Python/SQLite调度边界但模拟provider，没有真实RTC。修复涉及管理员真实传输允许列表/回执及已有持久化去重、关闭/撤权正常处理、空闲误停、续期轮询、播放状态、签到ACK、光圈、过期时间、抽查间隔、进程内续期及相关测试同步。无实际交互GUI复验、真实RTC、VPS变更、CI运行、重新打包、发布或合并。9、15、16及14无关历史测试留待实际需要；§352全量审查永久停止，不因未完成覆盖率而重启。§353.1任务前缀继续有效。当前可进入下一次所有者授权的集中候选打包及正常人工验收；版本号和是否打包由所有者决定，不自行派单。安装包仍是上一轮构建，不能视为已经含最新源码。
