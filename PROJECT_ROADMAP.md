@@ -5587,3 +5587,50 @@ Draft PR43 产品源码提交 `d9499b82aeca99e0e536b5a92d81c8df8d536269`：管�
 
 所有者实机确认 V1.4.2 安装后未加载私有密码模块，认证尚未进入字符串比较。V1.4.3 将私有教师、学生安装器中的 `core/app/owner-password.cjs` 注入与媒体运行包条件分离，并在普通组件更新时保留该本机私有文件；管理员仍直接比较明文字符串。项目及构建输入版本均为三段 `1.4.3`。本轮不运行测试或 CI，安装与密码输入由所有者验收；原媒体删除阶段改为 V1.5.0，本轮不实施。
 
+
+
+### 361.16 V1.4.5 所有者确认范围：学生编辑器统一“插入图片”与学生信息窗口显示简化（2026-12-05）
+
+**本节记录所有者已确认的 V1.4.5 产品设计与实现边界。管理员密码问题已由所有者另行处理，本节不得重新打开该问题；原直播/RTC/media 删除大阶段仍为 V1.5.0，不得提前并入 V1.4.5。**
+
+#### A. 学生编辑器新增统一“插入图片”入口
+
+- 学生 HTML 编辑器顶部增加“插入图片”按钮。点击后打开图片选择窗口：顶部提供“插入本地图片”；下方以可滚动缩略图列表展示本节课教师已经发送的全部课堂图片；选中后显示较大预览、图片名称和最终相对引用。相对引用只用于让学生理解，不得依赖 Windows 剪贴板，因为学生端已有复制/粘贴限制。
+- 最终插入动作必须由程序直接修改 AvalonEdit 当前 HTML 光标位置，例如插入 <img src="materials/xxxxxxxxxxxx.png" alt=""> 或本地资源对应的相对路径；不得要求学生复制 %APPDATA% 绝对路径，也不得把 C:\Users\...\AppData... 写进作业源码。
+- 教师课堂图片复用现有 native/core/resource-ops.cjs 的 resource-material：调用现有课堂 getMaterial，校验 SHA-256，进入现有 image blob store，取得 ref + entry；将 entry 合并进当前文档 _resources 后插入返回的 ref。当前实现会生成类似 materials/<sha256前12位>.<ext> 的稳定相对引用。
+- 学生本地图片复用现有 resource-import：Windows 文件选择器选中本地 PNG/JPEG/GIF/WebP 后，由现有资源代码读取、校验、计算 SHA-256 并返回 ref + entry；同名但内容不同的资源继续沿用现有 hash 前缀防冲突规则。第一版不新增图片编辑、裁剪、压缩、拖拽或自动 CSS 上下文判断。
+- 教师图片与本地图片在插入后立即合流到同一现有 resources/SHA-256 管线，不得新建第二套附件上传协议。当前 image-resources.cjs 已扫描 HTML 的 img src / srcset / inline style / <style> 以及 CSS url(...)；resource-ops.cjs 在 prepare/publish/draft/submit 前只解析并 stage 实际被源码引用的资源；resourceMissing/resourcePut 已按 SHA-256 去重。没有被最终 HTML/CSS 引用的已导入图片不应进入正常最终提交。
+- 保留现有提交语义：草稿可按现有规则记录 missing；正式提交若源码引用的图片没有可用资源则继续阻止并报告缺图。教师端已有相同 SHA-256 时直接复用，不重复上传同一图片；全班引用同一教师图片时不应形成 120 份重复 blob。
+- 保留现有本地保存和归档行为：local-source.cjs::writeSourceFile 已能把 resources 写到 HTML 保存目录对应的相对路径；课堂 ZIP 已通过 classroom-zip.cjs 将 resourceBlobs 作为 images/<完整SHA256> 一并导出并在导入时验证恢复。V1.4.5 不重写这些后端。
+- 第一版只要求“插入到 HTML 当前光标”。若以后确实需要方便地在 CSS 里使用图片，可另加明确的“插入到 CSS”按钮；本轮不要为了自动识别光标语境、自动生成 url(...)、figure、尺寸或复杂 alt 而扩大范围。
+
+#### B. 学生信息快速查看窗口只显示最终状态，不展示“管理员改过”的视觉标记
+
+- 无论教师端管理员/维护功能修正学生的签到、在线、抽查、提交等已有状态，还是学生使用超级管理员权限执行允许的修正，课堂中用于快速扫一眼的学生信息/成员窗口都只显示当前最终有效状态，例如“在线 / 已签到 / 已提交 / 已确认”。
+- 删除该快速查看窗口中诸如“（已修改）”“（已更改）”“（管理员修正）”等修正来源提示；视觉上与从未人工修正过的普通最终状态一致。该窗口不是审计页，不需要为了后台事实增加课堂中的视觉噪音。
+- 只改显示层。后台现有 correction、maintenance audit、submission corrections、历史记录、权限控制和实际修正结果全部保留；不得通过删除/抹平后端审计数据来达到 UI 简化。
+- 实施时优先定位 MembersWindow/学生状态文本拼接处做最小修改，不改 domain.cjs 的 correction 语义，不改签到/抽查/在线/提交业务判定。
+
+### 361.17 V1.4.6 计划：安装阶段性能优化；下载已快，但全新安装与更新落盘仍明显偏慢（2026-12-05）
+
+**所有者现场反馈：当前更新下载速度已经很快，但进入“安装”阶段后仍明显缓慢；从零全新安装同样慢。此项明确不并入 V1.4.5，列为下一次小版本 V1.4.6 的安装器性能任务。当前只记录源码诊断和后续优化边界，不立即修改安装器。**
+
+#### A. 当前源码已经确认的主要原因
+
+1. **完整安装是大量多文件落盘，而不是一个大文件复制。** UUUClass.Native.csproj 当前为 SelfContained=true 且 PublishSingleFile=false，因此 WPF/.NET 运行时以多文件形式随应用发布；同时产品携带独立 Node.js core/node.exe，native/stage-core.mjs 又会把生产 Node 依赖闭包的整个包目录递归复制进 core/app/node_modules。生产构建当前还会按既有参数把 media runtime 加入两端 publish tree。离线 Inno 使用 PublishDir 通配符并递归子目录，因此安装阶段要逐文件创建目录、解压和写盘。相比顺序下载几个压缩归档，这种大量小文件 I/O 天然慢得多。
+2. **在线更新/在线首次安装存在重复写入路径。** PrepareToInstall 先由组件引擎下载并把需要的文件解压到 prepared staging；CurStepChanged(ssInstall) 又调用 component-cli apply / applyPrepared，事务引擎会把 staged 文件复制到实际安装目录。但同一个 Online Inno 脚本的 [Files] 仍把 GetComponentStage 返回的 staging 目录作为 external Source 写到 {app}。Inno 官方事件顺序中 ssInstall 在实际安装（包括 [Files]）之前触发，所以事务 apply 完成后，Inno 仍会再处理这批 staged 文件。同一批变更文件存在两套落盘路径，是明确的性能浪费，应在 V1.4.6 收敛为一套，同时保留正确卸载/回滚语义。
+3. **同一变更文件存在多轮重复校验。** 当前组件引擎在 ZIP extract 时已经边解压边计算 SHA-512；随后 prepare 又 checkFiles(stage, changed)，applyPrepared 开始前再次 checkFiles(stage, ...)，复制到安装目录后又再次 checkFiles(root, ...)。更新时还会先为变更/删除文件复制事务备份，再以 .uuuclass-new 临时文件复制并 rename。回滚能力有实际价值，但对个人课堂软件而言，同一已签名、已验归档中的同一文件被多次完整读取/hash 没有必要。
+4. **实时杀毒扫描可能放大“多小文件落盘”的耗时，但不是本次源码诊断的根因。** 不要求用户关闭卡巴斯基或添加安全排除项；先消除产品自身重复 I/O 和过多文件，再评估实际速度。
+
+#### B. V1.4.6 的最小优化方向
+
+- 在线安装只保留一个实际文件应用权威路径：事务 apply 与 Inno [Files] 的 staged payload 写入不得继续重复。选择方案时必须同时保留升级失败回滚和正常卸载语义，但不要为此重写整个更新器。
+- 将变化文件的验证收敛到有意义的最少次数：保留 Ed25519 manifest、下载归档 size/hash、解包时的逐文件 hash，以及应用后的必要结果检查；删除同一不可变 staging tree 上没有新增价值的重复全文件 hash。
+- 精简 stage-core.mjs 的生产 Node 包内容，优先排除运行时不需要的 tests/examples/docs/source maps/开发附属文件等；仍必须保留真实运行依赖闭包，不做激进 tree-shaking。
+- 评估减少 .NET 发布文件数量的低风险方案（例如适合 WPF 的 self-contained single-file/较少文件布局），但先以实际安装时间和启动行为为依据，不为了理论上的“单文件更漂亮”重构运行架构。
+- V1.5.0 已计划彻底删除直播/RTC/media runtime，这会自然继续降低安装包体积和文件数量；不得为了安装速度提前把 V1.5.0 媒体删除工作塞进 V1.4.6。
+- 不重新优化已经足够快的网络下载路径，不扩大到服务器、FRP、课堂业务或 V1.4.5 图片功能。
+
+#### C. 验收方式
+
+使用现有 UUUCLASS-TIME 和组件安装日志分别记录 prepare/download、extract、apply、Inno file processing、commit 的实际耗时；对一端做全新安装、一次正常升级即可定位主要收益，必要时另一端做一次快速确认。目标是让“下载完成以后”的等待明显缩短；无需为了性能任务跑重复全仓测试、压力测试或企业级安装矩阵。
