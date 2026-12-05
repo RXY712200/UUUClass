@@ -1,5 +1,20 @@
 # UUUCLASS 项目交接与需求基线
 
+## 0. 2026-12-05 当前权威接管摘要
+
+> **本节优先级高于本文件后续 2026-11-28 早期方案。** 后文保留项目演进历史，但其中“106 人媒体观看、第一版屏幕广播、校园网优先、媒体技术尚未选定、MediaMTX/LiveKit/P2P 候选”等内容已经不是当前产品范围，不能据此恢复旧架构。接手者必须继续阅读 PROJECT_ROADMAP.md 最新 §§361.16–361.18，并以当前 PR43 最新 HEAD 为源码事实。
+
+- 当前产品为 Windows 原生 Teacher/Student：C#/.NET 10 WPF + AvalonEdit + WebView2 + headless Node；Electron 已弃用。目标课堂规模已按现行产品约 **1 教师 + 120 学生**考虑普通业务连接，不再以旧 106 人屏幕观看设计为版本目标。
+- 普通课堂已采用 **教师本机权威 + 88 FRP TCP 中继**。教师课堂服务监听 loopback，公网学生通过商业 88 FRP/frpc 转发到教师；保留普通课堂 TLS、证书/指纹、HTTPS/WSS、Socket.IO/WebSocket、session/resume/pending reconciliation。普通课堂数据仍在教师端，不迁移到云端业务服务器。
+- 所有者已决定 **V1.5.0 永久删除屏幕直播/RTC/S5/AppId 媒体体系**。因此本文件后文所有媒体选型、屏幕广播容量、P2P/校园网直播、Volcengine RTC、S5 调度等内容仅是历史研究记录，不是当前施工要求。Host request expired、receiver/grant/provider/AppId 等历史直播 Bug 也不再修，随媒体代码整体删除。
+- V1.4.5 已由所有者确认完成并推出：学生 HTML 编辑器图片插入支持教师课堂图片与本地图片并复用现有 resources/SHA-256/提交/ZIP 链；学生信息快速查看只显示最终状态，不显示“已修改/管理员修正”等视觉标记，后台修正/审计保留。V1.5.0 不重做这些功能，只防回归。
+- 原路线图单列的 V1.4.6 安装阶段性能优化已由所有者并入 **V1.5.0**，不再单独发布 V1.4.6。当前优化重点是下载完成后的重复 staged payload 落盘、重复 hash、大量小文件等实际安装耗时；下载速度本身已经满足使用。
+- V1.5.0 还并入抽查统计显示整理：保留 delivered / confirmed / missed / declined / unknown 语义，只改善 MembersWindow 可读性；误导性的“抽查合计”若仍只是手动/自动字符串拼接则删除或准确改名，不改底层抽查判定。
+- 88 FRP、普通课堂 TLS/transport、名单/在线/签到/抽查/练习/HTML/CSS/草稿/提交/批阅/纠错/材料/图片/本地保存/classroom ZIP/管理员等普通业务均属于 **必须保护** 的当前产品能力。删除 media 时禁止误删 integration/teacher-host.mjs、integration/student-client.mjs、modules/classroom-transport 等普通课堂模块。
+- 管理员密码方案已由所有者在 V1.4.x 阶段另行处理完成；V1.5.0 不重新设计密码、verifier、maintenance.json 或 provisioning。实施者只需读取最新源码确认现状并避免回归。
+- 当前版本施工、验收、测试原则以 PROJECT_ROADMAP.md 最新章节为准：个人课堂软件、能用优先、比例化验证；不要机械恢复旧全量媒体测试、企业级 HA、全矩阵压力测试或因历史文档继续扩展已废弃功能。
+
+
 > 形成日期：2026-11-28  
 > 仓库：RXY712200/UUUClass（产品名 UUUCLASS，仓库实际大小写 UUUClass）  
 > 文档性质：从项目发起者与 ChatGPT 的长对话中整理的开发交接基线，不是已完成的技术实现或性能测试报告。  
