@@ -1,6 +1,6 @@
 param(
-    [string]$Version = '1.4.2',
-    [string]$NextFixtureVersion = '1.4.3',
+    [string]$Version = '1.4.3',
+    [string]$NextFixtureVersion = '1.5.0',
     [string]$IsccPath = 'D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
     [string]$DotnetPath = 'D:\dotnet10\dotnet.exe',
     [string]$MediaRuntimeRoot = '',

@@ -181,7 +181,7 @@ async function applyPrepared({root,prepared,channel,role,canInstall=()=>true,def
     if((await checkFiles(stage,changedFilesToApply)).includes(false))throw Error('Staged file verification failed');
     if(await canInstall()!==true)throw Error('Classroom active or state unknown');
     const names=new Set(files.map(f=>f.path.toLowerCase()));const obsolete=[];
-    for(const f of previous?.manifest.components.flatMap(c=>c.files)||[])if(!names.has(f.path.toLowerCase())&&fs.existsSync(contained(root,f.path)))obsolete.push(f);
+    for(const f of previous?.manifest.components.flatMap(c=>c.files)||[])if(f.path!=='core/app/owner-password.cjs'&&!names.has(f.path.toLowerCase())&&fs.existsSync(contained(root,f.path)))obsolete.push(f);
     fs.mkdirSync(root,{recursive:true});const dir=transactionRoot(root);fs.mkdirSync(path.join(dir,'backup'),{recursive:true});
     const entries=[...changedFilesToApply,...obsolete].map(f=>({path:f.path,had:fs.existsSync(contained(root,f.path))}));entries.push({path:INVENTORY,had:fs.existsSync(path.join(root,INVENTORY))});
     // Back up before any active file is changed; sufficient space is thus preflighted.

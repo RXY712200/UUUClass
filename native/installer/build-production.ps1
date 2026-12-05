@@ -1,6 +1,6 @@
 param(
- [string]$Version='1.4.2',
- [string]$OutputRoot='D:\UUUClass-Releases\1.4.2',
+ [string]$Version='1.4.3',
+ [string]$OutputRoot='D:\UUUClass-Releases\1.4.3',
  [string]$SigningKeyFile='D:\UUUClass-ReleaseKeys\release-private.pem',
  [string]$MediaRuntimeRoot='D:\Teacher\media-runtime',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
@@ -26,7 +26,7 @@ foreach($role in @('teacher','student')){
  & $IsccPath (Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss') "/O$offline" "/DRole=$role" "/DAppVersion=$Version" "/DPublishDir=$(Join-Path $repo "native\publish\$role")"
  if($LASTEXITCODE -ne 0){throw "Offline compilation failed: $role"}
 }
-if($PrivateRuntimeBundle){
+if($PrivateOwnerPasswordFile){
  if(-not (Test-Path -LiteralPath $PrivateOwnerPasswordFile -PathType Leaf)){throw 'Private owner password missing'}
  & node -e 'const value=require(process.argv[1]);if(typeof value!=="string"||!value.length)throw Error("Private owner password module must export a nonempty string")' ([IO.Path]::GetFullPath($PrivateOwnerPasswordFile))
  if($LASTEXITCODE -ne 0){throw 'Private owner password module invalid'}
@@ -35,13 +35,13 @@ if($PrivateRuntimeBundle){
  foreach($role in @('teacher','student')){
   $assets=Join-Path $repo "native\publish\$role\core\runtime-assets"
   $bundle=Join-Path $assets 'offline.uuuruntime'
-  Copy-Item -LiteralPath $PrivateRuntimeBundle -Destination $bundle
+  if($PrivateRuntimeBundle){Copy-Item -LiteralPath $PrivateRuntimeBundle -Destination $bundle}
   $ownerPassword=Join-Path $repo "native\publish\$role\core\app\owner-password.cjs"
   Copy-Item -LiteralPath $PrivateOwnerPasswordFile -Destination $ownerPassword -Force
   try {
    & $IsccPath (Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss') "/O$privateOut" "/DRole=$role" "/DAppVersion=$Version" "/DPublishDir=$(Join-Path $repo "native\publish\$role")"
    if($LASTEXITCODE -ne 0){throw "Private offline compilation failed: $role"}
-  } finally {Remove-Item -LiteralPath $bundle -Force;Remove-Item -LiteralPath $ownerPassword -Force}
+  } finally {if($PrivateRuntimeBundle){Remove-Item -LiteralPath $bundle -Force};Remove-Item -LiteralPath $ownerPassword -Force}
  }
 }
 $source=& git -C $repo rev-parse HEAD
