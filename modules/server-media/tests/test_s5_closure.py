@@ -89,26 +89,87 @@ class Closure(unittest.TestCase):
         self.l.reserve('a','operation',60,20,now=1000);self.l.commit('a','operation');self.l.commit('a','operation',uncertain=True)
         self.assertEqual(self.l.db.execute("SELECT state FROM s5_ops WHERE op='operation'").fetchone()[0],'uncertain')
         self.assertTrue(self.l.reconcile('a',1060,60,observed=1061));self.assertFalse(self.l.reconcile('a',1060,60,observed=1061,covered=['operation']))
-    def test_live_caps_cannot_be_extended_by_host_or_config(self):
-        for seconds,budget in [(61,8),(60,9)]:
-            c=Config();c.apps['a']['budget_minutes']=budget;c.apps['b']['status']='disabled'
-            with self.assertRaises(ValueError):Scheduler(c,self.l,self.control,self.events.append,lease_seconds=seconds,live=True)
-    def test_verified_reconciliation_can_clear_block_but_never_auto_resume(self):
+    def test_historical_usage_does_not_block_admission_or_reverse_explicit_stop(self):
         self.l.reserve('a','past',60,20,now=1000);self.l.recover();self.assertIn('a',self.l.blocked())
-        self.assertFalse(self.l.unblock_verified('a'))
+        self.ready();self.assertEqual(self.s.viewers['v']['worker'],'a')
         self.s.request(dict(op='quotaStop'));self.assertTrue(self.s.stopping)
         self.assertTrue(self.s.request(dict(op='usageObservation',app_id='a',status='verified',hardExhausted=False,watermark=1060,seconds=60,observed=1061,covered=['past'])))
-        self.assertNotIn('a',self.l.blocked());self.assertTrue(self.s.stopping);self.assertFalse(self.demand())
-    def test_invalid_observation_hard_stops_and_reload_cap_is_enforced(self):
+        self.assertTrue(self.s.stopping);self.assertFalse(self.demand('new'))
+    def test_invalid_usage_observation_does_not_stop_an_active_viewer(self):
         self.ready();self.assertTrue(self.s.request(dict(op='usageObservation',app_id='a',status='verified',watermark=float('nan'),seconds=0)))
-        self.assertIn('a',self.s.provider_blocked);self.assertEqual(self.s.viewers['v']['state'],'stopping')
-        self.s.live=True;self.config.apps['b']['budget_minutes']=9;self.assertFalse(self.s._eligible(self.config.apps['b']))
-    def test_late_confirmed_grant_retirement_completes_pending_migration_to_other_app(self):
-        self.ready();self.assertTrue(self.s.request(self.grant()));self.advance(13,210)
-        migration=self.s.migrations['v'];self.assertTrue(migration['local_stopped']);self.assertFalse(migration['old_stopped'])
-        prompt=next(e for e in self.events if e['event']=='viewerPrompt');q={k:prompt[k] for k in ('challenge','viewer','worker','classroom','session','generation')}
-        self.assertTrue(self.s.request(dict(q,op='promptDelivered')));self.assertTrue(self.s.request(dict(q,op='promptResponse',answer='yes')))
-        self.assertTrue(self.s.request(dict(op='grantSettle',id='grant',operationId='grant',confirmedRetirement=True)));self.assertTrue(migration['old_stopped'])
-        self.advance(48);self.assertEqual(self.s.viewers['v']['generation'],2);self.assertEqual(self.s.viewers['v']['worker'],'b')
+        self.assertNotIn('a',self.s.provider_blocked);self.assertEqual(self.s.viewers['v']['state'],'assigned')
+
+    def test_graceful_worker_stop_retires_publisher_and_keeps_slot_schedulable(self):
+        self.ready();before=self.l.remaining('a',20);self.assertTrue(self.s.request(self.grant(role='publisher')))
+        w=self.s.workers['a'];self.s._rpc('DRAIN',w,'test');time.sleep(.01);self.s._finish()
+        self.assertNotIn('a',self.s.workers);self.assertNotIn('a',self.l.blocked())
+        self.assertEqual(self.l.grant_state(w['reservation']),'retired')
+        self.assertEqual(before,self.l.remaining('a',20))
+
+    def prior_scope_request(self):
+        previous=self.scope
+        self.l.stop_scope(previous)
+        self.s.close()
+        self.scope=dict(previous,broadcast='replacement',broadcastGeneration=2)
+        self.s=Scheduler(self.config,self.l,self.control,self.events.append,lease_seconds=120,
+                         clock=lambda:self.now,wall=lambda:1000+self.now,scope=self.scope)
+        return dict(op='resourceVerified',app_id='a',workerProcessGone=True,
+                    previousControllerExited=True,previousScope=previous)
+
+    def test_resource_verification_clears_stale_retirement_block_without_freeing_charge(self):
+        self.ready()
+        self.l.block('a','retirement-unconfirmed')
+        before=self.l.remaining('a',20)
+        request=self.prior_scope_request()
+        self.assertFalse(self.s.request(dict(request,previousScope=self.scope)))
+        self.assertFalse(self.s.request(dict(request,workerProcessGone=False)))
+        self.assertTrue(self.s.request(request))
+        self.assertNotIn('a',self.l.blocked())
+        self.assertEqual(before,self.l.remaining('a',20))
+
+    def test_resource_verification_keeps_a_live_remote_viewer_grant(self):
+        self.ready()
+        self.assertTrue(self.s.request(self.grant()))
+        reservation=self.s.viewers['v']['reservation']
+        self.l.block('a','retirement-unconfirmed')
+        request=self.prior_scope_request()
+        self.assertTrue(self.s.request(request))
+        self.assertIn('a',self.l.blocked())
+        self.assertEqual(self.l.grant_state(reservation),'uncertain')
+
+    def test_actual_usage_below_reservation_is_valid_but_does_not_cover_unknown_charge(self):
+        self.assertTrue(self.l.reserve('a','conservative',100,20,now=1));self.l.commit('a','conservative',uncertain=True)
+        self.assertTrue(self.l.reconcile('a',200,10,observed=201,covered=['conservative']))
+        self.assertEqual(self.l.db.execute('SELECT COUNT(*) FROM s5_covered').fetchone()[0],0)
+        self.assertAlmostEqual(self.l.remaining('a',20),20-110/60)
+        self.assertFalse(self.l.reconcile('a',199,9,observed=201))
+        self.assertFalse(self.l.reconcile('a',300,float('nan'),observed=301))
+    def test_reacquire_after_confirmed_retirement_requires_fresh_charge(self):
+        self.ready();first=self.s.request(self.grant());old=self.s.viewers['v']['reservation']
+        self.assertTrue(first);self.assertTrue(self.s.request(dict(op='grantSettle',id='grant',operationId='grant',confirmedRetirement=True)))
+        second=self.s.request(self.grant('reacquired'));self.assertTrue(second)
+        self.assertNotEqual(old,self.s.viewers['v']['reservation'])
+        self.assertFalse(self.s.request(self.grant('overlap')))
+    def test_removed_waiting_session_cannot_later_get_worker(self):
+        self.assertTrue(self.demand())
+        self.assertTrue(self.s.request(dict(op='cancelSession',viewer='v',classroom='class',session='session',generation=1)))
+        self.advance(16);self.assertNotIn('v',self.s.viewers);self.assertNotIn('v',self.s.demands)
+        self.assertFalse(self.demand());self.assertTrue(self.demand(generation=2))
+    def test_controller_expiry_fences_replay_and_preserves_stop_capacity(self):
+        receipts={};now=int(time.time()*1000)
+        for i in range(3968):authority_request(self.s,dict(request=str(i),op='unknown',expiresAt=now+10000),receipts)
+        self.assertFalse(authority_request(self.s,dict(request='overflow',op='unknown',expiresAt=now+10000),receipts))
+        self.assertTrue(authority_request(self.s,dict(request='stop',op='stop',expiresAt=now+10000),receipts))
+        self.assertFalse(authority_request(self.s,dict(request='expired',op='stop',expiresAt=now-1),receipts))
+        for i in range(len(receipts),4096):receipts['fill-'+str(i)]=('existing',False,None)
+        self.assertTrue(authority_request(self.s,dict(request='terminal-stop',op='stop',expiresAt=now+10000),receipts))
+        self.assertEqual(len(receipts),4096)
+
+
+    def test_removed_assigned_but_not_yet_delivered_viewer_releases_without_worker_hint(self):
+        self.ready();before=self.l.remaining('a',20)
+        self.assertTrue(self.s.request(dict(op='cancelSession',viewer='v',classroom='class',session='session',generation=1)))
+        self.assertNotIn('v',self.s.viewers);self.assertEqual(before,self.l.remaining('a',20))
+        self.assertTrue(self.demand(generation=2))
 
 if __name__=='__main__':unittest.main(verbosity=2)

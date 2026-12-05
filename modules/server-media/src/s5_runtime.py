@@ -185,8 +185,17 @@ class UsageLedger:
         self.db.executescript('''CREATE TABLE IF NOT EXISTS s5_grants(
           id TEXT PRIMARY KEY, charge TEXT UNIQUE, binding TEXT, role TEXT, worker TEXT,
           from_ms INTEGER, coverage_ms INTEGER, seconds INTEGER, state TEXT);
-          CREATE TABLE IF NOT EXISTS s5_blocks(app TEXT PRIMARY KEY,reason TEXT);
+          CREATE TABLE IF NOT EXISTS s5_blocks(app TEXT,reason TEXT,PRIMARY KEY(app,reason));
           CREATE TABLE IF NOT EXISTS s5_broadcasts(id TEXT PRIMARY KEY,binding TEXT,state TEXT);''')
+        # Preserve old single-cause records and explicitly retain unknown overwritten causes.
+        columns=self.db.execute('PRAGMA table_info(s5_blocks)').fetchall()
+        if sum(1 for row in columns if row[5])==1:
+            self.db.executescript("""BEGIN IMMEDIATE;
+              ALTER TABLE s5_blocks RENAME TO s5_blocks_legacy;
+              CREATE TABLE s5_blocks(app TEXT,reason TEXT,PRIMARY KEY(app,reason));
+              INSERT INTO s5_blocks SELECT app,reason FROM s5_blocks_legacy;
+              INSERT OR IGNORE INTO s5_blocks SELECT app,'legacy-causes-unverified' FROM s5_blocks_legacy;
+              DROP TABLE s5_blocks_legacy; COMMIT;""")
     @contextlib.contextmanager
     def tx(self):
         with self.lock:
@@ -218,9 +227,9 @@ class UsageLedger:
             if r: return r[:5] == (app_id,kind,period,float(seconds),float(budget_minutes)) and r[5] != 'rejected'
             count = self.db.execute('SELECT COUNT(*) FROM s5_ops').fetchone()[0]
             if count >= 100000: return False # Fail closed, retain every outstanding/uncertain liability.
-            allowed = self._liability(app_id,period)+seconds <= budget_minutes*60
-            self.db.execute('INSERT INTO s5_ops VALUES(?,?,?,?,?,?,?,?,?)',(op_id,app_id,kind,period,seconds,budget_minutes,'reserved' if allowed else 'rejected',now,now+seconds))
-            return allowed
+            # The provider, not this historical estimate, enforces paid usage.
+            self.db.execute('INSERT INTO s5_ops VALUES(?,?,?,?,?,?,?,?,?)',(op_id,app_id,kind,period,seconds,budget_minutes,'reserved',now,now+seconds))
+            return True
     def commit(self, app_id, op_id, uncertain=False):
         with self.tx():
             r = self.db.execute('SELECT app,state FROM s5_ops WHERE op=?',(op_id,)).fetchone()
@@ -241,7 +250,10 @@ class UsageLedger:
                 row=self.db.execute('SELECT app,period,amount,state,deadline FROM s5_ops WHERE op=?',(op,)).fetchone()
                 if not row or row[0]!=app_id or row[1]!=period or row[3] not in ('committed','uncertain') or row[4]>watermark: return False
                 covered_total+=row[2]
-            if covered_total>seconds: return False
+            if covered_total>seconds:
+                # Actual usage is an observation, not proof that conservative intervals
+                # were all covered. Keep existing coverage and all uncovered liability.
+                coverage={x[0] for x in self.db.execute('SELECT op FROM s5_covered WHERE app=? AND period=?',(app_id,period))}
             r = self.db.execute('SELECT watermark,seconds,observed FROM s5_provider WHERE app=? AND period=?',(app_id,period)).fetchone()
             if r and (watermark<r[0] or seconds<r[1] or observed<r[2]): return False
             if r and watermark==r[0]:
@@ -264,11 +276,19 @@ class UsageLedger:
         with self.tx(): self.db.execute('INSERT OR REPLACE INTO s5_blocks VALUES(?,?)',(app,reason))
     def blocked(self):
         with self.tx(): return {r[0] for r in self.db.execute('SELECT app FROM s5_blocks')}
+    def active_grant_apps(self,now_ms):
+        with self.tx():
+            return {r[0] for r in self.db.execute("SELECT DISTINCT o.app FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE g.state!='retired' AND g.coverage_ms>?",(now_ms,))}
+    def last_publisher_app(self):
+        with self.tx():
+            row=self.db.execute("SELECT app FROM s5_ops WHERE kind='publisher' AND state!='rejected' ORDER BY start DESC LIMIT 1").fetchone()
+            return row[0] if row else None
     def unblock_verified(self,app):
         with self.tx():
             if self.db.execute("SELECT 1 FROM s5_ops WHERE app=? AND state IN ('reserved','uncertain') AND op NOT IN (SELECT op FROM s5_covered) LIMIT 1",(app,)).fetchone():return False
             if self.db.execute("SELECT 1 FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired' LIMIT 1",(app,)).fetchone():return False
-            self.db.execute('DELETE FROM s5_blocks WHERE app=?',(app,));return True
+            self.db.execute("DELETE FROM s5_blocks WHERE app=? AND reason IN ('allowance-cutoff','legacy-causes-unverified')",(app,))
+            return not self.db.execute('SELECT 1 FROM s5_blocks WHERE app=? LIMIT 1',(app,)).fetchone()
     def open_scope(self,scope):
         with self.tx():
             if self.db.execute('SELECT COUNT(*) FROM s5_broadcasts').fetchone()[0]>=100000:raise ValueError('broadcast retention bound')
@@ -297,6 +317,10 @@ class UsageLedger:
         with self.tx():
             row=self.db.execute('SELECT charge FROM s5_grants WHERE id=?',(gid,)).fetchone()
             return row[0] if row else None
+    def grant_expired(self,charge,now_ms):
+        with self.tx():
+            row=self.db.execute('SELECT coverage_ms FROM s5_grants WHERE charge=?',(charge,)).fetchone()
+            return bool(row and row[0]<=now_ms)
     def grant_state(self,charge):
         with self.tx():
             row=self.db.execute('SELECT state FROM s5_grants WHERE charge=?',(charge,)).fetchone()
@@ -312,6 +336,60 @@ class UsageLedger:
             # Local stop/retirement never refunds the original full interval.
             self.db.execute("UPDATE s5_ops SET state=CASE WHEN ? THEN CASE WHEN state='uncertain' THEN 'uncertain' ELSE 'committed' END ELSE 'uncertain' END WHERE op=?",(confirmed,charge))
             return True
+    def retire_grants(self,charges):
+        """Resource-reuse proof: retire grant rows of confirmed-stopped workers/viewers.
+
+        This never changes the financial liability of the op: the full reserved
+        interval stays committed/uncertain. A missing grant row is not an active
+        resource, so callers only need to check for rows that still say otherwise.
+        """
+        if not charges:return 0
+        marks=','.join('?' for _ in charges)
+        with self.tx():
+            rows=self.db.execute('SELECT id FROM s5_grants WHERE charge IN (%s) AND state!=\'retired\''%marks,tuple(charges)).fetchall()
+            for (gid,) in rows:self.db.execute("UPDATE s5_grants SET state='retired' WHERE id=?",(gid,))
+            return len(rows)
+    def unblock_resource(self,app):
+        """Clear retirement blocks only when no active grant and no other block remains."""
+        with self.tx():
+            if self.db.execute("SELECT 1 FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired' LIMIT 1",(app,)).fetchone():return False
+            self.db.execute("DELETE FROM s5_blocks WHERE app=? AND reason IN ('retirement-unconfirmed','restart-unconfirmed','grant-restart-unconfirmed','viewer-retirement-unconfirmed')",(app,))
+            # Never report success while an allowance/credential block is still stored:
+            # the caller would otherwise drop the in-memory hard limit.
+            return not self.db.execute('SELECT 1 FROM s5_blocks WHERE app=? LIMIT 1',(app,)).fetchone()
+    def scope_retired(self,scope):
+        if not isinstance(scope,dict) or not isinstance(scope.get('broadcast'),str):return False
+        with self.tx():
+            row=self.db.execute('SELECT binding,state FROM s5_broadcasts WHERE id=?',(scope['broadcast'],)).fetchone()
+            return bool(row and row[1]=='retired' and json.loads(row[0])==scope)
+    def retire_resource_grants(self,app,now_ms=None,scope=None):
+        """Retire only resource-proven grants: stopped publishers and expired viewers.
+
+        The local absence of a worker process proves the publisher session ended; a
+        viewer is retired only when its coverage window has already expired, so no
+        remote viewer right is discarded merely because the VPS has no worker.
+        """
+        import time
+        if scope is not None and not self.scope_retired(scope):return 0
+        now = int(time.time()*1000) if now_ms is None else int(now_ms)
+        with self.tx():
+            rows=self.db.execute("SELECT g.id,g.role,g.coverage_ms,g.binding FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired'",(app,)).fetchall()
+            retired=0
+            for gid,role,coverage,binding in rows:
+                if scope is not None:
+                    bound=json.loads(binding)
+                    if (bound.get('classroomId')!=scope['classroom']
+                        or bound.get('broadcastId')!=scope['broadcast']
+                        or bound.get('broadcastGeneration')!=scope['broadcastGeneration']):continue
+                if role=='publisher' or int(coverage or 0)<now:
+                    self.db.execute("UPDATE s5_grants SET state='retired' WHERE id=?",(gid,));retired+=1
+            return retired
+    def grant_app(self,gid):
+        with self.tx():
+            row=self.db.execute('SELECT o.app FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE g.id=?',(gid,)).fetchone()
+            return row[0] if row else None
+    def grant_charges_for_app(self,app):
+        with self.tx(): return [r[0] for r in self.db.execute("SELECT DISTINCT g.charge FROM s5_grants g JOIN s5_ops o ON g.charge=o.op WHERE o.app=? AND g.state!='retired'",(app,)).fetchall()]
 
 @dataclass
 class Challenge:
@@ -329,11 +407,11 @@ class Presence:
     def __init__(self, challenge_s=10.):
         if challenge_s != 10: raise ValueError('ten second prompt required')
         self.items, self.by_viewer = {}, {}
-    def issue(self, classroom_id, worker_id, viewer_id, generation, now, session):
+    def issue(self, classroom_id, worker_id, viewer_id, generation, now, session, deferred=False):
         self.tick(now)
         if viewer_id in self.by_viewer or len(self.items)>=512: return None
         cid = uuid.uuid4().hex
-        self.items[cid] = Challenge(cid,classroom_id,worker_id,viewer_id,session,generation,now+10)
+        self.items[cid] = Challenge(cid,classroom_id,worker_id,viewer_id,session,generation,float('inf') if deferred else now+10)
         self.by_viewer[viewer_id] = cid
         return cid
     def _match(self,cid, binding):
@@ -355,7 +433,8 @@ class Presence:
             if now>=c.deadline and c.response=='pending':
                 c.response='timeout' if c.delivered else 'unknown'; self.by_viewer.pop(c.viewer_id,None)
             if now>c.deadline+60:
-                self.by_viewer.pop(c.viewer_id,None); del self.items[cid]
+                if self.by_viewer.get(c.viewer_id)==cid:self.by_viewer.pop(c.viewer_id,None)
+                del self.items[cid]
 
 class WorkerControl:
     """Inherited AF_UNIX SOCK_SEQPACKET capability. No named/public endpoint.

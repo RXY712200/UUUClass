@@ -26,10 +26,10 @@ export class RTCReader {
 }
 export function privateSession(config){
   const parts=[];
-  for(const [key,max] of [['appId',256],['roomId',256],['userId',256],['token',8192],['streamId',256]]){
+  for(const [key,max] of [['appId',256],['roomId',256],['userId',256],['token',8192],['streamId',256],['publisherUserId',256]]){
     const text=config[key];if(typeof text!=='string' || !text || text.includes('\0'))throw Error('Private receiver configuration invalid');
     const b=Buffer.from(text,'utf8');if(b.length>max)throw Error('Private receiver configuration bound');const h=Buffer.alloc(4);h.writeUInt32LE(b.length);parts.push(h,b);
   }
-  if(!Number.isInteger(config.maxSeconds)||config.maxSeconds<1||config.maxSeconds>60)throw Error('Receiver duration bound');
+  if(!Number.isInteger(config.maxSeconds)||config.maxSeconds<1||config.maxSeconds>3600)throw Error('Receiver duration bound');
   const seconds=Buffer.alloc(4);seconds.writeUInt32LE(config.maxSeconds);return Buffer.concat([...parts,seconds]);
 }

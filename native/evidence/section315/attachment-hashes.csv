@@ -1,0 +1,10 @@
+"file","bytes","sha256","action","previousSha256"
+"release-inventory.json","1281","e3da0d70926de8650ab639e18c3da37b5cf6de18d2c038a5b17f96941b15542a","replace same-name attachment","b86ce1bd1c9e9fd912e4cdf14e48a3f0873920045ff5c0663ca2cce4c30797eb"
+"UUUCLASS-1.0.0-student-x64.components.json","1254085","9cf9d8cbf6613556f7300fc324fbdb5967d72a92aa2fdfab7d31af11fcd34095","replace same-name attachment","5ca481cecdb59f22c335b4100789ee24412fda82caea0ef4d9cd277bdbb8c415"
+"UUUCLASS-1.0.0-teacher-x64.components.json","1254085","20dd0be1b9d7ea08f875a15db11a9aea761d881304ccbb96125a6914014a1517","replace same-name attachment","c01ef9fac08fb5e4b950b9fd71c281f07c63ed0444086d3f8427ff46ca68fa7b"
+"UUUCLASS-Online-student-x64.exe","47495334","fc7319d03ba94fbc7c5195c7dbf94ee925ec22f258507070f9d579807fc42b7b","replace same-name attachment","778891e2efa97e644813d0805d1029e770d9e8b964da80ab78443281a257aeb3"
+"UUUCLASS-Online-teacher-x64.exe","47495343","032afa0cab9dac0c673a7796c138def992a9b3014ed45b77f82445586e564c51","replace same-name attachment","e8b17dafa669ccda4f63659effcced1fe63da6d216d8e2fd55627545a005354b"
+"UUUCLASS-x64-shared-media-5df3f0f3e8cc8458.zip","20326030","5df3f0f3e8cc8458f5277bdc764391c46907731caff3794e2596992d85f12485","keep unchanged","5df3f0f3e8cc8458f5277bdc764391c46907731caff3794e2596992d85f12485"
+"UUUCLASS-x64-shared-runtime-86d72e9f9018831c.zip","113792975","86d72e9f9018831c86cba78f5552150d3f2f04ac1b98f57be5487f7f811363ec","keep unchanged","86d72e9f9018831c86cba78f5552150d3f2f04ac1b98f57be5487f7f811363ec"
+"UUUCLASS-x64-student-application-753136d3af627420.zip","1096718","753136d3af627420fe19d9165ecd80bc45a4591abaad59dea94ca34bcc63c266","upload new attachment",
+"UUUCLASS-x64-teacher-application-317283cba04e276b.zip","1096721","317283cba04e276b9bc5180e450e57f155e1030042a7d4d2d9ddab9f15315e65","upload new attachment",

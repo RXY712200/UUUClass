@@ -19,11 +19,20 @@ def authority_request(scheduler,q,request_ids):
     if type(q) is not dict:raise ValueError('object request required')
     rid=q.get('request')
     if type(rid) is not str or not 1<=len(rid)<=128:raise ValueError('request ID required')
+    now=int(time.time()*1000);expiry=q.get('expiresAt')
+    if expiry is not None and (type(expiry) is not int or not now<expiry<=now+60000):return False
+    for key,value in list(request_ids.items()):
+        if len(value)>2 and value[2] is not None and value[2]<=now:del request_ids[key]
     canonical=json.dumps(q,sort_keys=True,allow_nan=False)
     old=request_ids.get(rid)
     if old:return old[1] if old[0]==canonical else False
-    if len(request_ids)>=4096:return False
-    result=scheduler.request(q);request_ids[rid]=(canonical,result);return result
+    critical=q.get('op') in ('stop','release','grantSettle','grantUncertain','grantAccessRevoked','resourceVerified','occupancyUnknown','quotaStop','cancelSession')
+    # These operations have durable/exact-scope idempotency of their own and
+    # cannot issue authorization or reserve money. Receipt fullness must not
+    # block safety cleanup, and no active receipt is evicted to make room.
+    if critical and len(request_ids)>=4096:return scheduler.request(q)
+    if not critical and len(request_ids)>=3968:return False
+    result=scheduler.request(q);request_ids[rid]=(canonical,result,expiry);return result
 
 def main():
     ap=argparse.ArgumentParser()
@@ -38,6 +47,7 @@ def main():
     ap.add_argument('--formal-total-budget',type=int,default=int(os.environ.get('UUUCLASS_FORMAL_TOTAL_BUDGET','100000')))
     ap.add_argument('--credential-map')
     ap.add_argument('--s6-break-before-make',action='store_true')
+    ap.add_argument('--ingress-port',type=int,default=0)
     ap.add_argument('--classroom');ap.add_argument('--broadcast');ap.add_argument('--broadcast-generation',type=int)
     args=ap.parse_args()
     cfg=ConfigStore(args.config).load()
@@ -47,11 +57,11 @@ def main():
         scope=dict(classroom=args.classroom,broadcast=args.broadcast,broadcastGeneration=args.broadcast_generation)
     if args.formal:
         provisioned=[a for a in cfg.apps.values() if a['status']=='provisioned']
-        if len(provisioned)!=15:raise ValueError('formal pool requires 15 provisioned slots')
+        if not provisioned:raise ValueError('formal pool requires a provisioned slot')
         if not args.allow_live:raise ValueError('formal mode requires explicit live gate')
         if not 10<=args.seconds<=args.formal_max_seconds:raise ValueError('formal session duration out of policy')
-        if sum(a['budget_minutes'] for a in provisioned)>args.formal_total_budget:raise ValueError('formal total allowance above policy')
     elif not 10<=args.seconds<=3600 or args.allow_live and (args.seconds>60 or any(a['status']=='provisioned' and a['budget_minutes']>8 for a in cfg.apps.values())):raise ValueError('experiment lifecycle cap')
+    if args.ingress_port and not 1024<=args.ingress_port<=65535:raise ValueError('ingress port out of range')
     if args.formal:
         os.environ['UUUCLASS_FORMAL']='1'
         os.environ['UUUCLASS_FORMAL_MAX_SECONDS']=str(args.formal_max_seconds)
@@ -82,7 +92,7 @@ def main():
     parent,child=socket.socketpair(socket.AF_UNIX,socket.SOCK_SEQPACKET)
     run=uuid.uuid4().hex
     command=[args.supervisor,'--s5-control-fd',str(child.fileno()),'--run',run,'--worker-binary',args.worker_binary,
-             '--cert',args.cert,'--key',args.key,'--ca',args.ca,'--seconds',str(args.seconds),'--port','0']
+             '--cert',args.cert,'--key',args.key,'--ca',args.ca,'--seconds',str(args.seconds),'--port',str(args.ingress_port)]
     if args.allow_live: command+=['--allow-live']
     if args.formal: command+=['--formal']
     control=WorkerControl(parent,run)
@@ -110,7 +120,7 @@ def main():
                         if len(raw)>4096: raise ValueError('oversize authority request')
                         q=json.loads(raw)
                         ok=authority_request(scheduler,q,request_ids);rid=q['request']
-                        emit(dict(event='authorityReceipt',request=rid,ok=bool(ok),result=ok if isinstance(ok,dict) else None,at=time.monotonic()))
+                        emit(dict(event='authorityReceipt',request=rid,ok=bool(ok),result=ok if isinstance(ok,dict) else None,definitiveRefusal=q.get('op')=='grantReserve' and ok is False and getattr(scheduler,'last_grant_refusal','')!='new_bind',at=time.monotonic()))
                     except (ValueError,TypeError,KeyError): emit(dict(event='authorityRefused',at=time.monotonic()))
             now=time.monotonic()
             if now>=next_sample:

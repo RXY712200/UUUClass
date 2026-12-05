@@ -1,0 +1,48 @@
+{
+  "version": "1.3.1",
+  "sourceRevision": "041fda24bd3277f888e7de6ad4ce98c113e4d096",
+  "roles": [
+    {
+      "role": "teacher",
+      "productionManifestSignature": true,
+      "archivesAndBootstrapMatch": true,
+      "currentSourceAndAssemblyMatch": true
+    },
+    {
+      "role": "student",
+      "productionManifestSignature": true,
+      "archivesAndBootstrapMatch": true,
+      "currentSourceAndAssemblyMatch": true
+    }
+  ],
+  "privateRoles": [
+    {
+      "role": "teacher",
+      "installerExtracted": true,
+      "currentBinariesAndCore": true,
+      "authorizedRuntimeUnchanged": true,
+      "privateOwnerProvisioning": true
+    },
+    {
+      "role": "student",
+      "installerExtracted": true,
+      "currentBinariesAndCore": true,
+      "authorizedRuntimeUnchanged": true,
+      "privateOwnerProvisioning": true
+    }
+  ],
+  "publicAttachments": [
+    "UUUCLASS-1.3.1-student-x64.components.json",
+    "UUUCLASS-1.3.1-teacher-x64.components.json",
+    "UUUCLASS-Online-student-x64.exe",
+    "UUUCLASS-Online-teacher-x64.exe",
+    "UUUCLASS-x64-shared-media-b711072c7efabaea.zip",
+    "UUUCLASS-x64-shared-runtime-e985f94725ddce81.zip",
+    "UUUCLASS-x64-student-application-13ce8ea4f032e220.zip",
+    "UUUCLASS-x64-teacher-application-9e982da72d316091.zip",
+    "release-inventory.json"
+  ],
+  "reusedSharedArchives": [
+    "UUUCLASS-x64-shared-runtime-e985f94725ddce81.zip"
+  ]
+}

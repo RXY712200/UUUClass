@@ -1,0 +1,52 @@
+{
+  "teacher": {
+    "installed": true,
+    "mainWindow": "UUU课堂（教师端）",
+    "registry": {
+      "version": "1.0.0",
+      "name": "UUU课堂（教师端）（测试）",
+      "location": "D:\\UUUClass-320-Final-Teacher\\"
+    },
+    "shortcuts": [
+      "C:\\Users\\rxy71\\Desktop\\UUU课堂（教师端）（测试）.lnk",
+      "C:\\Users\\rxy71\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\UUU课堂\\UUU课堂（教师端）（测试）.lnk"
+    ],
+    "isolatedUserData": true,
+    "guiBootstrapSha256": "B0A8A3E30BEC297A3DC441302D307A50CAFB5173E14D18742F052B1C04B07404",
+    "visibleWizardSeconds": 1.8874853,
+    "scriptInitializeSeconds": 0.237,
+    "installToExtractionSeconds": 0.046,
+    "extractionSeconds": 3.292,
+    "probeCount": 312,
+    "unresponsiveProbes": 0,
+    "maxProbeMs": 172,
+    "innoInstallationLogClosed": true,
+    "runtimeExceptionInSuccessfulRun": false,
+    "uacExercised": false
+  },
+  "student": {
+    "installed": true,
+    "mainWindow": "UUU课堂（学生端）",
+    "registry": {
+      "name": "UUU课堂（学生端）（测试）",
+      "version": "1.0.0",
+      "location": "D:\\UUUClass-320-Final-Student\\"
+    },
+    "shortcuts": [
+      "C:\\Users\\rxy71\\Desktop\\UUU课堂（学生端）（测试）.lnk",
+      "C:\\Users\\rxy71\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\UUU课堂\\UUU课堂（学生端）（测试）.lnk"
+    ],
+    "isolatedUserData": true,
+    "guiBootstrapSha256": "14608C364B180B86017BB52E4EAFAB8691C1454869D335D4BED620F4D58DBB11",
+    "visibleWizardSeconds": 5.2068998,
+    "scriptInitializeSeconds": 0.224,
+    "installToExtractionSeconds": 0.042,
+    "extractionSeconds": 3.222,
+    "probeCount": 367,
+    "unresponsiveProbes": 0,
+    "maxProbeMs": 152,
+    "innoInstallationLogClosed": true,
+    "runtimeExceptionInSuccessfulRun": false,
+    "uacExercised": false
+  }
+}

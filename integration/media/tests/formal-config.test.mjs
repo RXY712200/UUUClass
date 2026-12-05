@@ -56,6 +56,14 @@ test("all 15 provisioned slots validate; missing slots are reported", () => {
   assert.throws(() => normalize(duplicate), /duplicate/);
 });
 
+test("a smaller configured pool works without local allowance approval", () => {
+  const pool = completePool();
+  pool.apps = pool.apps.slice(0, 2);
+  delete pool.allowance;
+  assert.equal(normalize(pool).apps.length, 2);
+  assert.equal(toS5Config(pool).apps.length, 2);
+});
+
 test("disabled slots are legal but provisioned slots require refs and budget", () => {
   const pool = completePool();
   pool.apps[0].status = "disabled";
@@ -88,11 +96,19 @@ test("the owner's protected operator file is read-only and reports missing label
     const pool = loadProtected(file, { allowIncomplete: true });
     assert.equal(pool.apps.length, 15);
     assert.equal(pool.apps.filter((app) => app.appId).length, 15);
-    assert.ok(pool.missing.some((item) => item.startsWith("allowance.")));
-    assert.ok(pool.missing.some((item) => item.startsWith("server.")));
-    assert.doesNotMatch(JSON.stringify(pool.missing), /app-[0-9]/);
+    // The owner file may be complete or still lack allowance/server labels; both
+    // are valid. Diagnostics must never contain concrete AppIds.
+    if (pool.missing.length > 0) {
+      assert.ok(pool.missing.some((item) => item.startsWith("allowance.") || item.startsWith("server.")));
+      assert.doesNotMatch(JSON.stringify(pool.missing), /app-[0-9]/);
+    }
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     t.skip("owner operator file not present in this environment");
   }
+});
+
+test("omitted legacy subscriber reference serializes as a valid empty placeholder",()=>{
+ const pool=completePool();for(const app of pool.apps)delete app.subscriberUserRef;
+ assert.ok(toS5Config(pool).apps.every(app=>app.subscriber_uid === ""));
 });

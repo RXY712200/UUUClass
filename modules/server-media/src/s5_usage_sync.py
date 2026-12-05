@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply provider usage observations to the existing conservative S5 ledger."""
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -20,13 +21,15 @@ try:
     if not isinstance(observations, list):
         raise ValueError("observations array required")
     for item in observations:
+        if not isinstance(item, dict):
+            failed += 1; continue
         app_id = item.get("appId")
         seconds = item.get("seconds")
         watermark_ms = item.get("watermarkMs")
-        if not isinstance(app_id, str) or not isinstance(seconds, (int, float)) or seconds < 0:
-            continue
-        if not isinstance(watermark_ms, int) or watermark_ms <= 0:
-            continue
+        if not isinstance(app_id, str) or not app_id or type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+            failed += 1; continue
+        if type(watermark_ms) is not int or watermark_ms <= 0:
+            failed += 1; continue
         watermark = watermark_ms / 1000.0
         with ledger.tx():
             covered = tuple(row[0] for row in ledger.db.execute(

@@ -1,0 +1,210 @@
+name: native-windows-client
+
+# Native client regression: the headless classroom core, the framed host channel,
+# the media control plane, the classroom archive and both WPF role builds. The old
+# Electron demo workflows are unrelated to this client and stay unchanged.
+on:
+  push:
+    branches:
+      - integration/native-windows-client
+    paths:
+      - "native/**"
+      - "domain.cjs"
+      - "gateway.cjs"
+      - "maintenance.cjs"
+      - "statistics.cjs"
+      - "classroom-zip.cjs"
+      - "preview.js"
+      - "css-policy.cjs"
+      - "integration/**"
+      - "modules/**"
+      - "packaging/windows/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/native-windows-client.yml"
+  pull_request:
+    paths:
+      - "native/**"
+      - "domain.cjs"
+      - "gateway.cjs"
+      - "maintenance.cjs"
+      - "statistics.cjs"
+      - "classroom-zip.cjs"
+      - "preview.js"
+      - "integration/**"
+      - "modules/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/native-windows-client.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: headless core tests
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install production dependencies
+        run: npm ci
+      - name: Stage the portable modules
+        run: node native/stage-core.mjs
+      - name: Repository unit tests
+        run: >
+          node --test
+          classroom-zip.test.cjs
+          classroom-maintenance.test.cjs
+          statistics.test.cjs
+          classroom-window-policy.test.cjs
+          classroom-materials.test.cjs
+          student-maintenance-release.test.cjs
+          server-profiles.test.cjs
+      - name: Section 307 shared online install and update regressions
+        run: node --test packaging/windows/components.test.cjs packaging/windows/update-gate.test.cjs packaging/windows/atomgit-resolver.test.cjs
+      - name: Section 313 external provisioning
+        run: node --test native/core/tests/provisioning.test.cjs
+      - name: Safe compiled update handoff boundaries
+        shell: pwsh
+        run: ./native/installer/tests/handoff-fixture.ps1
+      - name: Section 306 focused offline regressions
+        run: |
+          node --test local-source.test.cjs integration/media/tests/*.test.mjs integration/media/readiness-tests/*.test.mjs
+          python -m unittest discover -s modules/server-media/tests -p "test_s5*.py"
+      - name: Teacher/student TLS end-to-end
+        run: node native/core/tests/core-e2e.mjs
+      - name: Host round-trip (no dialog deadlock)
+        run: node native/core/tests/host-roundtrip.mjs
+      - name: Media control plane
+        run: node native/core/tests/media-control.mjs
+      - name: Frame presentation bridge
+        run: node native/core/tests/frame-bridge.mjs
+      - name: Preview document construction
+        run: node native/core/tests/preview-document.mjs
+      - name: Media runtime discovery and grant port
+        run: node native/core/tests/media-runtime.test.mjs
+      - name: Signed-manifest update download
+        run: node native/core/tests/update-check.mjs
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-core-evidence
+          path: native/evidence/*.json
+          if-no-files-found: ignore
+
+  wpf:
+    name: WPF role builds
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install production dependencies
+        run: npm ci
+      - name: Stage the portable modules
+        run: node native/stage-core.mjs
+      - name: Build teacher role
+        run: dotnet build native/UUUClass.Native/UUUClass.Native.csproj -c Release -p:Role=teacher
+      - name: Build student role
+        run: dotnet build native/UUUClass.Native/UUUClass.Native.csproj -c Release -p:Role=student
+
+  setup:
+    name: role Setup (Inno)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    needs: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install production dependencies
+        run: npm ci
+      - name: Fetch the Microsoft VC++ payload
+        shell: pwsh
+        run: ./native/installer/fetch-prereqs.ps1
+      - name: Install Inno Setup 6.7.1
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_1/innosetup-6.7.1.exe' -OutFile "$env:RUNNER_TEMP\innosetup.exe"
+          $setup = "$env:RUNNER_TEMP\innosetup.exe"
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne '4d11e8050b6185e0d49bd9e8cc661a7a59f44959a621d31d11033124c4e8a7b0') {
+            throw "Inno Setup download checksum mismatch"
+          }
+          $process = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/ALLUSERS' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup installation failed: $($process.ExitCode)" }
+      - name: Build both role Setups
+        shell: pwsh
+        run: ./native/installer/build-setup.ps1 -Version 1.0.0 -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+      - name: Compile both online bootstrap roles (no publication)
+        shell: pwsh
+        run: |
+          $bootstrap = Join-Path $env:RUNNER_TEMP 'uuuclass-online-bootstrap'
+          node packaging/windows/build-bootstrap.cjs $PWD $bootstrap native/core/update-defaults.json
+          foreach ($role in @('teacher','student')) {
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" native/installer/inno/uuuclass-setup.iss "/DBootstrapDir=$bootstrap" '/DOnline=1' "/DRole=$role" '/DAppVersion=1.0.0'
+            if ($LASTEXITCODE -ne 0) { throw "Online compilation failed: $role" }
+          }
+      - name: Verify the installer contract
+        shell: pwsh
+        run: ./native/installer/verify-setup.ps1
+      - name: Upload role Setups
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-setup
+          path: |
+            native/dist/*Setup*.exe
+            native/dist/setup-manifest.json
+          if-no-files-found: error
+  installer:
+    name: MSI packaging
+    runs-on: windows-latest
+    timeout-minutes: 40
+    needs: core
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install production dependencies
+        run: npm ci
+      - name: Install the pinned WiX tool
+        shell: pwsh
+        run: dotnet tool install --tool-path "$env:RUNNER_TEMP\wix" wix --version 5.0.2
+      - name: Add the WiX extensions
+        shell: pwsh
+        run: |
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add -g WixToolset.UI.wixext/5.0.2
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add -g WixToolset.Util.wixext/5.0.2
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension add -g WixToolset.BootstrapperApplications.wixext/5.0.2
+          & "$env:RUNNER_TEMP\wix\wix.exe" extension list -g
+      - name: Build both role MSIs
+        shell: pwsh
+        run: ./native/installer/build-msi.ps1 -SkipBundle -WixPath "$env:RUNNER_TEMP\wix\wix.exe"
+      - name: Upload MSI artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-msi
+          path: native/dist/*.msi
+          if-no-files-found: error

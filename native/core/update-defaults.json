@@ -1,0 +1,11 @@
+{
+  "schema": "uuuclass.channel/1",
+  "apiBase": "https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases",
+  "publicKeyPem": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEASNMx0MJ3wA3wPpgJyFwFitRLSPYf9RofGiX0SkETo+I=\n-----END PUBLIC KEY-----\n",
+  "fixtureOnly": false,
+  "privateTrial": false,
+  "note": "Production Ed25519 publisher identity. Publication requires owner authorization.",
+  "allowedDownloadHosts": [
+    "file-cdn.gitcode.com"
+  ]
+}

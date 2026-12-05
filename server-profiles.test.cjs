@@ -16,7 +16,7 @@ test("server profiles persist safely, reject secrets and mark backends unavailab
     const profile = validateProfile({ name: "Operator A", mode: "volcengine-vps", endpoint: "https://media.example.test", port: 7000, route: "route-a", appIdPool: ["app-1"] });
     assert.equal(profile.endpoint, "https://media.example.test");
     assert.equal(readiness(profile).ready, false);
-    const complete = validateProfile({ name: "Formal", mode: "volcengine-vps", endpoint: "https://media.example.test", port: 7000, route: "route-a", trust: "t", appIdPool: Array.from({ length: 15 }, (_, i) => "app-" + i), hostCapability: "x".repeat(43), liveIngress: { room: "r" } });
+    const complete = validateProfile({ name: "Formal", mode: "volcengine-vps", endpoint: "https://media.example.test", port: 7000, route: "route-a", trust: "t", appIdPool: Array.from({ length: 15 }, (_, i) => "app-" + i), hostCapability: "x".repeat(43), liveIngress: {host:"127.0.0.1",port:9000} });
     assert.equal(readiness(complete).ready, false);
     assert.equal(readiness(complete).configured, true);
     assert.equal(readiness(complete).configured, true);

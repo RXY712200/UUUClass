@@ -59,7 +59,7 @@ export class S3SourceAdapter extends EventEmitter {
           if(h.toString('ascii',0,4)!=='US31' || ![2,4,5].includes(type) || h[5] || h.readUInt16LE(6) || h.readUInt32LE(24) || h.readUInt32LE(60) || (!digest.equals(Buffer.alloc(32)) && !digest.equals(emptyHash)))throw Error('Invalid S.3 control frame');
           pending=Buffer.from(pending.subarray(64));
           if(type===2){if(this.ready)throw Error('Duplicate READY');this.ready=true;readyResolve(true);this.emit('state',{state:'ready'});}
-          else if(type===4){if(!this.ready)throw Error('KEYFRAME before READY');this.stats.keyframeRequests++;this.source.requestKeyframe();this.emit('keyframeRequest');}
+          else if(type===4){if(!this.ready)throw Error('KEYFRAME before READY');this.stats.keyframeRequests++;this.emit('keyframeRequest');}
           else {if(!this.stopSent)throw Error('Relay requested STOP');socket.end();}
         }
       }catch(e){readyReject(e);this.fail(e);}

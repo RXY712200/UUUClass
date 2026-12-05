@@ -12,7 +12,7 @@ import {sameBinding} from './live-grants.mjs';
 
 export class TeacherScreenSource extends EventEmitter {
   constructor(){super();this.catalog=new LocalMediaController();}
-  sources(){return this.catalog.sources();}
+  sources(){return this.catalog.displaySources();}
   async start(token,ingress){
     const config=this.catalog.catalog.get(token);if(!config)throw Error('Explicit current source required');
     if(this.sender)throw Error('One encoder only');
@@ -21,31 +21,61 @@ export class TeacherScreenSource extends EventEmitter {
     const source=new ScreenSource(config,backend),sender=new S3SourceAdapter(source,ingress);this.sender=sender;
     sender.on('fault',e=>this.emit('fault',e));await sender.start();
   }
-  async stopCapture(){await this.sender?.source?.stop();}
+  get activeDisplay(){const s=this.sender?.source;return s?.running&&!s.closing&&!s.failure&&s.c.source==='display'?{device:s.selection.device,identity:s.selection.identity}:null;}
+  async stopCapture(){await this.sender?.source?.stop({abort:true});}
   async stop(){const sender=this.sender;this.sender=null;if(sender)await sender.stop();}
 }
 // Main-only receiver. No token/config travels through renderer preload.
 export class StudentMedia {
-  constructor({present,helperPath,leaseMs=6000,privateLive,onStatus}={}){
+  constructor({present,helperPath,leaseMs=6000,privateLive,onStatus,onDiagnostic}={}){
     this.present=present;this.helperPath=helperPath;this.leaseMs=leaseMs;this.serial=Promise.resolve();this.onStatus=onStatus;
     if(privateLive){
-      const custom=privateLive["bridgeFactory"];const bridgeFactory=custom?(options=>custom({...options,present})):(({maxMs})=>new WindowsRTCBridge({helperPath,receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(present)})}),maxMs}));
+      const custom=privateLive.bridgeFactory;
+      const bridgeFactory=({maxMs,binding})=>{
+        const presentBound=frame=>present({...frame,mediaBinding:binding});
+        if(custom)return custom({maxMs,binding,present:presentBound});
+        return new WindowsRTCBridge({
+          helperPath,maxMs,
+          receiver:new EncodedReceiver({player:new Player({surfaceFactory:()=>new EmbeddedSurface(presentBound)})}),
+        });
+      };
       if(custom?.syntheticOnly===true)bridgeFactory.syntheticOnly=true;
-      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onStatus:status=>{this.status=status;this.onStatus?.(status);}});
+      this.live=new GrantedReceiver({...privateLive,bridgeFactory,onDiagnostic,onStatus:status=>{this.status=status;this.onStatus?.(status);}});
     }
   }
+  get lastFailure(){return this.live?.lastFailure||"";}
   apply(view){
+    if(view?.authenticated!==false)this.lastAt=performance.now();
     const revision=this.revision=(this.revision||0)+1;
     if(view?.mustStop||!view?.assignment||view.mode==='no-room')void this.live?.stop().catch(()=>{});
     this.serial=this.serial.catch(()=>{}).then(()=>revision===this.revision?this.update(view):undefined);return this.serial;
   }
   async update(view){
-    this.lastAt=performance.now();
-    if(view?.mustStop||!view?.assignment){await this.stop();return;}
+    if(view?.authenticated!==false)this.lastAt=performance.now();
+    if(view?.mustStop||!view?.assignment){
+      // A stopped broadcast may still have a retryable provider retirement.
+      // Keep its exact opaque grant until confirmed or token expiry; dropping it
+      // here loses the only reconciliation handle and fences ordinary restart.
+      if(this.live?.retirementPending && this.live.grant && this.live.now()>=this.live.grant.expiresAtMs
+        && (!this.live.grantHadBridge || this.live.localStopConfirmed===true))this.live.abandon();
+      await this.stop();
+      return;
+    }
     // No real RTC grant/credentials exist in the initial composition contract.
     // Never silently substitute the synthetic fixture for teacher video.
     if(view.mode==='no-room'){await this.live?.stop();this.status='assigned-no-room';return;}
+    if(view?.authenticated===false)return;
     if(this.live){
+      // Repeated identical views never restart a healthy receiver. A real
+      // assignment/worker/subscription change yields a different authoritative
+      // binding and follows the retire-then-reacquire lifecycle.
+      if(this.live.renewing){
+        const same=sameBinding(this.live.grant?.binding,view.privateBinding);
+        if(!same)await this.live.stop();
+        await this.live.renewing;
+        if(same)return;
+      }
+      if(this.live.starting)return;
       if(this.live.bridge&&sameBinding(this.live.grant?.binding,view.privateBinding))return;
       await this.live.start(view.privateBinding);return;
     }

@@ -10,12 +10,12 @@ function materialFile(dir, material) {
   if (!safe) throw Error("Invalid material id");
   return path.join(dir, safe + EXT[material.type]);
 }
-function saveMaterialFile(dir, material, bytes) {
+function saveMaterialFile(dir, material, bytes, { replace = false } = {}) {
   if (!Buffer.isBuffer(bytes) || !bytes.length || bytes.length > 700000)
     throw Error("Invalid image payload");
   fs.mkdirSync(dir, { recursive: true });
   const file = materialFile(dir, material);
-  if (fs.existsSync(file)) return { ok: true, path: file, cached: true };
+  if (!replace && fs.existsSync(file)) return { ok: true, path: file, cached: true };
   const temp = file + ".tmp";
   fs.writeFileSync(temp, bytes);
   fs.renameSync(temp, file);

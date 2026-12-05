@@ -21,7 +21,7 @@ test("formal desktop runtime is fail-closed until every authenticated dependency
   const profile = {
     mode: "volcengine-vps", appIdPool: Array.from({length: 15}, (_, i) => `app-${i + 1}`),
     endpoint: "https://host.example.test", route: "route-1",
-    hostCapability: "x".repeat(43), liveIngress: {room: "r"},
+    hostCapability: "x".repeat(43), liveIngress: {host:"127.0.0.1",port:9000,ca:"integration/fixtures/tls/teacher-cert.pem",cert:"integration/fixtures/tls/teacher-cert.pem",key:"integration/fixtures/tls/teacher-key.pem"},
   };
   assert.equal(formalReadiness(profile).ready, false);
   assert.equal(formalReadiness(profile, {transportReady: true, grantPortReady: true, sdkReady: true}).ready, true);
@@ -44,7 +44,7 @@ test("receiver uses the existing grant claim/retire lifecycle", async () => {
       assert.deepEqual(expected, binding);
       return {
         id: "grant-1", binding, role: "viewer", fixture: false, expiresAtMs: at + 50000, stopAtMs: at + 40000,
-        rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", streamId: "stream-1", token: "t".repeat(20), maxSeconds: 2},
+        rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", publisherUserId: "publisher-1", streamId: "stream-1", token: "t".repeat(20), maxSeconds: 2},
       };
     },
     retire: async () => { retired += 1; return {confirmed: true}; },
@@ -70,7 +70,7 @@ test("normal-duration receiver grants are bounded and synthetic approval is expl
   const delivery = {
     id: "grant-long", binding, role: "viewer", fixture: false,
     expiresAtMs: at + 3600000, stopAtMs: at + 3598000,
-    rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", streamId: "stream-1", token: "t".repeat(20), maxSeconds: 3598},
+    rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", streamId: "stream-1", publisherUserId: "publisher-1", token: "t".repeat(20), maxSeconds: 3598},
   };
   assert.equal(receiverGrant(delivery, binding, at).id, "grant-long");
   assert.throws(() => receiverGrant({...delivery, rtc: {...delivery.rtc, maxSeconds: 3601}}, binding, at), /RTC grant/);

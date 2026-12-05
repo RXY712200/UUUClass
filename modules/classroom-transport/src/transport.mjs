@@ -24,7 +24,7 @@ export const ErrorCode = Object.freeze({
   AUTHORITY_ERROR: "AUTHORITY_ERROR",
 });
 
-export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["state", "confirm", "draft", "submit", "present", "checkAck", "checkRespond", "getMaterial", "mediaDemand", "mediaRelease", "mediaStatus", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire", "thumbnailUpload"]);
+export const ALLOWED_STUDENT_OPERATIONS = Object.freeze(["administratorAuthenticate", "administratorView", "administratorCorrect", "state", "confirm", "draft", "submit", "present", "checkAck", "checkRespond", "getMaterial", "resourceMissing", "resourcePut", "resourceGet", "mediaDemand", "mediaRelease", "mediaStatus", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire", "thumbnailUpload"]);
 
 export const defaultLimits = Object.freeze({
   maxRequestIdBytes: 128,
@@ -351,7 +351,7 @@ export function createClassroomTransportServer({ server, authority, limits = {},
           if (!committed || committed.ok !== true) {
             return errorEnvelope(payload.requestId, committed?.error?.code || ErrorCode.AUTHORITY_ERROR, committed?.error?.message || "command rejected", committed?.revision);
           }
-          const isMutation = !["state", "getMaterial", "mediaDemand", "mediaRelease", "mediaStatus", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(payload.operation);
+          const isMutation = !["administratorAuthenticate", "administratorView", "state", "getMaterial", "resourceMissing", "resourcePut", "resourceGet", "mediaDemand", "mediaRelease", "mediaStatus", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(payload.operation);
           if (isMutation && committed.durableCommit !== true) {
             return errorEnvelope(payload.requestId, ErrorCode.COMMIT_UNCONFIRMED, "mutation commit not confirmed", committed.revision);
           }
@@ -701,13 +701,13 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
     if (!state.identityRef) {
       return { ok: false, error: { code: ErrorCode.NOT_READY, message: "authoritative identity reference unavailable" } };
     }
-    // Only mutations are bounded by the pending queue / full archive. A
-    // read-only state poll must keep working when unconfirmed work is waiting.
-    const mutation = operation !== "state" && operation !== "getMaterial";
-    if (mutation && store.size >= options.maxPendingCommands) {
+    // Ephemeral grants are bound to the current authenticated connection.
+    // Persisting them with homework could replay obsolete media operations.
+    const direct = ["confirm", "present", "checkAck", "checkRespond", "mediaDemand", "mediaRelease", "mediaStatus", "administratorAuthenticate","administratorView","administratorCorrect","state", "getMaterial", "resourceMissing", "resourcePut", "resourceGet", "mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation);
+    if (!direct && store.size >= options.maxPendingCommands) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "pending queue full" } };
     }
-    if (mutation && store.archiveFull === true) {
+    if (!direct && store.archiveFull === true) {
       return { ok: false, error: { code: ErrorCode.RATE_LIMITED, message: "unresolved archive full; dismiss archived work first" } };
     }
     const envelope = {
@@ -718,11 +718,10 @@ export function createClassroomTransportClient({ endpoint, credentialStore, pend
       args,
     };
     if (expectedRevision !== undefined) envelope.expectedRevision = expectedRevision;
-    // Read-only state never enters the durable mutation store or archive: it is
-    // sent over the existing ACK path with the exact session/connection fence.
-    if (!mutation) {
+    // This ACK path still uses the exact session and connection fence.
+    if (direct) {
       const fence = { epoch: connectionEpoch, sessionId: state.session.sessionId, identityRef: state.identityRef, socket };
-      const response = await withAck("classroom:command", envelope);
+      const response = await withAck("classroom:command", envelope,operation==='mediaGrantRenew'?105000:operation.startsWith('mediaGrant')?65000:options.ackTimeoutMs);
       if (!sameFence(fence))
         return { ok: false, error: { code: ErrorCode.ACK_TIMEOUT, message: "session or connection changed during command" } };
       if (response.ok) updateRevision(response.revision);

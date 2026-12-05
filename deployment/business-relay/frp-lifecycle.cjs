@@ -44,6 +44,7 @@ class FrpLifecycle {
     this.ready = false;
   }
   async start() {
+    this.spawnError = null;
     this.proc = spawn(this.frpc, ["-c", this.config], {
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -60,40 +61,46 @@ class FrpLifecycle {
     });
     const routeReady = await waitPort(this.remotePort, 12000, this.remoteHost);
     const localReady = await waitPort(this.localPort, 2000);
-    if (this.proc.exitCode !== null || this.spawnError || !routeReady || !localReady) {
+    if (this.proc.exitCode !== null || this.proc.signalCode !== null || this.spawnError || !routeReady || !localReady) {
       await this.stop();
       throw new Error("frpc route was not registered: " + this.logs);
     }
-    if (this.proc.exitCode !== null || this.spawnError) throw new Error("frpc exited before readiness");
+    if (this.proc.exitCode !== null || this.proc.signalCode !== null || this.spawnError) throw new Error("frpc exited before readiness");
     this.ready = true;
     return this;
   }
   async stop() {
-    if (!this.proc || this.proc.exitCode !== null) { this.proc = null; this.ready = false; return; }
     const p = this.proc;
-    this.stopping = true;
+    const exited = () => !p || p.exitCode !== null || p.signalCode !== null || this.spawnError;
     this.ready = false;
-    p.kill("SIGTERM");
-    await new Promise((resolve) => {
-      let done = false;
-      const finish = () => { if (done) return; done = true; resolve(); };
-      p.once("exit", finish);
-      setTimeout(() => {
-        if (p.exitCode === null) p.kill("SIGKILL");
-        setTimeout(finish, 1500);
-      }, 3000);
-    });
-    if (p.exitCode === null) {
-      this.ready = false;
-      return false;
+    if (!exited()) {
+      this.stopping = true;
+      await new Promise((resolve) => {
+        let killTimer;
+        let timeout;
+        const finish = () => {
+          clearTimeout(killTimer);
+          clearTimeout(timeout);
+          p.off("exit", finish);
+          resolve();
+        };
+        p.once("exit", finish);
+        killTimer = setTimeout(() => {
+          if (!exited()) p.kill("SIGKILL");
+        }, 3000);
+        timeout = setTimeout(finish, 4500);
+        p.kill("SIGTERM");
+        if (exited()) finish();
+      });
     }
+    if (!exited()) return false;
     this.proc = null;
     this.stopping = false;
     return true;
   }
   status() {
     return { ready: this.ready, remotePort: this.remotePort, localPort: this.localPort,
-      alive: !!this.proc && this.proc.exitCode === null, logTail: this.logs.slice(-512) };
+      alive: !!this.proc && this.proc.exitCode === null && this.proc.signalCode === null && !this.spawnError, logTail: this.logs.slice(-512) };
   }
 }
 

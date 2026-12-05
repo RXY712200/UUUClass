@@ -341,6 +341,9 @@ export function createStudentTransportProxy({
           admissionId: credentials.getAdmissionId(),
           studentId: lastClaims.id,
           name: lastClaims.name,
+          joinCapability: scopeBundle.joinCapability || "",
+          route: scopeBundle.route || "",
+          allowSessionChange: true,
         });
         if (!inScope()) return false;
         if (rejoined.ok) {
@@ -467,23 +470,29 @@ export function createStudentTransportProxy({
     }
     // Material bytes are a scoped retrieval result, not a replacement for the
     // classroom view. Return the full response so the caller can persist bytes.
-    if (operation === "getMaterial") return response;
+    if (["getMaterial","resourceMissing","resourcePut","resourceGet"].includes(operation)) return response;
     if(response.ok)lastAuthorityContact=performance.now();
     if (response.result) lastView = response.result;
     return lastView;
   }
+  const grantOperations=new Map(),administratorOperations=new Map();
   async function grantCommand(operation, args) {
     requireConfigured();
     if (!(await ensureReady())) throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
     const scopeClient = client, scopeBundle = bundle, scopeEpoch = authorityEpoch;
     const inScope = () => client === scopeClient && bundle === scopeBundle && authorityEpoch === scopeEpoch && !revoked;
     if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作已取消");
+    const key=JSON.stringify([scopeEpoch,scopeClient.getState()?.session?.sessionId,operation,args]);
+    const operations=operation.startsWith('administrator')?administratorOperations:grantOperations;
+    if(operations.size>=128&&!operations.has(key))operations.delete(operations.keys().next().value);
+    const operationId=operations.get(key)||randomUUID();operations.set(key,operationId);
     const response = await scopeClient.command({
       operation,
       args: args && typeof args === "object" ? structuredClone(args) : {},
-      operationId: randomUUID(),
+      operationId,
     });
     if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作结果不确定");
+    if(response.ok || !['ACK_TIMEOUT','COMMIT_UNCONFIRMED','NOT_CONNECTED','NOT_READY'].includes(response.error?.code))operations.delete(key);
     if (!response.ok) throw Error(response.error?.message || "媒体凭据操作失败");
     lastAuthorityContact = performance.now();
     return response.result || {};
@@ -563,18 +572,19 @@ export function createStudentTransportProxy({
             ? revokedView()
             : { notice: "", challenge: null, identity: null, classes: [], library: [] };
         if (!(await ensureReady())) {
-          return { ...(lastView || revokedView()), notice };
+          return { ...(lastView || revokedView()), notice, mediaAuthenticated: false };
         }
         try {
           return await send("state", { activity: activityHint, appVersion });
         } catch (error) {
-          return { ...(lastView || revokedView()), notice: error.message };
+          return { ...(lastView || revokedView()), notice: error.message, mediaAuthenticated: false };
         }
       }
       // Ephemeral save hints are forwarded through the bounded read-only state
       // channel; they never block or delay a save.
       if (op === "activity") {
         activityHint = {
+          windowPresent: typeof args.windowPresent === "boolean" ? args.windowPresent : activityHint.windowPresent,
           pendingSave: args.pendingSave === true,
           submitting: args.submitting === true,
         };
@@ -584,6 +594,7 @@ export function createStudentTransportProxy({
       return send(op, args);
     },
     async claimMediaGrant(binding){return (await grantCommand("mediaGrantClaim", {binding})).grant;},
+    administrator:(operation,args)=>grantCommand(operation,args),
     async renewMediaGrant(id, binding, proof){return (await grantCommand("mediaGrantRenew", {id, binding, localStopped:proof?.localStopped===true})).grant;},
     async retireMediaGrant(id, binding, proof){return await grantCommand("mediaGrantRetire", {id, binding, proof:{localStopped:proof?.localStopped===true}});},
     authorityAge(){return lastAuthorityContact ? performance.now()-lastAuthorityContact : 0;},

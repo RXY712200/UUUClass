@@ -7,8 +7,14 @@ export function schedulerAllowance(request){
     return receipt.result;
   };
   return {
-    reserve:q=>invoke({...q,op:'grantReserve'}),
+    reserve:async q=>{
+      const receipt=await request({...q,op:'grantReserve'});
+      if(receipt?.ok===false&&receipt.definitiveRefusal===true)return {approved:false,uncertain:false};
+      if(receipt?.ok!==true)throw Error('S5 reservation outcome unknown');
+      return receipt.result;
+    },
     uncertain:id=>invoke({op:'grantUncertain',id,operationId:id}),
+    revoke:(id,{localStopped=false}={})=>invoke({op:'grantAccessRevoked',id,operationId:id,accessRevoked:true,confirmedRetirement:localStopped}),
     settle:(id,proof)=>{
       if(proof?.operationId!==id||proof.confirmedRetirement!==true)throw Error('Confirmed retirement required');
       return invoke({op:'grantSettle',id,operationId:id,confirmedRetirement:true});

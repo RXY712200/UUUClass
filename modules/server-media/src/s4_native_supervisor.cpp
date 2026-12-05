@@ -391,8 +391,8 @@ bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bo
     int formal_total_budget = 100000;
     if (const char* v = std::getenv("UUUCLASS_FORMAL_MAX_SECONDS")) formal_max_seconds = std::atoi(v);
     if (const char* v = std::getenv("UUUCLASS_FORMAL_TOTAL_BUDGET")) formal_total_budget = std::atoi(v);
-    if (formal_mode && ((require_pool && configs.size() != 15) || formal_max_seconds < 10 || formal_max_seconds > 3600 || formal_total_budget <= 0)) {
-        std::cerr << "live refused: formal 15-slot policy invalid\n"; return false;
+    if (formal_mode && (configs.empty() || formal_max_seconds < 10 || formal_max_seconds > 3600)) {
+        std::cerr << "live refused: formal live scope invalid\n"; return false;
     }
     for (const auto& path : configs) {
         if (access(path.c_str(), R_OK) != 0) { std::cerr << "live refused: unreadable config\n"; return false; }
@@ -411,7 +411,7 @@ bool live_config_ok(const std::vector<std::string>& configs, int max_seconds, bo
         }
         total_budget += bud_v;
     }
-    if ((formal_mode ? total_budget > formal_total_budget : total_budget > 8)) {
+    if (!formal_mode && total_budget > 8) {
         std::cerr << "live refused: aggregate budget above policy\n"; return false;
     }
     return true;
@@ -420,7 +420,7 @@ bool read_exact_ssl(SSL* ssl, uint8_t* data, size_t size) {
     size_t done = 0;
     while (done < size) {
         const int n = SSL_read(ssl, data + done, static_cast<int>(size - done));
-        if (n <= 0) return false;
+        if (n <= 0) { std::cerr << "S5_TLS_READ_FAILED ssl=" << SSL_get_error(ssl,n) << " errno=" << errno << " bytes=" << done << "/" << size << "\n"; return false; }
         done += static_cast<size_t>(n);
     }
     return true;

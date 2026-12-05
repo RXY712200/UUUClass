@@ -1,3 +1,4 @@
+const imageResources = require("./image-resources.cjs");
 const fs = require("node:fs");
 const { randomBytes, createHash, createHmac } = require("node:crypto");
 const { validateCSSPolicy, validateCSSFilename } = require("./css-policy.cjs");
@@ -78,6 +79,12 @@ class Classroom {
           this.identitySnapshot(c, id);
     }
     this.tick();
+  }
+  recordFirstJoin(c, id) {
+    c.firstJoinOrder ||= {};
+    for(const [identity] of Object.entries(c.presence || {}).sort((a,b)=>a[1].joined-b[1].joined))
+      if(!c.firstJoinOrder[identity])c.firstJoinOrder[identity]=Object.keys(c.firstJoinOrder).length+1;
+    if(!c.firstJoinOrder[id])c.firstJoinOrder[id]=Object.keys(c.firstJoinOrder).length+1;
   }
   identitySnapshot(c, id) {
     c.identityArchive ||= {};
@@ -162,8 +169,7 @@ class Classroom {
       .map((id) => ({ id, ...c.presence[id] }))
       .filter(
         (p) =>
-          !p.pendingSave &&
-          !p.submitting &&
+          (!(p.pendingSave || p.submitting) || now >= (p.activityGuardUntil || 0)) &&
           now - (p.lastActivity ?? p.joined ?? now) >= this.inactiveMs,
       );
     candidates.sort((a, b) => {
@@ -334,6 +340,7 @@ class Classroom {
   }
   stateSnapshot() {
     const snapshot = structuredClone(this.s);
+    delete snapshot.resourceBlobs;
     for (const classroom of snapshot.classes || []) delete classroom.thumbnails;
     return snapshot;
   }
@@ -348,6 +355,7 @@ class Classroom {
         revision: (this.s.revision || 0) + 1,
         classroomId: receipt.classroomId || "",
         identityKey: receipt.identityKey || "",
+        ...(receipt.operation.startsWith("admin") ? { audit: structuredClone(this.current().maintenanceAudit.at(-1)) } : {}),
       };
       receipt.applied = true;
       try {
@@ -387,6 +395,75 @@ class Classroom {
     for (const removal of removals)
       this.emit({ ...removal, revision });
   }
+  resourcePermission(c,id,hash) {
+    return c.exercises.some(e=>[e.drafts?.[id],e.submissions?.[id]].some(d=>(d?.resources?.entries||[]).some(r=>r.sha256===hash))) || (c.resourcePermissions?.[id]||[]).includes(hash) || (c.materials||[]).some(m=>m.sha256===hash) || c.exercises.some(e=>(e.resources?.entries||[]).some(r=>r.sha256===hash));
+  }
+  resourceCommand(op,a,identity) {
+    const c=identity?this.current():(this.s.classes.at(-1)||{exercises:[]}),id=identity?.id||"teacher";
+    if(identity && c.sessions[id]!==identity.token)throw Error("Invalid session");
+    const blobs=this.s.resourceBlobs||={}; c.resourcePermissions||={};
+    const permitted=h=>id==="teacher"?!!blobs[h]:this.resourcePermission(c,id,h);
+    if(op==="resourceMissing") {
+      if(!Array.isArray(a.hashes)||a.hashes.length>30||a.hashes.some(h=>!/^[a-f\d]{64}$/.test(h)))throw Error("Invalid resource hashes");
+      if(!a.resources)return {missing:a.hashes.filter(h=>!permitted(h))};
+      const items=a.resources,states={};
+      if(!Array.isArray(items)||items.length>30)throw Error("Invalid resource metadata");
+      this.resourceClaims||=new Map();c.resourceEligibility||={};
+      for(const meta of items){
+        const h=meta.sha256;if(!a.hashes.includes(h)||!Number.isSafeInteger(meta.length)||meta.length<1||meta.length>imageResources.MAX||!["image/png","image/jpeg","image/gif","image/webp"].includes(meta.mime))throw Error("Invalid resource metadata");
+        const key=c.id+":"+h,b=blobs[h];
+        const sameClass=Object.values(c.resourcePermissions).some(list=>list.includes(h))||Object.values(c.resourceEligibility).some(list=>list.includes(h))||(c.materials||[]).some(m=>m.sha256===h)||c.exercises.some(e=>(e.resources?.entries||[]).some(r=>r.sha256===h));
+        if(b&&(sameClass||id==="teacher")&&meta.length===b.length&&meta.mime===b.mime){const eligible=c.resourceEligibility[id]||=[];if(!eligible.includes(h))eligible.push(h);states[h]='existing';continue;}
+        let claim=this.resourceClaims.get(key);
+        if(claim&&(this.clock()-claim.at>15000||(claim.owner!=='teacher'&&c.sessions[claim.owner]!==claim.token))){this.resourceClaims.delete(key);this.resourceUploads?.delete(key);claim=null;}
+        if(!claim){claim={owner:id,token:identity?.token,at:this.clock()};this.resourceClaims.set(key,claim);}
+        states[h]=claim.owner===id?'needed':'pending';
+      }
+      this.save();return {states,missing:Object.keys(states).filter(h=>states[h]==='needed')};
+    }
+    if(op==="resourcePut") {
+      if(typeof a.data!=="string"||a.data.length>940000)throw Error("Image too large");
+      const chunk=Buffer.from(a.data,"base64");
+      if(chunk.length>131072||!Number.isInteger(a.total)||a.total<1||a.total>imageResources.MAX||!Number.isInteger(a.offset)||a.offset<0||a.offset+chunk.length>a.total||!/^[a-f\d]{64}$/.test(a.sha256))throw Error("Invalid image chunk");
+      if(blobs[a.sha256]&&(permitted(a.sha256)||(c.resourceEligibility?.[id]||[]).includes(a.sha256)))return {complete:true,...blobs[a.sha256],data:undefined};
+      this.resourceUploads||=new Map();const key=c.id+":"+a.sha256,now=this.clock();
+      const claim=this.resourceClaims?.get(key);if(claim&&claim.owner!==id)return {complete:false,pending:true};
+      if(claim)claim.at=now;
+      for(const [k,v] of this.resourceUploads)if(now-v.at>120000)this.resourceUploads.delete(k);
+      let pending=this.resourceUploads.get(key);
+      if(a.offset===0&&!pending){if(this.resourceUploads.size>=120)throw Error("Image upload busy");pending={at:now,total:a.total,parts:[],length:0};this.resourceUploads.set(key,pending);}
+      if(!pending||pending.total!==a.total)throw Error("Image upload expired; retry");
+      if(a.offset<pending.length)return {complete:false,offset:pending.length};
+      if(a.offset!==pending.length)throw Error("Image chunk out of order");
+      pending.parts.push(chunk);pending.length+=chunk.length;pending.at=now;
+      if(pending.length<a.total)return {complete:false,offset:pending.length};
+      this.resourceUploads.delete(key);
+      const bytes=Buffer.concat(pending.parts),meta=imageResources.image(bytes);
+      if(meta.sha256!==a.sha256)throw Error("Image hash mismatch");
+      if(!blobs[meta.sha256]&&[...new Set(Object.values(c.resourcePermissions).flat())].reduce((n,h)=>n+(blobs[h]?.length||0),0)+bytes.length>64*1024*1024)throw Error("本课堂图片资源超过 64 MB，请使用较小图片");
+      blobs[meta.sha256]||={...meta,data:bytes.toString("base64")};
+      const access=c.resourcePermissions[id]||=[];if(!access.includes(meta.sha256))access.push(meta.sha256);
+      this.resourceClaims?.delete(key);
+      this.save();return {complete:true,...meta};
+    }
+    if(op==="resourceGet") {
+      if(!permitted(a.sha256))throw Error("Resource not authorized");
+      const blob=blobs[a.sha256];
+      if(blob)return structuredClone(blob);
+      const material=(c.materials||[]).find(m=>m.sha256===a.sha256);
+      if(!material)throw Error("Resource unavailable");return {...imageResources.image(Buffer.from(material.data,"base64")),data:material.data};
+    }
+    throw Error("Unknown resource operation");
+  }
+  snapshotResources(a,c,id,allowMissing=false) {
+    const map=imageResources.checkMap(a.resources);
+    let refs;try{refs=imageResources.references(a);}catch(error){if(!allowMissing)throw error;return {...map,missing:[error.message]};}
+    const entries=a.collect===true?map.entries:map.entries.filter(e=>refs.includes(e.ref));
+    const missing=refs.filter(ref=>!entries.some(e=>e.ref===ref));
+    for(const e of entries){let b=this.s.resourceBlobs?.[e.sha256];if(!b&&c){const m=(c.materials||[]).find(m=>m.sha256===e.sha256);if(m?.data){this.s.resourceBlobs||={};b=this.s.resourceBlobs[e.sha256]={...imageResources.image(Buffer.from(m.data,"base64")),data:m.data};}}if(!b || b.length!==e.length || b.mime!==e.mime || (id && !this.resourcePermission(c,id,e.sha256)&&!(c.resourceEligibility?.[id]||[]).includes(e.sha256)))missing.push(e.ref);}
+    if(missing.length&&!allowMissing)throw Error("缺少图片："+[...new Set(missing)].join("、"));
+    return {version:1,entries,missing:[...new Set(missing)]};
+  }
   validateDefinition(a) {
     if (a.css && Object.hasOwn(a, "cssFilename"))
       validateCSSFilename(a.cssFilename);
@@ -409,6 +486,36 @@ class Classroom {
     const c = this.s.classes.at(-1);
     if (!c || c.ended) throw Error("No active classroom");
     return c;
+  }
+  // Imports a validated classroom archive as a finished historical record. The
+  // current classroom always stays last so `classes.at(-1)` remains the live one,
+  // and an archive can never replace an existing classroom identity.
+  importHistory(record) {
+    if (!record || typeof record !== "object" || Array.isArray(record))
+      throw Error("Invalid classroom archive");
+    if (typeof record.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(record.id))
+      throw Error("Invalid classroom id");
+    if (typeof record.title !== "string" || !record.title.trim())
+      throw Error("Classroom title required");
+    if (!record.ended) throw Error("Only ended classrooms can be imported");
+    const classes = (this.s.classes ||= []);
+    if (classes.some((item) => item.id === record.id))
+      throw Error("Classroom already exists");
+    if (classes.length >= 200) throw Error("Too many classrooms");
+    const clone = structuredClone(record);
+    this.s.resourceBlobs||={};
+    for(const [hash,blob] of Object.entries(clone.resourceBlobs||{})){
+      const meta=imageResources.image(Buffer.from(blob.data||"","base64"));
+      if(meta.sha256!==hash||meta.mime!==blob.mime||meta.length!==blob.length)throw Error("Archive image hash mismatch");
+      this.s.resourceBlobs[hash]||=blob;
+    }
+    delete clone.resourceBlobs;
+    clone.importedAt = this.clock();
+    const last = classes.at(-1);
+    if (last && !last.ended) classes.splice(classes.length - 1, 0, clone);
+    else classes.push(clone);
+    this.save();
+    return this.stateSnapshot();
   }
   noteCheckPresence(c, id, event) {
     for (const check of c.checks || []) {
@@ -443,6 +550,7 @@ class Classroom {
         }
       }
       check.finalized = this.clock();
+      check.outcomeAt=Object.fromEntries(check.participants.map(id=>[id,check.confirmed[id]||check.declined[id]||check.until]));
       changed = true;
     }
     return changed;
@@ -461,18 +569,29 @@ class Classroom {
     if (checksChanged) this.save();
     if (
       !this.s.classes.some((c) =>
-        c.exercises.some((e) => !e.closed && this.clock() >= e.deadline),
+        c.exercises.some(
+          (e) =>
+            !e.closed &&
+            (this.clock() >= e.deadline ||
+              (e.collecting && this.clock() >= e.collectDeadline)),
+        ),
       )
     )
       return;
     const before = structuredClone(this.s);
     let changed = false;
     for (const c of this.s.classes)
-      for (const e of c.exercises)
-        if (!e.closed && this.clock() >= e.deadline) {
+      for (const e of c.exercises) {
+        if (e.closed) continue;
+        if (!e.collecting && this.clock() >= e.deadline) {
+          this.beginCollect(e, e.deadline);
+          changed = true;
+        }
+        if (e.collecting && this.clock() >= e.collectDeadline) {
           this.close(e);
           changed = true;
         }
+      }
     if (changed) {
       try {
         this.save();
@@ -481,6 +600,14 @@ class Classroom {
         throw error;
       }
     }
+  }
+  // Freeze the answer window and give online students a short, bounded transport
+  // window to push the editor content they already typed. This never extends the
+  // answer time: the exercise deadline/early stop still governs the content.
+  beginCollect(e, start = this.clock()) {
+    if (e.closed || e.collecting) return;
+    e.collecting = start;
+    e.collectDeadline = start + 5000;
   }
   close(e) {
     for (const [id, d] of Object.entries(e.drafts))
@@ -558,6 +685,7 @@ class Classroom {
       "adminAttendance",
       "adminCheck",
       "adminWindow",
+      "adminSubmission",
       "publish",
       "end",
       "stop",
@@ -597,7 +725,7 @@ class Classroom {
         attendance: [],
         checks: [],
         materials: [],
-        windowPolicy: { global: false, onTop: false, overrides: {} },
+        windowPolicy: { global: true, onTop: true, overrides: {} },
         checkDurationSeconds: 10,
         teacherVersion: typeof a.teacherVersion === "string" ? a.teacherVersion.slice(0, 40) : "",
         studentVersions: {},
@@ -609,7 +737,7 @@ class Classroom {
     } else if (op === "prepare") {
       this.validateDefinition(a);
       this.validateSource(a.source);
-      this.s.library.push({ ...a, id: crypto.randomUUID() });
+      this.s.library.push({ ...a, resources:this.snapshotResources(a,null,null), id: crypto.randomUUID() });
     } else if (op === "deleteDefinition") {
       this.s.library = this.s.library.filter((x) => x.id !== a.definition);
     } else {
@@ -689,6 +817,7 @@ class Classroom {
           lastActivity: this.clock(),
           lastSeen: this.clock(),
         };
+        this.recordFirstJoin(c, key);
         this.identitySnapshot(c, key);
         const resumeCredential = this.issueResume(c, key);
         this.save();
@@ -717,6 +846,7 @@ class Classroom {
         }
         if (this.isRetired(c, a.token)) throw Error("Invalid session");
         c.sessions[a.id] = a.token;
+        this.recordFirstJoin(c, a.id);
         this.identitySnapshot(c, a.id);
       } else if (op === "resume") {
         if (
@@ -748,6 +878,7 @@ class Classroom {
             lastActivity: this.clock(),
           };
         }
+        this.recordFirstJoin(c, record.id);
         this.save();
         return { identityId: record.id };
       } else if (["activity", "heartbeat", "present"].includes(op)) {
@@ -769,9 +900,14 @@ class Classroom {
           p.meaningful = true;
           delete c.challenges?.[a.id];
         }
-        if (op === "activity") {
-          p.pendingSave = !!a.pendingSave;
-          p.submitting = !!a.submitting;
+        if (op === "activity" || op === "heartbeat" && typeof a.pendingSave === "boolean") {
+          const pendingSave = a.pendingSave === true;
+          const submitting = a.submitting === true;
+          if (pendingSave && !p.pendingSave || submitting && !p.submitting)
+            p.activityGuardUntil = this.clock() + this.confirmMs;
+          if (!pendingSave && !submitting) delete p.activityGuardUntil;
+          p.pendingSave = pendingSave;
+          p.submitting = submitting;
         }
         // A presence response clears a seat challenge; keep that decision
         // durable so a crash cannot resurrect a resolved challenge.
@@ -821,6 +957,8 @@ class Classroom {
         if (exercise.submissions[a.id].version !== a.version) throw Error("Thumbnail submission version mismatch");
         if (typeof a.image !== "string" || !/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(a.image))
           throw Error("Invalid thumbnail image");
+        // Complete encoded data URL bound, matching native upload and WPF output.
+        if (Buffer.byteLength(a.image, "utf8") > 180 * 1024) throw Error("Thumbnail image exceeds bound");
         const encoded = a.image.split(",")[1] || "";
         const bytes = Buffer.from(encoded, "base64");
         if (!bytes.length || bytes.length > 180 * 1024) throw Error("Thumbnail image exceeds bound");
@@ -892,6 +1030,28 @@ class Classroom {
           else c.windowPolicy.overrides[a.studentId] = a.mode;
           after = c.windowPolicy.overrides[a.studentId] || "follow";
           c.adminWindow[a.studentId] = { mode: after, at: this.clock() };
+        } else if (op === "adminSubmission") {
+          // A teacher-local correction of the submission *record* only. The
+          // immutable submitted source and its thumbnail are never touched, so the
+          // real evidence stays available next to the correction.
+          const exercise = c.exercises?.find((item) => item.id === a.exercise);
+          if (!exercise) throw Error("Unknown exercise");
+          if (!exercise.participants?.includes(a.studentId))
+            throw Error("Maintenance target is not part of this exercise");
+          exercise.submissionCorrections ||= {};
+          before = exercise.submissionCorrections[a.studentId]?.status ||
+            (exercise.submissions?.[a.studentId] ? "submitted" : "none");
+          if (a.status === "clear") delete exercise.submissionCorrections[a.studentId];
+          else if (a.status === "submitted" || a.status === "none")
+            exercise.submissionCorrections[a.studentId] = {
+              status: a.status,
+              at: this.clock(),
+              reason,
+              actual: exercise.submissions?.[a.studentId] ? "submitted" : "none",
+            };
+          else throw Error("Invalid submission correction");
+          after = exercise.submissionCorrections[a.studentId]?.status ||
+            (exercise.submissions?.[a.studentId] ? "submitted" : "none");
         }
         c.maintenanceAudit.push({ at: this.clock(), action: op, studentId: a.studentId, before, after, reason });
         c.maintenanceAudit = c.maintenanceAudit.slice(-200);
@@ -920,20 +1080,24 @@ class Classroom {
         if (typeof a.data !== "string" || !a.data || a.data.length > 900000)
           throw Error("Image is empty or too large");
         c.materials ||= [];
+        const bytes=Buffer.from(a.data,"base64");
+        let imageMeta;try{imageMeta=imageResources.image(bytes);}catch(error){if(a.type!=="image/bmp")throw error;}
+        if(imageMeta){this.s.resourceBlobs||={};this.s.resourceBlobs[imageMeta.sha256]||={...imageMeta,data:a.data};}
         const material = {
           id: crypto.randomUUID(),
           name: String(a.name || "课堂图片").slice(0, 120),
           type: a.type,
           size: Number.isSafeInteger(a.size) ? a.size : 0,
           created: this.clock(),
-          data: a.data,
+          ...(imageMeta?{}:{data:a.data}),
+          sha256: digest(Buffer.from(a.data, "base64")),
         };
         c.materials.push(material);
         c.materials = c.materials.slice(-30);
       } else if (op === "getMaterial") {
         const material = (c.materials || []).find((item) => item.id === a.material);
         if (!material) throw Error("Unknown classroom image");
-        return structuredClone(material);
+        return structuredClone({...material,data:material.data||this.s.resourceBlobs?.[material.sha256]?.data});
       } else if (op === "check") {
         const now = this.clock();
         c.checks ||= [];
@@ -954,6 +1118,8 @@ class Classroom {
           started: now,
           until: now + c.checkDurationSeconds * 1000,
           trigger,
+          reason: trigger==='automatic'&&['periodic','admission-recovery','resource-pressure'].includes(a.reason)?a.reason:trigger,
+          mediaBindings:trigger==='automatic'&&a.mediaBindings?structuredClone(a.mediaBindings):undefined,
           participants,
           delivered: {},
           confirmed: {},
@@ -992,6 +1158,7 @@ class Classroom {
           startMode: a.startMode || "custom",
           cssPolicy: a.cssPolicy || "choice",
           cssFilename: a.cssFilename || "",
+          resources: this.snapshotResources(a,c,null),
           deadline: this.clock() + a.minutes * 60000,
           drafts: {},
           participants: [...new Set([...c.roster, ...Object.keys(c.sessions)])],
@@ -1012,7 +1179,7 @@ class Classroom {
       } else {
         const e = c.exercises.find((x) => x.id === a.exercise);
         if (!e) throw Error("Exercise unavailable");
-        if (op === "stop") this.close(e);
+        if (op === "stop") this.beginCollect(e);
         else {
           if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
           if (e.submissions[a.id]) {
@@ -1021,6 +1188,11 @@ class Classroom {
           }
           if (e.closed)
             throw Error("Exercise closed; no saved content available");
+          const collecting = !!e.collecting;
+          if (collecting && (op !== "submit" || a.collect !== true))
+            throw Error("Exercise collection is in progress");
+          if (a.collect === true && !collecting)
+            throw Error("Exercise collection is not open");
           if (
             typeof a.html !== "string" ||
             typeof a.css !== "string" ||
@@ -1035,18 +1207,16 @@ class Classroom {
             p.meaningful = true;
             delete c.challenges?.[a.id];
           }
-          const cssMode = validateCSSPolicy(
-            e.cssPolicy,
-            a.html,
-            a.css,
-            a.cssMode,
-          );
-          const cssFilename =
-            cssMode === "external"
-              ? validateCSSFilename(
-                  a.cssFilename ?? (a.cssMode === undefined ? "style.css" : ""),
-                )
-              : "";
+          // Collection preserves unfinished work exactly as it was in the editor.
+          // Routine drafts and manual submissions still enforce the set CSS policy.
+          const cssMode = collecting
+            ? (a.cssMode === "external" ? "external" : "internal")
+            : validateCSSPolicy(e.cssPolicy, a.html, a.css, a.cssMode);
+          let cssFilename = "";
+          if (cssMode === "external")
+            cssFilename = collecting
+              ? String(a.cssFilename ?? "").slice(0, 100)
+              : validateCSSFilename(a.cssFilename ?? (a.cssMode === undefined ? "style.css" : ""));
           const previous = e.drafts[a.id];
           if (
             a.version !== undefined &&
@@ -1055,7 +1225,9 @@ class Classroom {
               a.version <= (previous?.version || 0))
           )
             throw Error("Stale draft version");
+          const resources=this.snapshotResources(a,c,a.id,collecting||op==="draft");
           e.drafts[a.id] = {
+            resources,
             html: a.html,
             css: a.css,
             cssMode,
@@ -1067,7 +1239,7 @@ class Classroom {
             e.submissions[a.id] = {
               ...e.drafts[a.id],
               at: this.clock(),
-              automatic: false,
+              automatic: collecting,
             };
           else if (op !== "draft") throw Error("Unknown operation");
         }

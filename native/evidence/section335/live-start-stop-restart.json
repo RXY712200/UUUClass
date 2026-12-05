@@ -1,0 +1,24 @@
+[
+  {
+    "run": 1,
+    "frames": 1,
+    "status": "playing",
+    "error": "",
+    "state": "ingress-ready",
+    "sdkAvailable": true,
+    "grantPort": "transport",
+    "assignment": true,
+    "stopState": "stopped"
+  },
+  {
+    "run": 2,
+    "frames": 1,
+    "status": "playing",
+    "error": "",
+    "state": "ingress-ready",
+    "sdkAvailable": true,
+    "grantPort": "transport",
+    "assignment": true,
+    "stopState": "stopped"
+  }
+]

@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: 355 TLS admin A-B-A, original replay audit, unknown admission and full homework backlog
+ok 1 - 355 TLS admin A-B-A, original replay audit, unknown admission and full homework backlog
+  ---
+  duration_ms: 2303.1696
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2522.7848

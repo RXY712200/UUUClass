@@ -54,7 +54,7 @@ function checkCounts(c, sid) {
     if (!check.participants?.includes(sid)) continue;
     const bucket = result[check.trigger === "automatic" ? "automatic" : "manual"];
     if (check.delivered?.[sid]) bucket.delivered += 1;
-    const final = check.outcomes?.[sid];
+    const final = check.outcomes?.[sid] || (check.confirmed?.[sid]?'confirmed':check.declined?.[sid]?'declined':null);
     if (final === "confirmed") bucket.confirmed += 1;
     else if (final === "declined") bucket.declined += 1;
     else if (final === "missed") bucket.missed += 1;
@@ -64,12 +64,8 @@ function checkCounts(c, sid) {
 }
 
 function actualStatus(c, sid, now) {
-  const presence = c.presence?.[sid];
-  if (c.sessions?.[sid]) {
-    const recentlySeen = presence?.lastSeen && now - presence.lastSeen < 30000;
-    return recentlySeen ? "online" : "joined";
-  }
-  return c.identityArchive?.[sid] ? "offline-after-join" : "never-joined";
+  if(!c.ended&&c.liveConnections?.[sid])return 'online';
+  return c.identityArchive?.[sid]||c.sessions?.[sid] ? "offline-after-join" : "never-joined";
 }
 function recordedStatus(c, sid, now) {
   const correction = c.adminConnection?.[sid]?.status;
@@ -90,14 +86,20 @@ function buildStatistics(c, { now = Date.now() } = {}) {
     ).length;
     const exercises = (c.exercises || [])
       .filter((exercise) => exercise.participants?.includes(sid))
-      .map((exercise) => ({
-      exerciseId: exercise.id,
-      title: exercise.title || "",
-      closed: Boolean(exercise.closed),
-      submitted: Boolean(exercise.submissions?.[sid]),
-      draft: Boolean(exercise.drafts?.[sid]),
-      draftVersion: exercise.drafts?.[sid]?.version ?? null,
-    }));
+      .map((exercise) => {
+        const actual = exercise.submissions?.[sid] ? "submitted" : "none";
+        const correction = exercise.submissionCorrections?.[sid];
+        return {
+          exerciseId: exercise.id,
+          title: exercise.title || "",
+          closed: Boolean(exercise.closed),
+          submitted: (correction?.status || actual) === "submitted",
+          corrected: Boolean(correction),
+          actualSubmitted: actual === "submitted",
+          draft: Boolean(exercise.drafts?.[sid]),
+          draftVersion: exercise.drafts?.[sid]?.version ?? null,
+        };
+      });
     const checks = checkCounts(c, sid);
     return {
       identityId: sid,
@@ -117,6 +119,7 @@ function buildStatistics(c, { now = Date.now() } = {}) {
       exerciseSummary: {
         total: exercises.length,
         submitted: exercises.filter((item) => item.submitted).length,
+        actualSubmitted: exercises.filter((item) => item.actualSubmitted).length,
         drafted: exercises.filter((item) => item.draft).length,
       },
       checks: {
@@ -139,7 +142,8 @@ function buildStatistics(c, { now = Date.now() } = {}) {
       id: c.id,
       title: c.title || "",
       ended: Boolean(c.ended),
-      endedAt: c.endedAt ? new Date(c.endedAt).toISOString() : null,
+      endedAt: (c.endedAt || (typeof c.ended === "number" && c.ended > 0))
+        ? new Date(c.endedAt || c.ended).toISOString() : null,
     },
     students,
   };
@@ -328,7 +332,8 @@ function renderStatisticsHtml(statistics) {
           student.label,
           statusText(student),
           `${student.attendance.confirmedRounds}/${student.attendance.totalRounds}`,
-          `${student.exerciseSummary.submitted}/${student.exerciseSummary.total}`,
+          `${student.exerciseSummary.submitted}/${student.exerciseSummary.total}` +
+            ((student.exercises || []).some((item) => item.corrected) ? "（含维护更正）" : ""),
           checkCell(student.checks.manual),
           checkCell(student.checks.automatic),
           checkCell(student.checks.total),

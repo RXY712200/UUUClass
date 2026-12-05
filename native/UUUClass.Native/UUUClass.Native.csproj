@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>UUUClass.Native</AssemblyName>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <RootNamespace>UUUClass.Native</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <!-- Normal multi-file self-contained deployment: no single-file extraction. -->
+    <PublishSingleFile>false</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Version>1.4.5</Version>
+    <AssemblyVersion>1.4.5.0</AssemblyVersion>
+    <FileVersion>1.4.5.0</FileVersion>
+    <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
+    <!-- Role identity is compiled in, so launching the installed student EXE
+         directly can never start the teacher build. -->
+    <Role Condition="'$(Role)' == ''">teacher</Role>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Role)' == 'teacher'">
+    <DefineConstants>$(DefineConstants);ROLE_TEACHER</DefineConstants>
+    <Product>UUUCLASS Teacher</Product>
+    <AssemblyTitle>UUUCLASS 教师端</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Role)' == 'student'">
+    <DefineConstants>$(DefineConstants);ROLE_STUDENT</DefineConstants>
+    <Product>UUUCLASS Student</Product>
+    <AssemblyTitle>UUUCLASS 学生端</AssemblyTitle>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(InstallerTestMode)' == 'true'">
+    <DefineConstants>$(DefineConstants);INSTALLER_TEST_MODE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
+    <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The staged headless core (modules + Node runtime) is shipped beside the
+         executable; the WPF process starts it as the role's classroom core. -->
+    <!-- Explicit runtime inventory: only the staged core runtime, its entry files
+         and the packaged media runtime belong in a distributable payload. Tests,
+         evidence, owner profiles, credentials and development data are excluded. -->
+    <Content Include="..\core\*.cjs" Link="core\%(Filename)%(Extension)" Condition="Exists('..\core')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\core\runtime-assets\**\*" Link="core\runtime-assets\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\core\node.exe" Link="core\node.exe" Condition="Exists('..\core\node.exe')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\core\update-defaults.json" Link="core\update-defaults.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\core\stage-manifest.json" Link="core\stage-manifest.json" Condition="Exists('..\core\stage-manifest.json')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\core\app\**\*" Link="core\app\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\core\app')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\media-runtime\**\*" Link="media-runtime\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\media-runtime')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

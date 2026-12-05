@@ -1,0 +1,200 @@
+<Window x:Class="UUUClass.Native.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:avalon="http://icsharpcode.net/sharpdevelop/avalonedit"
+        xmlns:local="clr-namespace:UUUClass.Native"
+        Opacity="0" ShowInTaskbar="False"
+        Title="UUU课堂（教师端）" Width="1440" Height="900" MinWidth="900" MinHeight="600" WindowState="Normal"
+        Background="#F7F8F6" FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14"
+        Foreground="#1D2B27" WindowStartupLocation="CenterScreen">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Theme.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="46" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Menu x:Name="AppMenu" Grid.Row="0" Background="{StaticResource Surface}" Padding="10,0" FontSize="13" />
+
+    <Border Grid.Row="1" Background="{StaticResource Surface}" BorderBrush="{StaticResource Blue}" BorderThickness="0,0,0,3">
+      <DockPanel LastChildFill="False" Margin="24,0,24,0">
+        <TextBlock Text="UUU课堂" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+        <Border x:Name="RoleChip" Background="{StaticResource Mint}" CornerRadius="4" Padding="10,3" Margin="16,0,0,0"
+                VerticalAlignment="Center" DockPanel.Dock="Left">
+          <TextBlock x:Name="RoleText" FontSize="12" Text="教师端" />
+        </Border>
+        <StackPanel x:Name="HeaderActions" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" />
+        <TextBlock x:Name="TransportNote" Text="本机课堂模式 · 学生通过加入信息连接" FontSize="12"
+                   Foreground="{StaticResource Muted}" VerticalAlignment="Center" HorizontalAlignment="Right"
+                   Margin="16,0,0,0" />
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Row="2">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition x:Name="SidebarColumn" Width="300" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <Border x:Name="Sidebar" Grid.Column="0" Background="{StaticResource Surface}"
+              BorderBrush="{StaticResource Line}" BorderThickness="0,0,1,0" Padding="16,18,10,18"
+              VerticalAlignment="Stretch" ClipToBounds="True">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <ScrollViewer.Template>
+            <ControlTemplate TargetType="ScrollViewer">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ScrollContentPresenter Grid.Column="0" />
+                <ScrollBar Grid.Column="1" x:Name="PART_VerticalScrollBar" Orientation="Vertical"
+                           Value="{TemplateBinding VerticalOffset}"
+                           Maximum="{TemplateBinding ScrollableHeight}"
+                           ViewportSize="{TemplateBinding ViewportHeight}"
+                           Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+              </Grid>
+            </ControlTemplate>
+          </ScrollViewer.Template>
+          <StackPanel x:Name="SidebarPanel" Margin="0,0,8,0" />
+        </ScrollViewer>
+      </Border>
+
+      <ScrollViewer x:Name="PageScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="MainColumn">
+          <Border x:Name="StudentBar" Visibility="Collapsed" Background="{StaticResource Surface}"
+                  BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="24,10">
+            <WrapPanel x:Name="StudentBarPanel" Orientation="Horizontal" />
+          </Border>
+
+          <TextBlock x:Name="ErrorLine" Visibility="Collapsed" Background="#FFF5F3" Foreground="#A52A2A"
+                     Padding="24,6" TextWrapping="Wrap" />
+          <TextBlock x:Name="RecoveryWarning" Visibility="Collapsed" Padding="24,8" FontSize="12"
+                     Foreground="#8A4B12" TextWrapping="Wrap"
+                     Text="数据文件曾损坏，已从备份恢复，近期记录可能丢失。损坏原件已保留，请核对课堂历史。" />
+          <TextBlock x:Name="ParticipantNotices" Visibility="Collapsed" Padding="24,8" FontSize="12"
+                     Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+
+          <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1">
+            <TextBlock x:Name="StatusText" Padding="24,12" FontSize="12" Foreground="#525C65" TextWrapping="Wrap"
+                       Text="请先创建课堂" />
+          </Border>
+
+          <Border x:Name="BroadcastEntryPanel" Visibility="Collapsed" Background="{StaticResource Surface}"
+                  BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
+            <DockPanel LastChildFill="True">
+              <StackPanel x:Name="BroadcastEntryActions" Orientation="Horizontal" DockPanel.Dock="Right" Margin="12,0,0,0" />
+              <StackPanel>
+                <TextBlock Text="直播" FontSize="14" FontWeight="SemiBold" />
+                <TextBlock x:Name="BroadcastEntryStatus" Text="等待课堂媒体状态" FontSize="12"
+                           Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+
+          <Border x:Name="MediaPanel" Visibility="Collapsed" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                  BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
+            <StackPanel>
+              <DockPanel LastChildFill="False">
+                <TextBlock Text="教师屏幕" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
+                <TextBlock x:Name="MediaStatus" Text="屏幕广播尚未开始" FontSize="12" Foreground="{StaticResource Muted}"
+                           Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left" TextWrapping="Wrap" />
+                <StackPanel x:Name="MediaControls" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" />
+              </DockPanel>
+              <Border x:Name="ScreenFrameHost" Visibility="Collapsed" Background="#101820" CornerRadius="4"
+                      Margin="0,10,0,0" MinHeight="180" SizeChanged="ScreenFrameHost_SizeChanged">
+                <Image x:Name="ScreenFrame" Stretch="Uniform" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <Grid x:Name="AnswerPanel" Margin="24,18,24,24">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="1*" MinWidth="280" />
+              <ColumnDefinition Width="1.15*" MinWidth="300" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="SaveStateText" Grid.Row="0" Grid.ColumnSpan="2" FontSize="12"
+                       Foreground="{StaticResource Muted}" Text="练习编辑与作品预览" Margin="0,0,0,4" />
+            <TextBlock x:Name="ExerciseTitle" Grid.Row="1" Grid.ColumnSpan="2" FontSize="17" FontWeight="SemiBold"
+                       TextWrapping="Wrap" Margin="0,0,0,2" />
+            <TextBlock x:Name="ReviewDiagnostics" Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2" FontSize="12"
+                       Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,10,0,0" Visibility="Collapsed" />
+
+            <WrapPanel x:Name="EditorTools" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,8,0,4">
+              <local:ToggleSwitch x:Name="PreviewToggle" Content="网页预览" VerticalAlignment="Center"
+                        Click="PreviewToggle_Click" />
+              <RadioButton x:Name="InternalCssRadio" GroupName="CssMode" Content="内部 CSS" IsChecked="True"
+                           Checked="CssMode_Checked" />
+              <RadioButton x:Name="ExternalCssRadio" GroupName="CssMode" Content="独立 CSS 文件"
+                           Checked="CssMode_Checked" />
+            </WrapPanel>
+            <TextBlock x:Name="CssModeNote" Grid.Row="3" Grid.ColumnSpan="2" FontSize="12"
+                       Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+            <StackPanel x:Name="EditorStack" Grid.Row="4" Grid.Column="0" Margin="0,4,0,0">
+              <TextBlock Text="HTML 完整文档（Ctrl+滚轮滚动代码）" FontSize="12" Foreground="{StaticResource Muted}" />
+              <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Margin="0,4,0,8" Height="480">
+                <avalon:TextEditor x:Name="HtmlEditor" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13"
+                                   ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
+                                   VerticalScrollBarVisibility="Auto" />
+              </Border>
+              <StackPanel x:Name="CssEditorPanel" Visibility="Collapsed">
+                <TextBlock Text="CSS 文件名" FontSize="12" Foreground="{StaticResource Muted}" />
+                <TextBox x:Name="CssFilename" MaxLength="100" Padding="8,5" Margin="0,4,0,8" MinHeight="30"
+                         ToolTip="例如 lesson.css（需在 HTML 中引用）" />
+                <TextBlock Text="CSS 文件内容" FontSize="12" Foreground="{StaticResource Muted}" />
+                <Border BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="4" Margin="0,4,0,0" Height="230">
+                  <avalon:TextEditor x:Name="CssEditor" FontFamily="Consolas, Microsoft YaHei UI" FontSize="13"
+                                     ShowLineNumbers="True" HorizontalScrollBarVisibility="Auto"
+                                     VerticalScrollBarVisibility="Auto" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <Border x:Name="PreviewHost" Grid.Row="4" Grid.Column="1" BorderBrush="{StaticResource Line}"
+                    BorderThickness="1" CornerRadius="4" Background="White" MinHeight="240" Margin="22,0,0,0"
+                    SizeChanged="PreviewHost_SizeChanged">
+              <Grid>
+                <wv2:WebView2 x:Name="Preview" />
+                <TextBlock x:Name="PreviewUnavailable" Text="预览不可用" VerticalAlignment="Center"
+                           HorizontalAlignment="Center" Foreground="{StaticResource Muted}" Visibility="Collapsed" />
+              </Grid>
+            </Border>
+            <StackPanel Grid.Row="5" Grid.Column="1" Orientation="Horizontal" Margin="0,8,0,0" VerticalAlignment="Top">
+              <Button x:Name="RefreshPreviewButton" Content="刷新预览" Style="{StaticResource ToolButton}"
+                      Click="RefreshPreview_Click" />
+            </StackPanel>
+            <WrapPanel x:Name="AnswerActions" Grid.Row="6" Grid.Column="1" Margin="0,6,0,0" VerticalAlignment="Top" />
+          </Grid>
+
+          <StackPanel x:Name="GalleryPanel" Margin="24,0,24,24" />
+          <StackPanel x:Name="CurrentRecordsSection" Margin="24,0,24,24">
+            <DockPanel><Button Content="刷新" DockPanel.Dock="Right" Click="RefreshCurrentRecords_Click"/><local:ToggleSwitch x:Name="CurrentRecordsToggle" Content="签到与作答明细" IsChecked="False" Checked="CurrentRecordsToggle_Changed" Unchecked="CurrentRecordsToggle_Changed"/></DockPanel>
+            <StackPanel x:Name="CurrentRecordsPanel" />
+          </StackPanel>
+          <StackPanel x:Name="RecordsPanel" Margin="24,0,24,24" />
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</Window>

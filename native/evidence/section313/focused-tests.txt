@@ -1,0 +1,36 @@
+✔ signed runtime imports, sharing, persistence and failed replacement (122.0297ms)
+✔ combined teacher import and student runtime-only extraction (57.7653ms)
+✔ release naming and stable URLs are exact and role/version derived (1.8063ms)
+✔ redirects are followed only to the exact trusted hosts (12.5912ms)
+✔ download verifies size/hash, retries the stable endpoint, and bounds progress (9.2544ms)
+✔ stalled bodies and oversize streams are aborted within the deadline (166.9663ms)
+✔ actual signed first install, shared reuse, same-version repair and changed-component upgrade for both roles (1501.3926ms)
+✔ failed replacement and interrupted commit restore actual old bytes and inventory (951.5009ms)
+✔ active classroom and parallel application cannot alter installed files (169.958ms)
+✔ tampered manifest, archive, stage and installed runtime are never trusted from inventory alone (595.119ms)
+✔ unsafe paths, duplicate paths, role/schema mismatch and symlink escape are rejected (68.5499ms)
+✔ signed archive with traversal or unexpected member fails before activation (114.204ms)
+✔ missing, empty, prerelease, malformed release and HTTP errors remain fail-closed (80.8236ms)
+✔ cancelled partial download is cleaned; manual retry installs with actual verified bytes (293.6472ms)
+✔ actual core update policy is fail-open, class-gated, signed and manually retryable (321.2197ms)
+✔ real Windows file sharing lock refuses replacement and preserves prior payload (1865.2509ms)
+✔ semver is numeric and 1.10.0 is above 1.9.0 (1.5641ms)
+✔ equal and newer-local versions enter without downgrade (10.6534ms)
+✔ newer signed artifact verifies, streams to disk and requests restart (17.2055ms)
+✔ offline and malformed metadata show notice and enter (2.2311ms)
+✔ tampered manifest, wrong role, wrong origin and hash fail open (4.358ms)
+✔ first mirror failure falls back to second full package (2.7864ms)
+✔ mirror probes are bounded (1.6067ms)
+✔ transfer deadline aborts a stalled mirror and fails open (56.0833ms)
+✔ manual check reports the current version explicitly (1.2449ms)
+✔ failed apply preserves intact app and enters (2.5036ms)
+✔ a package recorded as previously failed is not downloaded again (2.3992ms)
+✔ a newer version than the failed one is still downloaded and installed (4.9931ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6265.6296

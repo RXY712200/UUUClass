@@ -16,6 +16,16 @@ export class LocalMediaController extends EventEmitter {
       ...displays.filter(d=>d.attached).map(d=>({label:`显示器：适配器 ${d.adapter}／输出 ${d.output}（${d.width}×${d.height}）`,config:{source:'display',adapter:d.adapter,display:d.output,identity:d.identity}}))];
     return choices.map(c=>{const token=randomUUID();this.catalog.set(token,c.config);return {token,label:c.label};});
   }
+  async displaySources(){
+    const displays=(await enumerate('display')).filter(d=>d.attached);
+    const previous=new Map([...this.catalog].map(([token,c])=>[JSON.stringify(c),token]));
+    this.catalog.clear();
+    return displays.map((d,index)=>{
+      const config={source:'display',adapter:d.adapter,display:d.output,identity:d.identity};
+      const token=previous.get(JSON.stringify(config))||randomUUID();this.catalog.set(token,config);
+      return {token,label:(displays.length===1?'整个屏幕':`整个屏幕 ${index+1}`)+`（${d.width}×${d.height}）`};
+    });
+  }
   start(token){
     if(this.session)return Promise.reject(Error('Media session already active'));
     const c=this.catalog.get(token);if(!c)return Promise.reject(Error('Select a current source explicitly'));

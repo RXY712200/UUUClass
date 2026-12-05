@@ -1,0 +1,11 @@
+✔ actual core update policy is fail-open, class-gated, signed and manually retryable (188.8757ms)
+✔ client cache download omits staging; installer performs the single verified preparation (141.2817ms)
+ℹ isolated small-fixture cache download + installer prepare/apply + next download: 114 ms; not production timing
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 440.6687

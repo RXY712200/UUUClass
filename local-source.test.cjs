@@ -46,6 +46,19 @@ test("explicit save writes real HTML and sibling CSS files that can be opened ag
   assert.equal(cssOpened.content, "h1 { color: red; }");
 });
 
+test("saving cleared external CSS replaces the previous stylesheet, with an explicit name", (t) => {
+  const dir = tempDir(t);
+  const target = path.join(dir, "exercise.html");
+  const html = '<link rel="stylesheet" href="style.css">';
+  const document = { html, cssMode: "external", cssFilename: "style.css" };
+  writeSourceFile(target, { ...document, css: "p { color: red; }" });
+  const saved = writeSourceFile(target, { ...document, css: "" });
+  assert.equal(fs.readFileSync(saved.cssPath, "utf8"), "");
+  assert.equal(readSourceFile(target).cssMode, "external");
+  assert.throws(() => writeSourceFile(target, { ...document, html: "unsaved", cssFilename: "" }), /CSS filename required/);
+  assert.equal(fs.readFileSync(target, "utf8"), html);
+});
+
 test("a never-saved edited document is dirty; an untouched empty one is not", () => {
   const document = createLocalDocument();
   assert.equal(document.isDirty({ html: "", css: "", mode: "internal", name: "" }), false);
@@ -196,4 +209,20 @@ test("the chosen path gets an html extension and spaces/Chinese paths are suppor
   const written = writeSourceFile(target, { html: "<p>好</p>", css: "" });
   assert.equal(fs.readFileSync(written.path, "utf8"), "<p>好</p>");
   assert.equal(path.basename(written.path), "我的作品.html");
+});
+
+test("paired source write rolls back HTML when CSS replacement fails", t => {
+  const dir = tempDir(t), html = path.join(dir,"work.html"), css = path.join(dir,"style.css");
+  fs.writeFileSync(html,"original html"); fs.writeFileSync(css,"original css");
+  const rename = fs.renameSync;
+  fs.renameSync = (from,to) => { if (to === css && !from.endsWith(".bak")) throw Error("simulated CSS replacement failure"); return rename(from,to); };
+  try { assert.throws(() => writeSourceFile(html,{html:"new",css:"",cssMode:"external",cssFilename:"style.css"}),/simulated/); }
+  finally { fs.renameSync = rename; }
+  assert.equal(fs.readFileSync(html,"utf8"),"original html"); assert.equal(fs.readFileSync(css,"utf8"),"original css");
+  assert.deepEqual(fs.readdirSync(dir).sort(),["style.css","work.html"]);
+});
+test("shared source limit also checks automatically linked stylesheet before reading",t=>{
+  const dir=tempDir(t),html=path.join(dir,"work.html"),css=path.join(dir,"style.css");
+  fs.writeFileSync(html,'<link rel="stylesheet" href="style.css">');fs.writeFileSync(css,Buffer.alloc(2*1024*1024+1));
+  assert.throws(()=>readSourceFile(html),/2 MB/);assert.throws(()=>readSourceFile(css),/2 MB/);
 });

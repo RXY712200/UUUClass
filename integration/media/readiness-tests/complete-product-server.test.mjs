@@ -77,10 +77,12 @@ test("production serialized FormalMediaAgent/FormalPoolRuntime/TeacherServerLink
  const assignment=media.view(record).assignment;
  assert.match(assignment.worker, /^app-/);
  assert.ok(/^app-/.test(assignment.appId));
- runtime.publisherStreams.set(assignment.appId,"publisher-stream");
+ runtime.publisherStreams.set(assignment.appId,"publisher-stream");runtime.publisherUsers.set(assignment.appId,"publisher-user");
  const grant=await media.grantForStudent(record);
  assert.ok(grant.expiresAtMs-Date.now()>120000);
- await media.grantRenew(record,{localStopped:true});
+ const binding=media.view(record).privateBinding;
+ await assert.rejects(media.grantRenew(record,{localStopped:true}), /Current student media grant required/);
+ await media.grantRenew(record,{id:grant.id,binding,localStopped:true});
  await media.tick();
  await media.stop("test-stop");
  const ledger=(await command({op:"inspect"})).result;

@@ -28,7 +28,7 @@ export class ScreenSource extends EventEmitter {
     this.generation=0;this.planned=new Set();
   }
   fail(e) { if(this.failure)return;this.failure=e;this.emit('fault',e);if(!this.closing)void this.stop({abort:true}).catch(x=>this.emit('cleanupFault',x)); }
-  requestKeyframe(){if(!this.closing)this.requested=true;}
+  requestKeyframe({restart=false}={}){if(!this.closing && restart)this.requested=true;}
   start(){
     if(this.hasStarted)return Promise.reject(Error('Source already used; create a new instance'));
     this.hasStarted=true;this.startedAt=process.hrtime.bigint();
@@ -64,7 +64,7 @@ export class ScreenSource extends EventEmitter {
       try {
         const s=JSON.parse(line);this.lastWatch=performance.now();
         if(!s.valid || s.minimized || s.identity!==this.selection.identity || s.width<2 || s.height<2)throw Error(s.minimized?'Selected window minimized':'Selected window disappeared or identity changed');
-        if(previous && (s.width!==previous.width || s.height!==previous.height))this.requestKeyframe();
+        if(previous && (s.width!==previous.width || s.height!==previous.height))this.requestKeyframe({restart:true});
         if(!previous || s.width!==previous.width || s.height!==previous.height)this.emit('sourceState',s);
         previous=s;resolve(s);
       } catch(e){reject(e);this.fail(e);}
@@ -121,8 +121,7 @@ export class ScreenSource extends EventEmitter {
     if(this.closing || this.failure)return Promise.resolve();
     if(this.restartTask)return this.restartTask;
     this.restartTask=(async()=>{
-      if(this.stats.restarts>=12)throw Error('Encoder restart budget exhausted');
-      await this.shutdown(this.process);
+      await this.shutdown(this.process,true);
       if(!this.closing){await this.launch();if(!this.closing)this.stats.restarts++;}
     })().finally(()=>this.restartTask=undefined);
     return this.restartTask;

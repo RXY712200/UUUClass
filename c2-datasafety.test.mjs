@@ -42,7 +42,7 @@ function teacher(t, { classroomOptions = {} } = {}) {
   });
   t.after(() => {
     authority.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   });
   return {
     classroom,
@@ -149,7 +149,7 @@ test("pending work from another authenticated identity is quarantined, never rep
   const host = await startTeacherTransport({ authority: context.authority, port: 0 });
   t.after(() => host.close());
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-ds-pending-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   const pendingFile = path.join(dir, "pending.json");
   const sharedStore = new ScopedPendingStore(pendingFile, 16, 50);
   const firstCredentials = memoryCredentialStore();
@@ -218,7 +218,7 @@ test("pending work from another authenticated identity is quarantined, never rep
 
 test("expired and rejected work is archived with its full payload across restart and explicitly dismissible", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-ds-archive-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   const file = path.join(dir, "pending.json");
   const store = new ScopedPendingStore(file, 16, 2);
   const entry = {

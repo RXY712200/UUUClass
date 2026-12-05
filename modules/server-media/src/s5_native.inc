@@ -112,19 +112,20 @@ int s5_main(int argc,char**argv) {
         std::cout<<"LISTENER_READY "<<ntohs(addr.sin_port)<<"\n"<<std::flush;
         pollfd p{listener,POLLIN,0};if(poll(&p,1,10000)<=0)return false;
         client=accept4(listener,nullptr,nullptr,SOCK_CLOEXEC);if(client<0)return false;ingress_fd.store(client);
-        timeval tv{2,0};setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof(tv));
+        timeval tv{10,0};setsockopt(client,SOL_SOCKET,SO_RCVTIMEO,&tv,sizeof(tv));setsockopt(client,SOL_SOCKET,SO_SNDTIMEO,&tv,sizeof(tv));
         ssl=SSL_new(ctx);SSL_set_fd(ssl,client);if(SSL_accept(ssl)!=1)return false;
         X509* peer=SSL_get1_peer_certificate(ssl);char cn[256]{};
         if(!peer)return false;X509_NAME_get_text_by_NID(X509_get_subject_name(peer),NID_commonName,cn,sizeof(cn));X509_free(peer);
         if(std::string(cn)!="teacher-test")return false;
         uint64_t seq=0;int64_t ts=-1;bool synced=false,hello=false;
+        const auto refused=[&](const char* reason){std::cerr<<"S5_INGRESS_FAILED reason="<<reason<<" frames="<<accepted<<"\n";return false;};
         while(steady_clock::now()<deadline) {
             std::array<uint8_t,uuuclass::s3::kHeaderSize> h{};
-            if(!read_exact_ssl(ssl,h.data(),h.size()))return false;
-            auto size=uuuclass::s3::read_u32(h.data()+24);if(size>uuuclass::s3::kMaxPayloadBytes)return false;
+            if(!read_exact_ssl(ssl,h.data(),h.size()))return refused("header-read");
+            auto size=uuuclass::s3::read_u32(h.data()+24);if(size>uuuclass::s3::kMaxPayloadBytes)return refused("frame-size");
             std::vector<uint8_t> bytes(h.begin(),h.end());bytes.resize(h.size()+size);
-            if(size && !read_exact_ssl(ssl,bytes.data()+h.size(),size))return false;
-            uuuclass::s3::Frame f;if(!uuuclass::s3::decode(bytes.data(),bytes.size(),f).ok || f.sha256!=sha256_bytes(f.payload.data(),f.payload.size()))return false;
+            if(size && !read_exact_ssl(ssl,bytes.data()+h.size(),size))return refused("payload-read");
+            uuuclass::s3::Frame f;if(!uuuclass::s3::decode(bytes.data(),bytes.size(),f).ok || f.sha256!=sha256_bytes(f.payload.data(),f.payload.size()))return refused("frame-hash-or-header");
             if(!hello) {
                 if(f.type!=uuuclass::s3::FrameType::Hello || size!=16 || uuuclass::s3::read_u32(f.payload.data())!=1920 ||
                   uuuclass::s3::read_u32(f.payload.data()+4)!=1080 || uuuclass::s3::read_u32(f.payload.data()+8)<5 || uuuclass::s3::read_u32(f.payload.data()+8)>30 || uuuclass::s3::read_u32(f.payload.data()+12)!=1)return false;
@@ -133,13 +134,13 @@ int s5_main(int argc,char**argv) {
                 hello=true;std::cerr<<"s5 ingress authenticated, zero-worker READY is transport-only\n";continue;
             }
             if(f.type==uuuclass::s3::FrameType::Stop){wire_stop=true;return true;}
-            if(f.type!=uuuclass::s3::FrameType::Video || f.sequence<=seq || f.timestamp_us<=ts)return false;
+            if(f.type!=uuuclass::s3::FrameType::Video || f.sequence<=seq || f.timestamp_us<=ts)return refused("video-order");
             bool idr=false,sps=false,pps=false;std::string err;
-            if(!uuuclass::s3::validate_video_payload(f.payload,err,idr,sps,pps) || (idr&&(!sps||!pps)) || (!idr&&!synced))return false;
-            uint8_t flags=(idr?uuuclass::s3::kFlagIdr:0)|(sps?uuuclass::s3::kFlagSps:0)|(pps?uuuclass::s3::kFlagPps:0);if(f.flags!=flags)return false;
+            if(!uuuclass::s3::validate_video_payload(f.payload,err,idr,sps,pps) || (idr&&(!sps||!pps)) || (!idr&&!synced))return refused("h264-structure");
+            uint8_t flags=(idr?uuuclass::s3::kFlagIdr:0)|(sps?uuuclass::s3::kFlagSps:0)|(pps?uuuclass::s3::kFlagPps:0);if(f.flags!=flags)return refused("video-flags");
             if(idr)synced=true;seq=f.sequence;ts=f.timestamp_us;
             bool need=false;for(auto&w:snapshot()){enqueue(*w,bytes,f.sequence,f.sha256,idr);need=w->needs_keyframe.exchange(false)||need;}
-            if(need){auto kf=uuuclass::s3::encode([]{uuuclass::s3::Frame x;x.type=uuuclass::s3::FrameType::KeyframeRequest;return x;}());if(SSL_write(ssl,kf.data(),kf.size())!=(int)kf.size())return false;}
+            if(need){auto kf=uuuclass::s3::encode([]{uuuclass::s3::Frame x;x.type=uuuclass::s3::FrameType::KeyframeRequest;return x;}());if(SSL_write(ssl,kf.data(),kf.size())!=(int)kf.size())return refused("keyframe-control-write");}
             ++accepted;
         }
         return false;

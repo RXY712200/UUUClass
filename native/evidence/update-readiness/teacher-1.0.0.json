@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "publishedAt": "2026-12-01T13:42:32.537Z",
+  "manifest": {
+    "version": "1.0.0",
+    "role": "teacher",
+    "arch": "x64",
+    "url": "https://atomgit.com/OWNER/UUUClass/releases/download/1.0.0/teacher-setup-1.0.0.exe",
+    "size": 159923304,
+    "sha512": "vZvfgogWwf01u/9U59mAkRgfKeeGeSFOYxfp8Q/7dH5V65OFGK7H8aiGrCaWmkHLPaViIWL2Qyk/ziOtff34zA=="
+  },
+  "signature": "YCv8aRGaSYGKEDHNM5zpAs1nmMxXOHfIEPVwxyyDjgnFIflQqgXgkBUeZUd/sYBstp8o8rwvGOePb3MjTG8zBA=="
+}

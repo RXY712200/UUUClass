@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- UUU课堂（教师端） x64: standard per-machine MSI installing the complete
+     self-contained teacher client (native executable, headless classroom core,
+     bundled Node runtime and all published dependencies). Teacher and student
+     packages have separate product identities and upgrade codes. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="UUU课堂（教师端）"
+           Manufacturer="UUUCLASS"
+           Version="0.2.0"
+           UpgradeCode="{9E5C4E49-6C4B-4F2C-9E31-4A0C7D2B0B01}"
+           Language="2052"
+           Codepage="936"
+           Scope="perMachine"
+           Compressed="yes"
+           InstallerVersion="500">
+    <SummaryInformation Description="UUU课堂（教师端）" Manufacturer="UUUCLASS" />
+    <MajorUpgrade DowngradeErrorMessage="已安装更新版本的 UUU课堂（教师端）。" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="..\UUUClass.Native\app.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="MSIFASTINSTALL" Value="1" />
+
+    <!-- WebView2 Evergreen runtime preflight. UUUCLASS never bundles, downloads or
+         installs the Microsoft runtime: the installation stops before any write when
+         neither the machine-wide nor the invoking user's runtime is registered, and
+         points the user at the official Microsoft page. -->
+    <Property Id="WEBVIEW2MACHINE">
+      <RegistrySearch Id="WebView2MachineSearch" Root="HKLM"
+                      Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WEBVIEW2USER">
+      <RegistrySearch Id="WebView2UserSearch" Root="HKCU"
+                      Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+                      Name="pv" Type="raw" />
+    </Property>
+    <Launch Condition="(WEBVIEW2MACHINE AND WEBVIEW2MACHINE &lt;&gt; &quot;0.0.0.0&quot;) OR (WEBVIEW2USER AND WEBVIEW2USER &lt;&gt; &quot;0.0.0.0&quot;) OR REMOVE OR REINSTALL OR Installed"
+                     Message="未检测到 UUUCLASS 所需的 Microsoft Edge WebView2 Runtime。请前往微软官网 https://developer.microsoft.com/en-us/microsoft-edge/webview2/#download-section 下载并安装，完成后重新运行本安装程序。UUUCLASS 不会自动下载或安装该运行库。" />
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="license.rtf" />
+
+    <Feature Id="Complete" Title="UUU课堂（教师端）" Level="1" Display="expand" AllowAbsent="no">
+      <ComponentGroupRef Id="TeacherFiles" />
+      <ComponentGroupRef Id="TeacherShortcuts" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="UUUCLASSFolder" Name="UUUCLASS">
+        <Directory Id="INSTALLFOLDER" Name="Teacher" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="UUUCLASS" />
+    </StandardDirectory>
+    <StandardDirectory Id="DesktopFolder" />
+
+    <ComponentGroup Id="TeacherShortcuts">
+      <Component Id="TeacherShortcut" Directory="ApplicationProgramsFolder" Guid="{2C3F1A55-7E10-4E5B-9A3C-3F1B5C0D1A01}">
+        <Shortcut Id="TeacherStartMenu" Name="UUU课堂（教师端）" Description="UUU课堂（教师端）"
+                  Target="[INSTALLFOLDER]UUUClass.Native.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RemoveFolder Id="RemoveTeacherProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+        <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Teacher" Name="StartMenu" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <Component Id="TeacherDesktopShortcut" Directory="DesktopFolder" Guid="{5B2E8C71-9A44-4D2F-8B67-6E0A1D3F2B02}">
+        <Shortcut Id="TeacherDesktop" Name="UUU课堂（教师端）" Description="UUU课堂（教师端）"
+                  Target="[INSTALLFOLDER]UUUClass.Native.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKLM" Key="Software\UUUCLASS\Teacher" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Package>
+</Wix>

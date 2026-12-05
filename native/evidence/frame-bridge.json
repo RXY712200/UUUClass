@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-01T11:33:36.449Z",
+  "suite": "native/core/tests/frame-bridge.mjs",
+  "checks": [
+    {
+      "name": "valid frame is accepted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "frame file exists",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "frame file has one frame between two sequence markers",
+      "ok": true,
+      "detail": "8200"
+    },
+    {
+      "name": "frame bytes are the decoded pixels",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "before marker carries the announced sequence",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "after marker carries the announced sequence",
+      "ok": true,
+      "detail": "1"
+    },
+    {
+      "name": "one frame notification is sent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "notification carries the bounded file descriptor",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "notification carries geometry",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "notification carries the decoder ordinal",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "wrong frame size is rejected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "short buffer is rejected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no extra event for rejected frames",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "sequence advances per painted frame",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "closed bridge refuses frames",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": true
+}

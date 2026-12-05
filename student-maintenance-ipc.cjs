@@ -2,14 +2,14 @@
 // Local-owner maintenance for the student host. This never changes another
 // host's classroom records; it only authenticates the provisioned local owner,
 // supports explicit revoke, and exports the local diagnostic log.
-function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom = null }) {
+function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostics, dialog, classroom = null,initializationError=()=>'' }) {
   const student = (event) => {
     if (event.senderFrame !== event.sender.mainFrame || roles.get(event.sender.id) !== "student")
       throw Error("Student only");
   };
   ipcMain.handle("student-maintenance-status", (event) => {
     student(event);
-    return maintenance.status();
+    classroom?.current?.();return {...maintenance.status(),initializationError:initializationError()};
   });
   ipcMain.handle("student-maintenance-authenticate", (event, password) => {
     student(event);
@@ -33,6 +33,16 @@ function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostic
     if (result.canceled || !result.filePath) return { ok: false, canceled: true };
     diagnostics.exportTo(result.filePath);
     return { ok: true, path: result.filePath };
+  });
+  // The specifically approved student-local test release: only an authenticated
+  // local host owner can lift this host's own window restrictions, for a bounded
+  // time, with the action recorded in the diagnostics log.
+  ipcMain.handle("student-maintenance-release-window", (event, minutes) => {
+    student(event);
+    maintenance.requireLocalActive();
+    const release = maintenance.releaseWindow(minutes);
+    diagnostics?.log("info", "maintenance", "local-window-release", { ok: true, minutes: Number(minutes) || 0 });
+    return { ok: true, ...release };
   });
 }
 module.exports = { registerStudentMaintenanceIpc };

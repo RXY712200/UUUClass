@@ -1,0 +1,12 @@
+﻿publish/
+dist/
+bin/
+obj/
+core/node.exe
+core/node_modules/
+core/app/
+core/stage-manifest.json
+.testdata-*/
+.wpftemp/
+installer/*.files.wxs
+evidence/*.log

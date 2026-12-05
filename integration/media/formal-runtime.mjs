@@ -1,5 +1,5 @@
 "use strict";
-// Formal 15-slot runtime adapter. The authenticated host owns scope and lease;
+// Formal provider-pool runtime adapter. The authenticated host owns scope and lease;
 // clients never send approval booleans or functions. The existing S5 scheduler
 // remains the only worker owner; this module issues receiver grants through
 // LiveGrantAuthority and forwards lifecycle commands over the existing path.
@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { LiveGrantAuthority } from "./live-grants.mjs";
-import { loadProtected, materializeControllerConfig, missingFields, normalize } from "./formal-config.mjs";
+import { loadProtected, materializeControllerConfig, missingFields, normalize, toS5Config } from "./formal-config.mjs";
 import { createVolcengineProvider } from "./provider-volcengine.mjs";
 import { schedulerAllowance } from "./s5-allowance.mjs";
 
@@ -67,6 +67,7 @@ class FormalPoolRuntime {
     this.scopeState = "idle";
     this.issuance = 0;
     this.publisherStreams = new Map();
+    this.publisherUsers = new Map();
     this.workers = new Set();
     this.assignments = new Map();
     this.pendingStart = null;
@@ -173,8 +174,10 @@ class FormalPoolRuntime {
     });
     if (request.role === "viewer") {
       const publisherStream = this.publisherStreams.get(slot.appId);
-      if (!publisherStream) throw new Error("Publisher stream identity unavailable");
-      return Object.freeze({ ...grant, streamId: publisherStream });
+      const publisherUserId = this.publisherUsers.get(slot.appId);
+      if (!publisherStream || !publisherUserId) throw new Error("Publisher stream identity unavailable");
+      // The receiver may only adopt this exact publisher user identity.
+      return Object.freeze({ ...grant, streamId: publisherStream, publisherUserId });
     }
     return grant;
   }
@@ -183,8 +186,8 @@ class FormalPoolRuntime {
     fs.mkdirSync(this.credentialDir, { recursive: true, mode: 0o700 });
     const references = {};
     const slots = this.pool.apps.filter((app) => app.status === "provisioned");
-    if (slots.length !== 15) throw new Error("formal pool requires 15 provisioned slots");
-    const grants = await Promise.all(
+    if (!slots.length) throw new Error("No provisioned media AppId");
+    const grants = await Promise.allSettled(
       slots.map((slot) =>
         this.provider.issue({
           appId: slot.appId,
@@ -197,12 +200,15 @@ class FormalPoolRuntime {
       ),
     );
     if (pending && this.pendingStart !== pending) throw new Error("Start was cancelled before credential write");
+    const usable = new Set();
     for (let index = 0; index < slots.length; index += 1) {
       const slot = slots[index];
-      const grant = grants[index];
-      if (grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
-        throw new Error("publisher credential issuance refused " + slot.slot);
+      const grant = grants[index].status === "fulfilled" ? grants[index].value : null;
+      if (!grant || grant.appId !== slot.appId || grant.roomId !== slot.room || !grant.token)
+        continue;
+      usable.add(slot.appId);
       if (grant.streamId) this.publisherStreams.set(slot.appId, grant.streamId);
+      if (grant.userId) this.publisherUsers.set(slot.appId, grant.userId);
       const file = path.join(this.credentialDir, "publisher-" + slot.slot + ".env");
       fs.writeFileSync(
         file,
@@ -219,13 +225,18 @@ class FormalPoolRuntime {
       );
       references[slot.publisherCredentialRef] = file;
     }
+    if (!usable.size) throw new Error("所有媒体 AppId 均未能取得发布授权，请检查服务商配置后重试");
     this.publisherReferences = references;
     if (this.materialized) {
       fs.writeFileSync(this.materialized.credentialMap, JSON.stringify(references), { mode: 0o600 });
+      const config = toS5Config(this.pool);
+      config.apps = config.apps.filter(app => usable.has(app.app_id));
+      fs.writeFileSync(this.materialized.s5Config, JSON.stringify(config), { mode: 0o600 });
     }
     return true;
   }
-  async start({ request, body }) {
+  async start({ request, body, expiresAt }) {
+    if (this.liveEnabled === false) throw new Error("Explicit runtime live enable is disabled");
     const scope = this.#assertScope(body);
     if (this.pendingStart || this.scopeState === "preparing" || this.scopeState === "active")
       throw new Error("Start already pending or active");
@@ -248,7 +259,7 @@ class FormalPoolRuntime {
       await this.refreshPublisherCredentials(pending);
       if (!samePending()) throw new Error("Start was cancelled/lost during preparation");
       result = await this.agent.handle({
-      request,
+      request, expiresAt,
       op: "start",
         body: { ...body, mode: "formal", leaseMs: body.leaseMs || this.leaseMs },
       });
@@ -285,7 +296,7 @@ class FormalPoolRuntime {
     this.assignments.clear();
     return result;
   }
-  async forward({ request, op, body }) {
+  async forward({ request, op, body, expiresAt }) {
     if (SCOPED.has(op)) {
       if (op !== "start") {
         const scopeCheck = {
@@ -319,9 +330,9 @@ class FormalPoolRuntime {
         if (!["stop", "finishStop"].includes(op) && this.now() >= this.active.expiresAtMs) throw new Error("Broadcast lease expired");
       }
     }
-    if (op === "retire") return this.agent.handle({ request, op: "command", body: { ...body, op: "release" } });
+    if (op === "retire") return this.agent.handle({ request, expiresAt, op: "command", body: { ...body, op: "release" } });
     if (op === "stop") this.scopeState = "stopping";
-    const result = await this.agent.handle({ request, op, body });
+    const result = await this.agent.handle({ request, op, body, expiresAt });
     if (op === "renew" && result?.ok === true && this.active)
       this.active.expiresAtMs = Number.isSafeInteger(result.leaseExpiresAt)
         ? result.leaseExpiresAt
@@ -338,10 +349,9 @@ class FormalPoolRuntime {
     const provisioned = this.pool.apps.filter((app) => app.status === "provisioned");
     const approved = this.pool.allowance.approvedAppIds || [];
     const missing = [];
-    if (provisioned.length !== 15) missing.push("15 provisioned slots");
-    if (approved.length !== 15) missing.push("15 approved AppIds");
-    for (const app of provisioned)
-      if (!approved.includes(app.appId)) missing.push("approved " + app.slot);
+    if (this.liveEnabled === false) missing.push("explicit runtime live enable");
+    if (provisioned.length < 1) missing.push("provisioned AppId");
+
     for (const key of ["ownerApproved", "providerContractApproved", "accountPolicyApproved", "assetRightsApproved"])
       if (this.approvals[key] !== true) missing.push(key);
     if (this.provider.kind !== "verified-volcengine-server") missing.push("verified provider");
@@ -431,7 +441,7 @@ class FormalPoolRuntime {
     const old = this.grants.info(body.id);
     if (!old || !["issued", "claimed"].includes(old.state)) throw new Error("Only an issued/claimed grant can be renewed");
     const retired = await this.grants.retire(body.id, binding, { localStopped: body.localStopped === true });
-    if (retired?.confirmed !== true) throw new Error("Grant renewal retirement unconfirmed");
+    if (retired?.confirmed !== true && !(body.localStopped === true && retired?.accessRevoked === true)) throw new Error("Grant renewal retirement unconfirmed");
     return this.issueGrant({ ...body, role: body.role || old.role, id: undefined, renewal: true });
   }
   grantInfo(id) {
@@ -445,9 +455,23 @@ class FormalPoolRuntime {
     const result = await this.provider.usage({ appId: slot.appId, startTime: body.startTime, endTime: body.endTime });
     return { ...result, delayed: true, reconciled: false };
   }
-  async handle({ request, op, body } = {}) {
+  async handle({ request, op, body, expiresAt } = {}, recoveryCall=false) {
+    if(expiresAt!==undefined&&(!Number.isSafeInteger(expiresAt)||expiresAt<=this.now()||expiresAt>this.now()+60000))throw Error('Host request expired');
     if (typeof request !== "string" || !request || request.length > 128) throw new Error("request id required");
     if (!OPS.has(op)) throw new Error("unsupported media host operation");
+    if(op.startsWith('grant')&&!recoveryCall){
+      this.grantReceipts??=new Map();
+      const canonical=JSON.stringify({op,body}),old=this.grantReceipts.get(request);
+      if(old){if(old.canonical!==canonical)throw Error('Grant operation conflict');
+        if(old.id){const info=this.grants.info(old.id);if(!info||!['issued','claimed'].includes(info.state)||info.expiresAtMs<=this.now())throw Error('Grant operation retired');}
+        return old.task;
+      }
+      for(const [id,r] of this.grantReceipts)if(r.until<this.now())this.grantReceipts.delete(id);
+      if(this.grantReceipts.size>=1024)throw Error('Grant receipt bound');
+      const receipt={canonical,until:this.now()+this.capMs+40000};
+      const task=this.handle({request,op,body,expiresAt},true).then(result=>{if(op!=='grantRetire')receipt.id=result?.id;else if(!result?.confirmed)this.grantReceipts.delete(request);return result;}).catch(error=>{this.grantReceipts.delete(request);throw error;});
+      receipt.task=task;this.grantReceipts.set(request,receipt);return task;
+    }
     if (op === "grantIssue") return this.issueGrant(body || {});
     if (op === "grantClaim") return this.claim(body.delivery, body.binding, body.role);
     if (op === "grantRenew") return this.renewGrant(body || {});
@@ -463,10 +487,10 @@ class FormalPoolRuntime {
       };
     if (op === "demand") {
       this.#assertCurrent({ classroomId: body.classroom, broadcastId: body.broadcast, broadcastGeneration: body.broadcastGeneration });
-      return this.agent.handle({ request, op: "command", body: { ...body, op: "demand" } });
+      return this.agent.handle({ request, expiresAt, op: "command", body: { ...body, op: "demand" } });
     }
-    if (op === "start") return this.start({ request, body });
-    return this.forward({ request, op, body });
+    if (op === "start") return this.start({ request, body, expiresAt });
+    return this.forward({ request, op, body, expiresAt });
   }
 }
 
@@ -492,17 +516,17 @@ async function createFormalRuntime({
     agent.config.config = materialized.s5Config;
     agent.config.credentialMap = materialized.credentialMap;
     agent.config.mode = "formal";
-    agent.config.allowLive = true;
+    agent.config.allowLive = agent.config.allowLive === true && ["ownerApproved","providerContractApproved","accountPolicyApproved","assetRightsApproved"].every(key => approvals?.[key] === true);
     agent.config.seconds = Math.max(10, Math.min(3600, Math.floor((capMs || 3600000) / 1000)));
     const hostConfig = path.join(runtimeDir, "formal-host.json");
-    fs.writeFileSync(
-      hostConfig,
-      JSON.stringify({ ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: true }),
-      { mode: 0o600 },
-    );
+    const hostDocument = { ...agent.config, mode: "formal", config: materialized.s5Config, credentialMap: materialized.credentialMap, allowLive: agent.config.allowLive };
+    // server_agent.py consumes native controller keys in kebab-case.
+    hostDocument["worker-binary"] = hostDocument["worker-binary"] || hostDocument.workerBinary || "";
+    fs.writeFileSync(hostConfig, JSON.stringify(hostDocument), { mode: 0o600 });
     agent.config.controllerConfig = hostConfig;
   }
   const runtime = new FormalPoolRuntime({ pool, provider, allowance, agent, approvals, now, leaseMs, capMs });
+  runtime.liveEnabled = agent.config?.allowLive === true;
   runtime.materialized = materialized;
   if (runtimeDir) runtime.credentialDir = path.join(runtimeDir, "credentials");
   return runtime;

@@ -7,7 +7,7 @@ const { Classroom } = require("./domain.cjs"),
   { Gateway } = require("./gateway.cjs");
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-a-close-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }));
   let now = 1000;
   const file = path.join(dir, "data.json"),
     d = new Classroom(file, () => now, { inactiveMs: 300000, confirmMs: 100 });
@@ -49,10 +49,13 @@ test("full room presence opportunity, response protection, dirty/submitting prot
   const { d, g, advance } = fixture(t);
   const first = unknown(d, 0);
   for (let i = 1; i < 120; i++) unknown(d, i);
+  d.act("heartbeat", {
+    id: first.identityId, token: "session-0", pendingSave: true,
+  });
   advance(300001);
-  // A poll is liveness, not meaningful activity; it requires a presence opportunity.
+  // Repeated poll hints cannot renew an unchanged save guard or count as activity.
   for (const id of Object.keys(d.current().sessions))
-    d.act("heartbeat", { id, token: d.current().sessions[id] });
+    d.act("heartbeat", { id, token: d.current().sessions[id], pendingSave: id === first.identityId });
   assert.equal(unknown(d, 121).admissionPending, true);
   const c = d.current(),
     challenge = c.challenges[first.identityId].id;
@@ -265,7 +268,7 @@ test("roster replacement clears name map while immutable historical identity and
   });
   assert.equal(e.submissions[id].html, "immutable");
 });
-test("explicit attendance round cannot confirm another round; deadline only collects acknowledged draft; end releases all seats", (t) => {
+test("attendance rounds remain distinct and collection freezes the current answer", (t) => {
   const { d, advance } = fixture(t),
     j = unknown(d, 0),
     id = j.identityId;
@@ -287,15 +290,25 @@ test("explicit attendance round cannot confirm another round; deadline only coll
     version: 1,
   });
   advance(60001);
-  d.act("submit", {
+  const snapshot = {
     id,
     token: "session-0",
     exercise: e.id,
-    html: "unsynced",
-    css: "",
+    html: "<html><body>未完成",
+    css: "p {",
+    cssMode: "external",
+    cssFilename: "",
     version: 2,
-  });
-  assert.equal(d.current().exercises[0].submissions[id].html, "saved");
+  };
+  assert.throws(() => d.act("draft", snapshot), /collection is in progress/);
+  assert.throws(() => d.act("submit", snapshot), /collection is in progress/);
+  d.act("submit", { ...snapshot, collect: true });
+  const submission = d.current().exercises[0].submissions[id];
+  assert.equal(submission.automatic, true);
+  assert.equal(submission.html, snapshot.html);
+  assert.equal(submission.css, snapshot.css);
+  d.act("submit", { ...snapshot, html: "change", version: 3, collect: true });
+  assert.equal(d.current().exercises[0].submissions[id].html, snapshot.html);
   d.act("end");
   assert.equal(Object.keys(d.s.classes[0].sessions).length, 0);
   assert.ok(d.s.classes[0].unmatched[id]);
@@ -343,7 +356,7 @@ test("crash restart fences previous active token while allowing legitimate crede
 });
 
 test("teacher initial content choices preserve full authored documents and custom library templates", (t) => {
-  const { d } = fixture(t),
+  const { d, advance } = fixture(t),
     { BUILTIN_HTML } = require("./preview.js");
   d.act("publish", {
     title: "Blank",
@@ -354,6 +367,8 @@ test("teacher initial content choices preserve full authored documents and custo
   });
   assert.equal(d.current().exercises.at(-1).html, "");
   d.act("stop", { exercise: d.current().exercises.at(-1).id });
+  advance(5001);
+  d.tick();
   d.act("publish", {
     title: "Builtin",
     minutes: 1,
@@ -505,4 +520,19 @@ test("failed admission persistence rolls back both eviction and the replacement 
   };
   assert.throws(() => unknown(d, 999), /Disk unavailable/);
   assert.deepEqual(d.s, before);
+});
+
+test("an ID-only roster keeps the documented unknown-identity rule; a named roster needs the exact trimmed name", (t) => {
+  const { d, g } = fixture(t);
+  d.act("roster", { text: "001\n002" });
+  const joined = g.command("student", "s", "join", { id: "001", name: "", token: "t" });
+  assert.notEqual(joined.identity.id, "001"); // missing roster name -> unknown identity
+  const unknown = g.command("student", "u", "join", { id: "003", name: "X", token: "t" });
+  assert.notEqual(unknown.identity.id, "003");
+  const named = fixture(t);
+  named.d.act("importRoster", { records: [{ id: "010", name: "Alice" }] });
+  const wrong = named.g.command("student", "w", "join", { id: "010", name: "Bob", token: "t" });
+  assert.notEqual(wrong.identity.id, "010");
+  const right = named.g.command("student", "v", "join", { id: "010", name: "Alice", token: "t" });
+  assert.equal(right.identity.id, "010");
 });

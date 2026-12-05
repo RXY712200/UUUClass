@@ -57,7 +57,7 @@ test("remote student status and first frame ACK survive the actual main IPC path
         acquire: async (expected) => ({
           id: "grant-frame", binding: expected, role: "viewer", fixture: true,
           expiresAtMs: at + 3600000, stopAtMs: at + 3598000,
-          rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", streamId: "stream-1", token: "t".repeat(20), maxSeconds: 3598},
+          rtc: {appId: "app-1", roomId: "room-1", userId: "user-1", streamId: "stream-1", publisherUserId: "publisher-1", token: "t".repeat(20), maxSeconds: 3598},
         }),
         renew: async () => { throw Error("not used"); },
         retire: async () => ({confirmed: true}),

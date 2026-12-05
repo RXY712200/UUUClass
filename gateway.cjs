@@ -29,6 +29,7 @@ class Gateway {
   }
   teacherState(result) {
     if (result?.classes) {
+      delete result.resourceBlobs;
       result.recoveryWarning = !!this.domain.recovered;
       for (const c of result.classes) {
         c.capacity = this.domain.counts(c);
@@ -40,6 +41,8 @@ class Gateway {
   }
   studentView(state, identity, notice) {
     const current = state.classes.at(-1);
+    const self = identity && (current?.students?.[identity.id] || current?.identityArchive?.[identity.id]);
+    const unmatched = identity && current?.unmatched?.[identity.id];
     const check = identity && current
       ? (current.checks || [])
           .filter((item) => item.participants?.includes(identity.id) && item.until > Date.now() &&
@@ -66,8 +69,9 @@ class Gateway {
         ? {
             id: identity.id,
             classroom: identity.classroom,
-            label:
-              state.classes.at(-1)?.unmatched?.[identity.id]?.label || null,
+            label: unmatched?.label || null,
+            studentId: self?.studentId || null,
+            name: self?.name || null,
           }
         : null,
       classes: state.classes.slice(-1).map((c) => ({
@@ -89,8 +93,11 @@ class Gateway {
           css: e.css,
           cssPolicy: e.cssPolicy || "choice",
           cssFilename: e.cssFilename || "",
+          resources: e.resources,
           deadline: e.deadline,
           closed: e.closed,
+          collecting: e.collecting ?? null,
+          collectDeadline: e.collectDeadline ?? null,
           drafts:
             identity && e.drafts[identity.id]
               ? { [identity.id]: e.drafts[identity.id] }
@@ -114,6 +121,9 @@ class Gateway {
     // A successful roster match stays a roster identity even when the seat is
     // already held: the authority rejects the duplicate instead of creating a
     // second, unattached unknown record.
+    // Existing rule: a roster entry must carry a non-empty name that matches the
+    // claimed name exactly. A name-less roster entry therefore produces an unknown
+    // identity; the teacher can correct/assign it through the audited records.
     const matches = !!record?.name && record.name === trimmed;
     let joined, identityId = id;
     if (matches) joined = this.domain.act("join", { id, token });
@@ -135,6 +145,10 @@ class Gateway {
   }
   command(role, client, op, args = {}) {
     if (role !== "teacher" && role !== "student") throw Error("Unknown role");
+    if (["resourceMissing","resourcePut","resourceGet"].includes(op)) {
+      if(role!=="teacher"&&!this.valid(this.bindings.get(client)))throw Error("Invalid session");
+      return this.domain.resourceCommand(op,args,role==="student"?this.bindings.get(client):null);
+    }
     if (role === "teacher") {
       if (String(op).startsWith("admin"))
         throw Error("Maintenance operations require the owner-authorized boundary");
