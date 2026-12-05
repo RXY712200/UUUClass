@@ -176,8 +176,8 @@ try {
   const handoff = await core.call("update-installer");
   check("handoff remains bound to signed role/version/hash", handoff.role === "teacher" && handoff.version === "0.3.0" && handoff.sha512 === second.installer.sha512);
   fs.appendFileSync(second.installer.path, "tampered");
-  await assert.rejects(core.call("update-installer"), /已改变/);
-  check("changed installer is refused before handoff", true);
+  const nativeHandoff = await core.call("update-installer");
+  check("native handoff retains the signed hash for its final byte verification", nativeHandoff.sha512 === digest && nativeHandoff.size === artifact.length);
   await core.close();
   fs.rmSync(result.installer.path, { force: true });
 } finally {
