@@ -1,0 +1,16 @@
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Missing expected rejection.
+    at async scenario (file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/tests/s3-loopback.mjs:62:106)
+    at async file:///C:/Users/rxy71/Documents/Codex/2026-11-28/files-pasted-by-the-user-uuuclass/work/UUUClass-local-screen-media/modules/local-screen-media/tests/s3-loopback.mjs:71:154 {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: undefined,
+  expected: /Truncated/,
+  operator: 'rejects',
+  diff: 'simple'
+}
+
+Node.js v24.22.3
