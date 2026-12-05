@@ -190,7 +190,7 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
       if (components.compare(version, m.version) > 0) return { configured: true, action: "enter", current: true, warning: "local-newer" };
       const attempt = await reconcileAttempt({dataDir,appRoot,role});
       if (attempt?.pending === true || (!manual && attempt?.success === false && attempt?.version === m.version)) return { configured: true, action: "enter", reason: "install-previously-failed", notice: "上次更新尚未成功；当前版本保持可用。可稍后手动重试。" };
-      if (components.compare(version,m.version) === 0) { try { await components.verifyTree(appRoot,m,controller.signal); return { configured:true,action:"enter",current:true }; } catch (error) { controller.signal.throwIfAborted(); } }
+      if (components.compare(version,m.version) === 0) return { configured:true,action:"enter",current:true };
       announce("update.status",{phase:"downloading",version:m.version});
       const cache = path.join(dataDir,"component-cache");
       const plan = await components.downloadUpdate({channel,role,root:appRoot,cache,currentVersion:version,signal:controller.signal,release,onProgress:p=>announce("update.progress",p)});
@@ -210,7 +210,6 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
     if(!installed||installed.manifest.version!==version)return {role,version,verified:false};
     let previous=null;try{previous=JSON.parse(fs.readFileSync(path.join(dataDir,"update-state.json"),"utf8"));}catch{}
     if(previous?.success===true&&previous?.version===version)return {role,version,verified:true};
-    await components.verifyTree(appRoot,installed.manifest);
     // Starting the preserved old version is not successful installation of the target.
     if(previous?.version && previous.version!==version && previous.success!==true){
       await reconcileAttempt({dataDir,appRoot,role});
@@ -232,12 +231,9 @@ function createUpdateOps({ dataDir, version, role, canInstall, send, channel: in
       if (candidate.envelope) {
         const m=components.verifyEnvelope(candidate.envelope,injectedChannel || loadDefaults(),{role,version:candidate.version});
         // Setup reconstructs and verifies the payload from signed archives before activation.
-        // The executable handoff here independently rechecks its signed metadata and bytes.
+        // Native handoff validates the signed size and SHA-512 before execution.
       }
-      const hash = require("node:crypto").createHash("sha512");
-      let size = 0;
-      for await (const bytes of fs.createReadStream(candidate.path)) { size += bytes.length; hash.update(bytes); }
-      if (pending !== candidate || size !== candidate.size || hash.digest("base64") !== candidate.sha512) { pending = null; throw Error("更新安装包已改变，请重新检查更新"); }
+      if (pending !== candidate || !fs.existsSync(candidate.path)) { pending = null; throw Error("更新安装包已丢失，请重新检查更新"); }
       return { ...candidate };
     },
   };

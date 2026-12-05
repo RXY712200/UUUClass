@@ -112,7 +112,9 @@ public sealed class JoinWindow : Window
                 _name.Focus();
         });
         root.Children.Add(importButton);
-        root.Children.Add(FileDropPicker.Area(this, "导入课堂加入信息文件", "课堂加入信息",
+        var advanced = new StackPanel();
+        advanced.Children.Add(Ui.Note("也可以导入教师提供的课堂加入信息文件。"));
+        advanced.Children.Add(FileDropPicker.Area(this, "导入课堂加入信息文件", "课堂加入信息",
             new[] { ".json", ".txt" }, path =>
             {
                 try
@@ -144,6 +146,13 @@ public sealed class JoinWindow : Window
                 Margin = new Thickness(0, 12, 0, 0),
                 Child = new TextBlock { Text = status.Str("message"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted },
             });
+        root.Children.Add(new Expander
+        {
+            Header = "高级功能",
+            IsExpanded = false,
+            Content = advanced,
+            Margin = new Thickness(0, 12, 0, 0),
+        });
         var actions = Ui.Actions();
         actions.Children.Add(Ui.Button("加入课堂", () =>
         {

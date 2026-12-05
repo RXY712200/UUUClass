@@ -1,10 +1,9 @@
 param(
- [string]$Version='1.4.0',
- [string]$NextFixtureVersion='1.4.1',
+ [string]$Version='1.4.1',
+ [string]$NextFixtureVersion='1.4.2',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
  [string]$DotnetPath='D:\dotnet10\dotnet.exe',
  [string]$MediaRuntimeRoot='',
- [string]$MaintenanceFile='',
  [Parameter(Mandatory=$true)][string]$ChannelFile,
  [Parameter(Mandatory=$true)][string]$SigningKeyFile,
  [Parameter(Mandatory=$true)][string]$OutputDirectory,
@@ -43,13 +42,6 @@ foreach($v in $versions){
  if(-not $?){throw 'Role publication failed'}
  # Inject only the public channel into build output, never a private key or owner profile.
  foreach($role in @('teacher','student')){Copy-Item -LiteralPath $ChannelFile -Destination (Join-Path $repo "native\publish\$role\core\update-defaults.json") -Force}
- if($MaintenanceFile){
-  foreach($role in @('teacher','student')){
-   $assets=Join-Path $repo "native\publish\$role\core\runtime-assets"
-   New-Item -ItemType Directory -Force -Path $assets | Out-Null
-   Copy-Item -LiteralPath $MaintenanceFile -Destination (Join-Path $assets 'maintenance-init.json') -Force
-  }
- }
  $release=Join-Path $out "releases\v$v"
  $env:UUUCLASS_COMPONENT_TEST=if($FixtureOnly){'1'}else{'0'}
  $env:UUUCLASS_PRIVATE_TRIAL=if($IncludePrivateReceiver){'1'}else{'0'}

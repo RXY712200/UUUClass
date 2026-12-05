@@ -101,7 +101,7 @@ function checkZipDirectory(bytes){
     if(seen.has(name.toLowerCase()))throw Error('Duplicate ZIP member');seen.add(name.toLowerCase());at+=46+nameLength+extra+comment;
   }if(at!==end)throw Error('ZIP directory mismatch');
 }
-async function extract(file,component,root,signal){
+async function extract(file,component,root,signal,selected){
   const bytes=fs.readFileSync(file);checkZipDirectory(bytes);
   const zip=await ZIP.loadAsync(bytes,{createFolders:false});
   const expected=new Map(component.files.map(f=>[f.path,f]));const entries=Object.values(zip.files);
@@ -111,6 +111,7 @@ async function extract(file,component,root,signal){
     signal?.throwIfAborted();const original=entry.unsafeOriginalName||entry.name;
     if(entry.dir){const dir=original.replace(/\/$/,'');relative(dir);if(!component.files.some(f=>f.path.startsWith(dir+'/')))throw Error('Unexpected archive directory');continue;}
     relative(original);if(original!==entry.name||!expected.has(original)||seen.has(original.toLowerCase())||((Number(entry.unixPermissions)||0)&0o170000)===0o120000)throw Error('Unexpected/unsafe archive member');seen.add(original.toLowerCase());
+    if(selected&&!selected.has(original))continue;
     const f=expected.get(original),destination=contained(root,original);fs.mkdirSync(path.dirname(destination),{recursive:true});let size=0;const h=crypto.createHash('sha512');
     const check=new Transform({transform(chunk,encoding,cb){size+=chunk.length;if(size>f.size)return cb(Error('Decompressed file exceeds bound'));h.update(chunk);cb(null,chunk);}});
     await pipeline(entry.nodeStream('nodebuffer'),check,fs.createWriteStream(destination,{flags:'wx'}),{signal});
@@ -118,10 +119,15 @@ async function extract(file,component,root,signal){
   }
   if(seen.size!==expected.size)throw Error('Missing archive member');
 }
+function changedFiles(current,next,repair=false){
+ const old=new Map((current?.components||[]).flatMap(c=>c.files.map(f=>[f.path.toLowerCase(),f])));
+ return next.components.flatMap(c=>c.files.filter(f=>repair||!old.has(f.path.toLowerCase())||old.get(f.path.toLowerCase()).sha512!==f.sha512||old.get(f.path.toLowerCase()).size!==f.size));
+}
+function sameArchive(current,c){const old=current?.components.find(x=>x.id===c.id);return old&&old.sha512===c.sha512&&old.size===c.size;}
 async function downloadUpdate({channel,role,root,cache,currentVersion='0.0.0',signal,onProgress,release}){
  noLinks(root);noLinks(cache);const resolved=release||await resolveRelease(channel,role,signal),{envelope,manifest:m,net}=resolved;
- verifyEnvelope(envelope,channel,{role});let downloadedBytes=0;const reused=[];
- for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});if((await checkFiles(root,c.files,signal,true)).every(Boolean)){reused.push(c.id);continue;}
+ verifyEnvelope(envelope,channel,{role});let downloadedBytes=0;const reused=[];const installed=readInstalled(root,channel,role);
+ for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});if(sameArchive(installed?.manifest,c)||(!installed&&(await checkFiles(root,c.files,signal,true)).every(Boolean))){reused.push(c.id);continue;}
  const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:p.phase||'download',component:c.id}));downloadedBytes+=result.bytes;}
  writeJSON(path.join(cache,'selected.json'),envelope);return {action:'ready',downloadedBytes,reused};
 }
@@ -132,12 +138,15 @@ async function prepare({channel,role,root,cache,currentVersion='0.0.0',signal,on
   const prepared=path.join(cache,'prepared',crypto.randomUUID());fs.mkdirSync(prepared,{recursive:true});
   const stage=path.join(prepared,'payload');fs.mkdirSync(stage);let downloadedBytes=0;const reused=[],downloaded=[];
   try{
-    for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});const valid=(await checkFiles(root,c.files,signal,true)).every(Boolean);
-      if(valid){reused.push(c.id);for(const f of c.files){const to=contained(stage,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(contained(root,f.path),to);}}
-      else{const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:p.phase||'download',component:c.id}));downloadedBytes+=result.bytes;downloaded.push(c.id);onProgress?.({phase:'extract',component:c.id});await extract(result.file,c,stage,signal);}
+    const repair=installed?.manifest.version===m.version;
+    const changed=changedFiles(installed?.manifest,m,repair);const changedPaths=new Set(changed.map(f=>f.path));
+    if(repair){const valid=await checkFiles(root,changed,signal);for(let i=changed.length-1;i>=0;i--)if(valid[i]){changedPaths.delete(changed[i].path);changed.splice(i,1);}}
+    for(const c of m.components){signal?.throwIfAborted();onProgress?.({phase:'detect',component:c.id});const selected=new Set(c.files.filter(f=>changedPaths.has(f.path)).map(f=>f.path));
+      if(!selected.size){reused.push(c.id);continue;}
+      const result=await getArchive(c,m.tag,path.join(cache,'archives'),net,signal,p=>onProgress?.({...p,phase:p.phase||'download',component:c.id}));downloadedBytes+=result.bytes;downloaded.push(c.id);onProgress?.({phase:'extract',component:c.id});await extract(result.file,c,stage,signal,selected);
     }
-    onProgress?.({phase:'verify'});await verifyTree(stage,m,signal);signal?.throwIfAborted();
-    const plan={envelope,downloadedBytes,reused,downloaded,stage};writeJSON(path.join(prepared,'plan.json'),plan);
+    onProgress?.({phase:'verify'});const valid=await checkFiles(stage,changed,signal);if(valid.includes(false))throw Error('Staged file verification failed');signal?.throwIfAborted();
+    const plan={envelope,downloadedBytes,reused,downloaded,changed:changed.map(f=>f.path),stage};writeJSON(path.join(prepared,'plan.json'),plan);
     return {...plan,prepared,manifest:m,action:'ready'};
   }catch(e){fs.rmSync(prepared,{recursive:true,force:true});throw e;}
 }
@@ -162,30 +171,35 @@ async function applyPrepared({root,prepared,channel,role,canInstall=()=>true,def
   root=path.resolve(root);const unlock=lock(root);let changed=0;
   try{
     rollback(root,channel,role);const plan=JSON.parse(fs.readFileSync(path.join(prepared,'plan.json'),'utf8'));
-    const m=verifyEnvelope(plan.envelope,channel,{role}),stage=path.join(prepared,'payload');await verifyTree(stage,m);
+    const m=verifyEnvelope(plan.envelope,channel,{role}),stage=path.join(prepared,'payload');
     const previous=readInstalled(root,channel,role);if(previous&&compare(previous.manifest.version,m.version)>0)throw Error('Downgrade refused');
+    const files=m.components.flatMap(c=>c.files),byPath=new Map(files.map(f=>[f.path,f]));
+    const repair=previous?.manifest.version===m.version;
+    const required=new Set(changedFiles(previous?.manifest,m,repair).map(f=>f.path));
+    if(!Array.isArray(plan.changed)||plan.changed.some(p=>!required.has(p))||(!repair&&plan.changed.length!==required.size))throw Error('Invalid prepared file plan');
+    const changedFilesToApply=plan.changed.map(p=>byPath.get(p));
+    if((await checkFiles(stage,changedFilesToApply)).includes(false))throw Error('Staged file verification failed');
     if(await canInstall()!==true)throw Error('Classroom active or state unknown');
-    const files=m.components.flatMap(c=>c.files),names=new Set(files.map(f=>f.path.toLowerCase()));const obsolete=[];
-    for(const f of previous?.manifest.components.flatMap(c=>c.files)||[])if(!names.has(f.path.toLowerCase())&&await matches(root,f))obsolete.push(f);
+    const names=new Set(files.map(f=>f.path.toLowerCase()));const obsolete=[];
+    for(const f of previous?.manifest.components.flatMap(c=>c.files)||[])if(!names.has(f.path.toLowerCase())&&fs.existsSync(contained(root,f.path)))obsolete.push(f);
     fs.mkdirSync(root,{recursive:true});const dir=transactionRoot(root);fs.mkdirSync(path.join(dir,'backup'),{recursive:true});
-    const entries=[...files,...obsolete].map(f=>({path:f.path,had:fs.existsSync(contained(root,f.path))}));entries.push({path:INVENTORY,had:fs.existsSync(path.join(root,INVENTORY))});
+    const entries=[...changedFilesToApply,...obsolete].map(f=>({path:f.path,had:fs.existsSync(contained(root,f.path))}));entries.push({path:INVENTORY,had:fs.existsSync(path.join(root,INVENTORY))});
     // Back up before any active file is changed; sufficient space is thus preflighted.
     const journal={root,next:plan.envelope,previous:previous?.envelope||null,entries};writeJSON(path.join(dir,'journal.json'),journal);
     for(const e of entries)if(e.had){
       const src=e.path===INVENTORY?path.join(root,INVENTORY):contained(root,e.path);if(!fs.statSync(src).isFile())throw Error('Installation path is not a file');
       const dst=path.join(dir,'backup',e.path),partial=dst+'.pending';fs.mkdirSync(path.dirname(dst),{recursive:true});
       if(interruptBackup){fs.writeFileSync(partial,'incomplete backup');const failure=Error('Simulated backup interruption');failure.interrupted=true;throw failure;}
-      fs.copyFileSync(src,partial);const handle=fs.openSync(partial,'r+');try{fs.fsyncSync(handle);}finally{fs.closeSync(handle);}fs.renameSync(partial,dst);
+      fs.copyFileSync(src,partial);fs.renameSync(partial,dst);
     }
     if(await canInstall()!==true)throw Error('Classroom became active');
-    const unchanged=await checkFiles(root,files);let fileIndex=0;
-    for(const f of files){if(unchanged[fileIndex++])continue;const target=contained(root,f.path);fs.mkdirSync(path.dirname(target),{recursive:true});const temp=target+'.uuuclass-new';try{fs.copyFileSync(contained(stage,f.path),temp);fs.renameSync(temp,target);}finally{fs.rmSync(temp,{force:true});}changed++;
+    for(const f of changedFilesToApply){const target=contained(root,f.path);fs.mkdirSync(path.dirname(target),{recursive:true});const temp=target+'.uuuclass-new';try{fs.copyFileSync(contained(stage,f.path),temp);fs.renameSync(temp,target);}finally{fs.rmSync(temp,{force:true});}changed++;
       if(interruptAfter&&changed===interruptAfter){const error=Error('Simulated power interruption');error.interrupted=true;throw error;}
       if(failAfter&&changed===failAfter)throw Error('Simulated file replacement failure');
     }
-    for(const f of obsolete)fs.unlinkSync(contained(root,f.path));writeJSON(path.join(root,INVENTORY),plan.envelope);await verifyTree(root,m);
+    for(const f of obsolete)fs.unlinkSync(contained(root,f.path));writeJSON(path.join(root,INVENTORY),plan.envelope);if((await checkFiles(root,changedFilesToApply)).includes(false))throw Error('Applied file verification failed');
     if(!deferCommit)fs.rmSync(dir,{recursive:true,force:true});return {version:m.version,role,changed,committed:!deferCommit};
   }catch(error){if(!error.interrupted){try{rollback(root,channel,role);}catch(recovery){error.message+='; rollback incomplete: '+recovery.message;}}throw error;}finally{unlock();}
 }
-async function commit({root,channel,role,finalize=false,version}){const unlock=lock(root);try{const record=loadJournal(root,channel,role);const installed=readInstalled(root,channel,role);if(!installed||(version&&installed.manifest.version!==version))throw Error('Missing trusted installation or version mismatch');await verifyTree(root,installed.manifest);if(record){const previous=root+'.uuuclass-previous';if(fs.existsSync(previous)){loadJournal(root,channel,role,true);fs.rmSync(previous,{recursive:true,force:true});}record.j.state='installed-awaiting-start';writeJSON(path.join(record.dir,'journal.json'),record.j);fs.renameSync(record.dir,previous);}return {version:installed.manifest.version,role};}finally{unlock();}}
+async function commit({root,channel,role,finalize=false,version}){const unlock=lock(root);try{const record=loadJournal(root,channel,role);const installed=readInstalled(root,channel,role);if(!installed||(version&&installed.manifest.version!==version))throw Error('Missing trusted installation or version mismatch');if(record){const previous=root+'.uuuclass-previous';if(fs.existsSync(previous)){loadJournal(root,channel,role,true);fs.rmSync(previous,{recursive:true,force:true});}record.j.state='installed-awaiting-start';writeJSON(path.join(record.dir,'journal.json'),record.j);fs.renameSync(record.dir,previous);}return {version:installed.manifest.version,role};}finally{unlock();}}
 module.exports={SCHEMA,BOOTSTRAP,INVENTORY,digest,relative,contained,noLinks,checkZipDirectory,semver,compare,verifyEnvelope,verifyTree,readInstalled,resolveRelease,downloadUpdate,prepare,getArchive,applyPrepared,recover,commit,hashFile,channelOptions,writeJSON};

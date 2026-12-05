@@ -3,13 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';import os from 'node:os';import path from 'node:path';import crypto from 'node:crypto';import {createRequire} from 'node:module';import {EventEmitter} from 'node:events';import {spawn} from 'node:child_process';import readline from 'node:readline';
 import {createClassroomAuthority} from './integration/authority.mjs';import {startTeacherTransport} from './integration/teacher-host.mjs';import {createJoinBundle} from './integration/join-bundle.mjs';import {LiveGrantAuthority} from './integration/media/live-grants.mjs';import {GrantedReceiver,privateGrantPort} from './integration/media/live-receiver.mjs';import {schedulerAllowance} from './integration/media/s5-allowance.mjs';import {ClassroomMedia} from './integration/media/coordinator.mjs';
 const require=createRequire(import.meta.url),{Classroom}=require('./domain.cjs'),{Gateway}=require('./gateway.cjs'),{createClassroomAdmin}=require('./classroom-admin.cjs'),maintenance=require('./maintenance.cjs');
-test('359 fresh signed private student: local password release then actual TLS teacher view/correction without identity registration',{timeout:20000},async()=>{
+test('359 provisioned student: local password release then actual TLS teacher view/correction without identity registration',{timeout:20000},async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu359-admin-')),studentDir=path.join(dir,'student');let core,host,authority;
  try{
- const password=crypto.randomUUID(),salt=crypto.randomBytes(16),N=16384,r=8,p=1,keys=crypto.generateKeyPairSync('ed25519');
+ const password=crypto.randomUUID(),salt=crypto.randomBytes(16),N=16384,r=8,p=1;
  const provisioning={enabled:true,ownerRemoteAdministration:true,salt:salt.toString('base64'),hash:crypto.scryptSync(password,salt,32,{N,r,p}).toString('base64'),N,r,p};
- const init=path.join(dir,'private-init.json');fs.writeFileSync(init,JSON.stringify({provisioning,signature:crypto.sign(null,Buffer.from(JSON.stringify(provisioning)),keys.privateKey).toString('base64')}));
- for(const userData of [dir,studentDir])maintenance.initializePrivateMaintenance({userData,initializationFile:init,publicKey:keys.publicKey});
+ for(const userData of [dir,studentDir]){fs.mkdirSync(userData,{recursive:true});fs.writeFileSync(path.join(userData,'maintenance.json'),JSON.stringify(provisioning));}
  const classroom=new Classroom(path.join(dir,'classroom.json'));classroom.act('create',{title:'Private owner test'});const gateway=new Gateway(classroom);
  const admin=createClassroomAdmin({classroom,gateway,userData:dir});authority=createClassroomAuthority({classroom,gateway,options:{requireJoinCapability:true,administrator:admin}});
  const tls={key:fs.readFileSync('integration/fixtures/tls/teacher-key.pem'),cert:fs.readFileSync('integration/fixtures/tls/teacher-cert.pem')};host=await startTeacherTransport({authority,tls});

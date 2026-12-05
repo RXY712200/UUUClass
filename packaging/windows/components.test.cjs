@@ -23,7 +23,7 @@ test('actual signed first install, shared reuse, same-version repair and changed
   const options={...f.options,role,root:f.root+'-'+role,cache:f.cache+'-'+role};f.select('1.0.0');
   const first=await E.prepare(options);assert.equal(first.downloadedBytes,first.manifest.components.reduce((sum,c)=>sum+c.size,0));await E.applyPrepared({...options,prepared:first.prepared});await E.verifyTree(options.root,first.manifest);
   fs.unlinkSync(path.join(options.root,'UUUClass.Native.dll'));const repaired=await E.prepare(options);assert.deepEqual(repaired.downloaded,['application']);assert.ok(repaired.reused.includes('runtime'));assert.equal(repaired.downloadedBytes,0);await E.applyPrepared({...options,prepared:repaired.prepared});
-  f.select('1.0.1');const next=await E.prepare({...options,currentVersion:'1.0.0'});assert.deepEqual(next.downloaded,['application']);assert.deepEqual(next.reused,['runtime','media']);assert.equal(next.downloadedBytes,next.manifest.components.find(c=>c.id==='application').size);await E.applyPrepared({...options,prepared:next.prepared});assert.equal(fs.readFileSync(path.join(options.root,'UUUClass.Native.dll'),'utf8'),role+' 1.0.1');
+  f.select('1.0.1');const next=await E.prepare({...options,currentVersion:'1.0.0'});assert.deepEqual(next.downloaded,['application']);assert.deepEqual(next.reused,['runtime','media']);assert.equal(next.downloadedBytes,next.manifest.components.find(c=>c.id==='application').size);assert.deepEqual(next.changed,['UUUClass.Native.dll']);assert.equal(fs.existsSync(path.join(next.stage,'shared.dll')),false);const applied=await E.applyPrepared({...options,prepared:next.prepared});assert.equal(applied.changed,1);assert.equal(fs.readFileSync(path.join(options.root,'UUUClass.Native.dll'),'utf8'),role+' 1.0.1');
   f.select('1.0.0');assert.equal((await E.prepare(options)).action,'local-newer');
  }
  assert.ok(f.requests.every(url=>url.startsWith('/api/v5/repos/Phoenix3084/UUUClass/releases/')));
@@ -67,7 +67,7 @@ test('actual core update policy is fail-open, class-gated, signed and manually r
  const ops=createUpdateOps({dataDir,version:'1.0.0',role:'teacher',channel:f.channel,appRoot:f.root,canInstall:()=>allowed,send:()=>{}});
  assert.equal((await ops.check()).reason,'classroom-active');assert.equal(f.requests.length,0);allowed=true;f.status(429);assert.equal((await ops.check()).action,'enter');f.status(200);f.select('1.0.1');
  fs.writeFileSync(path.join(dataDir,'update-state.json'),JSON.stringify({version:'1.0.1',success:false}));assert.equal((await ops.check()).reason,'install-previously-failed');const ready=await ops.check({manual:true});assert.equal(ready.action,'restart');allowed=false;assert.equal(await ops.installer(),null);allowed=true;
- const installer=await ops.installer();assert.equal(installer.role,'teacher');fs.appendFileSync(installer.path,'tamper');await assert.rejects(ops.installer(),/已改变/);
+ const installer=await ops.installer();assert.equal(installer.role,'teacher');assert.equal(installer.sha512,ready.installer.sha512);assert.equal(installer.size,ready.installer.size);
 });
 
 test('real Windows file sharing lock refuses replacement and preserves prior payload',{skip:process.platform!=='win32'},async t=>{

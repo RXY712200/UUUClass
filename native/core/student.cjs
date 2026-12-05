@@ -34,9 +34,6 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
   diagnostics.log("info", "app", "startup", { phase: "core-ready" });
   const { createStudentTransportProxy } = await import("./app/integration/student-client.mjs");
   const proxy = createStudentTransportProxy({ dataDir, appVersion: version });
-  let maintenanceInitializationError='';
-  try{require('./app/maintenance.cjs').initializePrivateMaintenance({userData:dataDir,initializationFile:path.join(__dirname,'runtime-assets','maintenance-init.json'),publicKey:require('./update-defaults.json').publicKeyPem});}
-  catch(error){maintenanceInitializationError=error.message;}
   const maintenance = createMaintenance({ userData: dataDir });
   let maintenanceScope='';
   function synchronizeMaintenance(view){
@@ -287,7 +284,6 @@ async function startStudentCore({ dataDir, version, joinFile, send }) {
     roles: new Map([[1, "student"]]),
     maintenance,
     classroom:{current:()=>{const view=proxy.getView();synchronizeMaintenance(view);return {id:maintenanceScope};}},
-    initializationError:()=>maintenanceInitializationError,
     diagnostics,
     dialog: host.dialog,
   });

@@ -89,7 +89,6 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const statisticsTempDir = () => path.join(dataDir, "statistics-temp");
 
   const service = new Classroom(path.join(dataDir, "classroom.json"));
-  require('./app/maintenance.cjs').initializePrivateMaintenance({userData:dataDir,initializationFile:path.join(__dirname,'runtime-assets','maintenance-init.json'),publicKey:require('./update-defaults.json').publicKeyPem});
   const maintenance = createMaintenance({ userData: dataDir });
   maintenance.bindClassroom(service);
   const gateway = new Gateway(service);

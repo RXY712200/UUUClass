@@ -1,21 +1,20 @@
 param(
- [string]$Version='1.4.0',
- [string]$OutputRoot='D:\UUUClass-Releases\1.4.0',
+ [string]$Version='1.4.1',
+ [string]$OutputRoot='D:\UUUClass-Releases\1.4.1',
  [string]$SigningKeyFile='D:\UUUClass-ReleaseKeys\release-private.pem',
  [string]$MediaRuntimeRoot='D:\Teacher\media-runtime',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
  [string]$DotnetPath='D:\dotnet10\dotnet.exe',
  [string]$PrivateRuntimeBundle='',
- [string]$PrivateMaintenanceFile=''
+ [string]$PrivateOwnerVerifierFile='D:\UUUClass-Private\owner-verifier.cjs'
 )
 $ErrorActionPreference='Stop'
-if(-not $PrivateMaintenanceFile){throw 'Signed owner maintenance initializer required for every production installer variant'}
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $out=[IO.Path]::GetFullPath($OutputRoot)
 $work=Join-Path $repo ".local\production-$Version"
 $channel=Join-Path $repo 'native\core\update-defaults.json'
 # One publication of each role is shared by online payloads and offline setups.
-& (Join-Path $PSScriptRoot 'build-online.ps1') -Version $Version -ChannelFile $channel -SigningKeyFile $SigningKeyFile -OutputDirectory $work -MediaRuntimeRoot $MediaRuntimeRoot -MaintenanceFile $PrivateMaintenanceFile -IsccPath $IsccPath -DotnetPath $DotnetPath
+& (Join-Path $PSScriptRoot 'build-online.ps1') -Version $Version -ChannelFile $channel -SigningKeyFile $SigningKeyFile -OutputDirectory $work -MediaRuntimeRoot $MediaRuntimeRoot -IsccPath $IsccPath -DotnetPath $DotnetPath
 if(-not $?){throw 'Production preparation failed'}
 $upload=Join-Path $out 'AtomGit-Upload'
 $offline=Join-Path $out 'Offline-Backup'
@@ -28,18 +27,19 @@ foreach($role in @('teacher','student')){
  if($LASTEXITCODE -ne 0){throw "Offline compilation failed: $role"}
 }
 if($PrivateRuntimeBundle){
+ if(-not (Test-Path -LiteralPath $PrivateOwnerVerifierFile -PathType Leaf)){throw 'Private owner verifier missing'}
  $privateOut=Join-Path $out 'Private-Offline'
  New-Item -ItemType Directory -Force -Path $privateOut | Out-Null
  foreach($role in @('teacher','student')){
   $assets=Join-Path $repo "native\publish\$role\core\runtime-assets"
   $bundle=Join-Path $assets 'offline.uuuruntime'
   Copy-Item -LiteralPath $PrivateRuntimeBundle -Destination $bundle
-  $maintenance=Join-Path $assets 'maintenance-init.json'
-  if($PrivateMaintenanceFile){Copy-Item -LiteralPath $PrivateMaintenanceFile -Destination $maintenance}
+  $verifier=Join-Path $repo "native\publish\$role\core\app\owner-verifier.cjs"
+  Copy-Item -LiteralPath $PrivateOwnerVerifierFile -Destination $verifier -Force
   try {
    & $IsccPath (Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss') "/O$privateOut" "/DRole=$role" "/DAppVersion=$Version" "/DPublishDir=$(Join-Path $repo "native\publish\$role")"
    if($LASTEXITCODE -ne 0){throw "Private offline compilation failed: $role"}
-  } finally {Remove-Item -LiteralPath $bundle -Force;if(Test-Path -LiteralPath $maintenance){Remove-Item -LiteralPath $maintenance -Force}}
+  } finally {Remove-Item -LiteralPath $bundle -Force;Remove-Item -LiteralPath $verifier -Force}
  }
 }
 $source=& git -C $repo rev-parse HEAD

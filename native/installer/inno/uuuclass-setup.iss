@@ -112,8 +112,8 @@ UninstallDisplayName={#ProductName}
 Compression=lzma2/normal
 SolidCompression=no
 #else
-Compression=lzma2/max
-SolidCompression=yes
+Compression=lzma2/normal
+SolidCompression=no
 #endif
 SetupLogging=yes
 WizardStyle=modern

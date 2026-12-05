@@ -77,22 +77,17 @@ test("classroom end clears the local release so policy is enforced again", () =>
   }
 });
 
-test('signed private initializer replaces old credentials and rejects an invalid replacement',()=>{
- const {initializePrivateMaintenance}=require('./maintenance.cjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu-first-launch-'));
+test('private embedded verifier wins over an old local credential',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu-verifier-'));
  try{
-  const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');const salt=crypto.randomBytes(32),N=16384,r=8,p=1;
-  const provisioning={enabled:true,salt:salt.toString('base64'),hash:crypto.scryptSync('fixture-owner',salt,32,{N,r,p}).toString('base64'),N,r,p};
-  const init=path.join(dir,'private-init.json');fs.writeFileSync(init,JSON.stringify({provisioning,signature:crypto.sign(null,Buffer.from(JSON.stringify(provisioning)),privateKey).toString('base64')}));
-  const userData=path.join(dir,'ordinary-student');assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),true);
-  const maintenance=createMaintenance({userData});maintenance.activateLocal('fixture-owner','class:identity');assert.equal(maintenance.releaseWindow(10).active,true);maintenance.deactivateLocal('fixture-owner');assert.equal(maintenance.windowReleaseStatus().active,false);
-  const old={...provisioning,salt:crypto.randomBytes(32).toString('base64')};old.hash=crypto.scryptSync('old-owner',Buffer.from(old.salt,'base64'),32,{N,r,p}).toString('base64');
-  fs.writeFileSync(path.join(userData,'maintenance.json'),JSON.stringify(old));
-  assert.equal(initializePrivateMaintenance({userData,initializationFile:init,publicKey}),true);
-  const replaced=fs.readFileSync(path.join(userData,'maintenance.json'),'utf8');
-  assert.equal(verifyPassword(loadProvisioning(userData),'fixture-owner'),true);
-  assert.equal(verifyPassword(loadProvisioning(userData),'old-owner'),false);
-  fs.writeFileSync(init,JSON.stringify({provisioning,signature:'invalid'}));
-  assert.throws(()=>initializePrivateMaintenance({userData,initializationFile:init,publicKey}),/签名无效/);
-  assert.equal(fs.readFileSync(path.join(userData,'maintenance.json'),'utf8'),replaced);
+  const salt=crypto.randomBytes(32),N=16384,r=8,p=1;
+  const embedded={enabled:true,salt:salt.toString('base64'),hash:crypto.scryptSync('fixture-owner',salt,32,{N,r,p}).toString('base64'),N,r,p};
+  fs.copyFileSync(path.join(__dirname,'maintenance.cjs'),path.join(dir,'maintenance.cjs'));
+  fs.writeFileSync(path.join(dir,'owner-verifier.cjs'),'module.exports='+JSON.stringify(embedded)+';');
+  const oldSalt=crypto.randomBytes(32);
+  fs.writeFileSync(path.join(dir,'maintenance.json'),JSON.stringify({enabled:true,salt:oldSalt.toString('base64'),hash:crypto.scryptSync('old-owner',oldSalt,32,{N,r,p}).toString('base64'),N,r,p}));
+  const privateMaintenance=require(path.join(dir,'maintenance.cjs'));
+  assert.equal(privateMaintenance.verifyPassword(privateMaintenance.loadProvisioning(dir),'fixture-owner'),true);
+  assert.equal(privateMaintenance.verifyPassword(privateMaintenance.loadProvisioning(dir),'old-owner'),false);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
