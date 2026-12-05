@@ -1,0 +1,6 @@
+{"step": "host.start", "ok": true, "error": null}
+{"step": "viewer.1.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "2GRnzw2G5Oi0hKdjkS-rkQ", "presentationUrl": ""}, "error": null}
+{"step": "viewer.2.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "nZJKje0UB20kxMpDGWTHFQ", "presentationUrl": ""}, "error": null}
+{"step": "viewer.3.join", "ok": true, "result": {"capacity": 3, "class": "unavailable", "classroomId": "multi-classroom", "peerId": "R4M3wD-J8WLsDP7uzBm5zA", "presentationUrl": ""}, "error": null}
+{"step": "media", "received": [true, true, true], "timings": [{"viewer": 1, "joinMs": 92.5, "mediaMs": 1294.3}, {"viewer": 2, "joinMs": 95.2, "mediaMs": 1297.6}, {"viewer": 3, "joinMs": 107.9, "mediaMs": 1308.8}], "ok": true}
+{"step": "topology", "hostChildren": 2, "parents": ["ORQhtqDXZ2rgZLqzvoOVXA", "2GRnzw2G5Oi0hKdjkS-rkQ", "2GRnzw2G5Oi0hKdjkS-rkQ"], "peerIds": ["2GRnzw2G5Oi0hKdjkS-rkQ", "nZJKje0UB20kxMpDGWTHFQ", "R4M3wD-J8WLsDP7uzBm5zA"], "relayUsed": true, "viewerStatus": ["media-received", "media-received", "media-received"]}
