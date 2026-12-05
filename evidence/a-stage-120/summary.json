@@ -1,0 +1,37 @@
+{
+  "assignmentRoadmap": "306d846973b521f423c55f8439feb61629bc66ee",
+  "base": "021f0e2d69b41d6800cd02068f0dd4a0f8d96c12",
+  "branch": "phase-a/local-teaching",
+  "generatedAtUtc": "2026-11-28T22:56:06.44871Z",
+  "node": "v24.22.3",
+  "electron": "45.5.0",
+  "unitTests": 34,
+  "unitFailures": 0,
+  "actualElectronGalleryItems": 120,
+  "thumbnailSize": [
+    320,
+    180
+  ],
+  "nativePreviewPaintVerified": true,
+  "portableWindowsLaunchAndExcelImport": true,
+  "auditVulnerabilities": 0,
+  "crossDeviceTransportValidated": false,
+  "independent120DevicesValidated": false,
+  "productionInstallerDelivered": false,
+  "P2PDevelopmentDeferred": true,
+  "sourceSha256": {
+    "domain.cjs": "54d9ebf2f48e998aaa8469bbc0613a16f5781f3921ebe2aaec1b0e10d07fea90",
+    "gateway.cjs": "81d1174523cef78914dba51c2e1d95aaeb8088ccd1c9c6cce687b9199be690cc",
+    "main.cjs": "571110a5e28167bca5ea44e3922924f33d76a5f1dd24239ac9b875ce7a99235b",
+    "preload.cjs": "a9de92f5fd07e08afc953ee4a510f8626e3125e8108a6cd6b8e572c87a84d588",
+    "ui.js": "9c00bf752c3b22d07b1ef2ab24f0201f2e7609f512158da774114951a694ea35",
+    "index.html": "665a545ebdd8192703747fb6c243dd5ca1904814f4f3253025e6d5825ab95f5b",
+    "desktop.css": "11826b53e678df0aeac3a0e5a6080e9af0df6778d51339b7cc0c130b190be9a0",
+    "preview.js": "e9f36e7e20deea1dbd4e4b69c59022cfc923da12d1360cf600655e193906cb3b",
+    "css-policy.cjs": "f8c5082032c5687f20961e446ba25a1c35fcbdbc55dfda797a4f603e5d02bd11",
+    "thumbnails.cjs": "e82cbfbcb32f458b69fc2e381a69124e5ea35c2689591f87558a8ae333585d80",
+    "roster-import.cjs": "981fbe835db70b76e0e3c99f1f3b46c7caae8f96ec5f7b1aea8caffc06538303",
+    "package.json": "fb64d49732f67495590c23014c4fdc1f80237fd6ab5df5477e91b3e63d752fea",
+    "package-lock.json": "65409f76e5aefe751765a6fc99839c88cfb09fdb9f0d75b6c3b755348b4c99cc"
+  }
+}

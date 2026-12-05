@@ -1,0 +1,1283 @@
+const errorMessages = {
+  "CSS filename required": "请先为独立 CSS 文件命名（例如 lesson.css）",
+  "Invalid CSS filename":
+    "CSS 文件名须以 .css 结尾，可用中文、字母、数字、短横线和下划线，不含路径或空格",
+  "Invalid CSS policy": "CSS 写法设置无效",
+  "Invalid CSS mode": "CSS 写法无效",
+  "CSS mode required by teacher":
+    "请按教师指定的 CSS 写法作答；锁定独立 CSS 时不能在 HTML 中混入 style 标签或 style 属性。",
+  "Classroom changed during import":
+    "导入期间课堂已切换，请在目标课堂重新导入名单",
+  "Roster name unavailable; ask teacher to complete roster":
+    "名单缺少姓名，请联系教师补全后再加入",
+  "Student ID and name do not match": "学号与姓名不匹配，请核对教师名单",
+  "Unsafe numeric student ID; store long IDs as text":
+    "Excel 中的长学号已失去精度，请将原始学号按文本保存后重新导入",
+  "Roster cells must contain text or numbers, not formulas":
+    "名单请填写文字或数字，不使用公式",
+  "Invalid student name": "姓名内容无效",
+  "Roster file exceeds 5 MB": "名单文件不能超过 5 MB",
+  "Roster file is empty": "名单文件为空",
+  "Excel workbook has no worksheet": "Excel 文件中没有工作表",
+  "Classroom title required": "请填写课堂名称",
+  "No active classroom": "当前没有进行中的课堂",
+  "End current classroom first": "请先结束当前课堂",
+  "Invalid arguments": "操作参数无效",
+  "Unknown operation": "不支持的操作",
+  "Exercise instructions required": "请填写练习要求",
+  "Invalid duration": "时长必须大于 0 且不超过 240 分钟",
+  "Invalid template": "模板内容无效或超过大小限制",
+  "Roster must be text": "名单必须为文本",
+  "Invalid or duplicate student IDs": "名单包含无效或重复学号",
+  "Maximum 120": "名单最多支持 120 名学生",
+  "Classroom full":
+    "课堂已满（120 人），暂无可回收席位。请稍后重试或请教师释放会话",
+  "Attendance confirmation pending":
+    "已向不活跃会话发出在场确认，请稍后重试加入",
+  "Invalid resume credential": "恢复凭据已失效，请重新加入；原记录仍保留",
+  "Identity already active": "此恢复身份正在另一窗口使用，请先关闭原窗口",
+  "Invalid presence challenge": "在场确认已过期，请刷新后重试",
+  "Invalid correction source": "纠错来源必须为真实的已提交作品",
+  "Invalid session token": "会话凭据无效",
+  "ID is not on roster": "学号不在课堂名单中",
+  "ID already has a session": "此学号已有会话，请教师先释放原会话",
+  "Invalid session": "会话已失效，请重新加入课堂",
+  "Unknown attendance check": "找不到该签到记录",
+  "No open attendance check": "当前没有开放的签到",
+  "End active exercise first": "请先结束当前练习",
+  "Duration must be 0–240 minutes": "时长必须大于 0 且不超过 240 分钟",
+  "Exercise unavailable": "练习不可用",
+  "Exercise closed; no saved content available":
+    "练习已结束，没有可收取的已保存内容",
+  "Invalid or oversized answer": "作答内容无效或超过大小限制",
+  "Stale draft version": "草稿版本已过期，请恢复最新草稿后重试",
+  "Teacher operation": "此操作仅限教师使用",
+  "Unknown role": "角色无效",
+  "Leave current identity before switching":
+    "当前窗口已绑定学号，请关闭窗口后重新加入",
+  "Session mismatch": "身份与当前会话不匹配",
+  "Frame access denied": "预览内容不能访问课堂接口",
+  "Teacher only": "此操作仅限教师使用",
+  "Cannot remove IDs with participation records":
+    "不能删除已有签到或作答记录的学号",
+};
+const $ = (id) => document.getElementById(id),
+  teacher = new URLSearchParams(location.search).get("role") !== "student";
+$("role").textContent = teacher ? "教师端" : "学生端";
+document.title = teacher ? "UUU课堂 · 教师端" : "UUU课堂 · 学生端";
+let submitRequested = false,
+  updateRequest = 0,
+  appliedRequest = 0;
+let revision = 0,
+  saving = false,
+  correctionSource,
+  loadingEditor = false;
+let previewExpanded = teacher,
+  legacyPreviewCSS = false;
+let state,
+  c,
+  e,
+  id = "",
+  identityLabel = "",
+  token = sessionStorage.getItem("sessionToken") || crypto.randomUUID(),
+  loaded = "",
+  dirty = false;
+sessionStorage.setItem("sessionToken", token);
+const h = CodeMirror.fromTextArea($("html"), {
+    mode: "xml",
+    lineNumbers: true,
+  }),
+  s = CodeMirror.fromTextArea($("css"), { mode: "css", lineNumbers: true });
+function render(frame, html, css) {
+  previewFailure = "";
+  frame.onerror = () => {
+    previewFailure = "预览载入失败：浏览器报告预览文档载入错误。";
+    if (teacher && reviewRef) refreshReviewDiagnostics();
+  };
+  frame.srcdoc = buildPreviewDocument(
+    html,
+    css,
+    legacyPreviewCSS
+      ? "legacy"
+      : $("externalCSS").checked
+        ? "external"
+        : "internal",
+    $("cssFilename").value.trim(),
+  );
+}
+let reviewRef = null,
+  previewFailure = "";
+function setReviewDiagnostics(text) {
+  const panel = $("reviewDiagnostics");
+  if (panel) panel.textContent = text;
+}
+function clearReview() {
+  reviewRef = null;
+  previewFailure = "";
+  setReviewDiagnostics("");
+}
+async function refreshReviewDiagnostics() {
+  if (!teacher || !$("reviewDiagnostics")) return;
+  if (!reviewRef) return setReviewDiagnostics("");
+  let result;
+  try {
+    result = await classroom.review(reviewRef);
+  } catch (error) {
+    return setReviewDiagnostics(
+      "诊断不可用：" +
+        (Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "无法读取该提交"),
+    );
+  }
+  const items = [...result.diagnostics];
+  if (previewFailure)
+    items.push({
+      level: "error",
+      code: "preview-load",
+      message: previewFailure,
+    });
+  const problems = items.filter((item) => item.level === "error"),
+    warnings = items.filter((item) => item.level === "warning"),
+    notes = items.filter((item) => item.level === "info"),
+    parts = [];
+  if (problems.length)
+    parts.push("问题：" + problems.map((item) => item.message).join("；"));
+  if (warnings.length)
+    parts.push("提示：" + warnings.map((item) => item.message).join("；"));
+  if (notes.length)
+    parts.push("说明：" + notes.map((item) => item.message).join("；"));
+  if (!problems.length && !warnings.length && !notes.length)
+    parts.push("未发现可诊断的问题。");
+  parts.push(
+    "学生脚本在预览沙箱中被禁用，跨域预览文档内容不可读取，脚本运行期错误不在诊断范围。",
+  );
+  setReviewDiagnostics(parts.join(" "));
+}
+function loadStartMode(mode) {
+  correctionSource = undefined;
+  clearReview();
+  if (mode === "blank") {
+    h.setValue("");
+    s.setValue("");
+  }
+  if (mode === "builtin") {
+    h.setValue(BUILTIN_HTML);
+    s.setValue("");
+  }
+  $("initialContent").value = mode;
+}
+
+function preview() {
+  if (!teacher && !previewExpanded) return;
+  render(
+    $("preview"),
+    h.getValue(),
+    $("externalCSS").checked ? s.getValue() : "",
+  );
+}
+function applyCSSLayout(changed = false) {
+  const policy = teacher
+      ? $("cssPolicy")?.value || "choice"
+      : e?.cssPolicy || "choice",
+    input = $("externalCSS");
+  if (policy !== "choice") input.checked = policy === "external";
+  $("internalCSS").checked = !input.checked;
+  input.disabled =
+    policy !== "choice" ||
+    (!teacher && (!id || !e || e.closed || !!e.submissions[id]));
+  $("internalCSS").disabled = input.disabled;
+  $("cssFilename").disabled =
+    !teacher && (!id || !e || e.closed || !!e.submissions[id]);
+  const layoutChanged =
+    document.body.classList.contains("external-css") !== input.checked;
+  document.body.classList.toggle("external-css", input.checked);
+  const filename = $("cssFilename").value.trim();
+  $("cssModeNote").textContent = input.checked
+    ? filename
+      ? `请在 HTML 的 head 中写入 <link rel="stylesheet" href="${filename}">；没有对应引用时不会加载 CSS。`
+      : "请先为 CSS 文件命名，再在 HTML 中引用该文件。不会自动引用样式。"
+    : "CSS 写在 HTML 的 <style> 中。";
+  if (policy !== "choice")
+    $("cssModeNote").textContent += " 本练习已由教师锁定写法。";
+  if (changed) {
+    dirty = true;
+    revision++;
+    if (!input.checked && id && e)
+      sessionStorage.setItem(
+        "cssBuffer:" + c.id + ":" + e.id + ":" + id,
+        s.getValue(),
+      );
+    if (!teacher && id)
+      classroom
+        .act("activity", { id, token, pendingSave: true })
+        .catch(() => {});
+  }
+  if (changed || layoutChanged) {
+    h.refresh();
+    s.refresh();
+    preview();
+  }
+}
+function requestCSSMode(external) {
+  if (
+    !external &&
+    document.body.classList.contains("external-css") &&
+    s.getValue().length
+  ) {
+    $("externalCSS").checked = true;
+    $("internalCSS").checked = false;
+    $("error").textContent =
+      "独立 CSS 中还有内容，不能收起该框。请先备份并清空内容，或继续使用独立 CSS。";
+    return;
+  }
+  $("externalCSS").checked = external;
+  $("internalCSS").checked = !external;
+  legacyPreviewCSS = false;
+  applyCSSLayout(true);
+}
+$("externalCSS").onchange = () => requestCSSMode(true);
+$("internalCSS").onchange = () => requestCSSMode(false);
+$("cssFilename").oninput = () => {
+  legacyPreviewCSS = false;
+  applyCSSLayout(true);
+};
+const togglePreview = $("togglePreview");
+$("previewSwitch").hidden = teacher;
+togglePreview.checked = previewExpanded;
+document.body.classList.toggle("preview-collapsed", !previewExpanded);
+togglePreview.onchange = () => {
+  previewExpanded = togglePreview.checked;
+  document.body.classList.toggle("preview-collapsed", !previewExpanded);
+  if (previewExpanded) {
+    const frame = document.createElement("iframe");
+    frame.id = "preview";
+    frame.setAttribute("sandbox", "");
+    $("preview").replaceWith(frame);
+    preview();
+  } else $("preview").srcdoc = "";
+  h.refresh();
+  s.refresh();
+};
+h.on("change", () => {
+  dirty = true;
+  legacyPreviewCSS = false;
+  revision++;
+  preview();
+});
+s.on("change", () => {
+  dirty = true;
+  legacyPreviewCSS = false;
+  revision++;
+  preview();
+});
+$("refresh").onclick = preview;
+async function act(op, a) {
+  try {
+    await classroom.act(op, a);
+    $("error").textContent = "";
+    await update();
+    return true;
+  } catch (err) {
+    $("error").textContent =
+      Object.entries(errorMessages).find(([key]) =>
+        err.message.includes(key),
+      )?.[1] || "操作失败：" + err.message;
+  }
+}
+function button(parent, label, fn) {
+  const b = document.createElement("button");
+  b.textContent = label;
+  b.onclick = fn;
+  parent.append(b);
+}
+function teachingDialog(title) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "teaching-dialog";
+  const heading = document.createElement("h2");
+  heading.textContent = title;
+  const close = document.createElement("button");
+  close.textContent = "关闭";
+  close.className = "dialog-close";
+  close.onclick = () => dialog.close();
+  dialog.append(heading, close);
+  document.body.append(dialog);
+  return dialog;
+}
+let importDialog, membersDialog;
+function showTeachingPanel(name) {
+  if (!teacher) return;
+  const dialog = name === "import" ? importDialog : membersDialog;
+  if (name === "members") renderMembers();
+  if (dialog && !dialog.open) dialog.showModal();
+}
+function renderMembers() {
+  const content = $("memberContents");
+  if (!content) return;
+  content.replaceChildren();
+  if (!c) {
+    content.textContent = "请先创建课堂";
+    return;
+  }
+  const count = c.capacity,
+    check = c.attendance.at(-1),
+    summary = document.createElement("p");
+  summary.textContent = `名单共 ${count.roster} 人 · 当前在场 ${count.total} 人（已知 ${count.activeKnown}，未知 ${count.activeUnknown}） · 曾加入 ${Object.keys(c.identityArchive || {}).length} 条记录 · 本轮已签到 ${Object.keys(check?.confirmations || {}).length} 人 · 本次已交卷 ${Object.keys(e?.submissions || {}).length} 份`;
+  content.append(summary);
+  const table = document.createElement("table"),
+    head = document.createElement("tr");
+  for (const label of [
+    "学号与姓名",
+    "当前在场",
+    "曾加入",
+    "本轮签到",
+    "本次作答",
+    "操作",
+  ]) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    head.append(th);
+  }
+  table.append(head);
+  for (const sid of studentKeys(c)) {
+    const row = document.createElement("tr");
+    for (const text of [
+      studentLabel(c, sid),
+      c.sessions[sid] ? "在场" : "不在场",
+      c.identityArchive?.[sid] ? "已加入过" : "尚未加入",
+      check?.confirmations[sid] ? "已签到" : "未签到",
+      e?.submissions[sid]
+        ? "已交卷"
+        : e?.drafts[sid]
+          ? "已保存草稿"
+          : "暂无作答",
+    ]) {
+      const td = document.createElement("td");
+      td.textContent = text;
+      row.append(td);
+    }
+    const actions = document.createElement("td");
+    if (c.sessions[sid]) {
+      const classroomId = c.id,
+        sessionToken = c.sessions[sid];
+      button(actions, "释放席位", async () => {
+        await act("disconnect", {
+          id: sid,
+          classroom: classroomId,
+          token: sessionToken,
+        });
+        renderMembers();
+      });
+    }
+    row.append(actions);
+    table.append(row);
+  }
+  content.append(table);
+}
+if (teacher) {
+  importDialog = teachingDialog("导入学生名单");
+  importDialog.id = "importDialog";
+  membersDialog = teachingDialog("学生名单与状态");
+  membersDialog.id = "membersDialog";
+  const content = document.createElement("div");
+  content.id = "memberContents";
+  membersDialog.append(content);
+  const nav = document.querySelector("nav");
+  button(nav, "导入名单", () => showTeachingPanel("import"));
+  button(nav, "学生名单", () => showTeachingPanel("members"));
+  classroom.onPanel(showTeachingPanel);
+  const reviewPanel = document.createElement("p");
+  reviewPanel.id = "reviewDiagnostics";
+  reviewPanel.setAttribute("role", "status");
+  $("exerciseTitle").after(reviewPanel);
+  setInterval(() => {
+    if (membersDialog.open) renderMembers();
+  }, 1000);
+}
+const ctl = $("controls");
+if (teacher) {
+  ctl.innerHTML =
+    '<input id="title" placeholder="课堂名称 / 练习要求"><input id="minutes" type="number" min="1" max="240" value="3"><textarea id="roster" placeholder="学号列表：用换行或逗号分隔"></textarea><input id="file" type="file" accept=".txt,.csv"><input id="first" value="001"><input id="last" value="120">';
+  $("file").onchange = async () => {
+    $("roster").value = await $("file").files[0].text();
+  };
+  button(ctl, "生成学号范围（追加）", () => {
+    let a = $("first").value,
+      b = $("last").value;
+    if (
+      !/^\d+$/.test(a) ||
+      !/^\d+$/.test(b) ||
+      BigInt(b) < BigInt(a) ||
+      BigInt(b) - BigInt(a) >= 120n
+    )
+      return ($("error").textContent = "学号范围无效");
+    $("roster").value +=
+      "\n" +
+      Array.from({ length: Number(BigInt(b) - BigInt(a) + 1n) }, (_, i) =>
+        String(BigInt(a) + BigInt(i)).padStart(a.length, "0"),
+      ).join("\n");
+  });
+  button(ctl, "创建课堂", () => act("create", { title: $("title").value }));
+  button(ctl, "保存名单", () => act("roster", { text: $("roster").value }));
+  button(ctl, "打开学生端", () => classroom.student());
+  button(ctl, "发起签到", () => act("attendance"));
+  button(ctl, "新建普通练习", () => {
+    correctionSource = undefined;
+    clearReview();
+    $("title").value = "";
+    h.setValue("");
+    s.setValue("");
+  });
+  const modeLabel = document.createElement("label");
+  modeLabel.htmlFor = "initialContent";
+  modeLabel.textContent = "学生起始代码";
+  const modes = document.createElement("select");
+  modes.id = "initialContent";
+  modes.setAttribute("aria-label", "学生起始代码");
+  for (const [value, label] of [
+    ["custom", "教师当前模板（可保存到题库）"],
+    ["blank", "空白，由学生完整编写"],
+    ["builtin", "内置完整 HTML 结构"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    modes.append(option);
+  }
+  modes.onchange = () => loadStartMode(modes.value);
+  ctl.append(modeLabel, modes);
+  for (const editor of [h, s])
+    editor.on("change", () => {
+      modes.value = "custom";
+    });
+  const cssLabel = document.createElement("label");
+  cssLabel.htmlFor = "cssPolicy";
+  cssLabel.textContent = "CSS 写法要求";
+  const cssPolicy = document.createElement("select");
+  cssPolicy.id = "cssPolicy";
+  cssPolicy.setAttribute("aria-label", "CSS 写法要求");
+  for (const [value, label] of [
+    ["choice", "学生自选（默认内部 CSS）"],
+    ["internal", "仅内部 CSS（HTML 中的 style）"],
+    ["external", "仅独立 CSS 文件（自行命名）"],
+  ]) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    cssPolicy.append(option);
+  }
+  let previousCSSPolicy = "choice";
+  cssPolicy.onchange = () => {
+    if (
+      cssPolicy.value === "internal" &&
+      $("externalCSS").checked &&
+      s.getValue().length
+    ) {
+      cssPolicy.value = previousCSSPolicy;
+      $("error").textContent =
+        "独立 CSS 中还有内容，不能收起该框。请先备份并清空内容。";
+      return;
+    }
+    previousCSSPolicy = cssPolicy.value;
+    applyCSSLayout();
+  };
+  ctl.append(cssLabel, cssPolicy);
+  const definition = () => ({
+    cssPolicy: cssPolicy.value,
+    cssFilename: $("externalCSS").checked ? $("cssFilename").value.trim() : "",
+    startMode: modes.value,
+    title: $("title").value,
+    minutes: +$("minutes").value,
+    html: h.getValue(),
+    css: $("externalCSS").checked ? s.getValue() : "",
+    source: correctionSource,
+  });
+  button(ctl, "保存到题库", () => act("prepare", definition()));
+  button(ctl, "空白模板", () => {
+    loadStartMode("blank");
+  });
+  button(ctl, "完整 HTML 模板", () => loadStartMode("builtin"));
+  button(ctl, "发布练习", () => act("publish", definition()));
+  button(ctl, "提前结束练习", () => act("stop", { exercise: e.id }));
+  button(ctl, "结束课堂", () => act("end"));
+} else {
+  ctl.innerHTML =
+    '<input id="studentId" placeholder="学号"><input id="studentName" placeholder="姓名">';
+  button(ctl, "加入课堂", async () => {
+    const candidate = $("studentId").value;
+    try {
+      const joined = await classroom.act("join", {
+        id: candidate,
+        name: $("studentName").value.trim(),
+        token,
+      });
+      token = joined.sessionToken || token;
+      id = joined.identity?.id || candidate;
+      rememberResume(joined);
+      identityLabel = joined.identity?.label || "";
+      loaded = "";
+      $("error").textContent = joined.identity?.label
+        ? "未匹配名单，已作为" +
+          joined.identity.label +
+          "加入。作答和签到会保留。"
+        : "";
+      await update();
+    } catch (err) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          err.message.includes(key),
+        )?.[1] || "加入课堂失败";
+    }
+  });
+  button(ctl, "确认签到", () =>
+    act("confirm", { id, token, check: c?.attendance.at(-1)?.id }),
+  );
+  button($("actions"), "保存草稿", () => save("draft"));
+  button($("actions"), "提交作答", () => save("submit"));
+  const pending = document.createElement("button");
+  pending.id = "pendingDrafts";
+  pending.textContent = "查看未提交暂存";
+  pending.hidden = true;
+  pending.onclick = () => {
+    const dialog = teachingDialog("本窗口未提交代码（不会覆盖当前练习）");
+    const note = document.createElement("p");
+    note.textContent =
+      "这些代码未计入正式交卷，请自行复制保留。关闭窗口后，本窗口暂存可能不再可用。";
+    dialog.append(note);
+    for (const key of Object.keys(sessionStorage).filter((key) =>
+      key.startsWith("pending:"),
+    )) {
+      const record = JSON.parse(sessionStorage.getItem(key));
+      const title = document.createElement("h3");
+      title.textContent = record.title || "上一练习的未提交代码";
+      dialog.append(title);
+      for (const [label, value] of [
+        ["HTML", record.html],
+        [record.cssFilename || "CSS", record.css],
+      ]) {
+        const heading = document.createElement("p");
+        heading.textContent = label;
+        const source = document.createElement("textarea");
+        source.readOnly = true;
+        source.value = value || "";
+        dialog.append(heading, source);
+      }
+    }
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    dialog.showModal();
+  };
+  $("actions").append(pending);
+}
+async function save(op, queued) {
+  if (!e || !id) return;
+  if (e.submissions[id]) {
+    $("error").textContent = "此练习已交卷，后续修改不会覆盖已提交作品。";
+    return;
+  }
+  if (saving) {
+    if (op === "submit")
+      submitRequested = {
+        exercise: e.id,
+        identity: id,
+        sessionToken: token,
+        classroom: c.id,
+        html: h.getValue(),
+        css: $("externalCSS").checked ? s.getValue() : "",
+        cssMode: $("externalCSS").checked ? "external" : "internal",
+        cssFilename: $("externalCSS").checked
+          ? $("cssFilename").value.trim()
+          : "",
+      };
+    return;
+  }
+  const sentIdentity = id,
+    sentToken = token,
+    sentClass = c.id,
+    sentVersion = (e.drafts[id]?.version || 0) + 1;
+  const sentRevision = revision,
+    sentExercise = e.id,
+    sentHTML = queued?.html ?? h.getValue(),
+    sentCSS = queued?.css ?? ($("externalCSS").checked ? s.getValue() : ""),
+    sentCSSMode =
+      queued?.cssMode || ($("externalCSS").checked ? "external" : "internal"),
+    sentCSSFilename =
+      queued?.cssFilename ??
+      ($("externalCSS").checked ? $("cssFilename").value.trim() : "");
+  saving = true;
+  try {
+    await classroom.act("activity", {
+      id: sentIdentity,
+      token: sentToken,
+      pendingSave: dirty,
+      submitting: op === "submit",
+    });
+    const ok = await act(op, {
+      exercise: sentExercise,
+      id: sentIdentity,
+      token: sentToken,
+      html: sentHTML,
+      css: sentCSS,
+      cssMode: sentCSSMode,
+      cssFilename: sentCSSFilename,
+      version: sentVersion,
+    });
+    const acknowledged = e?.submissions[id] || e?.drafts[id];
+    if (
+      ok &&
+      id === sentIdentity &&
+      token === sentToken &&
+      c?.id === sentClass &&
+      revision === sentRevision &&
+      e?.id === sentExercise &&
+      acknowledged?.html === sentHTML &&
+      acknowledged?.css === sentCSS
+    )
+      dirty = false;
+    else if (ok && e?.closed && dirty)
+      $("error").textContent = "练习已结束：当前未保存改动不属于已提交快照。";
+  } catch (error) {
+    $("error").textContent =
+      Object.entries(errorMessages).find(([key]) =>
+        error.message.includes(key),
+      )?.[1] || "保存失败，请保留当前代码后重试";
+    sessionStorage.setItem(
+      "pending:" + sentExercise + ":" + sentIdentity,
+      JSON.stringify({
+        html: sentHTML,
+        css: sentCSS,
+        cssMode: sentCSSMode,
+        cssFilename: sentCSSFilename,
+      }),
+    );
+  } finally {
+    saving = false;
+    if (
+      id === sentIdentity &&
+      token === sentToken &&
+      c?.id === sentClass &&
+      !e?.closed
+    )
+      await classroom
+        .act("activity", { id, token, pendingSave: dirty, submitting: false })
+        .catch(() => {});
+    if (submitRequested) {
+      const queued = submitRequested;
+      submitRequested = false;
+      if (
+        queued.exercise === e?.id &&
+        queued.identity === id &&
+        queued.sessionToken === token &&
+        queued.classroom === c?.id
+      )
+        await save("submit", queued);
+      else {
+        sessionStorage.setItem(
+          "pending:" + queued.exercise + ":" + queued.identity,
+          JSON.stringify(queued),
+        );
+        $("error").textContent =
+          "练习已切换，上一练习的排队提交已暂存，未提交到新练习。";
+      }
+    }
+  }
+}
+async function update() {
+  const request = ++updateRequest;
+  const result = await classroom.act("state");
+  if (request < appliedRequest) return;
+  appliedRequest = request;
+  state = result;
+  const previousClass = c?.id,
+    previousExerciseTitle = e?.title;
+  c = state.classes.at(-1);
+  if (teacher && previousClass !== c?.id) {
+    correctionSource = undefined;
+    clearReview();
+    if ($("excelResult")) $("excelResult").textContent = "";
+  }
+  if (!teacher) {
+    if (result.sessionToken) {
+      token = result.sessionToken;
+      sessionStorage.setItem("sessionToken", token);
+    }
+    if (result.notice) $("error").textContent = result.notice;
+    if (!result.identity) {
+      if (dirty && loaded && id)
+        sessionStorage.setItem(
+          "pending:" + loaded + ":" + id,
+          JSON.stringify({
+            title: previousExerciseTitle,
+            html: h.getValue(),
+            css: s.getValue(),
+            cssMode: $("externalCSS").checked ? "external" : "internal",
+            cssFilename: $("cssFilename").value.trim(),
+          }),
+        );
+      id = "";
+      identityLabel = "";
+      loaded = "";
+    } else {
+      id = result.identity.id;
+      identityLabel = result.identity.label || "";
+    }
+    const present = document.getElementById("confirmPresence");
+    if (present) present.hidden = !result.challenge;
+  }
+  if (teacher)
+    $("recoveryWarning").textContent = state.recoveryWarning
+      ? "数据文件曾损坏，已从备份恢复，近期记录可能丢失。损坏原件已保留，请核对课堂历史。"
+      : "";
+  e = c?.exercises.at(-1);
+  const status = [];
+  if (c) {
+    status.push(c.title, c.ended ? "已结束" : "进行中");
+    if (teacher)
+      status.push(
+        "名单 " + c.roster.length + " 人",
+        "历史未知记录 " + c.capacity.historicalUnknown,
+        "活动已知 " +
+          c.capacity.activeKnown +
+          " / 未知 " +
+          c.capacity.activeUnknown,
+        "总活动 " + c.capacity.total + "/120 · 余量 " + c.capacity.remaining,
+      );
+    else
+      status.push(
+        identityLabel ? "身份 " + identityLabel : "学号 " + (id || "尚未加入"),
+      );
+    const attendance = c.attendance.at(-1);
+    if (attendance)
+      status.push(
+        "签到 " +
+          (teacher
+            ? Object.keys(attendance.confirmations).length +
+              "/" +
+              (attendance.participants || c.roster).length +
+              "（本轮应签到）"
+            : attendance.confirmed
+              ? "已确认"
+              : "未确认"),
+      );
+    if (e) {
+      status.push(
+        e.closed
+          ? "练习已结束"
+          : Math.max(0, Math.ceil((e.deadline - Date.now()) / 1000)) +
+              " 秒剩余",
+      );
+      if (teacher)
+        status.push("已提交 " + Object.keys(e.submissions).length + " 份");
+      else if (e.submissions[id]) status.push("已提交");
+    }
+  } else status.push("请先创建课堂");
+  $("status").textContent = status.join(" | ");
+  if (!teacher && $("pendingDrafts"))
+    $("pendingDrafts").hidden = !Object.keys(sessionStorage).some((key) =>
+      key.startsWith("pending:"),
+    );
+  if (teacher) {
+    $("participantNotices").textContent = (c?.events || [])
+      .slice(-5)
+      .map(
+        (event) =>
+          studentLabel(c, event.recordId) +
+          "：会话已释放（" +
+          ({
+            "inactive-unknown": "长期不活跃",
+            released: "教师释放",
+            "window-closed": "窗口关闭",
+            "classroom-ended": "课堂结束",
+          }[event.reason] || "已释放") +
+          "），历史记录保留",
+      )
+      .join("；");
+    for (const b of document.querySelectorAll(
+      "#controls button, #importDialog button",
+    )) {
+      if (
+        [
+          "发布练习",
+          "保存名单",
+          "发起签到",
+          "结束课堂",
+          "导入 Excel 名单",
+        ].includes(b.textContent)
+      )
+        b.disabled = !c || !!c.ended;
+      if (b.textContent === "提前结束练习")
+        b.disabled = !e || !!e.closed || !!c?.ended;
+    }
+  }
+  if (!teacher && $("presenceNotice"))
+    $("presenceNotice").textContent = result.challenge
+      ? "课堂满员，正在确认您是否仍在场。请及时点击“我仍在课堂”保留席位。"
+      : "";
+  if (!teacher && id && e && loaded !== e.id) {
+    if (dirty && loaded) {
+      sessionStorage.setItem(
+        "pending:" + loaded + ":" + id,
+        JSON.stringify({
+          title: previousExerciseTitle,
+          html: h.getValue(),
+          css: s.getValue(),
+          cssMode: $("externalCSS").checked ? "external" : "internal",
+          cssFilename: $("cssFilename").value.trim(),
+        }),
+      );
+      $("error").textContent =
+        "上一练习的未保存改动已暂存于本窗口，未计入提交。";
+    }
+    loaded = e.id;
+    const d = e.submissions[id] || e.drafts[id] || e;
+    loadingEditor = true;
+    try {
+      h.setValue(d.html);
+      s.setValue(
+        d.css ||
+          sessionStorage.getItem("cssBuffer:" + c.id + ":" + e.id + ":" + id) ||
+          "",
+      );
+      $("cssFilename").value = d.cssFilename || e.cssFilename || "";
+      legacyPreviewCSS = !d.cssMode && d !== e && !!d.css;
+      $("externalCSS").checked =
+        e.cssPolicy === "external" ||
+        ((!e.cssPolicy || e.cssPolicy === "choice") &&
+          (d.cssMode === "external" || (!d.cssMode && d !== e && !!d.css)));
+    } finally {
+      loadingEditor = false;
+    }
+    dirty = false;
+    applyCSSLayout();
+    $("exerciseTitle").textContent = e.title;
+  }
+  if (!teacher) {
+    applyCSSLayout();
+    const locked = !id || !e || e.closed || !!e.submissions[id];
+    h.setOption("readOnly", locked);
+    s.setOption("readOnly", locked);
+    if (e?.closed && dirty && id) {
+      const key = "pending:" + e.id + ":" + id,
+        value = JSON.stringify({
+          title: e.title,
+          html: h.getValue(),
+          css: s.getValue(),
+          cssMode: $("externalCSS").checked ? "external" : "internal",
+          cssFilename: $("cssFilename").value.trim(),
+        });
+      if (sessionStorage.getItem(key) !== value)
+        sessionStorage.setItem(key, value);
+      $("error").textContent =
+        "练习已收卷，未保存改动未计入提交；当前窗口暂存了这些改动。";
+    }
+  }
+  $("answer").dataset.saveState = dirty
+    ? "尚未保存"
+    : e?.submissions?.[id]
+      ? "已提交"
+      : e?.drafts?.[id]
+        ? "已保存"
+        : "无可用内容";
+  if (teacher && !e) {
+    $("gallery").replaceChildren();
+    $("gallery").dataset.key = "";
+  }
+  if (
+    teacher &&
+    e &&
+    $("gallery").dataset.key !==
+      JSON.stringify([e, c.roster, c.students, c.unmatched])
+  ) {
+    $("gallery").dataset.key = JSON.stringify([
+      e,
+      c.roster,
+      c.students,
+      c.unmatched,
+    ]);
+    gallery();
+  }
+}
+function studentKeys(classroom) {
+  return [
+    ...new Set([
+      ...classroom.roster,
+      ...Object.keys(classroom.unmatched || {}),
+      ...Object.keys(classroom.identityArchive || {}),
+      ...classroom.exercises.flatMap((e) => [
+        ...Object.keys(e.drafts),
+        ...Object.keys(e.submissions),
+      ]),
+      ...classroom.attendance.flatMap((a) => Object.keys(a.confirmations)),
+    ]),
+  ];
+}
+function studentLabel(classroom, key, historical = false) {
+  if (classroom.unmatched?.[key]) {
+    const record = classroom.unmatched[key];
+    return (
+      record.label +
+      " · 填报学号：" +
+      (record.claimedId || "未知") +
+      " · 填报姓名：" +
+      (record.claimedName || "未知")
+    );
+  }
+  const record = historical
+    ? classroom.identityArchive?.[key] || classroom.students?.[key]
+    : classroom.students?.[key] || classroom.identityArchive?.[key];
+  const studentId = record ? record.studentId : /^\d+$/.test(key) ? key : null;
+  return (
+    (studentId ? "学号 " + studentId : "学号未知") +
+    " · " +
+    (record?.name || "姓名未知")
+  );
+}
+function applySubmissionSnapshot(d, policy) {
+  h.setValue(d.html);
+  s.setValue(d.css || "");
+  $("cssFilename").value = d.cssFilename || "";
+  legacyPreviewCSS = !d.cssMode && !!d.css;
+  $("cssPolicy").value = policy || "choice";
+  $("externalCSS").checked =
+    d.cssMode === "external" || (!d.cssMode && !!d.css);
+  $("internalCSS").checked = !$("externalCSS").checked;
+  $("initialContent").value = "custom";
+  applyCSSLayout();
+  // Render again with the final mode/filename: CodeMirror change events fired
+  // above rendered with the previous selection.
+  preview();
+}
+function reviewSubmission(classroom, exercise, sid, d, title) {
+  correctionSource = undefined;
+  reviewRef = { classroom: classroom.id, exercise: exercise.id, student: sid };
+  applySubmissionSnapshot(d, exercise.cssPolicy || "choice");
+  $("exerciseTitle").textContent =
+    title || "批阅 " + studentLabel(classroom, sid);
+  refreshReviewDiagnostics();
+}
+function copySubmission(classroom, exercise, sid, d) {
+  reviewRef = { classroom: classroom.id, exercise: exercise.id, student: sid };
+  applySubmissionSnapshot(
+    d,
+    d.cssMode === "external"
+      ? "external"
+      : d.cssMode === "internal"
+        ? "internal"
+        : exercise.cssPolicy || "choice",
+  );
+  correctionSource = {
+    classroom: classroom.id,
+    exercise: exercise.id,
+    student: sid,
+  };
+  $("title").value = "纠错练习";
+  $("error").textContent =
+    "已创建独立代码副本。请修改要求，在当前练习结束后发布。";
+  refreshReviewDiagnostics();
+}
+function gallery() {
+  const g = $("gallery");
+  g.replaceChildren();
+  g.className = "gallery";
+  for (const sid of studentKeys(c)) {
+    const card = document.createElement("article"),
+      d = e.submissions[sid];
+    card.textContent =
+      studentLabel(c, sid, true) +
+      " · " +
+      (d ? "已提交" : e.drafts[sid] ? "草稿" : "缺失 / 无可用内容");
+    if (d) {
+      const f = document.createElement("img");
+      f.alt = "作品网页缩略图";
+      f.style.width = "100%";
+      const rendering = document.createElement("p");
+      rendering.textContent = "缩略图等待生成";
+      card.append(rendering, f);
+      classroom
+        .thumbnail({ classroom: c.id, exercise: e.id, student: sid })
+        .then((result) => {
+          f.src = result.image;
+          rendering.textContent = "网页缩略图已渲染";
+        })
+        .catch(() => {
+          rendering.textContent = "缩略图生成失败；仍可查看源码与网页";
+        });
+
+      button(card, "查看源码与网页", () => {
+        reviewSubmission(c, e, sid, d);
+      });
+      button(card, "复制为纠错练习", () => {
+        copySubmission(c, e, sid, d);
+      });
+    }
+    g.append(card);
+  }
+}
+setInterval(async () => {
+  if (!teacher && dirty && e && !e.closed && !e.submissions[id])
+    await save("draft");
+  await update();
+}, 1000);
+update();
+
+if (teacher) {
+  const tools = document.createElement("section");
+  ctl.append(tools);
+  const library = document.createElement("select");
+  const libraryLabel = document.createElement("label");
+  libraryLabel.textContent = "题库练习";
+  libraryLabel.style.fontSize = "12px";
+  tools.append(libraryLabel, library);
+  let libraryKey = "";
+  button(tools, "载入选中练习", () => {
+    const d = state.library.find((x) => x.id === library.value);
+    if (d) {
+      clearReview();
+      correctionSource = d.source ? structuredClone(d.source) : undefined;
+      $("title").value = d.title;
+      $("minutes").value = d.minutes;
+      h.setValue(d.html);
+      s.setValue(d.css);
+      $("initialContent").value = d.startMode || "custom";
+      $("cssFilename").value = d.cssFilename || "";
+      legacyPreviewCSS = !d.cssMode && !!d.css;
+      $("cssPolicy").value = d.cssPolicy || "choice";
+      $("externalCSS").checked = !!d.css;
+      applyCSSLayout();
+    }
+  });
+  button(tools, "删除选中练习", () =>
+    act("deleteDefinition", { definition: library.value }),
+  );
+  button(tools, "结束签到", () => {
+    const a = c?.attendance.at(-1);
+    if (a) act("closeAttendance", { check: a.id });
+  });
+  const records = document.createElement("section");
+  records.id = "records";
+  ctl.after(records);
+  button(tools, "签到与作答明细", () => {
+    records.replaceChildren();
+    for (const a of c?.attendance || []) {
+      const heading = document.createElement("h3");
+      heading.textContent =
+        "签到 " +
+        new Date(a.started).toLocaleString() +
+        " · " +
+        (a.closed ? "已结束" : "进行中");
+      records.append(heading);
+      for (const sid of studentKeys(c)) {
+        const row = document.createElement("p");
+        row.textContent =
+          studentLabel(c, sid) +
+          " | " +
+          (a.confirmations[sid]
+            ? "已签到 " + new Date(a.confirmations[sid]).toLocaleTimeString()
+            : "未签到") +
+          " | " +
+          (e?.submissions[sid]
+            ? "已提交"
+            : e?.drafts[sid]
+              ? "草稿已保存"
+              : "无作答记录");
+        records.append(row);
+      }
+    }
+  });
+  button(tools, "查看学生名单与状态", () => showTeachingPanel("members"));
+  button(tools, "浏览课堂历史", () => {
+    records.replaceChildren();
+    for (const historic of state.classes) {
+      const card = document.createElement("article");
+      const title = document.createElement("h3");
+      title.textContent =
+        historic.title + " | " + (historic.ended ? "已结束" : "进行中");
+      card.append(title);
+      for (const exercise of historic.exercises) {
+        const line = document.createElement("p");
+        line.textContent =
+          exercise.title +
+          " | " +
+          Object.keys(exercise.submissions).length +
+          " 份提交";
+        card.append(line);
+        for (const [sid, d] of Object.entries(exercise.submissions)) {
+          button(card, "批阅 " + studentLabel(historic, sid, true), () => {
+            reviewSubmission(
+              historic,
+              exercise,
+              sid,
+              d,
+              historic.title + " / " + exercise.title + " / " + sid,
+            );
+          });
+          button(card, "复制为纠错练习", () => {
+            copySubmission(historic, exercise, sid, d);
+          });
+        }
+      }
+      records.append(card);
+    }
+  });
+  setInterval(() => {
+    if (!state) return;
+    const key = JSON.stringify(state.library);
+    if (key === libraryKey) return;
+    libraryKey = key;
+    library.replaceChildren();
+    for (const d of state.library) {
+      const option = document.createElement("option");
+      option.value = d.id;
+      option.textContent = d.title;
+      library.append(option);
+    }
+  }, 1000);
+}
+
+// Apply product hierarchy without changing classroom operations.
+document.body.classList.add(teacher ? "teacher" : "student");
+for (const b of document.querySelectorAll("button")) {
+  if (["发布练习", "提交作答", "加入课堂"].includes(b.textContent))
+    b.classList.add("primary");
+  if (["结束课堂", "提前结束练习", "删除选中练习"].includes(b.textContent))
+    b.classList.add("danger");
+}
+if (teacher) {
+  const title = document.createElement("h2");
+  title.className = "control-title";
+  title.textContent = "课堂与练习";
+  ctl.prepend(title);
+  const roster = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "学生名单与学号范围";
+  roster.append(summary);
+  for (const field of ["roster", "file", "first", "last"])
+    roster.append($(field));
+  const rosterButtons = [...ctl.children].filter(
+    (x) =>
+      x.tagName === "BUTTON" &&
+      ["生成学号范围（追加）", "保存名单"].includes(x.textContent),
+  );
+  roster.append(...rosterButtons);
+  importDialog.append(roster);
+}
+
+if (teacher) {
+  for (const [key, label] of [
+    ["minutes", "练习时长（分钟）"],
+    ["first", "起始学号"],
+    ["last", "结束学号"],
+  ]) {
+    const field = $(key);
+    field.setAttribute("aria-label", label);
+    const text = document.createElement("label");
+    text.htmlFor = key;
+    text.textContent = label;
+    text.style.display = "block";
+    text.style.fontSize = "12px";
+    field.before(text);
+  }
+}
+
+if (teacher) {
+  const section = document.createElement("section");
+  section.className = "excel-import";
+  const heading = document.createElement("h2");
+  heading.className = "control-title";
+  heading.textContent = "Excel 学生名单";
+  const note = document.createElement("p");
+  note.textContent =
+    "创建课堂后导入。仅支持 .xlsx：第一行直接填写，不要表头；A 列为学号，B 列为姓名。长学号和带前导零的学号请按文本保存。缺失学号或姓名会明确标记为未知。每次最多导入 120 条记录。";
+  note.style.fontSize = "12px";
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = ".xlsx";
+  file.id = "excelRoster";
+  file.hidden = true;
+  const importButton = document.createElement("button");
+  importButton.textContent = "导入 Excel 名单";
+  importButton.onclick = () => file.click();
+  file.setAttribute("aria-label", "导入 Excel 学生名单");
+  const result = document.createElement("p");
+  result.id = "excelResult";
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    try {
+      await classroom.importRoster(
+        new Uint8Array(await file.files[0].arrayBuffer()),
+      );
+      await update();
+      result.textContent = "已导入 " + c.roster.length + " 人";
+      $("error").textContent = "";
+    } catch (error) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "Excel 导入失败，请检查文件格式与名单内容。";
+      result.textContent = $("error").textContent;
+    }
+  };
+  section.append(heading, note, importButton, file, result);
+  importDialog.append(section);
+}
+
+function rememberResume(result) {
+  if (result.resumeCredential && result.identity) {
+    const record = {
+      classroom: result.identity.classroom,
+      identity: result.identity.id,
+      label: result.identity.label,
+      credential: result.resumeCredential,
+    };
+    localStorage.setItem("lastResume", JSON.stringify(record));
+  }
+}
+if (teacher) {
+  const warning = document.createElement("p");
+  warning.id = "recoveryWarning";
+  warning.setAttribute("role", "alert");
+  ctl.before(warning);
+  const notices = document.createElement("p");
+  notices.id = "participantNotices";
+  notices.setAttribute("role", "status");
+  ctl.before(notices);
+} else {
+  button(ctl, "恢复此设备上次未知身份", async () => {
+    try {
+      const record = JSON.parse(localStorage.getItem("lastResume") || "null");
+      if (!record) throw Error("Invalid resume credential");
+      const result = await classroom.act("resume", {
+        credential: record.credential,
+        classroom: record.classroom,
+        token,
+      });
+      token = result.sessionToken || token;
+      id = result.identity.id;
+      identityLabel = result.identity.label || "";
+      loaded = "";
+      $("error").textContent = "已恢复原记录";
+      await update();
+    } catch (error) {
+      $("error").textContent =
+        Object.entries(errorMessages).find(([key]) =>
+          error.message.includes(key),
+        )?.[1] || "恢复失败，请重新加入";
+    }
+  });
+  button(ctl, "我仍在课堂", async () => {
+    await act("present", { id, token, challenge: state.challenge });
+  });
+  const present = ctl.lastElementChild;
+  present.id = "confirmPresence";
+  present.hidden = true;
+  const notice = document.createElement("p");
+  notice.id = "presenceNotice";
+  notice.setAttribute("role", "alert");
+  ctl.append(notice);
+  for (const editor of [h, s])
+    editor.on("change", () => {
+      if (!loadingEditor && id && loaded && e && !e.closed)
+        classroom
+          .act("activity", { id, token, pendingSave: true })
+          .catch(() => {});
+    });
+}

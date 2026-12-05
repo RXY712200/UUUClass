@@ -1,0 +1,40 @@
+
+> uuuclass@0.1.0 test
+> node --test
+
+✔ 120 logical sessions, attendance, immutable snapshots, deadlines and restart (6715.3234ms)
+✔ names and missing identities persist without inventing ordinal IDs (69.4705ms)
+✔ duplicate imported IDs fail atomically and private names do not leak (41.1881ms)
+✔ headerless XLSX reads row one, missing cells and formatted leading zeros (2323.2045ms)
+✔ XLSX importer rejects imprecise numeric IDs and formula cells (31.5783ms)
+✔ matched identities bind roster; mismatches and missing names receive independent unknown records (93.6369ms)
+✔ unknown identity allocation does not bind another window through token collisions (20.534ms)
+✔ a later unmatched entrant never inherits prior unknown work based only on identical claims (17.9398ms)
+✔ all student operations return only own work and no session tokens (178.7733ms)
+✔ identity rebinding, unauthorized commands and unknown roles fail (45.3484ms)
+✔ restart clears transient presence while preserving records (66.5025ms)
+✔ polling and unchanged ticks do not write storage (28.853ms)
+✔ attendance confirmations are idempotent and closed checks reject (75.5753ms)
+✔ malformed operations do not mutate drafts (42.897ms)
+✔ stale draft versions cannot replace newer confirmed content (55.4734ms)
+✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (47.1095ms)
+✔ failed persistence rolls back in-memory mutation (23.4258ms)
+✔ closing revoked old window cannot disconnect replacement session (48.4696ms)
+✔ new classroom permits a new student identity in the same window (78.8437ms)
+✔ 120 known, unknown and mixed seats; 121st rejected; idempotent join; replacement preserves history (3769.301ms)
+✔ full room presence opportunity, response protection, dirty/submitting protection and automatic removal (1760.6554ms)
+✔ concurrent admissions never overfill or reuse a reclaimed seat twice (1882.811ms)
+✔ only opaque credential resumes unknown work across restart; copied claims cannot inherit; revocation and full room enforced (2248.1241ms)
+✔ stale windows cannot read replacement drafts or release a replacement session (106.4819ms)
+✔ roster replacement clears name map while immutable historical identity and correction source survive (123.2634ms)
+✔ explicit attendance round cannot confirm another round; deadline only collects acknowledged draft; end releases all seats (120.3571ms)
+✔ thumbnail duplicates share exact pending promise and a single render (85.3916ms)
+✔ thumbnail timeout and bounded queue release windows and failed promises (72.6642ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 10530.4258

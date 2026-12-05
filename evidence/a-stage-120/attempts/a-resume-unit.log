@@ -1,0 +1,31 @@
+
+> uuuclass@0.1.0 test
+> node --test
+
+✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (2043.9418ms)
+✔ names and missing identities persist without inventing ordinal IDs (19.1473ms)
+✔ duplicate imported IDs fail atomically and private names do not leak (21.0569ms)
+✔ headerless XLSX reads row one, missing cells and formatted leading zeros (786.1393ms)
+✔ XLSX importer rejects imprecise numeric IDs and formula cells (27.4626ms)
+✔ matched identities bind roster; mismatches and missing names receive independent unknown records (34.0213ms)
+✔ unknown identity allocation does not bind another window through token collisions (12.7664ms)
+✔ a later unmatched entrant never inherits prior unknown work based only on identical claims (19.2376ms)
+✔ all student operations return only own work and no session tokens (59.928ms)
+✔ identity rebinding, unauthorized commands and unknown roles fail (18.75ms)
+✔ restart clears transient presence while preserving records (18.5664ms)
+✔ polling and unchanged ticks do not write storage (11.2927ms)
+✔ attendance confirmations are idempotent and closed checks reject (32.8044ms)
+✔ malformed operations do not mutate drafts (19.1861ms)
+✔ stale draft versions cannot replace newer confirmed content (28.3847ms)
+✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (16.9057ms)
+✔ failed persistence rolls back in-memory mutation (9.4648ms)
+✔ closing revoked old window cannot disconnect replacement session (21.4251ms)
+✔ new classroom permits a new student identity in the same window (25.603ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 19
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2316.3098

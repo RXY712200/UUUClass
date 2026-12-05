@@ -1,0 +1,25 @@
+{
+  "name": "uuuclass",
+  "version": "0.1.0",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "teacher": "electron . teacher",
+    "student": "electron . student",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "codemirror": "5.65.21",
+    "electron": "^45.5.0",
+    "exceljs": "^4.4.0",
+    "parse5": "8.1.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.1",
+    "prettier": "^3.10.1"
+  },
+  "overrides": {
+    "uuid": "11.1.1"
+  }
+}

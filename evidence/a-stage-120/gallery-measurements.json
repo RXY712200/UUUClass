@@ -1,0 +1,486 @@
+{
+  "items": 120,
+  "activePreviewDocuments": 0,
+  "memory": [
+    {
+      "type": "Browser",
+      "memory": {
+        "workingSetSize": 268880,
+        "peakWorkingSetSize": 335300,
+        "privateBytes": 89164
+      }
+    },
+    {
+      "type": "GPU",
+      "memory": {
+        "workingSetSize": 164416,
+        "peakWorkingSetSize": 186400,
+        "privateBytes": 247864
+      }
+    },
+    {
+      "type": "Utility",
+      "memory": {
+        "workingSetSize": 50008,
+        "peakWorkingSetSize": 50124,
+        "privateBytes": 12420
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 177768,
+        "peakWorkingSetSize": 196916,
+        "privateBytes": 112272
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 103036,
+        "peakWorkingSetSize": 103052,
+        "privateBytes": 27012
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 134036,
+        "peakWorkingSetSize": 134036,
+        "privateBytes": 56396
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 118408,
+        "peakWorkingSetSize": 118524,
+        "privateBytes": 42060
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106812,
+        "peakWorkingSetSize": 106812,
+        "privateBytes": 27660
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104224,
+        "peakWorkingSetSize": 104224,
+        "privateBytes": 25276
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 103884,
+        "peakWorkingSetSize": 103884,
+        "privateBytes": 23912
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 103816,
+        "peakWorkingSetSize": 103816,
+        "privateBytes": 23876
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 103840,
+        "peakWorkingSetSize": 103840,
+        "privateBytes": 23864
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 103908,
+        "peakWorkingSetSize": 103908,
+        "privateBytes": 23820
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104360,
+        "peakWorkingSetSize": 104360,
+        "privateBytes": 24176
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106772,
+        "peakWorkingSetSize": 106772,
+        "privateBytes": 26612
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106768,
+        "peakWorkingSetSize": 106768,
+        "privateBytes": 26576
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104076,
+        "peakWorkingSetSize": 104076,
+        "privateBytes": 23864
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104112,
+        "peakWorkingSetSize": 104116,
+        "privateBytes": 24948
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104028,
+        "peakWorkingSetSize": 104028,
+        "privateBytes": 23888
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104064,
+        "peakWorkingSetSize": 104064,
+        "privateBytes": 24896
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104116,
+        "peakWorkingSetSize": 104120,
+        "privateBytes": 24924
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104452,
+        "peakWorkingSetSize": 104452,
+        "privateBytes": 24220
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106912,
+        "peakWorkingSetSize": 106912,
+        "privateBytes": 26656
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104072,
+        "peakWorkingSetSize": 104072,
+        "privateBytes": 24852
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104136,
+        "peakWorkingSetSize": 104140,
+        "privateBytes": 23864
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 107236,
+        "peakWorkingSetSize": 107236,
+        "privateBytes": 26996
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104464,
+        "peakWorkingSetSize": 104464,
+        "privateBytes": 24196
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104500,
+        "peakWorkingSetSize": 104500,
+        "privateBytes": 24280
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104216,
+        "peakWorkingSetSize": 104216,
+        "privateBytes": 23960
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104160,
+        "peakWorkingSetSize": 104160,
+        "privateBytes": 24936
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104084,
+        "peakWorkingSetSize": 104084,
+        "privateBytes": 23832
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104080,
+        "peakWorkingSetSize": 104080,
+        "privateBytes": 23868
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104128,
+        "peakWorkingSetSize": 104128,
+        "privateBytes": 23872
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104060,
+        "peakWorkingSetSize": 104060,
+        "privateBytes": 23820
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104084,
+        "peakWorkingSetSize": 104084,
+        "privateBytes": 23812
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106912,
+        "peakWorkingSetSize": 106912,
+        "privateBytes": 26652
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104500,
+        "peakWorkingSetSize": 104500,
+        "privateBytes": 24240
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104156,
+        "peakWorkingSetSize": 104156,
+        "privateBytes": 23884
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104096,
+        "peakWorkingSetSize": 104096,
+        "privateBytes": 23840
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104152,
+        "peakWorkingSetSize": 104152,
+        "privateBytes": 23888
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 107212,
+        "peakWorkingSetSize": 107212,
+        "privateBytes": 27012
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104108,
+        "peakWorkingSetSize": 104108,
+        "privateBytes": 24876
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104184,
+        "peakWorkingSetSize": 104188,
+        "privateBytes": 23972
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104052,
+        "peakWorkingSetSize": 104056,
+        "privateBytes": 23816
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104568,
+        "peakWorkingSetSize": 104568,
+        "privateBytes": 24272
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104104,
+        "peakWorkingSetSize": 104104,
+        "privateBytes": 23800
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104160,
+        "peakWorkingSetSize": 104160,
+        "privateBytes": 23856
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106888,
+        "peakWorkingSetSize": 106888,
+        "privateBytes": 26596
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 107000,
+        "peakWorkingSetSize": 107000,
+        "privateBytes": 26696
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104120,
+        "peakWorkingSetSize": 104120,
+        "privateBytes": 23824
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104516,
+        "peakWorkingSetSize": 104516,
+        "privateBytes": 24216
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104256,
+        "peakWorkingSetSize": 104256,
+        "privateBytes": 23932
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104228,
+        "peakWorkingSetSize": 104228,
+        "privateBytes": 23904
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104260,
+        "peakWorkingSetSize": 104268,
+        "privateBytes": 23944
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104144,
+        "peakWorkingSetSize": 104144,
+        "privateBytes": 23816
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106920,
+        "peakWorkingSetSize": 106920,
+        "privateBytes": 26624
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104128,
+        "peakWorkingSetSize": 104128,
+        "privateBytes": 23808
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 106900,
+        "peakWorkingSetSize": 106900,
+        "privateBytes": 26596
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 102152,
+        "peakWorkingSetSize": 102152,
+        "privateBytes": 22740
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 104540,
+        "peakWorkingSetSize": 104540,
+        "privateBytes": 24296
+      }
+    }
+  ]
+}

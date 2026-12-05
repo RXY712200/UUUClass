@@ -1,0 +1,21 @@
+{
+  "repository": "Shyxiaoniu/teacher-workbench",
+  "files": [
+    {
+      "path": "LICENSE",
+      "local": "research\\Shyxiaoniu_teacher-workbench_LICENSE",
+      "bytes": 1564
+    },
+    {
+      "path": "app/submission-system/server.py",
+      "local": "research\\Shyxiaoniu_teacher-workbench_app_submission-system_server.py",
+      "bytes": 75568
+    },
+    {
+      "path": "app/submission-system/enhance.py",
+      "local": "research\\Shyxiaoniu_teacher-workbench_app_submission-system_enhance.py",
+      "bytes": 64403
+    }
+  ],
+  "revision": "85b48962a107ad54b75cca4d88766748b4188bdc"
+}

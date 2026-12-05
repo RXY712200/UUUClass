@@ -1,0 +1,411 @@
+{
+  "name": "popcode",
+  "version": "0.9.0",
+  "description": "Web-based HTML/CSS/JS editor for educational use",
+  "repository": "popcodeorg/popcode",
+  "homepage": "https://github.com/popcodeorg/popcode",
+  "author": {
+    "name": "Mat Brown",
+    "email": "mat.a.brown@gmail.com",
+    "url": "https://github.com/outoftime"
+  },
+  "contributors": [
+    {
+      "name": "Mat Brown",
+      "email": "mat.a.brown@gmail.com",
+      "url": "https://github.com/outoftime"
+    },
+    {
+      "name": "Alejandro AR",
+      "url": "https://github.com/kinduff"
+    },
+    {
+      "name": "Vaibhav Verma",
+      "email": "vaibhav2614@gmail.com",
+      "url": "http://www.vverma.net"
+    },
+    {
+      "name": "Alex Pelan",
+      "email": "alexpelan@gmail.com",
+      "url": "http://www.alexpelan.com/"
+    },
+    {
+      "name": "Carol Chau",
+      "email": "carol.chau@macaulay.cuny.edu",
+      "url": "https://github.com/carolchau"
+    },
+    {
+      "name": "Jesse Wang",
+      "email": "jesse.wang19@gmail.com",
+      "url": "https://github.com/jwang1919"
+    },
+    {
+      "name": "Eric Lewis",
+      "email": "eric.andrew.lewis@gmail.com",
+      "url": "http://www.ericandrewlewis.com/"
+    },
+    {
+      "name": "Razzi Abuissa",
+      "email": "razzi53@gmail.com",
+      "url": "https://razzi.abuissa.net/"
+    },
+    {
+      "name": "Jeremy Schrader",
+      "email": "schraj@gmail.com",
+      "url": "http://www.pattern-factory.com/"
+    },
+    {
+      "name": "Leo McLay",
+      "url": "https://github.com/leo-alexander"
+    },
+    {
+      "name": "Frederic Brodbeck",
+      "url": "http://www.freder.io/"
+    },
+    {
+      "name": "Ben Yelsey",
+      "url": "https://github.com/inlinestyle"
+    },
+    {
+      "name": "Aaron Greenberg",
+      "url": "https://github.com/ajgreenb"
+    },
+    {
+      "name": "Peter Jablonski",
+      "email": "pwjablonski@gmail.com",
+      "url": "https://github.com/pwjablonski"
+    },
+    {
+      "name": "Ten-Young Guh",
+      "url": "https://github.com/tenyoung795"
+    },
+    {
+      "name": "Ilona Brand",
+      "email": "theilonabrand@gmail.com",
+      "url": "https://github.com/ibrand"
+    },
+    {
+      "name": "Kaylee Knowles",
+      "url": "https://github.com/kaylee42"
+    },
+    {
+      "name": "Felicia Wong",
+      "url": "https://github.com/quixotically"
+    },
+    {
+      "name": "Tim Miller",
+      "url": "https://github.com/gangstertim"
+    },
+    {
+      "name": "Bruno Garcia",
+      "email": "b@aduros.com",
+      "url": "http://twitter.com/b_garcia"
+    },
+    {
+      "name": "Cory Etzkorn",
+      "email": "coryetzkorn@gmail.com",
+      "url": "http://www.coryetzkorn.com/"
+    },
+    {
+      "name": "Nick Volpe",
+      "email": "nick@iamnickvolpe.com",
+      "url": "https://github.com/iamnickvolpe"
+    },
+    {
+      "name": "Craig Iturbe",
+      "url": "https://github.com/citurbe"
+    },
+    {
+      "name": "Wylie Conlon",
+      "email": "me@wylie.su",
+      "url": "http://wylie.su"
+    },
+    {
+      "name": "Gary Pang",
+      "url": "http://www.codewritingcow.com/"
+    },
+    {
+      "name": "Alessia Bellisario",
+      "url": "http://aless.co/"
+    },
+    {
+      "name": "Roan Kattouw",
+      "url": "https://github.com/catrope"
+    },
+    {
+      "name": "Harpreet Singh",
+      "url": "https://github.com/harry1064"
+    },
+    {
+      "name": "Limon Monte",
+      "url": "https://limonte.github.io/",
+      "email": "limon.monte@gmail.com"
+    },
+    {
+      "name": "Matthew Armstrong",
+      "url": "https://github.com/raingerber"
+    },
+    {
+      "name": "Matt Garbis",
+      "url": "http://www.mattgarbis.com/",
+      "email": "mgarbis@gmail.com"
+    },
+    {
+      "name": "Ilya Gribov",
+      "url": "https://github.com/igrib"
+    },
+    {
+      "name": "Chase Starr",
+      "url": "http://www.twitter.com/captivechains",
+      "email": "chasestarr@gmail.com"
+    },
+    {
+      "name": "Alec Merdler",
+      "url": "https://github.com/alecmerdler"
+    },
+    {
+      "name": "Eric Snell",
+      "url": "http://ericsnell.github.io/portfolio"
+    },
+    {
+      "name": "Omar De Leo",
+      "url": "https://github.com/omardeleo"
+    },
+    {
+      "name": "Shen",
+      "url": "https://github.com/dshen6"
+    },
+    {
+      "name": "Maggie Walker",
+      "url": "https://maggiewalker.github.io",
+      "email": "mags21walker@gmail.com"
+    },
+    {
+      "name": "Joshua Ling",
+      "url": "https://github.com/joshling1919"
+    },
+    {
+      "name": "Taimur Samee",
+      "url": "https://github.com/TSamee"
+    },
+    {
+      "name": "Ronald Martin",
+      "url": "https://itsronald.com/",
+      "email": "hello@itsronald.com"
+    },
+    {
+      "name": "Ian Plunkett",
+      "url": "https://github.com/ianplunkett"
+    },
+    {
+      "name": "Adrian Falleiro",
+      "url": "https://github.com/adrianfalleiro"
+    }
+  ],
+  "keywords": [
+    "code editor",
+    "education",
+    "learning"
+  ],
+  "bugs": "https://trello.com/b/ONaFg6wh/popcode",
+  "license": "MIT",
+  "dependencies": {
+    "@babel/core": "7.14.0",
+    "@babel/preset-env": "7.14.1",
+    "@bugsnag/js": "7.9.2",
+    "@bugsnag/plugin-react": "7.9.2",
+    "@fortawesome/fontawesome-svg-core": "1.2.35",
+    "@fortawesome/free-brands-svg-icons": "5.15.3",
+    "@fortawesome/free-solid-svg-icons": "5.15.3",
+    "@fortawesome/react-fontawesome": "0.1.14",
+    "PrettyCSS": "0.3.19",
+    "array-to-sentence": "2.0.0",
+    "bowser": "2.11.0",
+    "classnames": "2.3.1",
+    "codemirror": "5.61.0",
+    "core-js": "3.12.1",
+    "css": "3.0.0",
+    "delay": "4.4.1",
+    "enum": "3.0.4",
+    "esprima": "4.0.1",
+    "firebase": "7.24.0",
+    "first-input-delay": "0.1.3",
+    "github-api": "3.4.0",
+    "hast-util-sanitize": "3.0.2",
+    "he": "1.2.0",
+    "highlight.js": "10.7.2",
+    "html-inspector": "0.8.2",
+    "htmllint": "0.8.0",
+    "i18next": "19.9.2",
+    "immutable": "3.8.4",
+    "immutable-devtools": "0.1.5",
+    "inline-style-prefixer": "6.0.0",
+    "jquery": "3.6.0",
+    "js-beautify": "1.13.13",
+    "js-cookie": "2.2.1",
+    "jschannel": "1.0.2",
+    "jshint": "2.12.0",
+    "keymirror": "0.1.1",
+    "loadjs": "4.2.0",
+    "lodash-es": "4.18.1",
+    "loop-breaker": "0.1.1",
+    "lru-cache": "6.0.0",
+    "mixpanel-browser": "2.41.0",
+    "moment": "2.31.0",
+    "mousetrap": "1.6.5",
+    "mustache": "4.2.0",
+    "normalize.css": "8.0.1",
+    "object-inspect": "1.10.3",
+    "offline-plugin": "5.0.7",
+    "p5": "1.3.1",
+    "parse5-sax-parser": "6.0.1",
+    "pify": "5.0.0",
+    "postcss": "7.0.36",
+    "promise-retry": "2.0.1",
+    "prop-types": "15.7.2",
+    "qs": "6.16.0",
+    "raf": "3.4.1",
+    "react": "16.14.0",
+    "react-copy-to-clipboard": "5.0.3",
+    "react-dom": "16.14.0",
+    "react-draggable": "4.4.3",
+    "react-immutable-proptypes": "2.2.0",
+    "react-prevent-clickthrough": "0.0.3",
+    "react-redux": "7.2.4",
+    "reduce-reducers": "1.0.4",
+    "redux": "4.1.0",
+    "redux-actions": "2.6.5",
+    "redux-immutable": "4.0.0",
+    "redux-logic": "3.0.3",
+    "redux-saga": "1.1.3",
+    "regenerator-runtime": "0.13.7",
+    "rehype-highlight": "4.1.0",
+    "rehype-react": "6.1.0",
+    "rehype-sanitize": "4.0.0",
+    "remark-external-links": "8.0.0",
+    "remark-parse": "9.0.0",
+    "remark-rehype": "8.0.0",
+    "remark-stringify": "9.0.1",
+    "reselect": "4.0.0",
+    "rxjs": "6.6.7",
+    "shallowequal": "1.1.0",
+    "slowparse": "1.3.0",
+    "source-map": "0.6.1",
+    "strip-markdown": "3.1.2",
+    "stylelint": "13.13.1",
+    "sweetalert2": "9.17.1",
+    "unified": "9.2.1",
+    "use-onclickoutside": "0.3.2",
+    "uuid": "8.3.2",
+    "void-elements": "3.1.0",
+    "whatwg-fetch": "3.6.2"
+  },
+  "engines": {
+    "node": "12.22.1",
+    "yarn": "~1.22.0"
+  },
+  "scripts": {
+    "postinstall": "bower install",
+    "pretest": "yarn run check-configs && yarn run check-duplicate-dependencies && yarn run lint",
+    "test": "jest",
+    "start": "gulp dev",
+    "autotest": "jest --watchAll",
+    "check-configs": "script/check-configs",
+    "check-duplicate-dependencies": "script/check-duplicate-dependencies",
+    "deduplicate": "yarn-deduplicate --strategy fewer",
+    "dev": "yarn install --frozen-lockfile && yarn start",
+    "fixlint": "yarn run fixlint.eslint && yarn run fixlint.stylelint && yarn run fixlint.prettier",
+    "fixlint.eslint": "eslint --ext .js,.jsx --fix .",
+    "fixlint.prettier": "prettier --write '**/*.{json,html,md,yml}'",
+    "fixlint.stylelint": "stylelint --fix src/**/*.css",
+    "lint": "yarn run lint.eslint && yarn run lint.stylelint && yarn run lint.prettier",
+    "lint.eslint": "eslint --max-warnings=0 --report-unused-disable-directives --ext .js,.jsx -- .",
+    "lint.prettier": "prettier --check '**/*.{json,html,md,yml}'",
+    "lint.stylelint": "stylelint src/**/*.css",
+    "preview": "rm -rvf dist/* && NODE_ENV=production gulp build && static -a 0.0.0.0 -p 3000 dist",
+    "update-validation-acceptance": "script/update-validation-acceptance",
+    "toc": "doctoc README.md --github --title '## Table of Contents'"
+  },
+  "devDependencies": {
+    "@babel/cli": "7.13.16",
+    "@babel/plugin-syntax-dynamic-import": "7.8.3",
+    "@babel/preset-react": "7.13.13",
+    "@popcodeorg/eslint-import-resolver-jest": "2.1.1-popcode.1",
+    "@redux-saga/testing-utils": "1.1.3",
+    "almost-equal": "1.1.0",
+    "babel-eslint": "10.1.0",
+    "babel-loader": "8.2.2",
+    "babel-plugin-dynamic-import-node": "2.3.3",
+    "bower": "1.8.12",
+    "brfs": "2.0.2",
+    "browser-sync": "2.26.14",
+    "bulkify": "1.4.2",
+    "caniuse-api": "3.0.0",
+    "caniuse-lite": "1.0.30001223",
+    "check-dependencies": "1.1.0",
+    "circular-dependency-plugin": "5.2.2",
+    "cloudflare": "2.7.0",
+    "command-exists": "1.2.9",
+    "cssnano": "4.1.11",
+    "doctoc": "1.4.0",
+    "eslint": "7.26.0",
+    "eslint-config-prettier": "6.15.0",
+    "eslint-import-resolver-webpack": "0.13.0",
+    "eslint-loader": "4.0.2",
+    "eslint-plugin-import": "2.22.1",
+    "eslint-plugin-jest": "23.20.0",
+    "eslint-plugin-lodash": "7.2.0",
+    "eslint-plugin-prettier": "3.4.0",
+    "eslint-plugin-private-props": "0.3.0",
+    "eslint-plugin-promise": "4.3.1",
+    "eslint-plugin-react": "7.23.2",
+    "eslint-plugin-react-hooks": "4.2.0",
+    "exports-loader": "0.7.0",
+    "gulp": "4.0.2",
+    "gulp-concat": "2.6.1",
+    "gulp-postcss": "8.0.0",
+    "gulp-sourcemaps": "2.6.5",
+    "hard-source-webpack-plugin": "0.13.1",
+    "html-webpack-plugin": "4.5.2",
+    "i18next-resource-store-loader": "0.1.2",
+    "imports-loader": "0.8.0",
+    "is-docker": "2.2.1",
+    "jest": "26.6.3",
+    "jest-date-mock": "1.0.8",
+    "jest-extended": "0.11.5",
+    "jest-immutable-matchers": "2.0.1",
+    "jscodeshift": "0.12.0",
+    "json-loader": "0.5.7",
+    "lodash.escaperegexp": "4.1.2",
+    "lodash.forown": "4.4.0",
+    "node-static": "0.7.11",
+    "npm-check": "5.9.2",
+    "null-loader": "4.0.1",
+    "postcss-preset-env": "6.7.0",
+    "prettier": "2.2.1",
+    "raw-loader": "4.0.2",
+    "react-test-renderer": "16.14.0",
+    "redux-mock-store": "1.5.4",
+    "redux-saga-test-plan": "4.0.1",
+    "rosie": "2.1.0",
+    "script-ext-html-webpack-plugin": "2.1.5",
+    "source-map-explorer": "2.5.2",
+    "source-map-loader": "0.2.4",
+    "stats-webpack-plugin": "0.7.0",
+    "string-replace-loader": "2.3.0",
+    "stylelint-config-prettier": "8.0.2",
+    "stylelint-prettier": "1.2.0",
+    "stylelint-selector-bem-pattern": "2.1.0",
+    "substitute-loader": "1.0.0",
+    "svg-react-loader": "0.4.6",
+    "svgo": "1.3.2",
+    "svgo-loader": "2.2.2",
+    "transform-loader": "0.2.4",
+    "val-loader": "2.1.2",
+    "webpack": "4.46.0",
+    "webpack-bundle-analyzer": "3.9.0",
+    "webpack-dev-middleware": "4.1.0",
+    "webpack-visualizer-plugin": "0.1.11",
+    "yarn-deduplicate": "3.1.0"
+  }
+}

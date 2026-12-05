@@ -1,0 +1,110 @@
+{
+  "items": 106,
+  "activePreviewDocuments": 6,
+  "memory": [
+    {
+      "type": "Browser",
+      "memory": {
+        "workingSetSize": 178680,
+        "peakWorkingSetSize": 179632,
+        "privateBytes": 108992
+      }
+    },
+    {
+      "type": "GPU",
+      "memory": {
+        "workingSetSize": 89580,
+        "peakWorkingSetSize": 112336,
+        "privateBytes": 40856
+      }
+    },
+    {
+      "type": "Utility",
+      "memory": {
+        "workingSetSize": 51228,
+        "peakWorkingSetSize": 51228,
+        "privateBytes": 16992
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 324052,
+        "peakWorkingSetSize": 327588,
+        "privateBytes": 262512
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 96980,
+        "peakWorkingSetSize": 99920,
+        "privateBytes": 34016
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 86012,
+        "peakWorkingSetSize": 86332,
+        "privateBytes": 26888
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 85000,
+        "peakWorkingSetSize": 85824,
+        "privateBytes": 24736
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 145864,
+        "peakWorkingSetSize": 145864,
+        "privateBytes": 84412
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 154316,
+        "peakWorkingSetSize": 154316,
+        "privateBytes": 92612
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 151000,
+        "peakWorkingSetSize": 151000,
+        "privateBytes": 88592
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 123648,
+        "peakWorkingSetSize": 123688,
+        "privateBytes": 61680
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 155152,
+        "peakWorkingSetSize": 155152,
+        "privateBytes": 92848
+      }
+    },
+    {
+      "type": "Tab",
+      "memory": {
+        "workingSetSize": 189256,
+        "peakWorkingSetSize": 189256,
+        "privateBytes": 124256
+      }
+    }
+  ]
+}

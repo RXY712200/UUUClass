@@ -1,0 +1,67 @@
+{
+  "html": "<html><head><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; form-action 'none'; base-uri 'none'\"><meta charset=\"utf-8\"><title>独立 CSS</title><style>h1{color:rgb(20, 70, 140)}</style></head><body><h1>外部样式</h1></body></html>",
+  "rect": {
+    "x": 8,
+    "y": 21.4375,
+    "width": 730,
+    "height": 46.66666793823242,
+    "top": 21.4375,
+    "right": 738,
+    "bottom": 68.10416793823242,
+    "left": 8
+  },
+  "bodyRect": {
+    "x": 8,
+    "y": 21.4375,
+    "width": 730,
+    "height": 46.66666793823242,
+    "top": 21.4375,
+    "right": 738,
+    "bottom": 68.10416793823242,
+    "left": 8
+  },
+  "color": "rgb(20, 70, 140)",
+  "display": "block",
+  "visibility": "visible",
+  "opacity": "1",
+  "documentVisibility": "visible",
+  "ready": "complete",
+  "inner": [
+    746,
+    419
+  ],
+  "rootRect": {
+    "x": 0,
+    "y": 0,
+    "width": 746,
+    "height": 89.54167175292969,
+    "top": 0,
+    "right": 746,
+    "bottom": 89.54167175292969,
+    "left": 0
+  },
+  "bodyStyle": [
+    "block",
+    "block"
+  ],
+  "scroll": [
+    0,
+    0
+  ],
+  "parent": {
+    "rect": {
+      "x": 639.625,
+      "y": 315.16668701171875,
+      "width": 747.0416870117188,
+      "height": 420.2083435058594,
+      "top": 315.16668701171875,
+      "right": 1386.6666870117188,
+      "bottom": 735.3750305175781,
+      "left": 639.625
+    },
+    "width": 746,
+    "height": 419,
+    "display": "block",
+    "bodyClass": "student external-css"
+  }
+}

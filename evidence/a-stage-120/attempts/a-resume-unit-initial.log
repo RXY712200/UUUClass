@@ -1,0 +1,57 @@
+
+> uuuclass@0.1.0 test
+> node --test
+
+✔ 106 logical sessions, attendance, immutable snapshots, deadlines and restart (2417.0239ms)
+✔ names and missing identities persist without inventing ordinal IDs (26.346ms)
+✔ duplicate imported IDs fail atomically and private names do not leak (17.2901ms)
+✔ headerless XLSX reads row one, missing cells and formatted leading zeros (1719.5046ms)
+✔ XLSX importer rejects imprecise numeric IDs and formula cells (31.1993ms)
+✔ matched identities bind roster; mismatches and missing names receive independent unknown records (39.5055ms)
+✖ unknown identity allocation does not bind another window through token collisions (9.7147ms)
+✔ a later unmatched entrant never inherits prior unknown work based only on identical claims (16.0742ms)
+✖ all student operations return only own work and no session tokens (38.4784ms)
+✔ identity rebinding, unauthorized commands and unknown roles fail (13.9112ms)
+✔ restart clears transient presence while preserving records (18.8276ms)
+✔ polling and unchanged ticks do not write storage (10.5881ms)
+✔ attendance confirmations are idempotent and closed checks reject (36.2404ms)
+✔ malformed operations do not mutate drafts (19.9186ms)
+✔ stale draft versions cannot replace newer confirmed content (22.9324ms)
+✔ corrupt primary storage recovers last valid backup and preserves corrupt evidence (22.6129ms)
+✔ failed persistence rolls back in-memory mutation (10.5161ms)
+✔ closing revoked old window cannot disconnect replacement session (25.8343ms)
+✔ new classroom permits a new student identity in the same window (28.6145ms)
+ℹ tests 19
+ℹ suites 0
+ℹ pass 17
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2698.5358
+
+✖ failing tests:
+
+test at roster.test.cjs:149:1
+✖ unknown identity allocation does not bind another window through token collisions (9.7147ms)
+  Error: Identity already active
+      at Gateway.command (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass\gateway.cjs:77:91)
+      at TestContext.<anonymous> (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass\roster.test.cjs:157:15)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+
+test at security.test.cjs:22:1
+✖ all student operations return only own work and no session tokens (38.4784ms)
+  Error: Invalid correction source
+      at Classroom.validateSource (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass\domain.cjs:72:46)
+      at Classroom.perform (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass\domain.cjs:319:7)
+      at Classroom.act (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass\domain.cjs:143:19)
+      at TestContext.<anonymous> (C:\Users\rxy71\Documents\Codex\2026-11-28\files-pasted-by-the-user-uuuclass\work\UUUClass\security.test.cjs:35:5)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)

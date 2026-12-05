@@ -1,0 +1,606 @@
+/* Desktop teaching workbench: restrained surfaces, explicit controls, content first. */
+:root {
+  color-scheme: light;
+  --canvas: #f7f8f6;
+  --surface: #fff;
+  --ink: #1d2b27;
+  --muted: #445952;
+  --line: #dce3df;
+  --accent: #cef7a0;
+  --mint: #c9e4d0;
+  --blue: #94b8cb;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font:
+    14px/1.5 "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  display: grid;
+  grid-template-columns: 292px minmax(0, 1fr);
+  grid-template-rows: 56px auto auto auto;
+  gap: 0;
+}
+nav {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 56px;
+  padding: 0 24px;
+  background: var(--surface);
+  border-bottom: 3px solid var(--blue);
+}
+nav h1 {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: 0.4px;
+  margin: 0;
+}
+nav b {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+}
+nav span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+#error {
+  grid-column: 2;
+  margin: 0;
+  padding: 0 24px;
+  color: #a52a2a;
+  background: #fff5f3;
+}
+#error:empty {
+  display: none;
+}
+#controls {
+  grid-column: 1;
+  grid-row: 2 / span 5;
+  min-width: 0;
+  padding: 20px 16px;
+  background: var(--surface);
+  border-right: 1px solid var(--line);
+}
+#controls > input:not([type="file"]),
+#controls > textarea {
+  width: 100%;
+  margin: 4px 0 12px;
+}
+#controls > button {
+  display: inline-block;
+  margin: 3px 4px 3px 0;
+}
+input,
+textarea,
+select {
+  font: inherit;
+  color: var(--ink);
+  background: white;
+  border: 1px solid #bdc4ca;
+  border-radius: 3px;
+  padding: 7px 9px;
+  margin: 4px 0;
+  min-width: 0;
+}
+textarea {
+  width: 100%;
+  height: 84px;
+  resize: vertical;
+}
+input[type="file"] {
+  width: 100%;
+  font-size: 12px;
+  border: 0;
+  padding: 6px 0;
+}
+input[type="number"] {
+  width: 76px;
+}
+select {
+  width: 100%;
+}
+button {
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  padding: 6px 10px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid #c9cfd4;
+  border-radius: 4px;
+  margin: 4px 6px 4px 0;
+  cursor: pointer;
+  box-shadow: none;
+}
+button:hover {
+  background: #edf5f0;
+  border-color: #9aa5ad;
+}
+button:active {
+  background: #bee78e;
+}
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #385c65;
+  outline-offset: 2px;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+button.primary:hover {
+  background: #bee78e;
+}
+button.danger {
+  color: #a12d2d;
+}
+#status {
+  grid-column: 2;
+  padding: 14px 24px;
+  color: #525c65;
+  font-size: 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#answer {
+  grid-column: 2;
+  min-width: 0;
+  margin: 20px 24px 24px;
+  display: grid;
+  grid-template-columns: minmax(280px, 1fr) minmax(300px, 1.15fr);
+  gap: 12px 18px;
+  align-items: start;
+}
+#answer::before {
+  grid-column: 1/-1;
+  content: "作答状态：" attr(data-save-state);
+  display: block;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+#exerciseTitle {
+  grid-column: 1/-1;
+  font-size: 17px;
+  line-height: 1.5;
+  margin: 0 0 2px;
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+#exerciseTitle:empty {
+  display: none;
+}
+.editors {
+  grid-column: 1;
+  grid-row: 3 / span 4;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.CodeMirror {
+  height: 220px;
+  border: 1px solid var(--line);
+  margin-top: 5px;
+  font:
+    13px/1.65 Consolas,
+    "Microsoft YaHei UI",
+    monospace;
+  color: #24292f;
+}
+.CodeMirror-gutters {
+  background: #f7f8f9;
+  border-right: 1px solid #e4e7e9;
+}
+#preview {
+  grid-column: 2;
+  grid-row: 3;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  background: white;
+  border: 1px solid var(--line);
+  display: block;
+}
+#refresh {
+  grid-column: 2;
+  grid-row: 4;
+  justify-self: start;
+  margin: 0;
+}
+#actions {
+  grid-column: 2;
+  grid-row: 5;
+}
+#gallery {
+  grid-column: 2;
+  padding: 0 24px 24px;
+  min-width: 0;
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+}
+article {
+  background: white;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+  box-shadow: none;
+  font-size: 13px;
+}
+article > p {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 8px 0;
+}
+.gallery img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16/9;
+  object-fit: contain;
+  display: block;
+  background: white;
+  border: 1px solid #eceeef;
+  margin: 8px 0;
+}
+article button {
+  font-size: 12px;
+  padding: 4px 8px;
+}
+#records {
+  grid-column: 2;
+  padding: 0 24px;
+}
+#records:empty {
+  display: none;
+}
+#records h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+#records p {
+  padding: 7px 0;
+  margin: 0;
+  border-bottom: 1px solid #e5e8ea;
+}
+.control-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #5d6670;
+  margin: 18px 0 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.control-title:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+details {
+  margin: 12px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+summary {
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 13px;
+}
+details input,
+details textarea {
+  width: 100%;
+}
+body.student {
+  display: block;
+}
+body.student #controls {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+body.student #controls input {
+  width: 200px;
+  margin: 0;
+}
+body.student #controls button {
+  margin: 0;
+}
+body.student #answer {
+  max-width: 1500px;
+  margin: 20px auto;
+  padding: 0 24px;
+  grid-template-columns: minmax(320px, 1fr) minmax(400px, 1.25fr);
+}
+body.student #status {
+  padding: 12px 24px;
+}
+body.student #error {
+  padding: 8px 24px;
+}
+@media (max-width: 1100px) {
+  body {
+    grid-template-columns: 260px minmax(0, 1fr);
+  }
+  #answer {
+    grid-template-columns: 1fr;
+  }
+  .editors {
+    grid-column: 1;
+    grid-row: 3;
+    grid-template-columns: 1fr 1fr;
+  }
+  .CodeMirror {
+    height: 200px;
+  }
+  #preview {
+    grid-column: 1;
+    grid-row: 5;
+  }
+  #refresh {
+    grid-column: 1;
+    grid-row: 6;
+  }
+  #actions {
+    grid-column: 1;
+    grid-row: 7;
+  }
+}
+
+body.teacher #answer::before {
+  content: "练习编辑与作品预览";
+}
+.editors > div {
+  min-width: 0;
+}
+.CodeMirror {
+  width: 100%;
+  max-width: 100%;
+}
+#rosterNames {
+  max-height: 96px;
+  overflow: auto;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.teaching-dialog {
+  width: min(960px, 92vw);
+  max-height: 82vh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 24px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.teaching-dialog::backdrop {
+  background: rgb(25 32 38 / 35%);
+}
+.teaching-dialog h2 {
+  margin: 0 90px 20px 0;
+  font-size: 19px;
+}
+.teaching-dialog .dialog-close {
+  position: absolute;
+  right: 16px;
+  top: 12px;
+  color: var(--ink);
+  background: #f1f3f5;
+}
+.teaching-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.teaching-dialog th,
+.teaching-dialog td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.teaching-dialog th {
+  background: #f5f7f5;
+  position: sticky;
+  top: 0;
+}
+nav button {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#participantNotices,
+#recoveryWarning {
+  grid-column: 2;
+  margin: 0;
+  padding: 8px 24px;
+  font-size: 12px;
+}
+#participantNotices:empty,
+#recoveryWarning:empty {
+  display: none;
+}
+
+nav b {
+  background: var(--mint);
+  border: 0;
+  border-radius: 3px;
+  padding: 4px 10px;
+}
+nav button:hover {
+  background: var(--blue);
+}
+.teaching-dialog h2 {
+  border-left: 5px solid var(--mint);
+  padding-left: 12px;
+}
+
+#answer {
+  grid-template-areas: "save save" "title title" "tools tools" "note note" "editors preview" "editors refresh" "editors actions";
+}
+#answer::before {
+  grid-area: save;
+}
+#exerciseTitle {
+  grid-area: title;
+}
+.editor-tools {
+  grid-area: tools;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+#cssModeNote {
+  grid-area: note;
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.editors {
+  grid-area: editors;
+  display: block;
+}
+.css-editor {
+  display: none;
+}
+.html-editor .CodeMirror {
+  height: 480px;
+}
+body.external-css .css-editor {
+  display: block;
+  margin-top: 12px;
+}
+body.external-css .CodeMirror {
+  height: 230px;
+}
+#preview {
+  grid-area: preview;
+}
+#refresh {
+  grid-area: refresh;
+}
+#actions {
+  grid-area: actions;
+}
+body.student.preview-collapsed #answer {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "save" "title" "tools" "note" "editors" "actions";
+}
+body.student.preview-collapsed #preview,
+body.student.preview-collapsed #refresh {
+  display: none;
+}
+@media (max-width: 1100px) {
+  #answer {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "save" "title" "tools" "note" "editors" "preview" "refresh" "actions";
+  }
+}
+
+.preview-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  cursor: pointer;
+}
+.preview-switch[hidden] {
+  display: none;
+}
+.preview-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  margin: 0;
+  padding: 0;
+}
+.preview-track {
+  display: inline-block;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border: 1px solid #b1beb7;
+  border-radius: 12px;
+  background: #e0e6e2;
+}
+.preview-track::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border: 1px solid #bdc8c1;
+  border-radius: 50%;
+  transition: transform 0.12s;
+}
+.preview-switch input:checked + .preview-track {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.preview-switch input:checked + .preview-track::before {
+  transform: translateX(18px);
+}
+.preview-switch input:focus-visible + .preview-track {
+  outline: 2px solid #385c65;
+  outline-offset: 2px;
+}
+
+.preview-switch input {
+  left: 0;
+  top: 0;
+  width: 42px;
+  height: 24px;
+  z-index: 1;
+  cursor: pointer;
+}
+.css-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.css-mode-switch input {
+  padding: 0;
+  margin: 0;
+  accent-color: #567f91;
+}
+#cssFilename {
+  display: block;
+  width: 100%;
+  margin: 6px 0 10px;
+}

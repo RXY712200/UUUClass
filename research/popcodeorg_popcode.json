@@ -1,0 +1,16 @@
+{
+  "repository": "popcodeorg/popcode",
+  "files": [
+    {
+      "path": "LICENSE",
+      "local": "research\\popcodeorg_popcode_LICENSE",
+      "bytes": 1087
+    },
+    {
+      "path": "package.json",
+      "local": "research\\popcodeorg_popcode_package.json",
+      "bytes": 11703
+    }
+  ],
+  "revision": "88ba7280bfa937350221f5196d845883dad53f5a"
+}

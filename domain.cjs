@@ -1,0 +1,588 @@
+const fs = require("node:fs");
+const { randomBytes, createHash } = require("node:crypto");
+const { validateCSSPolicy, validateCSSFilename } = require("./css-policy.cjs");
+const MAX_STUDENTS = 120;
+const { BUILTIN_HTML } = require("./preview.js");
+const digest = (value) => createHash("sha256").update(value).digest("hex");
+class Classroom {
+  constructor(file, clock = Date.now, options = {}) {
+    this.inactiveMs = options.inactiveMs ?? 300000;
+    this.confirmMs = options.confirmMs ?? 15000;
+    this.file = file;
+    this.clock = clock;
+    try {
+      this.s = fs.existsSync(file)
+        ? JSON.parse(fs.readFileSync(file))
+        : { classes: [], library: [] };
+    } catch (error) {
+      if (!fs.existsSync(file + ".bak")) throw error;
+      this.s = JSON.parse(fs.readFileSync(file + ".bak"));
+      this.recovered = true;
+      fs.copyFileSync(file, file + ".corrupt");
+      fs.copyFileSync(file + ".bak", file);
+    }
+    for (const c of this.s.classes) {
+      c.retiredSessions ||= {};
+      for (const token of Object.values(c.sessions || {}))
+        c.retiredSessions[digest(token)] = true;
+      c.sessions = {};
+      c.presence = {};
+      c.challenges = {};
+      for (const id of Object.keys(c.students || {}))
+        if (
+          c.exercises.some(
+            (e) =>
+              Object.hasOwn(e.drafts, id) || Object.hasOwn(e.submissions, id),
+          ) ||
+          c.attendance.some((a) => Object.hasOwn(a.confirmations, id))
+        )
+          this.identitySnapshot(c, id);
+    }
+    this.tick();
+  }
+  identitySnapshot(c, id) {
+    c.identityArchive ||= {};
+    for (const round of [
+      ...c.exercises.filter((e) => !e.closed),
+      ...c.attendance.filter((a) => !a.closed),
+    ]) {
+      round.participants ||= [...c.roster];
+      if (!round.participants.includes(id)) round.participants.push(id);
+    }
+    c.identityArchive[id] ||= structuredClone(
+      c.students?.[id] || c.unmatched?.[id] || { studentId: id, name: null },
+    );
+  }
+  isRetired(c, token) {
+    return typeof token === "string" && !!c.retiredSessions?.[digest(token)];
+  }
+  counts(c) {
+    const keys = Object.keys(c.sessions);
+    const unknown = keys.filter((id) => !!c.unmatched?.[id]).length;
+    return {
+      roster: c.roster.length,
+      historicalUnknown: Object.keys(c.unmatched || {}).length,
+      activeKnown: keys.length - unknown,
+      activeUnknown: unknown,
+      total: keys.length,
+      remaining: MAX_STUDENTS - keys.length,
+      limit: MAX_STUDENTS,
+    };
+  }
+  recordRemoval(c, id, reason, revoke = true) {
+    if (!Object.hasOwn(c.sessions, id)) return false;
+    const token = c.sessions[id],
+      participantId = c.presence?.[id]?.participantId || crypto.randomUUID();
+    c.retiredSessions ||= {};
+    c.retiredSessions[digest(token)] = true;
+    delete c.sessions[id];
+    delete c.presence?.[id];
+    delete c.challenges?.[id];
+    if (revoke)
+      for (const record of Object.values(c.resume || {}))
+        if (record.id === id) record.revoked = true;
+    c.events ||= [];
+    c.events.push({
+      id: crypto.randomUUID(),
+      type: "participant-removal",
+      classroomId: c.id,
+      participantId,
+      recordId: id,
+      sessionGeneration: digest(token),
+      reason,
+      at: this.clock(),
+    });
+    return true;
+  }
+  admit(c, token) {
+    if (Object.keys(c.sessions).length < MAX_STUDENTS) return;
+    const now = this.clock();
+    c.presence ||= {};
+    c.challenges ||= {};
+    const candidates = Object.keys(c.sessions)
+      .filter((id) => c.unmatched?.[id])
+      .map((id) => ({ id, ...c.presence[id] }))
+      .filter(
+        (p) =>
+          !p.pendingSave &&
+          !p.submitting &&
+          now - (p.lastActivity ?? p.joined ?? now) >= this.inactiveMs,
+      );
+    candidates.sort((a, b) => {
+      const rank = (p) =>
+        now - (p.lastSeen ?? p.joined ?? now) >= this.inactiveMs
+          ? 0
+          : !p.meaningful
+            ? 1
+            : 2;
+      return (
+        rank(a) - rank(b) ||
+        (a.lastActivity ?? a.joined) - (b.lastActivity ?? b.joined)
+      );
+    });
+    for (const p of candidates) {
+      const challenge = c.challenges[p.id];
+      const disconnected =
+        now - (p.lastSeen ?? p.joined ?? now) >= this.inactiveMs;
+      if (
+        !disconnected &&
+        (!challenge || challenge.token !== c.sessions[p.id])
+      ) {
+        c.challenges[p.id] = {
+          token: c.sessions[p.id],
+          until: now + this.confirmMs,
+          id: crypto.randomUUID(),
+        };
+        return "Attendance confirmation pending";
+      }
+      if (!disconnected && now < challenge.until)
+        return "Attendance confirmation pending";
+      // Rechecked synchronously in the same authority transaction as admission.
+      this.recordRemoval(c, p.id, "inactive-unknown");
+      return;
+    }
+    throw Error("Classroom full");
+  }
+  issueResume(c, id) {
+    const credential = randomBytes(32).toString("hex");
+    c.resume ||= {};
+    c.resume[digest(credential)] = { id, revoked: false };
+    return credential;
+  }
+  validateSource(source) {
+    if (source === undefined || source === null) return;
+    const c = this.s.classes.find((c) => c.id === source.classroom);
+    const e = c?.exercises.find((e) => e.id === source.exercise);
+    if (
+      !e ||
+      typeof source.student !== "string" ||
+      !Object.hasOwn(e.submissions, source.student)
+    )
+      throw Error("Invalid correction source");
+  }
+  save() {
+    const data = JSON.stringify(this.s);
+    const fd = fs.openSync(this.file + ".tmp", "w");
+    try {
+      fs.writeFileSync(fd, data);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (fs.existsSync(this.file))
+      fs.copyFileSync(this.file, this.file + ".bak");
+    fs.renameSync(this.file + ".tmp", this.file);
+  }
+  validateDefinition(a) {
+    if (a.css && Object.hasOwn(a, "cssFilename"))
+      validateCSSFilename(a.cssFilename);
+    if (
+      typeof a.title !== "string" ||
+      !a.title.trim() ||
+      a.title.length > 10000
+    )
+      throw Error("Exercise instructions required");
+    if (!(Number.isFinite(a.minutes) && a.minutes > 0 && a.minutes <= 240))
+      throw Error("Invalid duration");
+    if (
+      typeof a.html !== "string" ||
+      typeof a.css !== "string" ||
+      a.html.length + a.css.length > 200000
+    )
+      throw Error("Invalid template");
+  }
+  current() {
+    const c = this.s.classes.at(-1);
+    if (!c || c.ended) throw Error("No active classroom");
+    return c;
+  }
+  tick() {
+    if (
+      !this.s.classes.some((c) =>
+        c.exercises.some((e) => !e.closed && this.clock() >= e.deadline),
+      )
+    )
+      return;
+    const before = structuredClone(this.s);
+    let changed = false;
+    for (const c of this.s.classes)
+      for (const e of c.exercises)
+        if (!e.closed && this.clock() >= e.deadline) {
+          this.close(e);
+          changed = true;
+        }
+    if (changed) {
+      try {
+        this.save();
+      } catch (error) {
+        this.s = before;
+        throw error;
+      }
+    }
+  }
+  close(e) {
+    for (const [id, d] of Object.entries(e.drafts))
+      if (!e.submissions[id])
+        e.submissions[id] = { ...d, at: this.clock(), automatic: true };
+    e.closed = true;
+  }
+  act(op, a = {}) {
+    this.tick();
+    if (op === "state") return structuredClone(this.s);
+    const before = structuredClone(this.s);
+    try {
+      return this.perform(op, a);
+    } catch (error) {
+      this.s = before;
+      throw error;
+    }
+  }
+  perform(op, a = {}) {
+    if (!a || typeof a !== "object" || Array.isArray(a))
+      throw Error("Invalid arguments");
+    const operations = [
+      "state",
+      "create",
+      "prepare",
+      "roster",
+      "importRoster",
+      "join",
+      "joinUnknown",
+      "resume",
+      "activity",
+      "present",
+      "heartbeat",
+      "disconnect",
+      "attendance",
+      "closeAttendance",
+      "confirm",
+      "publish",
+      "end",
+      "stop",
+      "draft",
+      "submit",
+      "deleteDefinition",
+    ];
+    if (!operations.includes(op)) throw Error("Unknown operation");
+    this.tick();
+    if (op === "state") return structuredClone(this.s);
+    if (
+      (op === "prepare" || op === "publish") &&
+      a.cssPolicy !== undefined &&
+      !["choice", "internal", "external"].includes(a.cssPolicy)
+    )
+      throw Error("Invalid CSS policy");
+    if ((op === "publish" || op === "prepare") && a.startMode !== undefined) {
+      if (!["blank", "builtin", "custom"].includes(a.startMode))
+        throw Error("Invalid template");
+      if (a.startMode === "blank") a = { ...a, html: "", css: "" };
+      if (a.startMode === "builtin") a = { ...a, html: BUILTIN_HTML, css: "" };
+    }
+    if (op === "create") {
+      if (
+        typeof a.title !== "string" ||
+        !a.title.trim() ||
+        a.title.length > 10000
+      )
+        throw Error("Classroom title required");
+      if (this.s.classes.at(-1) && !this.s.classes.at(-1).ended)
+        throw Error("End current classroom first");
+      this.s.classes.push({
+        id: crypto.randomUUID(),
+        title: a.title,
+        roster: [],
+        sessions: {},
+        attendance: [],
+        exercises: [],
+      });
+    } else if (op === "prepare") {
+      this.validateDefinition(a);
+      this.validateSource(a.source);
+      this.s.library.push({ ...a, id: crypto.randomUUID() });
+    } else if (op === "deleteDefinition") {
+      this.s.library = this.s.library.filter((x) => x.id !== a.definition);
+    } else {
+      const c = this.current();
+      if (a.classroom && a.classroom !== c.id) throw Error("Invalid session");
+      if (op === "importRoster") {
+        if (!Array.isArray(a.records) || a.records.length > MAX_STUDENTS)
+          throw Error("Invalid roster records");
+        const ids = new Set(),
+          students = {},
+          keys = [];
+        for (const record of a.records) {
+          const id = record.id == null || record.id === "" ? null : record.id;
+          const name =
+            record.name == null || record.name === "" ? null : record.name;
+          if (id !== null && (typeof id !== "string" || !/^\d{1,32}$/.test(id)))
+            throw Error("Invalid or duplicate student IDs");
+          if (name !== null && (typeof name !== "string" || name.length > 200))
+            throw Error("Invalid student name");
+          if (id !== null && ids.has(id))
+            throw Error("Invalid or duplicate student IDs");
+          if (id !== null) ids.add(id);
+          const key = id || "unknown:" + crypto.randomUUID();
+          keys.push(key);
+          students[key] = { studentId: id, name };
+        }
+        c.roster = keys;
+        c.students = students;
+      } else if (op === "roster") {
+        if (typeof a.text !== "string") throw Error("Roster must be text");
+        const ids = a.text.split(/[\s,;]+/).filter(Boolean);
+        if (
+          ids.some((x) => !/^\d{1,32}$/.test(x)) ||
+          new Set(ids).size !== ids.length
+        )
+          throw Error("Invalid or duplicate student IDs");
+        if (ids.length > MAX_STUDENTS) throw Error("Maximum 120");
+        c.roster = ids;
+        c.students = Object.fromEntries(
+          ids.map((id) => [id, { studentId: id, name: null }]),
+        );
+      } else if (op === "joinUnknown") {
+        if (typeof a.token !== "string" || !a.token || a.token.length > 256)
+          throw Error("Invalid session token");
+        const claimedId =
+            typeof a.claimedId === "string"
+              ? a.claimedId.trim().slice(0, 200)
+              : "",
+          claimedName =
+            typeof a.claimedName === "string"
+              ? a.claimedName.trim().slice(0, 200)
+              : "";
+        if (this.isRetired(c, a.token)) throw Error("Invalid session");
+        const existing = Object.keys(c.sessions).find(
+          (id) => c.sessions[id] === a.token,
+        );
+        if (existing) return { identityId: existing };
+        const pending = this.admit(c, a.token);
+        if (pending) {
+          this.save();
+          return { admissionPending: true };
+        }
+        c.unmatched ||= {};
+        const key = "unmatched:" + crypto.randomUUID();
+        const number = Object.keys(c.unmatched).length + 1;
+        c.unmatched[key] = {
+          label: "未知" + number + "号",
+          claimedId,
+          claimedName,
+          created: this.clock(),
+        };
+        c.sessions[key] = a.token;
+        c.presence ||= {};
+        c.presence[key] = {
+          participantId: crypto.randomUUID(),
+          joined: this.clock(),
+          lastActivity: this.clock(),
+          lastSeen: this.clock(),
+        };
+        this.identitySnapshot(c, key);
+        const resumeCredential = this.issueResume(c, key);
+        this.save();
+        return { identityId: key, resumeCredential };
+      } else if (op === "join") {
+        if (typeof a.token !== "string" || !a.token || a.token.length > 256)
+          throw Error("Invalid session token");
+        if (!/^\d{1,32}$/.test(a.id) || !c.roster.includes(a.id))
+          throw Error("ID is not on roster");
+        if (c.sessions[a.id] && c.sessions[a.id] !== a.token)
+          throw Error("ID already has a session");
+        if (!c.sessions[a.id]) {
+          const pending = this.admit(c, a.token);
+          if (pending) {
+            this.save();
+            return { admissionPending: true };
+          }
+          c.presence ||= {};
+          c.presence[a.id] = {
+            participantId: crypto.randomUUID(),
+            joined: this.clock(),
+            lastActivity: this.clock(),
+            lastSeen: this.clock(),
+            meaningful: true,
+          };
+        }
+        if (this.isRetired(c, a.token)) throw Error("Invalid session");
+        c.sessions[a.id] = a.token;
+        this.identitySnapshot(c, a.id);
+      } else if (op === "resume") {
+        if (
+          typeof a.credential !== "string" ||
+          !/^[a-f0-9]{64}$/.test(a.credential) ||
+          a.classroom !== c.id ||
+          typeof a.token !== "string" ||
+          !a.token ||
+          a.token.length > 256
+        )
+          throw Error("Invalid resume credential");
+        if (this.isRetired(c, a.token)) throw Error("Invalid session");
+        const record = c.resume?.[digest(a.credential)];
+        if (!record || record.revoked) throw Error("Invalid resume credential");
+        if (c.sessions[record.id] && c.sessions[record.id] !== a.token)
+          throw Error("Identity already active");
+        if (!c.sessions[record.id]) {
+          const pending = this.admit(c, a.token);
+          if (pending) {
+            this.save();
+            return { admissionPending: true };
+          }
+          c.sessions[record.id] = a.token;
+          c.presence ||= {};
+          c.presence[record.id] = {
+            participantId: crypto.randomUUID(),
+            joined: this.clock(),
+            lastSeen: this.clock(),
+            lastActivity: this.clock(),
+          };
+        }
+        this.save();
+        return { identityId: record.id };
+      } else if (["activity", "heartbeat", "present"].includes(op)) {
+        if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
+        c.presence ||= {};
+        const p = (c.presence[a.id] ||= {
+          joined: this.clock(),
+          lastActivity: this.clock(),
+        });
+        p.lastSeen = this.clock();
+        if (
+          op === "present" &&
+          (typeof a.challenge !== "string" ||
+            a.challenge !== c.challenges?.[a.id]?.id)
+        )
+          throw Error("Invalid presence challenge");
+        if (op !== "heartbeat") {
+          p.lastActivity = this.clock();
+          p.meaningful = true;
+          delete c.challenges?.[a.id];
+        }
+        if (op === "activity") {
+          p.pendingSave = !!a.pendingSave;
+          p.submitting = !!a.submitting;
+        }
+        return;
+      } else if (op === "disconnect") {
+        if (a.token && c.sessions[a.id] !== a.token)
+          throw Error("Session mismatch");
+        this.recordRemoval(c, a.id, a.reason || "released", a.revoke !== false);
+      } else if (op === "attendance") {
+        for (const check of c.attendance)
+          if (!check.closed) check.closed = this.clock();
+        c.attendance.push({
+          id: crypto.randomUUID(),
+          started: this.clock(),
+          confirmations: {},
+          participants: [...new Set([...c.roster, ...Object.keys(c.sessions)])],
+        });
+      } else if (op === "closeAttendance") {
+        const check = c.attendance.find((x) => x.id === a.check);
+        if (!check) throw Error("Unknown attendance check");
+        check.closed = this.clock();
+      } else if (op === "confirm") {
+        if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
+        const check = a.check
+          ? c.attendance.find((x) => x.id === a.check)
+          : c.attendance.at(-1);
+        if (!check || check.closed) throw Error("No open attendance check");
+        c.presence[a.id].lastActivity = this.clock();
+        c.presence[a.id].meaningful = true;
+        delete c.challenges?.[a.id];
+        if (!Object.hasOwn(check.confirmations, a.id))
+          check.confirmations[a.id] = this.clock();
+      } else if (op === "publish") {
+        this.validateDefinition(a);
+        this.validateSource(a.source);
+        if (c.exercises.some((e) => !e.closed))
+          throw Error("End active exercise first");
+        if (!(a.minutes > 0 && a.minutes <= 240))
+          throw Error("Duration must be 0–240 minutes");
+        c.exercises.push({
+          id: crypto.randomUUID(),
+          title: a.title,
+          html: a.html || "",
+          css: a.css || "",
+          source: a.source,
+          startMode: a.startMode || "custom",
+          cssPolicy: a.cssPolicy || "choice",
+          cssFilename: a.cssFilename || "",
+          deadline: this.clock() + a.minutes * 60000,
+          drafts: {},
+          participants: [...new Set([...c.roster, ...Object.keys(c.sessions)])],
+          submissions: {},
+          closed: false,
+        });
+      } else if (op === "end") {
+        for (const e of c.exercises) if (!e.closed) this.close(e);
+        for (const check of c.attendance)
+          if (!check.closed) check.closed = this.clock();
+        for (const id of Object.keys(c.sessions))
+          this.recordRemoval(c, id, "classroom-ended");
+        c.ended = this.clock();
+      } else {
+        const e = c.exercises.find((x) => x.id === a.exercise);
+        if (!e) throw Error("Exercise unavailable");
+        if (op === "stop") this.close(e);
+        else {
+          if (c.sessions[a.id] !== a.token) throw Error("Invalid session");
+          if (e.submissions[a.id]) return structuredClone(e.submissions[a.id]);
+          if (e.closed)
+            throw Error("Exercise closed; no saved content available");
+          if (
+            typeof a.html !== "string" ||
+            typeof a.css !== "string" ||
+            a.html.length + a.css.length > 200000
+          )
+            throw Error("Invalid or oversized answer");
+          e.participants ||= [];
+          if (!e.participants.includes(a.id)) e.participants.push(a.id);
+          const p = c.presence[a.id];
+          if (p) {
+            p.lastActivity = this.clock();
+            p.meaningful = true;
+            delete c.challenges?.[a.id];
+          }
+          const cssMode = validateCSSPolicy(
+            e.cssPolicy,
+            a.html,
+            a.css,
+            a.cssMode,
+          );
+          const cssFilename =
+            cssMode === "external"
+              ? validateCSSFilename(
+                  a.cssFilename ?? (a.cssMode === undefined ? "style.css" : ""),
+                )
+              : "";
+          const previous = e.drafts[a.id];
+          if (
+            a.version !== undefined &&
+            (!Number.isSafeInteger(a.version) ||
+              a.version < 1 ||
+              a.version <= (previous?.version || 0))
+          )
+            throw Error("Stale draft version");
+          e.drafts[a.id] = {
+            html: a.html,
+            css: a.css,
+            cssMode,
+            cssFilename,
+            saved: this.clock(),
+            version: a.version ?? (previous?.version || 0) + 1,
+          };
+          if (op === "submit")
+            e.submissions[a.id] = {
+              ...e.drafts[a.id],
+              at: this.clock(),
+              automatic: false,
+            };
+          else if (op !== "draft") throw Error("Unknown operation");
+        }
+      }
+    }
+    this.save();
+    return structuredClone(this.s);
+  }
+}
+module.exports = { Classroom };
