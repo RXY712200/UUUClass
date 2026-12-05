@@ -6,14 +6,12 @@ const require=createRequire(import.meta.url),{Classroom}=require('./domain.cjs')
 test('359 provisioned student: local password release then actual TLS teacher view/correction without identity registration',{timeout:20000},async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu359-admin-')),studentDir=path.join(dir,'student');let core,host,authority;
  try{
- const password=crypto.randomUUID(),salt=crypto.randomBytes(16),N=16384,r=8,p=1;
- const provisioning={enabled:true,ownerRemoteAdministration:true,salt:salt.toString('base64'),hash:crypto.scryptSync(password,salt,32,{N,r,p}).toString('base64'),N,r,p};
- for(const userData of [dir,studentDir]){fs.mkdirSync(userData,{recursive:true});fs.writeFileSync(path.join(userData,'maintenance.json'),JSON.stringify(provisioning));}
+ const password=crypto.randomUUID();
  const classroom=new Classroom(path.join(dir,'classroom.json'));classroom.act('create',{title:'Private owner test'});const gateway=new Gateway(classroom);
- const admin=createClassroomAdmin({classroom,gateway,userData:dir});authority=createClassroomAuthority({classroom,gateway,options:{requireJoinCapability:true,administrator:admin}});
+ const admin=createClassroomAdmin({classroom,gateway,userData:dir,passwordLoader:()=>password});authority=createClassroomAuthority({classroom,gateway,options:{requireJoinCapability:true,administrator:admin}});
  const tls={key:fs.readFileSync('integration/fixtures/tls/teacher-key.pem'),cert:fs.readFileSync('integration/fixtures/tls/teacher-cert.pem')};host=await startTeacherTransport({authority,tls});
  const capability=classroom.issueJoinCapability({classroomId:classroom.current().id,route:'359',expiresAt:Date.now()+600000});const bundle=createJoinBundle({endpoint:host.endpoint,classroomId:classroom.current().id,certificatePem:tls.cert.toString(),expiresAt:Date.now()+600000,route:'359',joinCapability:capability});
- core=await require('./native/core/student.cjs').startStudentCore({dataDir:studentDir,version:'1.3.1',send:()=>{}});
+ core=await require('./native/core/student.cjs').startStudentCore({dataDir:studentDir,version:'1.3.1',send:()=>{},passwordLoader:()=>password});
  await core.ops['import-join']({value:JSON.stringify(bundle)});const joined=await core.ops.command({op:'join',args:{id:'',name:'Owner test'}});assert.ok(joined.identity?.id);const identity=joined.identity.id;
  await assert.rejects(core.ops['student-maintenance-authenticate']({password:'wrong'}),/authentication failed/);
  assert.equal((await core.ops['student-maintenance-authenticate']({password})).windowRelease.active,true);

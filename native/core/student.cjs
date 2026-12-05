@@ -28,13 +28,13 @@ function extensionFor(data) {
   return "";
 }
 
-async function startStudentCore({ dataDir, version, joinFile, send }) {
+async function startStudentCore({ dataDir, version, joinFile, send, passwordLoader }) {
   const host = createHost({ role: "student", dataDir, version, send });
   const diagnostics = createDiagnostics({ userData: dataDir, role: "student", version });
   diagnostics.log("info", "app", "startup", { phase: "core-ready" });
   const { createStudentTransportProxy } = await import("./app/integration/student-client.mjs");
   const proxy = createStudentTransportProxy({ dataDir, appVersion: version });
-  const maintenance = createMaintenance({ userData: dataDir });
+  const maintenance = createMaintenance({ userData: dataDir, passwordLoader });
   let maintenanceScope='';
   function synchronizeMaintenance(view){
     if(!view||!Array.isArray(view.classes)||view.mediaAuthenticated===false)return;

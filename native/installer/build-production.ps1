@@ -1,12 +1,12 @@
 param(
- [string]$Version='1.4.1',
- [string]$OutputRoot='D:\UUUClass-Releases\1.4.1',
+ [string]$Version='1.4.2',
+ [string]$OutputRoot='D:\UUUClass-Releases\1.4.2',
  [string]$SigningKeyFile='D:\UUUClass-ReleaseKeys\release-private.pem',
  [string]$MediaRuntimeRoot='D:\Teacher\media-runtime',
  [string]$IsccPath='D:\UUUClass\.local\section303-recovery\inno\tools\ISCC.exe',
  [string]$DotnetPath='D:\dotnet10\dotnet.exe',
  [string]$PrivateRuntimeBundle='',
- [string]$PrivateOwnerVerifierFile='D:\UUUClass-Private\owner-verifier.cjs'
+ [string]$PrivateOwnerPasswordFile='D:\UUUClass-Private\owner-password.cjs'
 )
 $ErrorActionPreference='Stop'
 $repo=Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -27,19 +27,21 @@ foreach($role in @('teacher','student')){
  if($LASTEXITCODE -ne 0){throw "Offline compilation failed: $role"}
 }
 if($PrivateRuntimeBundle){
- if(-not (Test-Path -LiteralPath $PrivateOwnerVerifierFile -PathType Leaf)){throw 'Private owner verifier missing'}
+ if(-not (Test-Path -LiteralPath $PrivateOwnerPasswordFile -PathType Leaf)){throw 'Private owner password missing'}
+ & node -e 'const value=require(process.argv[1]);if(typeof value!=="string"||!value.length)throw Error("Private owner password module must export a nonempty string")' ([IO.Path]::GetFullPath($PrivateOwnerPasswordFile))
+ if($LASTEXITCODE -ne 0){throw 'Private owner password module invalid'}
  $privateOut=Join-Path $out 'Private-Offline'
  New-Item -ItemType Directory -Force -Path $privateOut | Out-Null
  foreach($role in @('teacher','student')){
   $assets=Join-Path $repo "native\publish\$role\core\runtime-assets"
   $bundle=Join-Path $assets 'offline.uuuruntime'
   Copy-Item -LiteralPath $PrivateRuntimeBundle -Destination $bundle
-  $verifier=Join-Path $repo "native\publish\$role\core\app\owner-verifier.cjs"
-  Copy-Item -LiteralPath $PrivateOwnerVerifierFile -Destination $verifier -Force
+  $ownerPassword=Join-Path $repo "native\publish\$role\core\app\owner-password.cjs"
+  Copy-Item -LiteralPath $PrivateOwnerPasswordFile -Destination $ownerPassword -Force
   try {
    & $IsccPath (Join-Path $PSScriptRoot 'inno\uuuclass-setup.iss') "/O$privateOut" "/DRole=$role" "/DAppVersion=$Version" "/DPublishDir=$(Join-Path $repo "native\publish\$role")"
    if($LASTEXITCODE -ne 0){throw "Private offline compilation failed: $role"}
-  } finally {Remove-Item -LiteralPath $bundle -Force;Remove-Item -LiteralPath $verifier -Force}
+  } finally {Remove-Item -LiteralPath $bundle -Force;Remove-Item -LiteralPath $ownerPassword -Force}
  }
 }
 $source=& git -C $repo rev-parse HEAD

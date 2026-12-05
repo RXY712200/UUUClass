@@ -17,9 +17,8 @@ const {Classroom}=require('./domain.cjs'),{Gateway}=require('./gateway.cjs'),{cr
 test('353 actual TLS student proxy -> teacher admin authentication/view/correction, replay and revocation', {timeout:15000},async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu-353-'));
  const classroom=new Classroom(path.join(dir,'classroom.json'));classroom.act('create',{title:'353 network'});
- const gateway=new Gateway(classroom),salt=crypto.randomBytes(16),password='synthetic-only';
- fs.writeFileSync(path.join(dir,'maintenance.json'),JSON.stringify({enabled:true,ownerRemoteAdministration:true,salt:salt.toString('base64'),hash:crypto.scryptSync(password,salt,32,{N:16384,r:8,p:1}).toString('base64'),N:16384,r:8,p:1}));
- const admin=createClassroomAdmin({classroom,gateway,userData:dir});
+ const gateway=new Gateway(classroom),password='synthetic-only';let availablePassword=password;
+ const admin=createClassroomAdmin({classroom,gateway,userData:dir,passwordLoader:()=>availablePassword});
  const authority=createClassroomAuthority({classroom,gateway,options:{administrator:admin,requireJoinCapability:true}});
  const tls={key:fs.readFileSync('integration/fixtures/tls/teacher-key.pem'),cert:fs.readFileSync('integration/fixtures/tls/teacher-cert.pem')};
  const host=await startTeacherTransport({authority,tls});
@@ -47,7 +46,7 @@ test('353 actual TLS student proxy -> teacher admin authentication/view/correcti
   assert.equal((await call('administratorCorrect',q,'correct-once')).ok,true);
   assert.equal(classroom.current().maintenanceAudit.length,2);
   assert.equal((await call('administratorCorrect',{...q,payload:{...q.payload,reason:'conflict'}},'correct-once')).ok,false);
-  {const f=path.join(dir,'maintenance.json'),v=JSON.parse(fs.readFileSync(f));v.ownerRemoteAdministration=false;fs.writeFileSync(f,JSON.stringify(v));}await assert.rejects(proxy.administrator('administratorView',{}),/not authorized/);
+  availablePassword=null;await assert.rejects(proxy.administrator('administratorView',{}),/not authorized/);
  }finally{proxy.close();replayClient?.close();await host.close();authority.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
 

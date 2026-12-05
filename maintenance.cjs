@@ -1,39 +1,29 @@
 "use strict";
-// Host-owner maintenance gate. Private builds carry their verifier as core code.
-const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
 
-const FILE = "maintenance.json";
 const MAX_ATTEMPTS = 5;
 const WINDOW_MS = 60_000;
 const WINDOW_RELEASE_MAX_MS = 60 * 60 * 1000;
 const WINDOW_RELEASE_DEFAULT_MS = 10 * 60 * 1000;
 
-function configPath(userData) { return path.join(userData, FILE); }
-function validProvisioning(value) {
-    if (value?.enabled !== true) return null;
-    if (typeof value.salt !== "string" || typeof value.hash !== "string") return null;
-    if (!Number.isSafeInteger(value.N) || !Number.isSafeInteger(value.r) || !Number.isSafeInteger(value.p)) return null;
-    if(value.N<2||(value.N&(value.N-1))!==0||value.r<1||value.p<1||128*value.N*value.r>=128*1024*1024||Buffer.from(value.salt,'base64').length<16||Buffer.from(value.hash,'base64').length!==32)return null;
-    return value;
+function loadOwnerPassword() {
+    try {
+        const password = require("./owner-password.cjs");
+        return typeof password === "string" && password.length > 0
+            ? password
+            : null;
+    } catch (error) {
+        if (error.code === "MODULE_NOT_FOUND" && error.message.includes("owner-password.cjs"))
+            return null;
+        throw error;
+    }
 }
-function loadProvisioning(userData) {
-  // The private build's embedded verifier always wins over legacy user data.
-  try { return validProvisioning(require("./owner-verifier.cjs")); }
-  catch (error) { if (error.code !== "MODULE_NOT_FOUND" || !error.message.includes("owner-verifier.cjs")) throw error; }
-  try { return validProvisioning(JSON.parse(fs.readFileSync(configPath(userData), "utf8"))); }
-  catch { return null; }
+
+function verifyPassword(expectedPassword, password) {
+    return typeof expectedPassword === "string" &&
+           typeof password === "string" &&
+           password === expectedPassword;
 }
-function verifyPassword(config, password) {
-  if (!config || typeof password !== "string" || !password || password.length > 256) return false;
-  const actual = crypto.scryptSync(password, Buffer.from(config.salt, "base64"), 32, {
-    N: config.N, r: config.r, p: config.p, maxmem: 128 * 1024 * 1024,
-  });
-  const expected = Buffer.from(config.hash, "base64");
-  return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
-}
-function createMaintenance({ userData }) {
+function createMaintenance({ userData, passwordLoader = loadOwnerPassword }) {
   let active = false;
   let classroomId = "";
   let localActive = false;
@@ -60,7 +50,7 @@ function createMaintenance({ userData }) {
   }
   function status() {
     return {
-      provisioned: !!loadProvisioning(userData),
+      provisioned: !!passwordLoader(),
       active,
       classroomId,
       localActive,
@@ -69,7 +59,7 @@ function createMaintenance({ userData }) {
     };
   }
   function activateLocal(password, currentClassroomId = "") {
-    const config = loadProvisioning(userData);
+    const config = passwordLoader();
     if (!config) throw Error("Maintenance is not provisioned by the host owner");
     const now = Date.now();
     attempts = attempts.filter((at) => now - at < WINDOW_MS);
@@ -83,7 +73,7 @@ function createMaintenance({ userData }) {
   }
   function deactivateLocal(password) {
     if (!localActive) return status();
-    const config = loadProvisioning(userData);
+    const config = passwordLoader();
     if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
     localActive = false;
     localClassroomId = "";
@@ -121,7 +111,7 @@ function createMaintenance({ userData }) {
     return windowReleaseStatus();
   }
   function requireLocalActive() {
-    const config = loadProvisioning(userData);
+    const config = passwordLoader();
     if (!config) {
       clearLocal();
       throw Error("Maintenance provisioning was removed or disabled");
@@ -130,7 +120,7 @@ function createMaintenance({ userData }) {
   }
   function activate(password, currentClassroomId) {
     if (!currentClassroomId) throw Error("No active classroom");
-    const config = loadProvisioning(userData);
+    const config = passwordLoader();
     if (!config) throw Error("Maintenance is not provisioned by the host owner");
     const now = Date.now();
     attempts = attempts.filter((at) => now - at < WINDOW_MS);
@@ -144,7 +134,7 @@ function createMaintenance({ userData }) {
   }
   function deactivate(password) {
     if (!active) return status();
-    const config = loadProvisioning(userData);
+    const config = passwordLoader();
     if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
     active = false;
     classroomId = "";
@@ -152,7 +142,7 @@ function createMaintenance({ userData }) {
   }
   function clear() { active = false; classroomId = ""; localActive = false; localClassroomId = ""; windowReleasedUntil = 0; return status(); }
   function requireActive(currentClassroomId) {
-    const config = loadProvisioning(userData);
+    const config = passwordLoader();
     if (!config) {
       active = false;
       classroomId = "";
@@ -182,4 +172,4 @@ function createMaintenance({ userData }) {
   }
   return { status, activate, deactivate, clear, requireActive, activateLocal, deactivateLocal, clearLocal, bindLocalScope, activateAuthorizedLocal, requireLocalActive, releaseWindow, windowReleaseStatus, applyCorrection, correct, bindClassroom };
 }
-module.exports = { createMaintenance, loadProvisioning, verifyPassword, configPath };
+module.exports = { createMaintenance, loadOwnerPassword, verifyPassword };

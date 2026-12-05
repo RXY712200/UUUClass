@@ -94,7 +94,8 @@ try {
       Copy-Item -LiteralPath $helper -Destination $publishDir
     }
   }
-} finally {
+}
+finally {
   Pop-Location
 }
 
@@ -137,14 +138,15 @@ function Test-PackagedCore([string]$Role) {
       if ($line -match '"role"\s*:\s*"' + $Role + '"') { return }
     }
     throw "published $Role core did not answer hello with its role"
-  } finally {
+  }
+  finally {
     if (-not $process.HasExited) { $process.Kill() }
   }
 }
 function Test-PublishPrivacy([string]$Role) {
   $dir = Join-Path $native "publish\$Role"
-  $forbiddenNames = @('server-profiles.json','owner.uuuconfig','host.uuuconfig','maintenance.json','classroom.json','id_ed25519','update-keys','owner-local-profile')
-  $forbiddenExtensions = @('.uuuconfig','.pem','.key','.crt','.p12','.pfx','.env','.log','.bin')
+  $forbiddenNames = @('server-profiles.json', 'owner.uuuconfig', 'host.uuuconfig', 'maintenance.json', 'classroom.json', 'id_ed25519', 'update-keys', 'owner-local-profile', 'owner-password.cjs', 'owner-verifier.cjs')
+  $forbiddenExtensions = @('.uuuconfig', '.pem', '.key', '.crt', '.p12', '.pfx', '.env', '.log', '.bin')
   $ownerValues = @()
   $ownerConfig = Join-Path $env:USERPROFILE '.uuuclass\owner.uuuconfig'
   if (Test-Path $ownerConfig) {
@@ -154,14 +156,15 @@ function Test-PublishPrivacy([string]$Role) {
       if ($ownerProfile.hostCapability) { $ownerValues += [string]$ownerProfile.hostCapability }
       if ($ownerProfile.appIdPool) { foreach ($id in $ownerProfile.appIdPool) { $ownerValues += [string]$id } }
       if ($ownerProfile.endpoint) { try { $ownerValues += ([uri]$ownerProfile.endpoint).Host } catch {} }
-    } catch { }
+    }
+    catch { }
   }
   $violations = New-Object System.Collections.Generic.List[string]
   foreach ($file in Get-ChildItem $dir -Recurse -File) {
     $rel = $file.FullName.Substring($dir.Length + 1)
     foreach ($name in $forbiddenNames) { if ($rel.IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $violations.Add("name:$rel"); break } }
     if ($forbiddenExtensions -contains $file.Extension.ToLowerInvariant()) { $violations.Add("ext:$rel"); continue }
-    if (($file.Length -le 2MB) -and (@('.js','.cjs','.mjs','.json','.txt','.md','.html','.css','.yml','.yaml','.ps1') -contains $file.Extension.ToLowerInvariant())) {
+    if (($file.Length -le 2MB) -and (@('.js', '.cjs', '.mjs', '.json', '.txt', '.md', '.html', '.css', '.yml', '.yaml', '.ps1') -contains $file.Extension.ToLowerInvariant())) {
       $text = Get-Content $file.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
       if ($text) {
         if (($text -match 'owner\.uuuconfig') -and ($rel -ne 'core\provisioning.cjs')) { $violations.Add("marker:$rel") }
@@ -192,7 +195,7 @@ if ($MediaRuntimeRoot) {
     "source/ffmpeg-$($manifest.sourceRevision).tar.gz",
     'source/build-runtime.sh', 'source/prepare-runtime.ps1', 'source/native.cpp', 'source/build.ps1'
   )
-  foreach ($required in (@('ffmpeg/bin/ffmpeg.exe','native/surface.exe','notices/FFmpeg-LGPL-2.1.txt') + $sourceFiles)) {
+  foreach ($required in (@('ffmpeg/bin/ffmpeg.exe', 'native/surface.exe', 'notices/FFmpeg-LGPL-2.1.txt') + $sourceFiles)) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $required) -PathType Leaf)) { throw "media runtime incomplete: $required" }
   }
   foreach ($relative in $sourceFiles) {
@@ -200,13 +203,13 @@ if ($MediaRuntimeRoot) {
     $actual = (Get-FileHash -LiteralPath (Join-Path $root $relative) -Algorithm SHA256).Hash
     if (-not $record -or $actual -ne $record.sha256) { throw "media source hash mismatch: $relative" }
   }
-  foreach ($role in @('teacher','student')) {
+  foreach ($role in @('teacher', 'student')) {
     $target = Join-Path $native "publish\$role\media-runtime"
     Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     # Explicit runtime inventory: never copy an owner config, certificate, key or
     # test data that happens to sit beside the runtime source.
-    foreach ($item in @('README.txt','notices','ffmpeg')) {
+    foreach ($item in @('README.txt', 'notices', 'ffmpeg')) {
       $source = Join-Path $root $item
       if (Test-Path $source) { Copy-Item $source (Join-Path $target $item) -Recurse -Force }
     }
@@ -222,22 +225,23 @@ if ($MediaRuntimeRoot) {
     }
     $manifest.sdkIncluded = [bool]$IncludePrivateReceiver
     $manifest.files = @(Get-ChildItem -LiteralPath $target -Recurse -File | ForEach-Object {
-      @{
-        path = $_.FullName.Substring($target.Length + 1).Replace('\','/')
-        bytes = $_.Length
-        sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-      }
-    })
+        @{
+          path   = $_.FullName.Substring($target.Length + 1).Replace('\', '/')
+          bytes  = $_.Length
+          sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+      })
     [IO.File]::WriteAllText((Join-Path $target 'runtime-manifest.json'), ($manifest | ConvertTo-Json -Depth 6))
     Write-Output "staged media runtime and matching source into publish\$role (private receiver: $([bool]$IncludePrivateReceiver))"
   }
-} else {
+}
+else {
   # Public/generic builds must never inherit a previously staged private runtime.
-  foreach ($role in @('teacher','student')) {
+  foreach ($role in @('teacher', 'student')) {
     Remove-Item (Join-Path $native "publish\$role\media-runtime") -Recurse -Force -ErrorAction SilentlyContinue
   }
 }
-foreach ($role in @('teacher','student')) { Test-PublishPrivacy $role }
+foreach ($role in @('teacher', 'student')) { Test-PublishPrivacy $role }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 if (-not $SkipPublish) {
   foreach ($role in @('teacher', 'student')) {
@@ -260,7 +264,8 @@ foreach ($role in @('teacher', 'student')) {
     if ($TestMode) { $args += '/DTestMode=1' }
     & $IsccPath @args
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup build failed for $role" }
-  } finally {
+  }
+  finally {
     Pop-Location
   }
   $display = if ($role -eq 'teacher') { 'UUU课堂-教师端' } else { 'UUU课堂-学生端' }
@@ -272,20 +277,20 @@ foreach ($role in @('teacher', 'student')) {
   Write-Output ("{0} {1} bytes sha256={2}" -f $info.Name, $info.Length, $hash)
   $product = if ($role -eq 'teacher') { 'UUU课堂（教师端）' } else { 'UUU课堂（学生端）' }
   $artifacts += [ordered]@{
-    role = $role
-    product = $product
-    file = $info.Name
-    bytes = $info.Length
-    sha256 = $hash
-    version = $Version
+    role     = $role
+    product  = $product
+    file     = $info.Name
+    bytes    = $info.Length
+    sha256   = $hash
+    version  = $Version
     testMode = [bool]$TestMode
   }
 }
 
 $manifest = [ordered]@{
-  schema = 'uuuclass.setup-manifest/1'
-  version = $Version
-  builtAt = (Get-Date).ToUniversalTime().ToString('o')
+  schema    = 'uuuclass.setup-manifest/1'
+  version   = $Version
+  builtAt   = (Get-Date).ToUniversalTime().ToString('o')
   artifacts = $artifacts
 }
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -Path (Join-Path $dist 'setup-manifest.json') -Encoding UTF8

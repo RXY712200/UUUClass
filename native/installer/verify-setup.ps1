@@ -71,7 +71,7 @@ foreach ($role in @('teacher','student')) {
     Assert ($info.ProductName -like ('*' + $roleName + '*')) "published $role executable carries the $roleName role"
   }
 }
-$forbiddenNames = @('server-profiles.json','owner.uuuconfig','host.uuuconfig','maintenance.json','classroom.json','id_ed25519','update-keys','owner-local-profile')
+$forbiddenNames = @('server-profiles.json','owner.uuuconfig','host.uuuconfig','maintenance.json','classroom.json','id_ed25519','update-keys','owner-local-profile','owner-password.cjs','owner-verifier.cjs')
 $forbiddenExtensions = @('.uuuconfig','.pem','.key','.crt','.p12','.pfx','.env','.log','.bin')
 foreach ($role in @('teacher','student')) {
   $dir = Join-Path $repo "native\publish\$role"
