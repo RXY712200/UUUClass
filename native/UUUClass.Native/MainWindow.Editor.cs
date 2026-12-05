@@ -26,9 +26,303 @@ public partial class MainWindow
     private bool _previewRecovered;
     private bool _previewInvalid;
     private string? _validationBanner;
+    
     private JsonNode? _resources;
 
+    private void InsertImageResource(JsonNode? result)
+    {
+        if (HtmlEditor.IsReadOnly) return;
+
+        var reference = result.Str("ref");
+        var entry = result.Get("entry");
+
+        if (string.IsNullOrWhiteSpace(reference) || entry == null)
+            throw new InvalidOperationException("图片资源导入失败");
+
+        _resources ??= new JsonObject
+        {
+            ["version"] = 1,
+            ["entries"] = new JsonArray()
+        };
+
+        var entries = (JsonArray)_resources["entries"]!;
+
+        for (int i = entries.Count - 1; i >= 0; i--)
+        {
+            if (entries[i].Str("ref") == reference)
+                entries.RemoveAt(i);
+        }
+
+        entries.Add(entry.DeepClone());
+
+        var tag = $"<img src=\"{System.Net.WebUtility.HtmlEncode(reference)}\" alt=\"\">";
+        var offset = HtmlEditor.CaretOffset;
+
+        HtmlEditor.Document.Insert(offset, tag);
+        HtmlEditor.CaretOffset = offset + tag.Length;
+        HtmlEditor.Focus();
+    }
+
+
+    private async Task<bool> InsertLocalImageAsync(Window owner)
+    {
+        if (_core == null || HtmlEditor.IsReadOnly)
+            return false;
+
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "插入本地图片",
+            Filter = "图片文件|*.png;*.jpg;*.jpeg;*.gif;*.webp",
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(owner) != true)
+            return false;
+
+        try
+        {
+            var result = await _core.CallAsync("resource-import", new JsonObject
+            {
+                ["filePath"] = dialog.FileName,
+                ["resources"] = _resources?.DeepClone()
+            });
+
+            InsertImageResource(result);
+            return true;
+        }
+        catch (Exception error)
+        {
+            await ShowOperationErrorAsync("插入图片失败", MapError(error.Message));
+            return false;
+        }
+    }
+
+
+    private async Task<ImageSource?> LoadMaterialPreviewAsync(JsonNode? material)
+    {
+        if (_core == null || material == null)
+            return null;
+
+        var id = material.Str("id");
+
+        try
+        {
+            if (_materialCache.TryGetValue(id, out var cached))
+                return ImageViewerWindow.Decode(cached);
+
+            var result = await _core.CallAsync("retrieve-material", new JsonObject
+            {
+                ["id"] = id,
+                ["type"] = material.Str("type"),
+                ["name"] = material.Str("name"),
+                ["sha256"] = material.Str("sha256")
+            }, 120);
+
+            return ImageViewerWindow.Decode(result.Str("dataUrl"));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+
+    private void ShowInsertImageDialog()
+    {
+        if (_core == null || HtmlEditor.IsReadOnly) return;
+
+        var window = new Window
+        {
+            Title = "插入图片",
+            Width = 560,
+            Height = 620,
+            MinHeight = 520,
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Background = Brushes.White
+        };
+
+        var root = new DockPanel { Margin = new Thickness(16) };
+
+        var top = new StackPanel();
+        DockPanel.SetDock(top, Dock.Top);
+        root.Children.Add(top);
+
+        top.Children.Add(Ui.Button("插入本地图片", async () =>
+        {
+            if (await InsertLocalImageAsync(window) && window.IsVisible)
+                window.DialogResult = true;
+        }));
+
+        top.Children.Add(new TextBlock
+        {
+            Text = "老师发送的图片",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 12, 0, 6)
+        });
+
+        var list = new ListBox
+        {
+            Height = 160,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        top.Children.Add(list);
+
+        var thumbnails = new Dictionary<ListBoxItem, Image>();
+
+        foreach (var material in Classroom.Get("materials").Arr())
+        {
+            var thumbnail = new Image
+            {
+                Width = 72,
+                Height = 48,
+                Stretch = Stretch.Uniform,
+                Margin = new Thickness(0, 0, 12, 0)
+            };
+
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal
+            };
+
+            row.Children.Add(thumbnail);
+            row.Children.Add(new TextBlock
+            {
+                Text = material.Str("name", "课堂图片"),
+                VerticalAlignment = VerticalAlignment.Center
+            });
+
+            var item = new ListBoxItem
+            {
+                Content = row,
+                Tag = material
+            };
+
+            thumbnails[item] = thumbnail;
+            list.Items.Add(item);
+        }
+
+        if (list.Items.Count == 0)
+        {
+            top.Children.Add(new TextBlock
+            {
+                Text = "老师暂未发送图片",
+                Foreground = Brushes.Gray
+            });
+        }
+
+        var selectedName = new TextBlock
+        {
+            Text = "请选择图片",
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        top.Children.Add(selectedName);
+
+        var preview = new Image
+        {
+            Stretch = Stretch.Uniform,
+            Margin = new Thickness(4)
+        };
+
+        var bottom = new StackPanel();
+        DockPanel.SetDock(bottom, Dock.Bottom);
+        root.Children.Add(bottom);
+
+        var referenceText = new TextBlock
+        {
+            Text = "图片引用：",
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 10, 0, 10)
+        };
+        bottom.Children.Add(referenceText);
+
+        JsonNode? selectedResource = null;
+
+        var actions = Ui.Actions();
+
+        var insertButton = Ui.Button("插入图片", () =>
+        {
+            if (selectedResource == null) return;
+
+            InsertImageResource(selectedResource);
+            window.DialogResult = true;
+        }, primary: true);
+
+        insertButton.IsEnabled = false;
+
+        actions.Children.Add(insertButton);
+        actions.Children.Add(Ui.Button("关闭", () => window.Close()));
+        bottom.Children.Add(actions);
+
+        root.Children.Add(new Border
+        {
+            BorderBrush = Brushes.LightGray,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(4),
+            Child = preview
+        });
+
+        list.SelectionChanged += async (_, _) =>
+        {
+            selectedResource = null;
+            insertButton.IsEnabled = false;
+            preview.Source = null;
+
+            if (list.SelectedItem is not ListBoxItem item ||
+                item.Tag is not JsonNode material)
+                return;
+
+            selectedName.Text = "当前选择：" + material.Str("name");
+            referenceText.Text = "正在读取图片引用…";
+            preview.Source = thumbnails[item].Source;
+
+            try
+            {
+                var result = await _core!.CallAsync(
+                    "resource-material",
+                    new JsonObject
+                    {
+                        ["material"] = material.DeepClone()
+                    },
+                    120);
+
+                if (list.SelectedItem != item || !window.IsVisible)
+                    return;
+
+                selectedResource = result;
+                referenceText.Text = "图片引用：" + result.Str("ref");
+                insertButton.IsEnabled =
+                    !string.IsNullOrWhiteSpace(result.Str("ref"));
+            }
+            catch (Exception error)
+            {
+                if (list.SelectedItem == item && window.IsVisible)
+                    referenceText.Text = "图片读取失败：" + MapError(error.Message);
+            }
+        };
+
+        window.Loaded += async (_, _) =>
+        {
+            foreach (var pair in thumbnails)
+            {
+                if (!window.IsVisible) break;
+
+                pair.Value.Source =
+                    await LoadMaterialPreviewAsync(pair.Key.Tag as JsonNode);
+
+                if (list.SelectedItem == pair.Key)
+                    preview.Source = pair.Value.Source;
+            }
+        };
+
+        window.Content = root;
+        window.ShowDialog();
+        HtmlEditor.Focus();
+    }
+
+
     public bool IsLocalDirty { get; private set; }
+
 
     /// <summary>Attaches the editor handlers exactly once, independent of WebView2.</summary>
     private void WireEditorEvents()
@@ -55,8 +349,12 @@ public partial class MainWindow
         HtmlEditor.TextChanged += (_, _) => OnEditorChanged();
         CssEditor.TextChanged += (_, _) => OnEditorChanged();
         CssFilename.TextChanged += (_, _) => OnEditorChanged();
+        
         if (!IsTeacher)
         {
+            EditorTools.Children.Add(
+                Ui.Button("插入图片", ShowInsertImageDialog));
+
             foreach (var editor in new[] { HtmlEditor, CssEditor })
             {
                 editor.CommandBindings.Add(new System.Windows.Input.CommandBinding(System.Windows.Input.ApplicationCommands.Paste,

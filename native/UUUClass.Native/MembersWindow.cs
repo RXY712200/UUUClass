@@ -467,17 +467,20 @@ public sealed class MembersWindow : Window
 
     private void Update(Row row, JsonNode classroom)
     {
+        
         var id = row.Id;
         var live = classroom.Get("liveConnections").Get(id) is not null;
         var admin = classroom.Get("adminConnection").Get(id);
-        var status = live
+        var effectiveLive = admin != null
+            ? admin.Str("status") == "connected"
+            : live;
+        var status = effectiveLive
             ? "在线"
             : classroom.Get("identityArchive").Get(id) != null
                 ? "曾加入，当前离线"
                 : "从未加入";
-        if(live && classroom.Get("windowPresence").Get(id)?.GetValue<bool>()==false)status+=" · 离开课堂窗口";
-        if (admin != null)
-            status += admin.Str("status") == "connected" ? "（维护记录：在线）" : "（维护记录：离线）";
+        if (effectiveLive && live && classroom.Get("windowPresence").Get(id)?.GetValue<bool>() == false)
+            status += " · 离开课堂窗口";
         row.Name.Text = _owner.StudentLabel(classroom, id);
         row.Status.Text = status;
         row.Attendance.Text = AttendanceCell(classroom, id);
@@ -519,11 +522,11 @@ public sealed class MembersWindow : Window
         return total == 0 ? "0/0" : $"{confirmed}/{total}";
     }
 
+        
     private static string SubmissionCell(JsonNode classroom, string id)
     {
         var total = 0;
         var submitted = 0;
-        var corrected = false;
         foreach (var exercise in classroom.Get("exercises").Arr())
         {
             if (exercise.Get("participants").Arr().All(item => item?.GetValue<string>() != id)) continue;
@@ -531,12 +534,11 @@ public sealed class MembersWindow : Window
             var actual = exercise.Get("submissions").Get(id) != null;
             var correction = exercise.Get("submissionCorrections").Get(id);
             var value = correction != null ? correction.Str("status") == "submitted" : actual;
-            if (correction != null) corrected = true;
             if (value) submitted++;
         }
-        var text = total == 0 ? "0/0" : $"{submitted}/{total}";
-        return corrected ? text + "（维护）" : text;
+        return total == 0 ? "0/0" : $"{submitted}/{total}";
     }
+
 
     private static string CheckCell(JsonNode classroom, string id, string trigger)
     {

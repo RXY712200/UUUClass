@@ -1,6 +1,6 @@
 {
   "name": "uuuclass",
-  "version": "1.4.3",
+  "version": "1.4.5",
   "private": true,
   "main": "main.cjs",
   "scripts": {
