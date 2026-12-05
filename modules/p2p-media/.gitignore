@@ -1,0 +1,10 @@
+# Local build/test output
+build/
+dist/
+**/node_modules/
+**/__pycache__/
+**/chrome-profile*/
+upstream/piik/internal/server/webassets/dist/
+upstream/piik/build/
+*.log
+!evidence/**/*.log

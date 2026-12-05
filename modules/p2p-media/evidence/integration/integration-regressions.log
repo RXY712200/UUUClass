@@ -1,0 +1,8 @@
+=== RUN   TestIntegrationUnavailableSurvivesCapacityAndVolunteerReports
+--- PASS: TestIntegrationUnavailableSurvivesCapacityAndVolunteerReports (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/internal/server/route	0.086s
+=== RUN   TestIntegrationMediaOnlyGate
+--- PASS: TestIntegrationMediaOnlyGate (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/internal/server/signal	0.230s

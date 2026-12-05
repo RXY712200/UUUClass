@@ -1,0 +1,834 @@
+{
+  "baseline": "972ff57b29e0dbded47824dd0fb4fff38ca32b03",
+  "donor": "6238c9d65e97ffa25e668260dd9da75bb95cf446",
+  "differences": [
+    {
+      "path": "modules/p2p-media/.gitattributes",
+      "harnessBlob": "c804bd4ca8d79a13beac0caaac4c28e1d9db38a0",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/.gitignore",
+      "harnessBlob": "b8da59d98f31d23a0776db8f0078994fd0fca219",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/LICENSE",
+      "harnessBlob": "6e6345a2183ddf2c892104b8fd3d31055ff42368",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/README.md",
+      "harnessBlob": "e681819afdc5704b90df25d1e454b619ccfafb25",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/THIRD_PARTY_NOTICES.md",
+      "harnessBlob": "1901c1536b47fe84cfb6ca81e45e34b2c527283a",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/UPSTREAM_REVISION",
+      "harnessBlob": "8be6ddadf3989cc96d246fdf4d39277eef5aa0b0",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/VERSION",
+      "harnessBlob": "6c6aa7cb0918dc7a1cfa3635fb7f8792ac4cb218",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/cmd/uuuclass-p2p/main.go",
+      "harnessBlob": "dc984dc6add1e45d686726fc7a99e3853b02adb1",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/go.mod",
+      "harnessBlob": "b76761dc6f345cdd51120bd96c8b8578dbf7b5ef",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/go.sum",
+      "harnessBlob": "1a7dd7cbec4582491739cea9c5776f7dca755b4d",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/authorization.go",
+      "harnessBlob": "765190531675fdaf86382d876555d04e68dc3639",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/authorization_test.go",
+      "harnessBlob": "b73d1fcd9548c5bda89d68782206fde036050be2",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/candidate_dispatch_test.go",
+      "harnessBlob": "9cb4430d73148275727e46bac4b7ad00631301bf",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/capability_test.go",
+      "harnessBlob": "e432b3d1ddad00aa590372a84b902385e874f22b",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/host.go",
+      "harnessBlob": "499e3a061d363317a42fbac01ada87ffd7c19d1f",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/logging.go",
+      "harnessBlob": "5f385d21137c26a2fbf6e7d6f8491b7c9951c14f",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/manager.go",
+      "harnessBlob": "dd3d728c1a9a6b31275e188d7d5a4f8c065b5a02",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/playback_test.go",
+      "harnessBlob": "07282ba3bd0c30d8dbc315d4eda3862b9a0fecba",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/policy.go",
+      "harnessBlob": "bc33738982fd80a31ca8248eb65a7093060828eb",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/policy_test.go",
+      "harnessBlob": "1f671df9c3363b6fca6c6c4e189d9338a51474bd",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/presentation.go",
+      "harnessBlob": "ac1ee90f51b6f39662c966447216f5a0d72488c2",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/presentation/app.js",
+      "harnessBlob": "db57c476e280ab80a6960f60b064ce3cb671a8c3",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/presentation/index.html",
+      "harnessBlob": "433acd548e0fbd86fa54f29979386ce67d4ede95",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/presentation/style.css",
+      "harnessBlob": "7338bc5290b90701956584007b8a5d52759576f0",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/presentation_isolation_test.go",
+      "harnessBlob": "98b0a538f780f126e6dfba50e46f0d6227807c11",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/presentation_media.go",
+      "harnessBlob": "1929bc0c4e63bc12d640eba04a94d7c4d5d308ad",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/punch.go",
+      "harnessBlob": "511cb908f0e75ca13a654e673998769cc19a8f25",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/punch_test.go",
+      "harnessBlob": "2c0674654de12520f5fdf9ce96a8c8d12e44cb72",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/signal.go",
+      "harnessBlob": "97d95b2a8af02932ff686d766a5ae60d5cf8b549",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/synthetic.go",
+      "harnessBlob": "3743c41838c56fe64c2a1075b382888ace0d81b8",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/synthetic/testpattern.vp8",
+      "harnessBlob": "7bd789dccf3c87743a5ff1667f9fcb131ffcef17",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/teacher_server.go",
+      "harnessBlob": "7b5a929c82ab725f5f021e15970dd91e29f4f43c",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/types.go",
+      "harnessBlob": "dbc9404ef73bb1510c287466b2a72c839d1d82d9",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/types_test.go",
+      "harnessBlob": "5078531ba24641dc5f68623dcf825a0db97b40ae",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/version.go",
+      "harnessBlob": "dabe586443b11c11ff62c4eadbb771f0c8879e95",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/viewer.go",
+      "harnessBlob": "a89adfff828c8382bc792063001c2ee49c5c6793",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/adapter/internal/module/wire.go",
+      "harnessBlob": "37dcc287df3723c91743a339a4fc5d302809711a",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/contracts/module-v1.md",
+      "harnessBlob": "adc398024290406b74183710f783bbbcc9680ed0",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/contracts/module-v1.schema.json",
+      "harnessBlob": "4aeb2fe93ba581ff7d4ea6bc452649bac617ccdd",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/ARCHITECTURE.md",
+      "harnessBlob": "6a16e0a427c0d206335072f4930bad18cc6cc6da",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/ATTRIBUTION.md",
+      "harnessBlob": "c166b5def51ee4f1c0446440ccf5bfe912f57d06",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/CAPACITY.md",
+      "harnessBlob": "dad507554c2d52750fd524789d70a0714707375c",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/EVIDENCE.md",
+      "harnessBlob": "16d47b508039583496aa7370cb9f25b458cf0583",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/INTEGRATION.md",
+      "harnessBlob": "d440698f14416df76c3e3125f3747ede05817d28",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/LIMITATIONS.md",
+      "harnessBlob": "7818cbd5c4043a2b1b162a8cc430924803f19b62",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/NAT.md",
+      "harnessBlob": "5941c185dc17a5b2922e8244f05254632cc94e5a",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/TEST_PLAN.md",
+      "harnessBlob": "acf1099b635416a6b68003894680934a1b4b6fbc",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/docs/UPSTREAM.md",
+      "harnessBlob": "3f6a16b9b01873c7c43d8ba3b412b132c480084c",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/README.md",
+      "harnessBlob": "7d24fd414df2c421bbe6547e2df93aede369e420",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/REVIEW.md",
+      "harnessBlob": null,
+      "donorBlob": "6595d2c15afced2dea02168414531f07958d110f",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/evidence/capacity/room-120.txt",
+      "harnessBlob": "92e6bbe593be3b0e290c70525d18227e9dc8af01",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/capacity/route-sim.txt",
+      "harnessBlob": "93a435984f054a7ffe2ee7f729015acd67c741bb",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/changed-files.txt",
+      "harnessBlob": null,
+      "donorBlob": "327238babc8239f0b17ff26b0405400986794e0d",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/evidence/contract/cli-contract.txt",
+      "harnessBlob": "a33767001d2e634827811b0b64323872e54a5457",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/go-race.txt",
+      "harnessBlob": null,
+      "donorBlob": "108fb77ef5a62a4e7fe6bf34d9bb126af93dae68",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/MEASUREMENTS.md",
+      "harnessBlob": "59cb182728396f076c5ae8bb660110f45d8316c3",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/authorization.json",
+      "harnessBlob": "569c6feaa31f633d4fefcdd1a7d7abce9082be87",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/lifecycle.json",
+      "harnessBlob": "6ba57c498539d1c9a7b22e913d90795e3906c8a3",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/failure-host.log",
+      "harnessBlob": "d0a8b6e9312b391efba06e895d7ecfcce950ae70",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/failure-viewer-2.log",
+      "harnessBlob": "2bb249f8dc652a65c2355118cfbb6b0b9a5fbe88",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/failure-viewer-3.log",
+      "harnessBlob": "0c8dafec66c745f065182280ae6ddecfc1333c60",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/failure-viewer-4.log",
+      "harnessBlob": "354a68cd80c0f4e3c0c4b291209ca992d0bae3ff",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/host-smoke.log",
+      "harnessBlob": "fee709734172fe19049f74e225e73047122eb5d8",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/multi-host.log",
+      "harnessBlob": "19b31b53a2a4b5055d6ee0a14f84c0bc9afc2718",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/multi-viewer-1.log",
+      "harnessBlob": "743b334479c4c0a4234c5eb9b47c01f17ec1207a",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/multi-viewer-2.log",
+      "harnessBlob": "72f46d7233b9f130033b3d06eb78970e704133e3",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/multi-viewer-3.log",
+      "harnessBlob": "ad69c0f1ed2023ff05709d0a537ed8cd47b8340c",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/logs/viewer-smoke.log",
+      "harnessBlob": "bcff41c73620bb780d9f34ab93dd75770d19fc87",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/loopback.json",
+      "harnessBlob": "c1c44dcfd1ef9fb34afe6a8a70622b18801b664e",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/multi-viewer.json",
+      "harnessBlob": "e94652ec9bb9be262fc812eaedc479a0a7ab8b4f",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/physical-capture-attempt.json",
+      "harnessBlob": "b074a02fc93c7d1f1863de8e43a66b1e6e5cb6bb",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/physical-capture-probe.json",
+      "harnessBlob": "986d61666511a494b6068345e21d66789918656a",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/presentation-640x360.png",
+      "harnessBlob": "bde3c8d60eeed959fa4281241af41a948195b078",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/media/relay-failure.json",
+      "harnessBlob": "2b66f8047524d23a0db3ca7aeec71838012ed525",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/nat/ENVIRONMENT.md",
+      "harnessBlob": "1f539e1ff0b833bccbbc3b517043b607b4a81516",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/nat/punch-matrix.txt",
+      "harnessBlob": "ff95279f6c0bddded58ea1608736a54cf8199a1d",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/protocol.txt",
+      "harnessBlob": null,
+      "donorBlob": "6c56ebfa49aaf76e308f258424753852eaed6a67",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/evidence/tests/summary-20261128T182908Z.json",
+      "harnessBlob": "77533f3c135baf57db682272ef37a2a4144655b8",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/tests/test-20261128T182908Z.log",
+      "harnessBlob": "99fbf5952b7d755200083b3a92c406779e5d36e2",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/evidence/typecheck.txt",
+      "harnessBlob": null,
+      "donorBlob": "0016cdf8d33a7317befa391e5e985520f9d427c8",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/examples/electron/main.mjs",
+      "harnessBlob": "a6ceb6ca88d4c30f862d0d08841fe8c463089733",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/examples/electron/package.json",
+      "harnessBlob": "e2b5ec0b863f5dca770f2e04e12a8883599d8a9c",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/scripts/build.cmd",
+      "harnessBlob": "ad6299c9803c419d4505d5502b41c32ed65deaaf",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/scripts/build.ps1",
+      "harnessBlob": "161833063abaf786a5ba66c9ffe214fc655495f9",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/scripts/demo.cmd",
+      "harnessBlob": "71390a9e5adb47ad9a4872a3c50bc857872330df",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/scripts/demo.ps1",
+      "harnessBlob": "eb971ac2ca7bd1e8c995a60dfbacc1fbffe39971",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/scripts/test.cmd",
+      "harnessBlob": "6e73016b5d9c9e41f7403c8cfd2275b32c3a31f8",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/scripts/test.ps1",
+      "harnessBlob": "14c7cd703ae1050c571af6ec8a2a54e61a4915b8",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/authorization_smoke.py",
+      "harnessBlob": "dd724fb3dfd76a611d7873de54d15e6f1299cc6a",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/cdp_probe.mjs",
+      "harnessBlob": "6ba56634ee738b332fea99cd8747a32533822e17",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/cli_contract_test.py",
+      "harnessBlob": "5d28ed604039219beb55ae9f0dfdf75a1d39517f",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/demo_session.py",
+      "harnessBlob": "f863367b77ce3f4ce54b28dcada637dc6dca8aaf",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/go/go.mod",
+      "harnessBlob": "9b755d9272d82ca6d4131d52942cee990f8946fa",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/go/go.sum",
+      "harnessBlob": "6d371564dd01cd090ffec4566bce6797e0792fe2",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/go/route_sim_test.go",
+      "harnessBlob": "c33415a8ace3b34596c5b68196d51b6bf5e868cd",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/lifecycle_smoke.py",
+      "harnessBlob": "933de7fa8b4f2760b2166c97467c6eb3635c4449",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/loopback_smoke.py",
+      "harnessBlob": "5a7d933aa5cdb5303c1b4761cbade0d153ea18ea",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/multi_viewer_smoke.py",
+      "harnessBlob": "d79b903e0322b33df798c7bebaedb569a45705ec",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/tests/relay_failure_smoke.py",
+      "harnessBlob": "0cbecb0d668148902b691f5feb6878feeb36532f",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/cmd/piik-app/piik_windows_amd64.syso",
+      "harnessBlob": null,
+      "donorBlob": "5e87bb158c798ce325370ab01b5b4709284aa253",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/cmd/uuuclass-p2p/main.go",
+      "harnessBlob": null,
+      "donorBlob": "402400a113155ef8dee43d77daab6c6372b1ea67",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/app/mediaedge/receiver.go",
+      "harnessBlob": "c6dc2063a182766132b7d3870f33051d49e2891b",
+      "donorBlob": "c63f5040056bac56362b55f3262b7ddd9e815465",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/app/nativecapture/stream.go",
+      "harnessBlob": "5e47ce9a922ec39ae377cbc4bd1da765fc1ba567",
+      "donorBlob": "0fb2789bbc0c5da50367fb35dc1ebc8b64440ea8",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/app/nativeviewer/session.go",
+      "harnessBlob": "662dfb1f2d5ebb63bed85a40b1ae137977d2a242",
+      "donorBlob": "adfe6112739612eb2830f629398bfa1907eae144",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/app/app.go",
+      "harnessBlob": "d6e8d7df15251339669f30dfca2d431a0601f1c7",
+      "donorBlob": "035e52f1d114fcd37d371d3a000cb69c01257b73",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/app/uuuclass.go",
+      "harnessBlob": null,
+      "donorBlob": "228ec77a279b54d541557f59d1ae0dfc26dfde9b",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/capability_test.go",
+      "harnessBlob": "f584441ff5d1b074d402ad0728ac10c37ddb26d3",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/client.go",
+      "harnessBlob": "a02eee2bda31b87e02720315f38d99e313e2276e",
+      "donorBlob": "7337a47fa8c519fedcae41d1c607403a721c9a88",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/constants.go",
+      "harnessBlob": "03b63f569e8da65d25216d496fd8570c181e0cfc",
+      "donorBlob": "e463d937ea7129b1f53b30c5416fe93116ca870e",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/contract_test.go",
+      "harnessBlob": "754b73e441ca602c5d340bf0d70b92a5b30a9b71",
+      "donorBlob": "6578e5039ec33409ea727cec9906672d61381a0b",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/relay_volunteer.go",
+      "harnessBlob": "9cf2a9a2b5d33f2a9ae8eb9bfd63d195535ae1b6",
+      "donorBlob": "af65e3047042e236458f1d3b687b18b57121175c",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/types.go",
+      "harnessBlob": "18e87e90edad8fa02c7055762e611ee009dc205f",
+      "donorBlob": "ad78dbbcba9e7013b44e5557ad5a6295f6497c91",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/protocol/uuuclass.go",
+      "harnessBlob": null,
+      "donorBlob": "8bdf135661a87ffdd1e0f326724bf5930c3669f9",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/room/capacity_120_test.go",
+      "harnessBlob": "be181a8f0b77f6ad0862ff03559b972f8fcc1427",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/room/store.go",
+      "harnessBlob": "6c4dd5f30a8ca2f9bf8490467fa174c322a12048",
+      "donorBlob": "0e002b18dde42a961a4769a5a039291e5dddeba4",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/room/uuuclass.go",
+      "harnessBlob": null,
+      "donorBlob": "a4e20d48d2da084cb441722332f93954e87334cc",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/room/uuuclass_test.go",
+      "harnessBlob": null,
+      "donorBlob": "044d97c1390a278f46fc2b79587947acc69e42f7",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/route/candidates.go",
+      "harnessBlob": "8ddc24176943fdf72bcf4f5824f1076557a3cd4e",
+      "donorBlob": "ba262808b0d8f04e928ce88f0e76b0229928f3f2",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/route/capability_test.go",
+      "harnessBlob": "c7674b0bd558ab2f23dbb340aef3d267b3c32ee8",
+      "donorBlob": null,
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/route/controller.go",
+      "harnessBlob": "cfed1b702d79d345a4065074d35936d47a797f94",
+      "donorBlob": "820c8897d5e1ef1983d3ab7a30dcb152beb6c637",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/route/relay_volunteer.go",
+      "harnessBlob": "6fc2bb783ccb6cc28456d4cf22690bcf24e5f9e3",
+      "donorBlob": "32427db061c214b64176d8dfc1c2b3f52a4333be",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/route/uuuclass.go",
+      "harnessBlob": null,
+      "donorBlob": "4cece3ef5d01f0cec6e84410ebf5436cc6bb17ba",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/route/uuuclass_test.go",
+      "harnessBlob": null,
+      "donorBlob": "54c4398d1556c9596df800fff0eb5ec432be3c0b",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/signal/relay_volunteer.go",
+      "harnessBlob": "db00308f2f4b72360114bd7b7f1c3d04f6b261fc",
+      "donorBlob": "ae76f77cc3e1e34b986ba05195f5e857a6b52f7d",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/signal/router.go",
+      "harnessBlob": "5c2810f2d3092cb2bdd48ef8783aca7537260d76",
+      "donorBlob": "8613e3a12e8503be751ed2ca85db4c0bb2c54d92",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/signal/server.go",
+      "harnessBlob": "d5d2b61962b78ec68210eea999b716eef7f7f35b",
+      "donorBlob": "9b3e9bbc7c22b41c60e8a817dafdf018fd6e32d2",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/signal/session.go",
+      "harnessBlob": "47c3a95422bd298762139b8421fefd335cfa6102",
+      "donorBlob": "d435cf31f9f9c4833f2cde3eda0410833d9ddd0b",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/signal/uuuclass.go",
+      "harnessBlob": null,
+      "donorBlob": "405c1f3caa805293628a335400542a961fb08be0",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/server/signal/uuuclass_test.go",
+      "harnessBlob": null,
+      "donorBlob": "00bcdcbab032d0ef2c774c5f75161f5572dc9997",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/uuuclass/peer.go",
+      "harnessBlob": null,
+      "donorBlob": "f084b80d21e4c08575d2f5604c5a58f38475c562",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/uuuclass/player.go",
+      "harnessBlob": null,
+      "donorBlob": "c40d638fedd6728243fe9eed2361b0bd16e10dc5",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/uuuclass/punch.go",
+      "harnessBlob": null,
+      "donorBlob": "e07c77b18c9d20e0bfc46d27cf53322f284797f7",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/uuuclass/runtime.go",
+      "harnessBlob": null,
+      "donorBlob": "7bd3feef0f0babcbbf1ea357084594888bb3c7d1",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/internal/uuuclass/runtime_test.go",
+      "harnessBlob": null,
+      "donorBlob": "346ba90332f4009c2d298fbef6bda3078d8e47f7",
+      "selection": "reject donor-only bulk import"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/src/client/media/relay-capability.ts",
+      "harnessBlob": "c2664999e4ff4c574446284d2acb5642f0ffd8e3",
+      "donorBlob": "0cd8490b494c08f032c4cd792e22c60e7cbcf8e7",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/src/shared/protocol.ts",
+      "harnessBlob": "1f9cb0d18badb7c79c4ae81f3b0073b2f6a38850",
+      "donorBlob": "0dcf18f2f10c42e1117083715afa8945be3837d4",
+      "selection": "retain Harness"
+    },
+    {
+      "path": "modules/p2p-media/upstream/piik/tests/protocol.test.ts",
+      "harnessBlob": "d05404dcb5700340486eccabf88324ec72ba2f1e",
+      "donorBlob": "402a396b7f81bdcebe62c77d93c3388851e293c3",
+      "selection": "retain Harness"
+    }
+  ],
+  "selectionOverrides": {
+    "upstream/piik/internal/uuuclass/runtime.go:trustedClient,startHost": "adapt into adapter/internal/module/tls.go and teacher_server.go; reject second runtime, reuse Harness startup and admission",
+    "upstream/piik/internal/uuuclass/peer.go:loop,accept,activate,closeConnection": "adapt bounded ordered signaling, exact sender/connection ownership and dependent-source cleanup; retain Harness ICE and native punch preparation worker",
+    "upstream/piik/internal/server/route/uuuclass.go:SetRelayPolicy,policyCapacity": "retain Harness SetRelayCapability and capabilityClass eligibility; adapt invariants as integration_policy_test.go",
+    "upstream/piik/internal/server/signal/uuuclass.go:RemoveModuleViewer": "retain Harness room store and RemoveViewer owner; serialize host renewal/removal control, reject incompatible donor room/grant API"
+  }
+}

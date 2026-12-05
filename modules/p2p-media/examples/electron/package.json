@@ -1,0 +1,10 @@
+{
+  "name": "uuuclass-p2p-electron-example",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "description": "Integration example only; not the UUUCLASS teaching application",
+  "devDependencies": {
+    "electron": "39.2.7"
+  }
+}

@@ -1,0 +1,12 @@
+time=2026-11-29T00:31:39.982+08:00 level=INFO msg="host ready" room=6731 codec=vp8 width=640 height=360 framerate=10 bitrate=500000
+time=2026-11-29T00:31:40.082+08:00 level=INFO msg="host preparing edge" connection=route_-HtqwoU9YAXMAtUNXw0LiQ child=OvnhsIrvYksbUq-fhy_Jfg retry=false
+time=2026-11-29T00:31:40.083+08:00 level=INFO msg="host preparing edge" connection=route_jdtsC6WGQnpQBlkRn3PziQ child=OvnhsIrvYksbUq-fhy_Jfg retry=false
+time=2026-11-29T00:31:40.155+08:00 level=INFO msg="host offer sent" connection=route_-HtqwoU9YAXMAtUNXw0LiQ child=OvnhsIrvYksbUq-fhy_Jfg
+time=2026-11-29T00:31:40.157+08:00 level=INFO msg="host offer sent" connection=route_jdtsC6WGQnpQBlkRn3PziQ child=OvnhsIrvYksbUq-fhy_Jfg
+time=2026-11-29T00:31:40.235+08:00 level=INFO msg="host answer applied" connection=route_jdtsC6WGQnpQBlkRn3PziQ
+time=2026-11-29T00:31:40.235+08:00 level=INFO msg="host edge state" connection=route_jdtsC6WGQnpQBlkRn3PziQ state=connecting
+time=2026-11-29T00:31:41.264+08:00 level=INFO msg="host edge state" connection=route_jdtsC6WGQnpQBlkRn3PziQ state=connected
+time=2026-11-29T00:31:41.515+08:00 level=INFO msg="host edge state" connection=route_-HtqwoU9YAXMAtUNXw0LiQ state=closed
+time=2026-11-29T00:31:41.515+08:00 level=INFO msg="host retired unconnected candidate" connection=route_-HtqwoU9YAXMAtUNXw0LiQ
+time=2026-11-29T00:31:44.416+08:00 level=INFO msg="host edge state" connection=route_jdtsC6WGQnpQBlkRn3PziQ state=closed
+time=2026-11-29T00:31:44.426+08:00 level=INFO msg="module stopped"

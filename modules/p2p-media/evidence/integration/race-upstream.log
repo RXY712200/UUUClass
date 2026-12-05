@@ -1,0 +1,19 @@
+ok  	github.com/TNTcraftHIM/Piik/internal/server/room	45.525s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/route	2.455s
+--- FAIL: TestPasswordPreparationDoesNotBlockAnotherRoom (4.05s)
+    --- FAIL: TestPasswordPreparationDoesNotBlockAnotherRoom/update=false (2.04s)
+        server_test.go:159: password operation did not finish
+    --- FAIL: TestPasswordPreparationDoesNotBlockAnotherRoom/update=true (2.01s)
+        server_test.go:159: password operation did not finish
+--- FAIL: TestSignalKeepsPasswordOptionalForPrivateRoomEntry (0.56s)
+    server_test.go:1709: expected a match of {"code":"ROOM_ACCESS_DENIED"}
+        got {"type":"error","code":"AUTH_REQUIRED","message":"Authentication timed out"}
+--- FAIL: TestSignalRequiresSiteAccessForCodeOnlyViewersWhileAcceptingRoomGrants (3.51s)
+    server_test.go:2234: Timed out waiting for authenticated
+--- FAIL: TestSignalDistinguishesMissingRoomsFromExistingRoomCodeOnlyDenials (1.94s)
+    server_test.go:2283: expected exactly {"type":"error","code":"ROOM_ACCESS_DENIED","message":"Room access denied"}
+        got {"type":"error","code":"AUTH_REQUIRED","message":"Authentication timed out"}
+FAIL
+FAIL	github.com/TNTcraftHIM/Piik/internal/server/signal	30.770s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/protocol	3.078s
+FAIL

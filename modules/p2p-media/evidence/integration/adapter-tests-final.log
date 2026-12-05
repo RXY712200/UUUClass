@@ -1,0 +1,87 @@
+?   	github.com/TNTcraftHIM/Piik/adapters/uuuclass/cmd/uuuclass-p2p	[no test files]
+=== RUN   TestParticipantAuthorizerRevokesAndReissues
+--- PASS: TestParticipantAuthorizerRevokesAndReissues (0.00s)
+=== RUN   TestCandidateDispatchOwnership
+--- PASS: TestCandidateDispatchOwnership (0.00s)
+=== RUN   TestCapabilityReportIncludesPolicyFields
+--- PASS: TestCapabilityReportIncludesPolicyFields (0.00s)
+=== RUN   TestCapabilityFailedTransmissionRetries
+--- PASS: TestCapabilityFailedTransmissionRetries (0.00s)
+=== RUN   TestCapabilitySendsCapacityAndPreferenceChanges
+--- PASS: TestCapabilitySendsCapacityAndPreferenceChanges (0.00s)
+=== RUN   TestCapabilityAcknowledgementTracksTransmittedState
+--- PASS: TestCapabilityAcknowledgementTracksTransmittedState (0.00s)
+=== RUN   TestCapabilityQualityUpdatesAreSerialized
+--- PASS: TestCapabilityQualityUpdatesAreSerialized (0.00s)
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/waiting
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/signaling
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/transport
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/encoded
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/decoder
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/presented
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/interrupted
+=== RUN   TestPlaybackStateSeparatesReceiptFromPresentation/recovered
+--- PASS: TestPlaybackStateSeparatesReceiptFromPresentation (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/waiting (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/signaling (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/transport (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/encoded (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/decoder (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/presented (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/interrupted (0.00s)
+    --- PASS: TestPlaybackStateSeparatesReceiptFromPresentation/recovered (0.00s)
+=== RUN   TestHeadlessReceiverIsNotReportedAsPlaying
+--- PASS: TestHeadlessReceiverIsNotReportedAsPlaying (0.00s)
+=== RUN   TestClassifyForwardingHardConstraints
+=== RUN   TestClassifyForwardingHardConstraints/disabled
+=== RUN   TestClassifyForwardingHardConstraints/no_capacity
+=== RUN   TestClassifyForwardingHardConstraints/not_connected
+=== RUN   TestClassifyForwardingHardConstraints/not_media_ready
+=== RUN   TestClassifyForwardingHardConstraints/hard_constraint
+=== RUN   TestClassifyForwardingHardConstraints/capacity_exhausted_is_still_healthy
+=== RUN   TestClassifyForwardingHardConstraints/unknown_quality
+=== RUN   TestClassifyForwardingHardConstraints/stale_quality
+=== RUN   TestClassifyForwardingHardConstraints/degraded
+=== RUN   TestClassifyForwardingHardConstraints/low_fps
+=== RUN   TestClassifyForwardingHardConstraints/healthy
+--- PASS: TestClassifyForwardingHardConstraints (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/disabled (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/no_capacity (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/not_connected (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/not_media_ready (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/hard_constraint (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/capacity_exhausted_is_still_healthy (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/unknown_quality (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/stale_quality (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/degraded (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/low_fps (0.00s)
+    --- PASS: TestClassifyForwardingHardConstraints/healthy (0.00s)
+=== RUN   TestClassifyUnknownCannotBecomePreferred
+--- PASS: TestClassifyUnknownCannotBecomePreferred (0.00s)
+=== RUN   TestClassifySaturationDoesNotRemoveExistingChildren
+--- PASS: TestClassifySaturationDoesNotRemoveExistingChildren (0.00s)
+=== RUN   TestClassifyUnavailableUnknownPolicy
+--- PASS: TestClassifyUnavailableUnknownPolicy (0.00s)
+=== RUN   TestPresentationCallbacksRejectRetiredConnection
+--- PASS: TestPresentationCallbacksRejectRetiredConnection (0.00s)
+=== RUN   TestPresentationCallbacksRejectOldMediaGeneration
+--- PASS: TestPresentationCallbacksRejectOldMediaGeneration (0.00s)
+=== RUN   TestPunchStartIsOrderIndependent
+--- PASS: TestPunchStartIsOrderIndependent (0.00s)
+=== RUN   TestTeacherTrustTransport
+2026/11/29 05:37:29 http: TLS handshake error from 127.0.0.1:62110: remote error: tls: bad certificate
+2026/11/29 05:37:29 http: TLS handshake error from 127.0.0.1:62111: remote error: tls: bad certificate
+--- PASS: TestTeacherTrustTransport (0.28s)
+=== RUN   TestTeacherRestartRotatesTrust
+--- PASS: TestTeacherRestartRotatesTrust (0.05s)
+=== RUN   TestRoomPopulationAndEndpointFanoutAreSeparate
+--- PASS: TestRoomPopulationAndEndpointFanoutAreSeparate (0.00s)
+=== RUN   TestSTUNSurveyCompositionKeepsThreeDestinations
+--- PASS: TestSTUNSurveyCompositionKeepsThreeDestinations (0.00s)
+=== RUN   TestPunchSurveyUsesBasePlusTwoAuxiliary
+--- PASS: TestPunchSurveyUsesBasePlusTwoAuxiliary (0.00s)
+=== RUN   TestSTUNSurveyRejectsMissingPrerequisites
+--- PASS: TestSTUNSurveyRejectsMissingPrerequisites (0.00s)
+PASS
+ok  	github.com/TNTcraftHIM/Piik/adapters/uuuclass/internal/module	0.604s

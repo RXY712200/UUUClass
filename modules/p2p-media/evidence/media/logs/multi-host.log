@@ -1,0 +1,16 @@
+time=2026-11-29T00:30:50.485+08:00 level=INFO msg="host ready" room=3716 codec=vp8 width=640 height=360 framerate=10 bitrate=500000
+time=2026-11-29T00:30:50.568+08:00 level=INFO msg="host preparing edge" connection=route_X6DnVcNOP_iHnvyelfBMgg child=arfjIM3v-iS5OL00VnuTXw retry=false
+time=2026-11-29T00:30:50.569+08:00 level=INFO msg="host preparing edge" connection=route_coN8JDQstXGcxH5rbfG9pA child=arfjIM3v-iS5OL00VnuTXw retry=false
+time=2026-11-29T00:30:50.632+08:00 level=INFO msg="host offer sent" connection=route_coN8JDQstXGcxH5rbfG9pA child=arfjIM3v-iS5OL00VnuTXw
+time=2026-11-29T00:30:50.632+08:00 level=INFO msg="host offer sent" connection=route_X6DnVcNOP_iHnvyelfBMgg child=arfjIM3v-iS5OL00VnuTXw
+time=2026-11-29T00:30:50.698+08:00 level=INFO msg="host answer applied" connection=route_coN8JDQstXGcxH5rbfG9pA
+time=2026-11-29T00:30:50.698+08:00 level=INFO msg="host edge state" connection=route_coN8JDQstXGcxH5rbfG9pA state=connecting
+time=2026-11-29T00:30:51.719+08:00 level=INFO msg="host edge state" connection=route_coN8JDQstXGcxH5rbfG9pA state=connected
+time=2026-11-29T00:30:51.970+08:00 level=INFO msg="host edge state" connection=route_X6DnVcNOP_iHnvyelfBMgg state=closed
+time=2026-11-29T00:30:51.971+08:00 level=INFO msg="host retired unconnected candidate" connection=route_X6DnVcNOP_iHnvyelfBMgg
+time=2026-11-29T00:30:54.358+08:00 level=INFO msg="host preparing edge" connection=route_hxiUWs6xIS5Fa5sMvQ9CcQ child=sHYqIjL47nhmOBavIwLdiA retry=false
+time=2026-11-29T00:30:54.438+08:00 level=INFO msg="host offer sent" connection=route_hxiUWs6xIS5Fa5sMvQ9CcQ child=sHYqIjL47nhmOBavIwLdiA
+time=2026-11-29T00:30:58.147+08:00 level=INFO msg="host preparing edge" connection=route_GQQ__NlN3gYwkKgqQ-H08g child=E22MM75e0V4AMsX8Togn-w retry=false
+time=2026-11-29T00:31:31.922+08:00 level=INFO msg="host edge state" connection=route_coN8JDQstXGcxH5rbfG9pA state=closed
+time=2026-11-29T00:31:31.939+08:00 level=INFO msg="host edge state" connection=route_hxiUWs6xIS5Fa5sMvQ9CcQ state=closed
+time=2026-11-29T00:31:31.941+08:00 level=INFO msg="module stopped"
