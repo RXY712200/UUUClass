@@ -1,0 +1,4 @@
+espresso version: 2.12.84.1031
+mobilecv2: 1.8.19.0902
+ByteNN version: 3.4.26.
+receiver pid=8584 elapsed=45.14 timed_out=False exit= survivors=False output=D:\Ddoc\deepseek-harness\default-workspace\UUUClass-sm\modules\server-media\.local\s4-live3-output\app03.h264

@@ -1,0 +1,13 @@
+{
+  "sdk": "Linux Server 3.60.107.700 existing read-only external cache",
+  "command": "g++ -std=c++17 -fsyntax-only -I <pinned Linux Server include> -I modules/server-media/src modules/server-media/src/s4_worker.cpp",
+  "exit": 0,
+  "compiler": "existing MSYS2 UCRT GCC, syntax-only; no Linux ABI link/runtime claim",
+  "headers": {
+    "bytertc_engine.h": "596b9978a66b5e45186e1873fee05f063379e30b916cf22737c4f3e24c210057",
+    "bytertc_room_event_handler.h": "0fdfbc2afbc4a9d605eb7769fc4b7ddbe59ed6305b179fcc3055e4a4647c7326",
+    "bytertc_rts_room_event_handler.h": "59d7fa7d18928c618adba75440b35e2aa2808ec21c18025a69bf5094f52ac623"
+  },
+  "vendorFilesCopied": false,
+  "liveJoined": false
+}

@@ -1,0 +1,14 @@
+﻿# Official Linux Terminal sample inspection
+
+Archive: VolcengineRTC_QuickStart_Linux_Terminal_3.60.102.4800.zip
+SHA256: eecdfa5072085d0e79c885e8fdde1ee915992cf7ced2008e4bb18ba0c381370b
+Sample root: QuickStart_Terminal_Demo
+CMake >= 3.13, C++ toolchain.
+
+Observed calls in src/rtc_engine_wrapper.cc:
+55: m_pVideoEngine = bytertc::IRTCEngine::createRTCEngine(config, this); 88: m_pRtcRoom = m_pVideoEngine->createRTCRoom(appDataIns->room_id.c_str()); 248: m_pVideoEngine->setVideoSourceType(bytertc::VideoSourceType::kVideoSourceTypeExternal); 249: m_threadLoop->addTimer(1000.0f/m_customCaptureConfig->fps, std::bind(&RTCVideoEngineWrapper::pushExternalVideoFrame, this), false); 266: m_pVideoEngine->startVideoCapture(); 287: void RTCVideoEngineWrapper::pushExternalVideoFrame() 318: int nRet = m_pVideoEngine->pushExternalVideoFrame(builder);
+
+Encoded-video APIs found in sample sources:
+
+
+Conclusion: the official terminal sample demonstrates external I420 capture (kVideoSourceTypeExternal), not encoded H.264 input. It is not evidence that the encoded path works.

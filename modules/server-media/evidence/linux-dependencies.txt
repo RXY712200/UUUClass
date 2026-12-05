@@ -1,0 +1,7 @@
+NEEDED               libatomic.so.1
+NEEDED               libdl.so.2
+NEEDED               libbytenn.so
+NEEDED               libpthread.so.0
+NEEDED               libm.so.6
+NEEDED               libc.so.6
+NEEDED               ld-linux-x86-64.so.2

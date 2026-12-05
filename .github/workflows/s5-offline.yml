@@ -1,0 +1,20 @@
+name: S5 finite offline native verification
+on:
+  push:
+    branches: [module/server-media]
+    paths: [.github/workflows/s5-offline.yml]
+permissions:
+  contents: read
+jobs:
+  s5-offline:
+    if: github.repository == 'RXY712200/UUUClass' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and run SDK-free controller regression (no RTC or secrets)
+        run: bash modules/server-media/scripts/run-s5-offline.sh
+# Corrected self-contained fixture: no runner FFmpeg dependency.
+# Owner-authorized final verification: lease interruption and concurrent teardown.
