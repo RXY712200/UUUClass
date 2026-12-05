@@ -1,0 +1,4 @@
+ok  	github.com/TNTcraftHIM/Piik/internal/uuuclass	1.316s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/room	10.790s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/signal	11.396s
+ok  	github.com/TNTcraftHIM/Piik/internal/server/route	1.281s
