@@ -5489,6 +5489,8 @@ Use the existing D:\UUUClass workspace, integration/native-windows-client and Dr
 
 ### 361.11 V1.4.3 已确认产品瘦身与中继方案：永久删除直播/RTC/AppId，沿用商业 88 FRP TCP 中继（2026-12-05；原 V1.4.3 顺延）
 
+> **361.11 当前版本覆盖说明（2026-12-05）**：本节保留为历史设计来源，但其中把媒体删除写成 V1.4.3 的版本号已经过时。后续 §361.15 及所有者最新决定已将本节 A–F 中尚未完成的“永久删除直播/RTC/S5/AppId/媒体运行时”与抽查统计可读性整理统一顺延到 **V1.5.0**。本节关于 88 FRP、普通课堂 TLS/transport 的保留边界仍有效；不得再把本节解释为要求发布 V1.4.3 媒体删除版。
+
 **所有者于 2026-12-05 调整版本边界：本节原定 V1.4.3 的完整产品瘦身阶段顺延为 V1.4.3。目标版本为 V1.4.3 / Windows 1.4.3.0；其范围和设计保持不变，只顺延版本号。必须等前置 V1.4.3 管理员密码修复形成干净基线后再实施。**
 
 #### A. 屏幕直播永久退役，不再只是隐藏
@@ -5591,6 +5593,8 @@ Draft PR43 产品源码提交 `d9499b82aeca99e0e536b5a92d81c8df8d536269`：管�
 
 ### 361.16 V1.4.5 所有者确认范围：学生编辑器统一“插入图片”与学生信息窗口显示简化（2026-12-05）
 
+> **361.16 当前状态说明（2026-12-05）**：所有者已确认 V1.4.5 已完成并推出，本节现为已完成版本的需求/设计记录，**不是 V1.5.0 待办**。V1.5.0 只需避免回归这里已经完成的图片插入、resources/SHA-256 提交链和学生信息快速查看显示简化。
+
 **本节记录所有者已确认的 V1.4.5 产品设计与实现边界。管理员密码问题已由所有者另行处理，本节不得重新打开该问题；原直播/RTC/media 删除大阶段仍为 V1.5.0，不得提前并入 V1.4.5。**
 
 #### A. 学生编辑器新增统一“插入图片”入口
@@ -5613,6 +5617,8 @@ Draft PR43 产品源码提交 `d9499b82aeca99e0e536b5a92d81c8df8d536269`：管�
 
 ### 361.17 V1.4.6 计划：安装阶段性能优化；下载已快，但全新安装与更新落盘仍明显偏慢（2026-12-05）
 
+> **361.17 当前版本覆盖说明（2026-12-05）**：所有者决定不再单独推出 V1.4.6；本节尚未完成的安装阶段性能优化**整体并入 V1.5.0**。后续实施者不得再创建独立 V1.4.6 阶段。下载速度当前已满足使用，V1.5.0 只处理下载完成后的重复落盘、重复校验、大量小文件等实际安装性能问题。
+
 **所有者现场反馈：当前更新下载速度已经很快，但进入“安装”阶段后仍明显缓慢；从零全新安装同样慢。此项明确不并入 V1.4.5，列为下一次小版本 V1.4.6 的安装器性能任务。当前只记录源码诊断和后续优化边界，不立即修改安装器。**
 
 #### A. 当前源码已经确认的主要原因
@@ -5634,3 +5640,63 @@ Draft PR43 产品源码提交 `d9499b82aeca99e0e536b5a92d81c8df8d536269`：管�
 #### C. 验收方式
 
 使用现有 UUUCLASS-TIME 和组件安装日志分别记录 prepare/download、extract、apply、Inno file processing、commit 的实际耗时；对一端做全新安装、一次正常升级即可定位主要收益，必要时另一端做一次快速确认。目标是让“下载完成以后”的等待明显缩短；无需为了性能任务跑重复全仓测试、压力测试或企业级安装矩阵。
+
+
+### 361.18 V1.5.0 当前唯一权威范围：媒体体系退役 + 安装阶段性能优化 + 抽查显示整理（2026-12-05）
+
+**本节是截至 2026-12-05 的最新版本边界，覆盖 §§360.5–360.7、361.2–361.6、361.11–361.17 中与当前版本号、直播继续修复、V1.4.6 独立发布相冲突的旧安排；旧章节保留历史事实，不再作为当前施工任务。实施必须重新读取当前 PR43 最新 HEAD，下面列出的历史文件/函数只作为定位参考。**
+
+- **V1.5.0 的第一主任务是永久删除整个屏幕直播/RTC/S5 媒体体系。** 不是隐藏、feature flag、兼容占位或继续修 Bug。教师/学生直播 UI、native media/frame/runtime、integration/media、仅服务媒体的 modules/server-media 与 modules/local-screen-media、Volcengine RTC provider/token/grant/receiver、S5 scheduler/allowance/usage/ledger、RTC AppId/AppIdPool、liveIngress、hostCapability、媒体 mTLS、媒体专用测试/CI/打包组件、.uuuruntime/RTC SDK/receiver/media component 均属于删除范围；文件是否整删以最新源码重新确认非媒体复用为准。
+- **历史直播故障不再是待修项。** Host request expired、第三台观看失败、receiver stopped、grant/claim/retire、provider revoked、controller reclaim、media assignment、AppId 容量、30/40 秒停播等旧问题随媒体体系整体退役，不得继续花时间修复。
+- **必须保护普通课堂。** Classroom/Gateway/authority、名单/身份/在线、签到/抽查、练习、HTML/CSS、草稿/提交/批阅/纠错、图片材料、V1.4.5 插图、学生本地保存、课堂 ZIP、管理员与历史记录全部保留。integration/teacher-host.mjs、integration/student-client.mjs、modules/classroom-transport 及 HTTPS + Socket.IO/WebSocket、session/resume/pending reconciliation 属普通课堂核心，不得因 media 搜索命中而误删。
+- **88 FRP 与普通课堂 TLS 继续是现行公网路线。** 保留 frpc/FrpLifecycle、普通 TCP relay、教师 loopback classroom service、普通课堂 endpoint/route、教师课堂证书/私钥、加入信息证书与 SHA-256 指纹、HTTPS/WSS。课堂 TLS 仍在教师端终止；中继只转发加密 TCP。旧媒体 VPS/FRPS 不再是产品正常运行前提，但本阶段不授权 SSH 上机删除服务器、云资源、证书或 AppId。
+- **私有部署资产同步瘦身。** 新 V1.5.0 owner.uuuconfig / private deployment 不再要求 RTC AppId/AppIdPool、media VPS、liveIngress、hostCapability、RTC receiver/media worker/S5 等媒体配置，只保留当前普通课堂真正使用的 88 FRP、endpoint、TLS/route 及其他非媒体私有材料。不要主动删除用户机器已有历史文件。
+- **此前 §361.17 的安装性能任务并入 V1.5.0。** 重新确认当前 online Inno / component transaction 是否仍对同一 staged payload 存在重复 apply/[Files] 落盘；重新确认 extract 后 stage/root 是否仍存在无新增价值的重复 SHA-512 全文件校验；在保留必要签名、归档 hash、回滚/恢复能力前提下收敛重复 I/O。可安全精简 production Node package 中明确不参与运行的 tests/examples/docs/source maps 等小文件；.NET self-contained single-file 只允许低风险评估，不为单文件形式重构应用。网络下载当前已经快，不重写 AtomGit/CDN 下载路径。
+- **抽查统计可读性从旧 §361.11 F 并入 V1.5.0。** 当前五段统计含义仍为 送达 / 确认 / 未响应 / 拒绝 / 未知；底层判定和历史不改。当前 MembersWindow 若仍存在误导性的“抽查合计”（只是手动/自动字符串拼接），应删除或改成准确表达手动/自动的显示，并让五项含义在课堂中一眼可读。
+- **V1.4.5 已完成，不重做。** 插入教师图片/本地图片及现有 resources/SHA-256/提交/ZIP 链、学生信息窗口隐藏修正来源标记都只需做回归保护。管理员密码也已由所有者另行完成，本阶段不得重新设计凭据系统。
+- **版本固定为三段 1.5.0。** 项目/build 输入不得写 1.5.0.0；Windows/.NET AssemblyVersion/FileVersion 使用 1.5.0.0 属正常内部四段版本。
+- **验收保持相称。** 删除后做 Teacher/Student Release build、普通 classroom core 的必要定向测试/启动检查、一次普通 88 FRP/TLS 业务链 smoke（条件允许时）、安装性能一次全新安装 + 一次正常升级对比即可；可复用现有工具做约 120–150 普通长连接 sanity check，但不为此新造企业级压测。旧 media tests 应删除/调整，不允许为旧直播测试“全绿”恢复已删除功能。
+- **V1.5.0 完成边界**：无直播 UI、无运行中的 media/RTC/S5/AppIdPool 依赖、无媒体运行时/媒体组件打包；普通课堂/88 FRP/TLS 与 V1.4.5 功能保留；抽查显示整理完成；安装阶段明确重复 I/O/校验完成最小优化；更新 PROJECT_ROADMAP.md 后形成 1.5.0 Candidate。最终是否 Stable 仍由所有者人工验收决定。
+
+
+### 361.19 V1.5.0 本地实施完成与所有者实机验收；V1.5.1 四项暂缓（2026-12-05）
+
+**本节覆盖 §361.18 中“V1.5.0 尚待施工”的状态判断。当前最高优先级事实来自所有者最新本地交接：V1.5.0 已在 `D:\UUUClass` 完成开发、编译、生产打包和实际安装使用验收，但最新产品源码尚未同步到 GitHub。远程 PR43 HEAD 仍是旧基线，不能反推本地产品状态，也不得直接 reset/checkout/pull 覆盖本地已验收修改。**
+
+#### A. V1.5.0 已完成的实际产品变化
+
+- 屏幕直播体系已永久退役，不是隐藏或 feature flag。已删除/移除教师和学生直播入口、屏幕采集/直播窗口、教师光标广播及高亮、Volcengine RTC、RTC Receiver、AppIdPool、媒体授权/租约/续约、S5 媒体调度、媒体控制平面、视频编码/解码、媒体 runtime、媒体专用服务器部署源码、媒体相关安装器/更新备份恢复、媒体专用测试和部分 CI，以及原先依附直播系统的自动随机课堂抽查触发机制。
+- 主要涉及但不限于 `integration/student-client.mjs`、`integration/authority.mjs`、`modules/classroom-transport/src/transport.mjs`、`native/core/main.cjs`、`student.cjs`、`teacher.cjs`、`provisioning.cjs`、`server-profiles.cjs`、`domain.cjs`、`native/stage-core.mjs`、WPF MainWindow/Dialog/EvidenceTools/csproj、installer/build-production/build-online/build-setup/verify-setup、packaging/windows 的 components/private-provisioning/stage/update-handoff 等。原 Electron 遗留入口也一并清理。**具体最终改动集合必须以本地 Git diff 为准，不能仅凭本节文件名单判断。**
+- 已删除的媒体源码主体包括 `integration/media/`、`modules/server-media/`、`modules/local-screen-media/`、`deployment/server/`、`native/core/media-student.cjs`、`media-teacher.cjs`、`media-runtime.cjs`、`frame-bridge.cjs`、`runtime-auto.cjs`、`runtime-assets/`、`MainWindow.Media.cs`、`BroadcastBorder.cs`、`CursorHighlight.cs`、`media-ui.js` 以及 media/runtime packaging 脚本。
+- 普通课堂功能保持：教师创建/结束课堂、学生加入、Excel 名单、在线/离线与重连、教师主动签到、教师主动课堂抽查、倒计时和结果判定、HTML/CSS 编辑预览/草稿/提交、强制收取、教师查看/纠错、图片材料和 SHA-256 去重、V1.4.5 图片插入、本地保存/另存为、课堂 ZIP、管理员/超级管理员、窗口策略、普通 FRP/HTTPS/WSS/TLS、安装/卸载和在线更新。V1.5.0 未重新部署或修改 VPS。
+- 旧 `owner.uuuconfig` 继续兼容。新的配置导入只提取普通课堂需要的 TLS cert/key、CA、FRPC 程序和 FRPC 配置；旧 AppIdPool/媒体服务器参数/媒体证书不再使用。历史 `volcengine-vps` 内部模式标识暂留作普通课堂服务器配置兼容，可见名称已改成普通 VPS/FRP 课堂中继；这不代表仍依赖火山 RTC。
+- V1.4.5 的图片插入和学生信息显示简化继续保留；另有两个实际问题随 V1.5.0 交付：编辑器自动保存不再令光标跳回开头；HTML 作答缩略图过大时增加 JPEG 压缩回退。
+
+#### B. 已执行验证与本地候选交付
+
+- `node native/stage-core.mjs` 成功，结果 **staged 31 modules, 201 dependency packages**。
+- Teacher Release：`D:\dotnet10\dotnet.exe build native/UUUClass.Native/UUUClass.Native.csproj -c Release -p:Role=teacher`，成功、0 error，约 7.2 秒。Student Release 同命令 Role=student，成功、0 error，约 6.1 秒。两端约 10 类编译警告，本轮不作为阻断。
+- 首次 core-e2e timeout 的真实原因已定位：删除媒体时 `native/core/main.cjs` 的 `provision-import` 处理函数遗留多余 `}`，导致 `await` 落到 async `main` 外。删除后 `node --check native/core/main.cjs` 正常，`node native/core/tests/core-e2e.mjs` **16/16 全部通过**。
+- 16 项核心路径覆盖教师角色/TLS/受限加入凭据、学生连接教师权威与真实加入、学生无权创建权威课堂、签到截止与确认、教师主动抽查时长、草稿和不可变提交、缩略图尺寸、损坏图片缓存修复、TLS 下强制收取未完成 HTML/CSS、教师结束课堂下发、诊断日志目录等。
+- 已执行 `build-production.ps1 -Version 1.5.0 -OutputRoot "D:\UUUClass-Releases\1.5.0"`。产物包含 AtomGit-Upload、Offline-Backup、Private-Offline、Evidence；教师/学生离线安装包约 **103.50/103.49 MiB**，在线安装器各约 **46.34 MiB**，公共 runtime 约 **47.48 MiB**，师生 application component 各约 **58.45 MiB**，组件清单各约 1.19 MiB。
+- 私有候选包复制到 `C:\Users\rxy71\Desktop\UUUCLASS-1.5.0-Candidate`。所有者已实际安装和使用，并明确回复：**“成功了，都成功了。”** 因此本轮 V1.5.0 核心功能已通过所有者人工验收。没有必要为此重新跑完整历史测试套件。
+
+#### C. GitHub/发布状态边界
+
+- **V1.5.0 最新产品源码尚未完成 Git commit/push。** 当前远程 PR43 HEAD 仍是旧代码；本节仅把真实本地状态记录到 GitHub 文档，不得把 docs-only commit 误称为 V1.5.0 产品源码已同步。
+- 同步本地代码时严禁 `git add -A`。必须排除真实管理员密码、签名私钥、部署凭据、私人 owner 配置和本机私有构建输入。
+- 本地候选包已经生成并通过所有者使用验收；**AtomGit 是否已经完成正式公开发布不能仅凭当前远程仓库确认**。若后续需要更新线上发行指针/附件，应以所有者当时明确指示和本地实际发行目录为准。
+- 当前不要求因为远程文档/测试残留仍提到已删除媒体字段，就回滚或重做已通过人工验收的核心产品。仅在真正同步产品源码时处理与当前删除结果直接冲突的必要测试/断言。
+
+#### D. 原 V1.5.1 四项工作全部暂缓，未经新授权不得开始
+
+1. **安装和在线更新速度进一步优化**：当前功能可用，只是安装阶段仍慢，属于体验/性能优化，不是功能阻断。
+2. **精简 Node.js 依赖和安装包体积**：当前 stage 为 201 dependency packages；是否存在直播删除后的冗余依赖以后再按实际 import/runtime usage 检查，不能把“201”直接等同于“201 个多余依赖”。
+3. **抽查统计 UI 优化**：暂缓，不修改后台判定、统计数据或当前显示代码。当前教师需要理解的五段统计应解释为 **送达 / 确认 / 超时未确认 / 拒绝 / 未知**。第一项是过程记录，后四项是最终结果，所以会同时累计。例如 `1/1/0/0/0` 表示送达且确认；`1/0/1/0/0` 表示送达后超时未确认；`1/0/0/1/0` 表示送达后主动拒绝；`1/0/0/0/1` 表示曾送达但最终截止时已离线；`0/0/0/0/1` 表示无法确认送达且结果未知。学生点“稍后”、叉号或不操作，在截止时仍连接，均计“超时未确认”；只有主动点“无法确认”才是拒绝。现有“抽查合计”字符串拼接问题当前不要求修改。
+4. **建立独立于直播的自动随机抽查**：原触发器已随媒体删除。教师主动抽查保持正常。未来若重新增加，只允许在教师进入练习模式后自动触发，普通讲课期间不自动抽查；复用现有抽查弹窗/倒计时/应答/统计，不重新引入 RTC/media。随机时间、人数、频率、重复抽取规则尚未确定。
+
+#### E. 当前执行原则
+
+- V1.5.0 已具备正式发布候选条件；是否进一步公开发布、打 tag、合并或启动 V1.5.1，由所有者另行决定。
+- 先保护本地已验收成果，不用远程旧代码覆盖本地，不为消除无关 warning、历史代码或全部潜在问题重新做全产品审查。
+- 这是个人大学课堂教学软件，不是银行交易或关键基础设施。相称验证即可，已经通过所有者人工验收的核心功能不重复做无意义验证。
