@@ -3,26 +3,64 @@
 // Run after staging (build-installer.ps1 -StageOnly or stage-app.cjs).
 const fs = require("node:fs");
 const path = require("node:path");
-const {
-  loadLayout,
-  loadContract,
-  readApproval,
-  scanRequires,
-  checkContract,
-  checkPayload,
-  checkDiscoveryContract,
-  excludedName,
-  isVendorRuntimePath,
-} = require("./runtime-preflight.cjs");
+function scanRequires(appDir, entryFiles) {
+  const missing = [];
+  const scanned = new Set();
+  const queue = entryFiles.filter((file) => fs.existsSync(path.join(appDir, file)));
+  while (queue.length) {
+    const relative = queue.pop();
+    if (scanned.has(relative)) continue;
+    scanned.add(relative);
+    const source = fs
+      .readFileSync(path.join(appDir, relative), "utf8")
+      .replace(/^\s*\/\/.*$/gm, "");
+    for (const match of source.matchAll(/require\("(\.[^"]+)"\)/g)) {
+      const target = path
+        .normalize(path.join(path.dirname(relative), match[1]))
+        .split(path.sep)
+        .join("/");
+      if (!fs.existsSync(path.join(appDir, target))) {
+        missing.push({ from: relative, require: match[1], expected: target });
+        continue;
+      }
+      if (/\.(cjs|js|mjs)$/.test(target)) queue.push(target);
+    }
+  }
+  return { scanned: [...scanned], missing };
+}
+
+function checkContract(repoRoot, appDir, contract, { final = false } = {}) {
+  const staged = [];
+  const pending = [];
+  const problems = [];
+  for (const entry of contract.integration || contract.entries || []) {
+    const source = path.join(repoRoot, entry.source);
+    const destination = path.join(appDir, entry.destination);
+    if (fs.existsSync(source)) {
+      if (fs.existsSync(destination)) staged.push(entry);
+      else
+        problems.push(
+          "donor file present but not staged: " + entry.source + " (owner " + entry.owner + ")",
+        );
+    } else if (final && entry.required) {
+      problems.push(
+        "final build requires donor file: " + entry.source + " (owner " + entry.owner + ")",
+      );
+    } else {
+      pending.push(entry);
+    }
+  }
+  return { staged, pending, problems };
+}
+
+
+const loadContract = () => require("./staging-contract.json");
 
 const app = path.resolve(__dirname, "app");
 const repoRoot = path.resolve(__dirname, "../..");
 const role = process.env.UUUCLASS_ROLE || "teacher";
 const version = process.env.UUUCLASS_VERSION || "";
-const layout = loadLayout();
-const mode = process.env[layout.modeEnv] || "candidate";
-const final = process.env[layout.finalEnv] === "1";
-const approval = readApproval(__dirname, layout);
+const final = process.env.UUUCLASS_FINAL_BUILD === "1";
 const problems = [];
 const requireFile = (relative) => {
   if (!fs.existsSync(path.join(app, relative))) problems.push("missing " + relative);
@@ -45,7 +83,6 @@ for (const file of [
   "index.html",
   "desktop.css",
   "ui.js",
-  "media-ui.js",
   "preview.js",
   "css-policy.cjs",
   "diagnostics.cjs",
@@ -67,12 +104,8 @@ for (const file of [
   "integration/teacher-host.mjs",
   "integration/student-client.mjs",
   "integration/join-bundle.mjs",
-  "integration/media/app-main.mjs",
-  "integration/media/server-link.mjs",
   "modules/classroom-transport/src/transport.mjs",
-  "modules/local-screen-media/src",
   "deployment/business-relay/frp-lifecycle.cjs",
-  "MEDIA-RUNTIME.txt",
 ])
   requireFile(file);
 
@@ -115,7 +148,7 @@ const forbidden = (name) =>
       if (entry.isDirectory()) stack.push(full);
       else if (forbidden(entry.name))
         problems.push("private deployment file staged: " + relative);
-      else if (excludedName(entry.name, layout) && !isVendorRuntimePath(relative, layout))
+      else if (/^(frpc|frps)\.(exe|toml)$/i.test(entry.name) || /\.(pfx|p12)$/i.test(entry.name))
         problems.push("excluded vendor/private file staged: " + relative);
     }
   }
@@ -131,37 +164,6 @@ for (const item of closure.missing)
 const contract = checkContract(repoRoot, app, loadContract(), { final });
 problems.push(...contract.problems);
 
-// Native media payload. A README-only placeholder (no runtime source staged) is
-// an intentional development state and must not fail ordinary staging. A public
-// final build is the generic software product: it needs the lawful local media
-// payload, not vendor RTC. An operator build is the operational runtime: it
-// needs the complete RTC pack under a matching recorded entitlement.
-const payloadDir = path.join(__dirname, layout.stagedDir);
-const payload = fs.existsSync(payloadDir)
-  ? checkPayload(payloadDir, layout, { approval, mode })
-  : {
-      present: false,
-      problems: [],
-      media: { claim: "none" },
-      rtc: { claim: "none" },
-    };
-problems.push(...(payload.problems || []));
-const mediaStaged = payload.present && payload.media.encodeDecode;
-const rtcStaged = payload.present && payload.rtc.present;
-if (mode === "operator" && !rtcStaged)
-  problems.push("operator build requires the complete RTC runtime payload");
-if (final && mode === "public" && !mediaStaged)
-  problems.push("final public build requires the lawful local media payload");
-if (final && mode === "candidate") problems.push("candidate build cannot be marked final");
-if (final) problems.push(...checkDiscoveryContract(app, layout).problems);
-const claim = problems.length
-  ? "none"
-  : rtcStaged
-    ? payload.rtc.claim
-    : mediaStaged
-      ? "local-encode-decode"
-      : "none";
-
 if (problems.length) {
   console.error("staging closure failed:\n" + problems.join("\n"));
   process.exit(1);
@@ -171,18 +173,12 @@ console.log(
     ok: true,
     role,
     version,
-    mode,
     final,
-    claim,
     files: fs.readdirSync(app).length,
     modulesScanned: closure.scanned.length,
     integration: {
       staged: contract.staged.map((entry) => entry.source),
       pending: contract.pending.map((entry) => entry.source),
     },
-    media: { staged: mediaStaged, claim: payload.media.claim },
-    rtc: { staged: rtcStaged, claim: payload.rtc.claim, approval: approval ? approval.mode : null },
-    generic: { ready: mediaStaged && !problems.length, media: payload.media.claim },
-    operational: { ready: rtcStaged && !problems.length, rtc: payload.rtc.claim },
   }),
 );

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  One complete offline setup package per role.
+
+  The bundle chains the role MSI with the official Microsoft redistributables that
+  the native client needs, so an ordinary teacher or student only downloads the
+  setup, double-clicks it and opens the application: no separate .NET, Node,
+  WebView2, VC++ or FFmpeg installation, and no network requirement while
+  installing.
+
+  The payloads are Microsoft redistributables fetched and signature-verified by
+  fetch-prereqs.ps1; they are not committed. The bundle is built only when those
+  verified payloads are present.
+
+  Order: VC++ runtime -> WebView2 runtime -> role MSI. Each prerequisite is skipped
+  when the supported version is already installed.
+
+  Installation directory: the bundle installs to the role's Program Files folder by
+  default. A different location can be preselected without any manual runtime step:
+      UUUCLASS-Native-Setup-teacher-x64.exe INSTALLFOLDER="D:\UUUCLASS Teacher"
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <Bundle Name="$(var.ProductName)"
+          Version="$(var.Version)"
+          Manufacturer="UUUCLASS"
+          UpgradeCode="$(var.BundleUpgradeCode)"
+          IconSourceFile="$(var.IconFile)"
+          Compressed="yes">
+
+    <!-- Custom native bootstrapper: it performs the WebView2 preflight before any
+         write, requests the normal Windows UAC elevation early, asks for the
+         installation directory and then drives the role MSI. -->
+    <!-- Standard WiX bootstrapper: it shows the role MSI's own WixUI wizard
+         (installation directory page included) and chains the VC++ runtime. The
+         WebView2 runtime is neither bundled nor installed here; the MSI launch
+         condition stops an installation on a machine without a usable runtime and
+         points at the official Microsoft page. -->
+    <BootstrapperApplication>
+      <bal:WixInternalUIBootstrapperApplication />
+    </BootstrapperApplication>
+
+    <!-- Microsoft Visual C++ 2015-2022 x64 runtime: required by the native
+         components. Installed only when the supported version is absent. -->
+    <util:RegistrySearch Id="VCRedistInstalledSearch"
+                         Root="HKLM"
+                         Key="SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64"
+                         Value="Installed"
+                         Result="value"
+                         Variable="VCRedistInstalled"
+                         Bitness="always64" />
+
+    <Chain>
+      <ExePackage Id="VCRedist"
+                  SourceFile="prereq\VC_redist.x64.exe"
+                  Name="VC_redist.x64.exe"
+                  Vital="yes"
+                  Permanent="yes"
+                  DetectCondition="VCRedistInstalled = 1"
+                  InstallSize="26000000"
+                  Compressed="yes">
+        <CommandLine Condition="VCRedistInstalled != 1" InstallArgument="/install /quiet /norestart"
+                     RepairArgument="/repair /quiet /norestart"
+                     UninstallArgument="/uninstall /quiet /norestart" />
+        <ExitCode Value="0" Behavior="success" />
+        <ExitCode Value="1638" Behavior="success" />
+        <ExitCode Value="3010" Behavior="scheduleReboot" />
+      </ExePackage>
+
+      <!-- The Microsoft Edge WebView2 Runtime is deliberately NOT bundled and is
+           never installed or downloaded by UUUCLASS. The bootstrapper detects it
+           and, when missing, points the user at the official Microsoft page and
+           asks them to rerun this same setup. -->
+      <MsiPackage Id="RoleMsi"
+                  SourceFile="$(var.MsiPath)"
+                  Vital="yes"
+                  Compressed="yes">
+      </MsiPackage>
+    </Chain>
+  </Bundle>
+</Wix>

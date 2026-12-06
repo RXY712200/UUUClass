@@ -36,7 +36,7 @@ function setup(t, { classroomOptions = {}, authorityOptions = {}, roster = [] } 
   });
   t.after(() => {
     authority.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   });
   return {
     classroom,
@@ -387,7 +387,7 @@ test("pending operations past the retry horizon are expired, surfaced and never 
   t.after(async () => {
     await host.close();
     authority.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   });
   const store = new Map();
   const credentials = {

@@ -1,0 +1,10 @@
+✔ actual provider UserID/Status response recognizes only documented 0/1 states (1.2428ms)
+✔ retirement reuses its actual ban receipt while waiting for provider departure (4.5259ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 69.3095

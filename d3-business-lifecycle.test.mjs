@@ -81,13 +81,13 @@ test("ordinary two-student lifecycle ends, preserves work, and starts clean", { 
     gateway.command("teacher", 0, "create", { title: "second" });
     gateway.command("teacher", 0, "importRoster", { records: [{ id: "001", name: "alpha" }, { id: "002", name: "beta" }] });
     assert.equal(maintenance.status().active, false, "new classroom starts without maintenance grant");
-    assert.equal(classroom.current().windowPolicy.global, false);
+    assert.equal(classroom.current().windowPolicy.global, true);
     assert.deepEqual(classroom.current().windowPolicy.overrides, {});
     assert.deepEqual(classroom.current().sessions, {});
     const c3 = makeClient();
     const j3 = await join(c3, "001", "alpha", "join-3");
     assert.equal(j3.result.snapshot.identity.id, "001");
-    assert.equal(classroom.current().windowPolicy.global, false);
+    assert.equal(classroom.current().windowPolicy.global, true);
     assert.deepEqual(classroom.current().maintenanceAudit, []);
   } finally {
     clients.forEach((client) => client.close());

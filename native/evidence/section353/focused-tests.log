@@ -1,0 +1,229 @@
+TAP version 13
+# Subtest: classroom window policy follows global and explicit overrides
+ok 1 - classroom window policy follows global and explicit overrides
+  ---
+  duration_ms: 32.5899
+  type: 'test'
+  ...
+# Subtest: final policy selection releases cached enabled state after authority loss
+ok 2 - final policy selection releases cached enabled state after authority loss
+  ---
+  duration_ms: 0.2375
+  type: 'test'
+  ...
+# Subtest: ordinary two-student lifecycle ends, preserves work, and starts clean
+ok 3 - ordinary two-student lifecycle ends, preserves work, and starts clean
+  ---
+  duration_ms: 341.8432
+  type: 'test'
+  ...
+# Subtest: default and incomplete account/provider configuration remain disabled
+ok 4 - default and incomplete account/provider configuration remain disabled
+  ---
+  duration_ms: 2.5751
+  type: 'test'
+  ...
+# Subtest: private authenticated grant drives actual B start options; readiness is not playback
+ok 5 - private authenticated grant drives actual B start options; readiness is not playback
+  ---
+  duration_ms: 2.6165
+  type: 'test'
+  ...
+# Subtest: claimed grant uses stored metadata, rejects replay, wrong scope and expired grant
+ok 6 - claimed grant uses stored metadata, rejects replay, wrong scope and expired grant
+  ---
+  duration_ms: 0.3924
+  type: 'test'
+  ...
+# Subtest: uncertain allowance blocks issuance before token creation
+ok 7 - uncertain allowance blocks issuance before token creation
+  ---
+  duration_ms: 0.3002
+  type: 'test'
+  ...
+# Subtest: unconfirmed retirement retains charge, disables replacement and ignores late playback
+ok 8 - unconfirmed retirement retains charge, disables replacement and ignores late playback
+  ---
+  duration_ms: 0.4958
+  type: 'test'
+  ...
+# Subtest: generation replacement is break-before-make, duplicate retirement settles once
+ok 9 - generation replacement is break-before-make, duplicate retirement settles once
+  ---
+  duration_ms: 0.4632
+  type: 'test'
+  ...
+# Subtest: stop during private delivery prevents late helper launch
+ok 10 - stop during private delivery prevents late helper launch
+  ---
+  duration_ms: 3.1766
+  type: 'test'
+  ...
+# Subtest: authority lost during issuance refuses delivery and leaves reservation charged
+ok 11 - authority lost during issuance refuses delivery and leaves reservation charged
+  ---
+  duration_ms: 0.3809
+  type: 'test'
+  ...
+# Subtest: receiver deadline stops helper independently of further classroom updates
+ok 12 - receiver deadline stops helper independently of further classroom updates
+  ---
+  duration_ms: 74.7647
+  type: 'test'
+  ...
+# Subtest: invalid provider scope/role and expired receiver input never launch helper
+ok 13 - invalid provider scope/role and expired receiver input never launch helper
+  ---
+  duration_ms: 0.9639
+  type: 'test'
+  ...
+# Subtest: publisher contract stays distinct from student subscription
+ok 14 - publisher contract stays distinct from student subscription
+  ---
+  duration_ms: 0.287
+  type: 'test'
+  ...
+# Subtest: retirement during issuance cannot resurrect a grant
+ok 15 - retirement during issuance cannot resurrect a grant
+  ---
+  duration_ms: 0.7454
+  type: 'test'
+  ...
+# Subtest: queued obsolete view cannot launch after synchronous mustStop
+ok 16 - queued obsolete view cannot launch after synchronous mustStop
+  ---
+  duration_ms: 1.1073
+  type: 'test'
+  ...
+# Subtest: synthetic credentials cannot invoke the real native bridge
+ok 17 - synthetic credentials cannot invoke the real native bridge
+  ---
+  duration_ms: 0.0935
+  type: 'test'
+  ...
+# Subtest: StudentMedia optional private path preserves heartbeat, fences stop; default refuses live
+ok 18 - StudentMedia optional private path preserves heartbeat, fences stop; default refuses live
+  ---
+  duration_ms: 0.4118
+  type: 'test'
+  ...
+# Subtest: production main gate and staged import closure remain explicit; no preload grant API
+ok 19 - production main gate and staged import closure remain explicit; no preload grant API
+  ---
+  duration_ms: 10.4497
+  type: 'test'
+  ...
+# Subtest: 128.1 rejects missing/non-integer coverage and mismatched reservation metadata before issue
+ok 20 - 128.1 rejects missing/non-integer coverage and mismatched reservation metadata before issue
+  ---
+  duration_ms: 1.6105
+  type: 'test'
+  ...
+# Subtest: 128.1 deferred reservation rechecks authority, active flags, binding and deadline before issue
+ok 21 - 128.1 deferred reservation rechecks authority, active flags, binding and deadline before issue
+  ---
+  duration_ms: 0.6099
+  type: 'test'
+  ...
+# Subtest: 128.1 retirement during reserve returns unconfirmed and prevents issuer invocation
+ok 22 - 128.1 retirement during reserve returns unconfirmed and prevents issuer invocation
+  ---
+  duration_ms: 0.2155
+  type: 'test'
+  ...
+# Subtest: 128.1 affirmative retirement cannot settle ahead of an outstanding issuer response
+ok 23 - 128.1 affirmative retirement cannot settle ahead of an outstanding issuer response
+  ---
+  duration_ms: 0.6682
+  type: 'test'
+  ...
+# Subtest: 128.1 unknown issuer outcome and uncertain local stop never settle
+ok 24 - 128.1 unknown issuer outcome and uncertain local stop never settle
+  ---
+  duration_ms: 0.3778
+  type: 'test'
+  ...
+# Subtest: expired settled grants and receiver replay records do not impose lifetime 1024 limit
+ok 25 - expired settled grants and receiver replay records do not impose lifetime 1024 limit
+  ---
+  duration_ms: 21.5277
+  type: 'test'
+  ...
+# Subtest: proven reservation refusal allows retry; transport uncertainty remains fenced
+ok 26 - proven reservation refusal allows retry; transport uncertainty remains fenced
+  ---
+  duration_ms: 0.3527
+  type: 'test'
+  ...
+# Subtest: receiver keeps explicit authorization after transient renewal failure and recovers after real retirement
+ok 27 - receiver keeps explicit authorization after transient renewal failure and recovers after real retirement
+  ---
+  duration_ms: 0.4881
+  type: 'test'
+  ...
+# Subtest: cached classroom view does not refresh local authenticated receiver lease
+ok 28 - cached classroom view does not refresh local authenticated receiver lease
+  ---
+  duration_ms: 0.0818
+  type: 'test'
+  ...
+# Subtest: 353 polling during renewal waits for the same receiver instead of starting another
+ok 29 - 353 polling during renewal waits for the same receiver instead of starting another
+  ---
+  duration_ms: 0.4433
+  type: 'test'
+  ...
+# S5_DURABLE_SEAM {"fixtureOnly":true,"actualPythonSQLite":true,"actualAgentPrivateCommand":true,"nativeControl":"synthetic","before":{"charges":2,"remaining":14.916666666666668,"grants":[]},"during":{"charges":2,"remaining":14.916666666666668,"grants":[["131764a2-5da1-45e7-9c94-a2a75f92dfe9","reserved"]]},"after":{"charges":2,"remaining":14.916666666666668,"grants":[["131764a2-5da1-45e7-9c94-a2a75f92dfe9","retired"]]},"rtcJoined":false}
+# Subtest: real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund
+ok 30 - real JS grant -> agent private command -> Python dispatch/scheduler/SQLite; no second charge or refund
+  ---
+  duration_ms: 562.1053
+  type: 'test'
+  ...
+# Subtest: allowance ACK uncertainty and missing retirement proof fail closed
+ok 31 - allowance ACK uncertainty and missing retirement proof fail closed
+  ---
+  duration_ms: 0.3422
+  type: 'test'
+  ...
+# Subtest: agent startup failure clears leases/pending work and cannot renew dead controller
+ok 32 - agent startup failure clears leases/pending work and cannot renew dead controller
+  ---
+  duration_ms: 2.0597
+  type: 'test'
+  ...
+# S5_RENEWAL {"fixtureOnly":true,"actualPythonScheduler":true,"actualSQLite":true,"first":"8d2f3bef-14be-4f40-99f5-a03339fa3fd9","second":"d83e2e7e-274c-4bf9-b287-295022ddc060","charges":3,"rtcJoined":false}
+# Subtest: actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new charge
+ok 33 - actual JS grant -> Python scheduler/SQLite claimed renewal allocates a new charge
+  ---
+  duration_ms: 190.7319
+  type: 'test'
+  ...
+# S5_FORMAL15 {"fixtureOnly":true,"actualSchedulerDemand":true,"actualWorkerReady":true,"actualAssignment":true,"actualReservation":true,"actualSQLite":true,"advancingClock":true,"grantMs":239997,"charges":3,"rtcJoined":false}
+# Subtest: formal 15-slot real Scheduler/SQLite actual demand->ready->assignment->grant->renew->stop
+ok 34 - formal 15-slot real Scheduler/SQLite actual demand->ready->assignment->grant->renew->stop
+  ---
+  duration_ms: 195.9001
+  type: 'test'
+  ...
+# Subtest: 353 actual TLS student proxy -> teacher admin authentication/view/correction, replay and revocation
+ok 35 - 353 actual TLS student proxy -> teacher admin authentication/view/correction, replay and revocation
+  ---
+  duration_ms: 304.9559
+  type: 'test'
+  ...
+# Subtest: 353 formal forwarding retains expiry for start, demand, retirement, ordinary commands and recursive grants
+ok 36 - 353 formal forwarding retains expiry for start, demand, retirement, ordinary commands and recursive grants
+  ---
+  duration_ms: 0.461
+  type: 'test'
+  ...
+1..36
+# tests 36
+# suites 0
+# pass 36
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1089.7544

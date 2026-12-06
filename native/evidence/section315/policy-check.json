@@ -1,0 +1,47 @@
+{
+  "allowedHosts": [
+    "api.atomgit.com",
+    "file-cdn.gitcode.com"
+  ],
+  "checks": [
+    {
+      "url": "https://api.atomgit.com/x",
+      "expected": true
+    },
+    {
+      "url": "https://file-cdn.gitcode.com/x",
+      "expected": true
+    },
+    {
+      "url": "http://file-cdn.gitcode.com/x",
+      "expected": false
+    },
+    {
+      "url": "https://file-cdn.gitcode.com:444/x",
+      "expected": false
+    },
+    {
+      "url": "https://user:pass@file-cdn.gitcode.com/x",
+      "expected": false
+    },
+    {
+      "url": "https://evil.invalid/x",
+      "expected": false
+    },
+    {
+      "url": "http://127.0.0.1:1234/x",
+      "expected": false
+    }
+  ],
+  "redirectFixture": [
+    "api.atomgit.com",
+    "file-cdn.gitcode.com"
+  ],
+  "actualAnonymousProductionResolver": {
+    "tag": "v1.0.0",
+    "role": "teacher",
+    "signatureVerified": true,
+    "manifestDownloaded": true
+  },
+  "tlsAndSignatureBypass": false
+}

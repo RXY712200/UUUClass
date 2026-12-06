@@ -1,4 +1,4 @@
-﻿const test = require("node:test");
+const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -6,22 +6,19 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { Classroom } = require("./domain.cjs");
 const { Gateway } = require("./gateway.cjs");
-const { createMaintenance, configPath } = require("./maintenance.cjs");
+const { createMaintenance } = require("./maintenance.cjs");
 const { buildStatistics, renderStatisticsHtml, statusText } = require("./statistics.cjs");
 const { maintenancePayload } = require("./maintenance-payload.js");
 const { registerMaintenanceIpc } = require("./maintenance-ipc.cjs");
 
-function provision(dir, password, enabled = true) {
-  const salt = crypto.randomBytes(16);
-  const N = 16384, r = 8, p = 1;
-  const hash = crypto.scryptSync(password, salt, 32, { N, r, p, maxmem: 128 * 1024 * 1024 });
-  fs.writeFileSync(configPath(dir), JSON.stringify({ enabled, salt: salt.toString("base64"), hash: hash.toString("base64"), N, r, p }));
-}
+const fixturePasswords = new Map();
+function provision(dir, password, enabled = true) { if(enabled)fixturePasswords.set(dir,password);else fixturePasswords.delete(dir); }
+function testMaintenance(dir) { return createMaintenance({userData:dir,passwordLoader:()=>fixturePasswords.get(dir)||null}); }
 
 test("maintenance requires owner provisioning, correct password and current classroom", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "uuu-maint-"));
   try {
-    const maintenance = createMaintenance({ userData: dir });
+    const maintenance = testMaintenance(dir);
     assert.equal(maintenance.status().provisioned, false);
     assert.throws(() => maintenance.activate("x", "class-1"), /not provisioned/);
     provision(dir, "owner-test-password");
@@ -31,14 +28,14 @@ test("maintenance requires owner provisioning, correct password and current clas
     assert.equal(maintenance.status().active, true);
     assert.throws(() => maintenance.requireActive("class-2"), /not active/);
     maintenance.requireActive("class-1");
-    fs.unlinkSync(configPath(dir));
+    fixturePasswords.delete(dir);
     assert.throws(() => maintenance.requireActive("class-1"), /provisioning was removed/);
     provision(dir, "owner-test-password");
     maintenance.activate("owner-test-password", "class-1");
     maintenance.deactivate("owner-test-password");
     assert.throws(() => maintenance.requireActive("class-1"), /not active/);
     provision(dir, "owner-test-password", false);
-    assert.equal(createMaintenance({ userData: dir }).status().provisioned, false);
+    assert.equal(testMaintenance(dir).status().provisioned, false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -55,7 +52,7 @@ test("authorized corrections persist before/after audit on synthetic records", (
     domain.act("create", { title: "maintenance" });
     domain.act("importRoster", { records: [{ id: "001", name: "alpha" }] });
     const gateway = new Gateway(domain);
-    const maintenance = createMaintenance({ userData: dir });
+    const maintenance = testMaintenance(dir);
     provision(dir, "owner-test-password");
     maintenance.activate("owner-test-password", domain.current().id);
     gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
@@ -80,7 +77,7 @@ test("authorized corrections persist before/after audit on synthetic records", (
       [["adminWindow", "follow", "exempt"], ["adminConnection", null, { status: "disconnected", at: current.adminConnection["001"].at }], ["adminAttendance", false, true], ["adminCheck", "unknown", "confirmed"]],
     );
     assert.throws(() => gateway.command("teacher", 0, "adminWindow", { studentId: "001", mode: "exempt", reason: "x" }), /owner-authorized/);
-    const stats = buildStatistics(domain.current());
+    const stats = buildStatistics({...domain.current(),liveConnections:{'001':true}});
     assert.equal(stats.students.find((s) => s.identityId === "001").recordedStatus, "corrected-disconnected");
     assert.equal(stats.students.find((s) => s.identityId === "001").actualStatus, "online");
     maintenance.deactivate("owner-test-password");
@@ -109,7 +106,7 @@ test("renderer payloads and authorized IPC result use one unambiguous path", () 
     const round = domain.current().attendance.at(-1);
     confirm.check = round.id;
     provision(dir, "owner-test-password");
-    const maintenance = createMaintenance({ userData: dir });
+    const maintenance = testMaintenance(dir);
     maintenance.activate("owner-test-password", domain.current().id);
     const result = maintenance.correct({ classroom: domain, classroomId: domain.current().id, action: "attendance", payload: confirm });
     assert.equal(result.ok, true);
@@ -134,25 +131,25 @@ test("production maintenance IPC boundary denies, persists and revokes", () => {
     const round = domain.current().attendance.at(-1);
     const handlers = new Map();
     const roles = new Map([[9, "teacher"], [10, "student"]]);
-    registerMaintenanceIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom: domain, maintenance: createMaintenance({ userData: dir }) });
+    registerMaintenanceIpc({ ipcMain: { handle: (name, fn) => handlers.set(name, fn) }, roles, classroom: domain, maintenance: testMaintenance(dir) });
     const frame = {};
     const event = (id) => ({ senderFrame: frame, sender: { id, mainFrame: frame } });
-    assert.throws(() => handlers.get("maintenance-correct")(event(9), "attendance", { studentId: "001", check: round.id, value: true, reason: "x" }), /not active|not provisioned|provisioning was removed/);
+    // Owner decision: the teacher role is the classroom authority, so a record
+    // correction is direct and audited; no maintenance password is required.
+    const confirm = maintenancePayload("attendance", { studentId: "001", reason: "ipc", value: round.id, decision: "confirm" });
+    const direct = handlers.get("maintenance-correct")(event(9), "attendance", confirm);
+    assert.equal(direct.ok, true);
+    assert.equal(direct.audit.after, true);
+    assert.throws(() => handlers.get("maintenance-correct")(event(10), "attendance", confirm), /Teacher only/);
     assert.throws(() => handlers.get("maintenance-toggle")(event(9), "x", true), /not provisioned/);
     provision(dir, "owner-test-password");
     assert.throws(() => handlers.get("maintenance-toggle")(event(9), "wrong", true), /authentication failed/);
     const active = handlers.get("maintenance-toggle")(event(9), "owner-test-password", true);
     assert.equal(active.active, true);
-    const confirm = maintenancePayload("attendance", { studentId: "001", reason: "ipc", value: round.id, decision: "confirm" });
-    const result = handlers.get("maintenance-correct")(event(9), "attendance", confirm);
-    assert.equal(result.ok, true);
-    assert.equal(result.audit.after, true);
     const undo = maintenancePayload("attendance", { studentId: "001", reason: "ipc", value: round.id, decision: "undo" });
     assert.equal(handlers.get("maintenance-correct")(event(9), "attendance", undo).audit.after, false);
-    assert.throws(() => handlers.get("maintenance-correct")(event(10), "attendance", confirm), /Teacher only/);
-    fs.unlinkSync(configPath(dir));
-    assert.throws(() => handlers.get("maintenance-correct")(event(9), "attendance", confirm), /provisioning was removed/);
-    assert.equal(handlers.get("maintenance-toggle")(event(9), "owner-test-password", false).active, false);
+    fixturePasswords.delete(dir);
+    assert.equal(handlers.get("maintenance-correct")(event(9), "attendance", confirm).ok, true);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -182,7 +179,7 @@ test("direct classroom end clears grant and offline status keeps correction sepa
     const gateway = new Gateway(domain);
     gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
     provision(dir, "owner-test-password");
-    const maintenance = createMaintenance({ userData: dir });
+    const maintenance = testMaintenance(dir);
     maintenance.bindClassroom(domain);
     maintenance.activate("owner-test-password", domain.current().id);
     domain.act("end");

@@ -1,0 +1,33 @@
+{
+  "baseline": "6fbcbfad61644e7c8e9b33c30646ec50df38c425",
+  "recoveredCommit": "1ff4f3dbec43d1109744829e29de8e0900584f34",
+  "comparison": "Independently compare bytes against each Git blob, then normalize CRLF to LF for text-source comparison. Paths outside the 56 tracked core-source mappings were not compared as source.",
+  "clients": {
+    "teacher": {
+      "fileVersion": "0.2.0.0",
+      "sha256": "9668B8313D358AFDCF58A259B6ADE8A6029046224C0F227C49314E03196AFC94",
+      "mapped": 56,
+      "originalByteDifferences": 45,
+      "originalTextDifferences": [],
+      "recoveredByteDifferences": 48,
+      "recoveredTextDifferences": [
+        "native/core/main.cjs",
+        "native/core/media-teacher.cjs",
+        "native/core/teacher.cjs"
+      ]
+    },
+    "student": {
+      "fileVersion": "0.2.0.0",
+      "sha256": "F1379844C47FD66F012C9469D872DE38685B58954E57F0CC1B8A555636001BE6",
+      "mapped": 56,
+      "originalByteDifferences": 45,
+      "originalTextDifferences": [],
+      "recoveredByteDifferences": 48,
+      "recoveredTextDifferences": [
+        "native/core/main.cjs",
+        "native/core/media-teacher.cjs",
+        "native/core/teacher.cjs"
+      ]
+    }
+  }
+}

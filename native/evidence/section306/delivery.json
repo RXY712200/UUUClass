@@ -1,0 +1,35 @@
+{
+  "sourceRevision": "cd89202b65b55691d72bba87e02de97eebef8db3",
+  "createdAt": "2026-12-02T23:34:24.7289790+08:00",
+  "version": "1.0.0",
+  "privateReceiverIncluded": true,
+  "interactiveInstallation": "Deferred to owner; no UAC or installed-client modifications performed",
+  "installers": [
+    {
+      "role": "teacher",
+      "path": "C:\\Users\\rxy71\\Desktop\\UUUClass-1.0.0-PR43-cd89202-private\\UUU课堂-教师端-Setup-x64.exe",
+      "bytes": 160214571,
+      "sha256": "1c9a15862bd5ca295afd4467d621d20ca313dd4c3103bd81cbddad2a848e5f9a",
+      "payloadFiles": 7080,
+      "allExtractedFilesMatchPublished": true,
+      "receiverSha256": "d204b9ca0f6ca49749f23081910120fbeb4cc10795eb343cf137b29aca61fd14",
+      "sdkSha256": "93cb530007104965978f598aecd129c8f431f6db01de6d91c8895e53e34968da",
+      "sdkFiles": 45,
+      "version": "1.0.0.0",
+      "private": true
+    },
+    {
+      "role": "student",
+      "path": "C:\\Users\\rxy71\\Desktop\\UUUClass-1.0.0-PR43-cd89202-private\\UUU课堂-学生端-Setup-x64.exe",
+      "bytes": 160211649,
+      "sha256": "0f500d498ca24266aff9cb631afc22eb6c7faf25d82aa25e2fd1fb053f60c3dd",
+      "payloadFiles": 7080,
+      "allExtractedFilesMatchPublished": true,
+      "receiverSha256": "d204b9ca0f6ca49749f23081910120fbeb4cc10795eb343cf137b29aca61fd14",
+      "sdkSha256": "93cb530007104965978f598aecd129c8f431f6db01de6d91c8895e53e34968da",
+      "sdkFiles": 45,
+      "version": "1.0.0.0",
+      "private": true
+    }
+  ]
+}

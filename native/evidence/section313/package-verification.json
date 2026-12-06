@@ -1,0 +1,47 @@
+{
+  "roles": [
+    {
+      "role": "teacher",
+      "version": "1.0.0",
+      "files": 7036,
+      "productionSignature": true,
+      "installerContents": [
+        {
+          "kind": "online",
+          "listed": true,
+          "privateRuntimeExcluded": true,
+          "actualEmbeddedProductionKey": true
+        },
+        {
+          "kind": "offline",
+          "listed": true,
+          "privateRuntimeExcluded": true,
+          "actualEmbeddedProductionKey": true
+        }
+      ]
+    },
+    {
+      "role": "student",
+      "version": "1.0.0",
+      "files": 7036,
+      "productionSignature": true,
+      "installerContents": [
+        {
+          "kind": "online",
+          "listed": true,
+          "privateRuntimeExcluded": true,
+          "actualEmbeddedProductionKey": true
+        },
+        {
+          "kind": "offline",
+          "listed": true,
+          "privateRuntimeExcluded": true,
+          "actualEmbeddedProductionKey": true
+        }
+      ]
+    }
+  ],
+  "uniqueArchives": 4,
+  "actualInstallation": false,
+  "rtcRoomJoined": false
+}

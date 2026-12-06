@@ -80,15 +80,10 @@ const fs = require("node:fs"),
     await teacher
       .getByRole("button", { name: "发布练习", exact: true })
       .click();
-    await teacher
-      .getByRole("button", { name: "打开学生端", exact: true })
-      .click();
-    let windows = app.windows();
-    while (windows.length < 2) {
-      await new Promise((r) => setTimeout(r, 100));
-      windows = app.windows();
-    }
-    const student = windows[1];
+    const [student] = await Promise.all([
+      app.waitForEvent("window", { timeout: 15000 }),
+      teacher.getByRole("button", { name: "打开学生端", exact: true }).click(),
+    ]);
     await student.waitForLoadState();
     await student.setViewportSize({ width: 1440, height: 900 });
     await student
@@ -102,9 +97,10 @@ const fs = require("node:fs"),
     await student
       .getByRole("button", { name: "确认签到", exact: true })
       .click();
-    const unknownWindow = app.waitForEvent("window");
-    await teacher.evaluate(() => classroom.student());
-    const unmatched = await unknownWindow;
+    const [unmatched] = await Promise.all([
+      app.waitForEvent("window", { timeout: 15000 }),
+      teacher.evaluate(() => classroom.student()),
+    ]);
     await unmatched.waitForLoadState();
     await unmatched
       .getByRole("button", { name: "加入课堂", exact: true })

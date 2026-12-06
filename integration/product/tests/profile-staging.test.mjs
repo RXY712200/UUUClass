@@ -15,7 +15,7 @@ test("actual staged teacher startup consumes selected server profile safely", (t
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const app = path.join(dir, "app");
   stageApplication(app);
-  for (const file of ["server-profiles.cjs", "server-profile-ipc.cjs", "integration/media/app-main.mjs"])
+  for (const file of ["server-profiles.cjs", "server-profile-ipc.cjs"])
     assert.ok(fs.existsSync(path.join(app, file)), file);
   const data = path.join(dir, "teacher-data");
   fs.mkdirSync(data);

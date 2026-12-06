@@ -32,7 +32,7 @@ test("teacher material metadata is shared and bytes are retrieved explicitly", a
     const reloaded = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
     assert.equal(reloaded.act("getMaterial", { material: meta.id }).data, png);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -77,7 +77,7 @@ test("two loopback students retrieve the same material bytes", { timeout: 15000 
     clients.forEach((client) => client.close());
     await host.close();
     authority.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -139,6 +139,6 @@ test("production student proxies automatically persist the same teacher image", 
     proxies.forEach((proxy) => proxy.close());
     await host.close();
     authority.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });

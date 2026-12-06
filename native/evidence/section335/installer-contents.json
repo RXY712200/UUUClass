@@ -1,0 +1,38 @@
+[
+  {
+    "kind": "Offline-Backup",
+    "role": "teacher",
+    "sha256": "83f7fec27363c2c84885489a4bfed05e209a10b6626bc4152cf63f79971a0fd3",
+    "bytes": 122179629,
+    "version": "1.1.1",
+    "privateReceiverBundleVerified": false,
+    "actualExtractedFilesVerified": 6
+  },
+  {
+    "kind": "Offline-Backup",
+    "role": "student",
+    "sha256": "7570449c256df6eb37f0c2df4b31411264893ab57fe5b3f87e53f059532ab1f8",
+    "bytes": 122170664,
+    "version": "1.1.1",
+    "privateReceiverBundleVerified": false,
+    "actualExtractedFilesVerified": 6
+  },
+  {
+    "kind": "Private-Offline",
+    "role": "teacher",
+    "sha256": "7a97b7973d0b3392ab17eed30d5445cc83ef7d2a9950672cb009d960b1bec020",
+    "bytes": 176104898,
+    "version": "1.1.1",
+    "privateReceiverBundleVerified": true,
+    "actualExtractedFilesVerified": 7
+  },
+  {
+    "kind": "Private-Offline",
+    "role": "student",
+    "sha256": "14621a06d577bb16b93cc841b1257c81e12cf35e3f9154d383ccdd9ffb2dbf8e",
+    "bytes": 176095635,
+    "version": "1.1.1",
+    "privateReceiverBundleVerified": true,
+    "actualExtractedFilesVerified": 7
+  }
+]

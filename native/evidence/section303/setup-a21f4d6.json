@@ -1,0 +1,25 @@
+{
+  "schema": "uuuclass.setup-manifest/1",
+  "version": "1.0.0",
+  "builtAt": "2026-12-02T05:50:38.9025991Z",
+  "artifacts": [
+    {
+      "role": "teacher",
+      "product": "UUU课堂（教师端）",
+      "file": "UUU课堂-教师端-Setup-x64.exe",
+      "bytes": 121550564,
+      "sha256": "9717c563ba6c4df79e1509b3a18325cf0ce623fe09e9580d38556d45c93db35d",
+      "version": "1.0.0",
+      "testMode": false
+    },
+    {
+      "role": "student",
+      "product": "UUU课堂（学生端）",
+      "file": "UUU课堂-学生端-Setup-x64.exe",
+      "bytes": 121548539,
+      "sha256": "f0fc9f555f502bb4f04ccb2efb759e2e84f8d645c13e4dc0dac5d84a662a9eb5",
+      "version": "1.0.0",
+      "testMode": false
+    }
+  ]
+}

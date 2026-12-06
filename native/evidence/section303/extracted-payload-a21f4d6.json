@@ -1,0 +1,69 @@
+{
+  "newSource": "a21f4d670b2e74f56d14a9d5d701382e95ac8620",
+  "historicalStudentInstallerSha256": "c0b39bec358780e010d403de8cfafbfde158747aab08e64db680145243662d7f",
+  "extractor": "innounp 2.71.4",
+  "ownerReferenceCount": 22,
+  "ownerScanScope": "Literal UTF-8 and UTF-16LE matching against current local teacher references. Values and matching paths are not recorded. No assertion about unavailable historical teacher installer.",
+  "artifacts": [
+    {
+      "scope": "extracted-recovered-1.0-student",
+      "role": "student",
+      "programSha256": "f1379844c47fd66f012c9469d872de38685b58954e57f0cc1b8a555636001be6",
+      "payloadComparison": {
+        "extractedFiles": 7060,
+        "comparisonFiles": 7062,
+        "commonFiles": 7060,
+        "pathOnlyInExtraction": 0,
+        "pathOnlyInComparison": 2,
+        "contentDifferences": 2
+      },
+      "ownerValueMatchingFiles": 0,
+      "privateConfigOrCredentialNamedFiles": 0,
+      "matchingLgplSourceArchive": true,
+      "vendorReceiver": true,
+      "vendorSdk": true,
+      "historicalSetupVersion": "1.0.0.0",
+      "installedExecutableVersion": "0.2.0.0",
+      "differencesFromInstall": [
+        "two generated uninstall files",
+        "two application diagnostic logs"
+      ]
+    },
+    {
+      "scope": "extracted-a21f4d6-teacher",
+      "role": "teacher",
+      "programSha256": "3da25e1a5e6fd4c88c56a23e07bdcb022a29b313e1db3917269ee0e3ebfbf5b4",
+      "payloadComparison": {
+        "extractedFiles": 7052,
+        "comparisonFiles": 7052,
+        "commonFiles": 7052,
+        "pathOnlyInExtraction": 0,
+        "pathOnlyInComparison": 0,
+        "contentDifferences": 0
+      },
+      "ownerValueMatchingFiles": 0,
+      "privateConfigOrCredentialNamedFiles": 0,
+      "matchingLgplSourceArchive": true,
+      "vendorReceiver": false,
+      "vendorSdk": false
+    },
+    {
+      "scope": "extracted-a21f4d6-student",
+      "role": "student",
+      "programSha256": "fdc96379de0173473c7da5797a9ddb34de8dbe1c2d3a675c24f4897395b1df2a",
+      "payloadComparison": {
+        "extractedFiles": 7052,
+        "comparisonFiles": 7052,
+        "commonFiles": 7052,
+        "pathOnlyInExtraction": 0,
+        "pathOnlyInComparison": 0,
+        "contentDifferences": 0
+      },
+      "ownerValueMatchingFiles": 0,
+      "privateConfigOrCredentialNamedFiles": 0,
+      "matchingLgplSourceArchive": true,
+      "vendorReceiver": false,
+      "vendorSdk": false
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "authenticated": false,
+  "latest": {
+    "url": "https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/latest?type=latest",
+    "status": 400,
+    "error": "No latest release found"
+  },
+  "proposedAttachment": {
+    "tag": "v1.0.0",
+    "file": "UUUCLASS-1.0.0-teacher-x64.components.json",
+    "status": 404,
+    "error": "路径不存在"
+  },
+  "actualAttachmentDownload": "Unavailable; no complete latest release exists",
+  "productionPublicKey": "Not supplied",
+  "authorizedRedirectHosts": [
+    "api.atomgit.com"
+  ],
+  "observedAttachmentCDN": []
+}

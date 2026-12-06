@@ -1,0 +1,12 @@
+{
+  "teacher": true,
+  "studentRuntime": true,
+  "studentConfiguration": false,
+  "clientReferences": 4,
+  "caResolved": true,
+  "operatorSecretsExcluded": true,
+  "runtimeFiles": 51,
+  "sdkVersion": "3.60.107.2100",
+  "trust": "production Ed25519",
+  "existingInstallationsUntouched": true
+}

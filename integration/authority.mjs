@@ -36,7 +36,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
   const changeListeners = new Set();
   const removalListeners = new Set();
   let transport = null;
-  let media = null;
   let closed = false;
 
   const unsubscribeDomain = classroom.subscribe((event) => {
@@ -99,7 +98,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       classroom: record.classroomId,
       token: record.domainToken,
     });
-    return media ? {...view,media:media.view(record)} : view;
+    return view;
   }
   function pruneAdmissions() {
     const now = Date.now();
@@ -468,32 +467,21 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       try {
         classroom.act("heartbeat", bound);
       } catch {}
-      if (["mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation)) {
-        if (!media)
-          return { ok: false, error: { code: "MEDIA_UNAVAILABLE", message: "Media not provisioned" }, revision: revision() };
-        try {
-          if (operation === "mediaGrantClaim") {
-            const grant = await media.grantForStudent(record);
-            // The private grant is returned only over this authenticated student
-            // transport; it is never placed in the classroom snapshot/renderer.
-            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
-          }
-          if (operation === "mediaGrantRenew") {
-            const grant = await media.grantRenew(record, args || {});
-            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
-          }
-          const retirement = await media.grantRetire(record, args || {});
-          return { ok: true, readOnly: true, result: retirement, revision: revision() };
-        } catch (error) {
-          return { ok: false, error: { code: "MEDIA_REFUSED", message: error.message }, revision: revision() };
-        }
+      if(['administratorAuthenticate','administratorView','administratorCorrect'].includes(operation)){
+        try{
+          const admin=options.administrator;if(!admin)throw Error('Administrator identity is not authorized by the teacher');
+          const result=operation==='administratorAuthenticate'?await admin.authorize(record,args?.password):operation==='administratorView'?await admin.view(record):await admin.correct(record,args||{},{receiptKey,digest:payloadDigest,identityKey:`${record.classroomId}:${record.identityId}`,classroomId:record.classroomId});
+          return {ok:true,readOnly:operation!=='administratorCorrect',durableCommit:operation==='administratorCorrect',result,revision:revision()};
+        }catch(error){return {ok:false,error:{code:error.persistence||error.retention?'COMMIT_UNCONFIRMED':'ADMIN_REFUSED',message:error.message},revision:revision()};}
       }
+
       if (operation === "state") {
         // Bounded, validated save hints ride the read-only poll so remote seat
         // protection matches the local A behaviour. Liveness stays distinct.
         if (args?.activity && typeof args.activity === "object") {
+          if(typeof args.activity.windowPresent === "boolean")record.windowPresent=args.activity.windowPresent;
           try {
-            classroom.act("activity", {
+            classroom.act("heartbeat", {
               id: record.identityId,
               token: record.domainToken,
               classroom: record.classroomId,
@@ -515,12 +503,8 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if (["mediaDemand","mediaRelease","mediaStatus"].includes(operation)) {
-        if(!media)return {ok:false,error:{code:"MEDIA_UNAVAILABLE",message:"Media not provisioned"},revision:revision()};
-        try{return {ok:true,readOnly:true,result:{...viewFor(record),media:await media.command(record,operation,args)},revision:revision()};}
-        catch(error){return {ok:false,error:{code:"MEDIA_REFUSED",message:error.message},revision:revision()};}
-      }
-      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial", "thumbnailUpload"].includes(operation))
+
+      if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial", "thumbnailUpload", "resourceMissing", "resourcePut", "resourceGet"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
       // already committed operation must return its durable outcome or a
@@ -562,6 +546,10 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
         (!Number.isSafeInteger(expectedRevision) || expectedRevision !== revision())
       )
         return { ok: false, error: { code: "STALE_REVISION", message: "Stale draft version" }, revision: revision() };
+      if (["resourceMissing","resourcePut","resourceGet"].includes(operation)) {
+        try { return {ok:true,readOnly:operation!=="resourcePut",result:classroom.resourceCommand(operation,bound,{id:record.identityId,token:bound.token}),revision:revision()}; }
+        catch(error){ return {ok:false,error:{code:"RESOURCE_ERROR",message:error.message},revision:revision()}; }
+      }
       if (operation === "getMaterial") {
         try {
           return { ok: true, result: { material: classroom.act("getMaterial", bound) }, revision: revision() };
@@ -592,7 +580,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if(media && ["checkAck","checkRespond"].includes(operation))await media.checkEvent(record,operation,args);
       const immutable = classroom.lastOutcome === "immutable-submission";
       return {
         ok: true,
@@ -653,6 +640,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       if (socketId && record.socketId && socketId !== record.socketId) return;
       try { classroom.markCheckPresence(record.identityId, "leave"); } catch {}
       record.connected = false;
+      record.disconnectedAt=Date.now();
       record.socketId = "";
       clearTimer(record.sessionId);
       if (reconnectGraceMs > 0) {
@@ -689,7 +677,9 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       changeListeners.clear();
       removalListeners.clear();
     },
-    setMedia(value){media=value;},
+    
+    windowPresence(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected).map(r=>[r.identityId,r.windowPresent!==false]));},
+    liveConnections(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected&&r.socketId).map(r=>[r.identityId,true]));},
     // Test/diagnostic helpers.
     get sessionCount() {
       return sessions.size;

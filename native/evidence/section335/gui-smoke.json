@@ -1,0 +1,37 @@
+[
+  {
+    "nativeWindowCreationOrder": [
+      "UUU课堂（教师端）",
+      "UUU课堂 启动检查"
+    ],
+    "joinLabels": [],
+    "startupGateObserved": true,
+    "mainFound": true,
+    "exitCode": null,
+    "responsive": true,
+    "role": "teacher"
+  },
+  {
+    "nativeWindowCreationOrder": [
+      "UUU课堂（学生端）",
+      "UUU课堂 启动检查"
+    ],
+    "joinLabels": [
+      "加入课堂",
+      "把老师发来的课堂加入文本粘贴到下面，确认后核对学号与姓名即可加入；加入文本只含课堂连接与限时加入凭据，不含教师服务器私密配置。",
+      "粘贴教师发来的课堂加入文本（完整 JSON）",
+      "确认加入信息",
+      "点击选择文件，或将文件拖拽至此\n.json、.txt",
+      "姓名",
+      "学号",
+      "请先导入教师提供的课堂加入信息",
+      "加入课堂",
+      "关闭"
+    ],
+    "startupGateObserved": true,
+    "mainFound": true,
+    "exitCode": null,
+    "responsive": true,
+    "role": "student"
+  }
+]

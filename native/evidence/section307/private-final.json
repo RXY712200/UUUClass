@@ -1,0 +1,18 @@
+{
+  "records": [
+    {
+      "role": "teacher",
+      "version": "1.0.1",
+      "files": 7081,
+      "verified": true
+    },
+    {
+      "role": "student",
+      "version": "1.0.1",
+      "files": 7081,
+      "verified": true
+    }
+  ],
+  "actualElevatedInstallation": false,
+  "resumedInterruptedVerification": true
+}

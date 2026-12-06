@@ -46,7 +46,6 @@ function argValue(name, envName) {
 // teacher-provided join bundle. Without one it keeps the local window mode.
 const joinFile = argValue("join-file", "UUUCLASS_JOIN_FILE");
 const explicitRole = argValue("role", "UUUCLASS_ROLE");
-let mediaMain=null, remoteMedia=null;
 let studentThumbnails=null;
 const explicitStudent = explicitRole === "student";
 const remoteStudent = !!joinFile || explicitStudent;
@@ -61,10 +60,7 @@ let tlsKeyPath = argValue("tls-key", "UUUCLASS_TLS_KEY");
 let publicEndpoint = argValue("public-endpoint", "UUUCLASS_PUBLIC_ENDPOINT");
 let transportRoute = argValue("route", "UUUCLASS_ROUTE");
 let relayConfigPath = argValue("relay-config", "UUUCLASS_RELAY_CONFIG");
-let mediaSdkDirectory = argValue("media-sdk-dir", "UUUCLASS_MEDIA_SDK_DIR");
-let mediaHelperPath = argValue("media-helper", "UUUCLASS_MEDIA_HELPER");
 let frpcPath = argValue("frpc", "UUUCLASS_FRPC");
-const packagedRuntimeRoot = app.isPackaged ? path.join(process.resourcesPath, "media-runtime") : "";
 let statsPrompted = createPromptBookkeeper();
 const statisticsEligible = new Set();
 function statisticsTempDir() {
@@ -243,6 +239,13 @@ function registerLocalSourceIpc() {
       filters: [{ name: "网页文件", extensions: ["html"] }],
     });
     if (result.canceled || !result.filePath) return null;
+    if (value?.cssMode === "external") {
+      const sibling = path.join(path.dirname(result.filePath), require("./css-policy.cjs").validateCSSFilename(value.cssFilename));
+      if (fs.existsSync(sibling)) {
+        const answer = await dialog.showMessageBox({type:"warning", message:"同名 CSS 文件已存在，是否覆盖？", detail:sibling, buttons:["覆盖", "取消"], defaultId:1, cancelId:1});
+        if (answer.response !== 0) return null;
+      }
+    }
     return writeSourceFile(result.filePath, value || {});
   });
   ipcMain.handle("local-discard", async (event) => {
@@ -460,7 +463,6 @@ function open(role) {
     });
   }
   w.on("closed", () => {
-    if(role==="teacher" && ![...roles.entries()].some(([id,r])=>id!==client&&r==="teacher"))void mediaMain?.shutdown();
     if (!remoteStudent) gateway?.release(client);
     roles.delete(client);
     if (roles.size === 0) app.quit();
@@ -655,21 +657,7 @@ app.whenReady().then(async () => {
         diagnostics?.log("warn", "student", "join", { phase: "rejected", error: error.message });
       }
     }
-    let privateLive = null;
-    if (mediaSdkDirectory && mediaHelperPath && fs.existsSync(mediaSdkDirectory) && fs.existsSync(mediaHelperPath)) {
-      privateLive = {
-        sdkDirectory: mediaSdkDirectory,
-        approved: true,
-        fixture: false,
-        port: {
-          ready: () => studentProxy.info().phase === "ready",
-          acquire: (binding) => studentProxy.claimMediaGrant(binding),
-          renew: (id, binding, proof) => studentProxy.renewMediaGrant(id, binding, proof),
-          retire: (id, binding, proof) => studentProxy.retireMediaGrant(id, binding, proof),
-        },
-      };
-    }
-    remoteMedia=await (await import("./integration/media/app-main.mjs")).installRemoteStudentMedia({ipcMain,proxy:studentProxy,roles,privateLive,helperPath:mediaHelperPath});
+    
     const {Thumbnails}=require("./thumbnails.cjs");
     const {validateHtmlDocument}=require("./preview.js");
     studentThumbnails=new Thumbnails(null,{electron:require("electron")});
@@ -701,7 +689,7 @@ app.whenReady().then(async () => {
             correlationId: typeof a?.operationId === "string" ? a.operationId : undefined,
             classroomId: typeof a?.classroom === "string" ? a.classroom : undefined,
           });
-        return remoteMedia.apply(event.sender,result);
+        return result;
       } catch (error) {
         diagnostics.log("error", "student", "command", { operation: String(op).slice(0, 40), ok: false, code: error.message });
         throw error;
@@ -775,9 +763,6 @@ app.whenReady().then(async () => {
     transportRoute = routed.route;
     if (!relayConfigPath) relayConfigPath = serverProfileStartup.relayConfigPath;
 if (!frpcPath) frpcPath = serverProfileStartup.frpcPath;
-if (!mediaSdkDirectory && packagedRuntimeRoot) mediaSdkDirectory = path.join(packagedRuntimeRoot, "sdk");
-if (!mediaHelperPath && packagedRuntimeRoot) mediaHelperPath = path.join(packagedRuntimeRoot, "native", "rtc-receiver.exe");
-if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-manifest.json"))) process.env.UUUB_RUNTIME_MODE = "shipping";
     if (!tlsCertPath) tlsCertPath = serverProfileStartup.tlsCertPath;
     if (!tlsKeyPath) tlsKeyPath = serverProfileStartup.tlsKeyPath;
   }
@@ -824,15 +809,12 @@ if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-mani
   // The selected profile was loaded before transport bootstrap; media remains
   // fail-closed until an actual backend is provisioned.
   // No live media configuration is invented for an unavailable backend.
-  const mediaConfigPath = argValue("media-config");
-  mediaMain=(await import("./integration/media/app-main.mjs")).installMediaMain({ipcMain,roles,BrowserWindow,powerMonitor,dialog,service,gateway,authority,transportHost,configPath:mediaConfigPath,profile:serverProfileStartup});
-  registerMaintenanceIpc({ ipcMain, roles, classroom: service, maintenance, diagnostics });
+
   registerServerProfileIpc({ ipcMain, roles, classroom: service, storeFile: serverProfileStoreFile, startupSelectedId: serverProfileStartup?.id || "", dialog });
   const updateHooks = createUpdateHooks({
     canUpdate: () => {
       const current = service.s.classes.at(-1);
-      const mediaState = mediaMain?.media?.snapshot?.state;
-      return (!current || current.ended) && !relayState.ready && mediaState === "stopped";
+      return (!current || current.ended) && !relayState.ready;
     },
     prepareQuit: async () => {
       const teacherWindow = BrowserWindow.getAllWindows().find((w) => roles.get(w.webContents.id) === "teacher");
@@ -840,7 +822,6 @@ if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-mani
         const decision = await promptStatisticsSave(teacherWindow);
         if (decision === "cancel" || decision === "error") return false;
       }
-      await mediaMain.shutdown().catch(() => {});
       await stopOwnedRelay();
       maintenance.clear();
       for (const w of BrowserWindow.getAllWindows()) w.__updateQuitConfirmed = true;
@@ -868,7 +849,6 @@ if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-mani
     const commandArgs = op === "create"
       ? { ...a, teacherVersion: app.getVersion() }
       : role === "student" ? { ...a, appVersion: app.getVersion() } : a;
-    if(role==="student"&&["mediaDemand","mediaRelease","mediaStatus"].includes(op))return mediaMain.before(role,event.sender.id,op,commandArgs);
     const result = await gateway.command(role, event.sender.id, op, commandArgs);
     const currentId = result?.classes?.at(-1)?.id;
     if (currentId && (op === "create" || ["join", "draft", "submit", "confirm", "present", "attendance", "check", "checkAck", "checkRespond"].includes(op)))
@@ -889,7 +869,7 @@ if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-mani
       maintenance?.clear();
       await startOwnedRelay();
     }
-    return mediaMain.after(role,event.sender,op,a,result);
+    return result;
   });
   const thumbnails = new (require("./thumbnails.cjs").Thumbnails)(service);
   const {validateHtmlDocument:validateAuthoredHtml}=require("./preview.js");
@@ -938,10 +918,10 @@ if (app.isPackaged && fs.existsSync(path.join(packagedRuntimeRoot, "runtime-mani
     return result;
   });
   app.on("before-quit", (event) => {
-    if ((relayController || mediaMain) && !relayQuitStarted) {
+    if (relayController && !relayQuitStarted) {
       event.preventDefault();
       relayQuitStarted = true;
-      Promise.allSettled([mediaMain?.shutdown(),stopOwnedRelay()]).finally(() => app.quit());
+      stopOwnedRelay().finally(() => app.quit());
       return;
     }
     thumbnails.close();

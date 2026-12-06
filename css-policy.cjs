@@ -36,7 +36,7 @@ function validateCSSPolicy(policy, html, css, mode) {
 function validateCSSFilename(filename) {
   if (typeof filename !== "string" || !filename)
     throw Error("CSS filename required");
-  if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,95}\.css$/iu.test(filename))
+  if (!/^[\p{L}\p{N}_-][\p{L}\p{N}_. -]{0,195}\.css$/iu.test(filename))
     throw Error("Invalid CSS filename");
   return filename;
 }

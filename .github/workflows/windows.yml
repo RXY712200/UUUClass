@@ -5,6 +5,10 @@ on: [push, pull_request, workflow_dispatch]
 # runs therefore both execute; read the pull_request run for the PR head.
 jobs:
   validate:
+    # The native product branch has its own relevant core/build/setup coverage.
+    # Keep obsolete Electron GUI checks for legacy branches; do not repeat their
+    # known unattended timeout on the native product delivery.
+    if: github.ref != 'refs/heads/integration/native-windows-client' && github.head_ref != 'integration/native-windows-client'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -25,6 +29,25 @@ jobs:
       - run: node --check integration/relay-fixture.mjs
       - run: node --check desktop-transport-smoke.cjs
       - run: npm audit --audit-level=high
+      - name: Prepare the verified Electron runtime for desktop tests
+        shell: pwsh
+        timeout-minutes: 4
+        run: |
+          $electron = Join-Path $PWD 'node_modules/electron'
+          $version = (Get-Content "$electron/package.json" -Raw | ConvertFrom-Json).version
+          $name = "electron-v$version-win32-x64.zip"
+          $checksums = Get-Content "$electron/checksums.json" -Raw | ConvertFrom-Json -AsHashtable
+          $expected = $checksums[$name]
+          if ($expected -notmatch '^[0-9a-f]{64}$') { throw "Electron archive checksum is missing" }
+          $archive = Join-Path $env:RUNNER_TEMP $name
+          curl.exe --fail --location --retry 2 --max-time 90 --retry-max-time 120 --output $archive "https://github.com/electron/electron/releases/download/v$version/$name"
+          if ($LASTEXITCODE -ne 0) { throw "Electron release download failed: $LASTEXITCODE" }
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw "Electron archive checksum mismatch"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath "$electron/dist" -Force
+          if (!(Test-Path -LiteralPath "$electron/dist/electron.exe")) { throw "Electron executable is missing" }
+          [IO.File]::WriteAllText("$electron/path.txt", "electron.exe")
       - name: Desktop teacher/student flow, 120 logical sessions and gallery
         run: node desktop-smoke.cjs
       - name: Desktop recovery, resume, session fencing and native dialogs

@@ -1,0 +1,103 @@
+{
+  "guiRecordsReset": {
+    "recordsReset": "Off",
+    "ended": true
+  },
+  "assets": {
+    "version": "1.1.0",
+    "roles": [
+      {
+        "role": "teacher",
+        "productionSignature": true,
+        "version": "1.1.0"
+      },
+      {
+        "role": "student",
+        "productionSignature": true,
+        "version": "1.1.0"
+      }
+    ],
+    "attachments": 9,
+    "publicSDKBytes": false,
+    "ownReceiverBundled": true,
+    "sharedComponents": [
+      {
+        "role": "teacher",
+        "id": "runtime",
+        "identicalTo100": true
+      },
+      {
+        "role": "teacher",
+        "id": "media",
+        "identicalTo100": false
+      },
+      {
+        "role": "student",
+        "id": "runtime",
+        "identicalTo100": true
+      },
+      {
+        "role": "student",
+        "id": "media",
+        "identicalTo100": false
+      }
+    ],
+    "businessTLS": {
+      "keyMatches": true,
+      "chainValid": true,
+      "endpointMatches": true
+    },
+    "missingMediaIngressFields": [
+      "host",
+      "port",
+      "ca",
+      "cert",
+      "key"
+    ]
+  },
+  "guiPaste": {
+    "ordinaryTyping": true,
+    "ctrlVAndShiftInsertBlocked": true,
+    "afterLength": 95,
+    "beforeLength": 90
+  },
+  "automaticRuntime": {
+    "ready": true,
+    "files": 51,
+    "elapsedMs": 3239
+  },
+  "displayCapture": {
+    "physicalDisplays": 1,
+    "label": "整个屏幕（2560×1600）",
+    "stableToken": true,
+    "capture": "display",
+    "encodedAccessUnits": 38,
+    "encodedBytes": 235501,
+    "savedRecording": false
+  },
+  "guiCorrection": {
+    "originalUnchanged": true,
+    "cssPolicy": "external",
+    "savedNewCorrection": true,
+    "provenance": true
+  },
+  "offlineActivation": {
+    "offlineReady": true,
+    "files": 51,
+    "sdkVersion": "3.60.107.2100",
+    "noNetwork": true
+  },
+  "packagedTLS": {
+    "actualPackagedTLS": true,
+    "join": true,
+    "leadingZeroId": true,
+    "disconnectRetainsSession": true,
+    "resumeSameIdentity": true,
+    "secondIdentity": true,
+    "windowPresenceSeparate": true
+  },
+  "guiSelection": {
+    "physicalDisplaySelected": true,
+    "libraryEnabled": true
+  }
+}

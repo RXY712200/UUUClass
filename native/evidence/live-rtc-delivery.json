@@ -1,0 +1,56 @@
+{
+  "schema": "uuuclass.live-rtc-delivery/1",
+  "recordedAt": "2026-12-01T15:50:00+08:00",
+  "sourceRevision": "working-tree-2026-12-01",
+  "topology": "Teacher core with real capture of the owned changing test window -> single H.264/Media Foundation encode -> TLS 1.3 mTLS native ingress (VPS loopback through the existing authenticated SSH forward) -> VPS S5 controller/supervisor -> Volcengine RTC worker (publisher) -> student transport grant -> student SDK receiver (rtc-receiver.exe, pinned vendor SDK) -> BGRA frame bridge",
+  "transport": {
+    "teacherControl": "https://47.94.136.122:19444 (frp TLS)",
+    "ingress": "native mTLS on VPS loopback, fixed operator ingress port forwarded over the authorized test SSH session",
+    "rtc": "Volcengine RTC server SDK worker + Windows SDK receiver"
+  },
+  "capture": {
+    "source": "UUUClass owned capture test source (changing window, not the owner desktop)",
+    "profile": "1920x1080, 15 fps, h264_mf",
+    "encoder": "packaged LGPL FFmpeg runtime (pinned 946fcce..., h264_mf/h264_mf_software)"
+  },
+  "studentReceipt": {
+    "frames": 417,
+    "distinctFrameHashes": 14,
+    "measuredFps": 15.3,
+    "observedWindowSeconds": 27,
+    "statusProgression": ["helper-ready", "stream-bound", "playing"],
+    "sampleHashes": [
+      "151492729fac6b61",
+      "d76a292e0ca47ef4",
+      "23c6667fef920b79",
+      "f7817c12f3df874d",
+      "a3b84bee7ce4b5be"
+    ]
+  },
+  "frame": {
+    "file": "screens/live-rtc-student-frame.png",
+    "width": 1920,
+    "height": 1080,
+    "sha256": "86aafbe039bed76efc0b7d055d622f039001f6c9f87ab10fcc2aed4023f6af42",
+    "content": "decoded student-side frame of the owned capture source, frame counter 1094"
+  },
+  "integrationDefectsFixedForThisPath": [
+    "controller host document wrote workerBinary but the Python shim requires worker-binary",
+    "relay verification and join bundle now trust the signing CA instead of the leaf",
+    "owned frpc relay is started and awaited on demand before join/export",
+    "media-start no longer refreshes the source catalog after the caller selected a token",
+    "formal controller now receives UUUCLASS_S4_ALLOWED_APP_IDS derived from the freshly written credential map",
+    "native ingress can bind an operator-fixed port for a stable authenticated forward",
+    "grant maxSeconds leaves a clock margin so the receiver deadline validation cannot fail on transport latency",
+    "receiver IPC/native caps accept formal sessions up to 3600 s",
+    "receiver adopts the SDK-assigned published stream id instead of the token hint",
+    "an ingress keyframe hint no longer restarts the capture encoder (the restart gap exceeded the ingress read timeout and dropped the whole session)"
+  ],
+  "notExercisedInThisRun": [
+    "continuous painting in the installed WPF student window (frames were verified through the same FrameBridge contract the window consumes)",
+    "teacher stop and restart of a live broadcast after the fix",
+    "real system-idle 30 s warning / 40 s stop",
+    "allowance hard-stop exhaustion (must not be intentionally exhausted)",
+    "ordinary student disconnect/rejoin"
+  ]
+}

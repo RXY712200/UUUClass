@@ -1,0 +1,15 @@
+﻿{
+  "ok": true,
+  "profile": "lgpl-mf",
+  "backend": "h264_mf_software",
+  "encodedBytes": 50523,
+  "decodedFrames": 3,
+  "distinctFrameHashes": 3,
+  "frameFile": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-native\\.wpftemp\\real-media\\media-frame.bin",
+  "evidenceFrameBinary": "D:\\Ddoc\\deepseek-harness\\default-workspace\\UUUClass-native\\.wpftemp\\real-media\\media-frame.bin",
+  "ownedWindowHwnd": "4524410",
+  "ownerScreenCaptured": false,
+  "rtcRoomJoined": false,
+  "checks": 15
+}
+

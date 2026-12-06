@@ -1,0 +1,16 @@
+{
+  "checkedAt": "2026-12-03T01:20:05.210Z",
+  "publicationPerformed": false,
+  "records": [
+    {
+      "url": "https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/latest?type=latest",
+      "status": 400,
+      "location": null
+    },
+    {
+      "url": "https://api.atomgit.com/api/v5/repos/Phoenix3084/UUUClass/releases/v1.0.0/attach_files/UUUCLASS-1.0.0-teacher-x64.components.json/download",
+      "status": 404,
+      "location": null
+    }
+  ]
+}

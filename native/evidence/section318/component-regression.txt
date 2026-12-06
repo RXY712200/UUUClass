@@ -1,0 +1,20 @@
+✔ actual signed first install, shared reuse, same-version repair and changed-component upgrade for both roles (1525.4551ms)
+✔ failed replacement and interrupted commit restore actual old bytes and inventory (1063.3815ms)
+✔ active classroom and parallel application cannot alter installed files (165.9767ms)
+✔ tampered manifest, archive, stage and installed runtime are never trusted from inventory alone (630.4151ms)
+✔ unsafe paths, duplicate paths, role/schema mismatch and symlink escape are rejected (62.8852ms)
+✔ signed archive with traversal or unexpected member fails before activation (113.8394ms)
+✔ missing, empty, prerelease, malformed release and HTTP errors remain fail-closed (84.7882ms)
+✔ cancelled partial download is cleaned; manual retry installs with actual verified bytes (375.0613ms)
+✔ actual core update policy is fail-open, class-gated, signed and manually retryable (370.4818ms)
+✔ real Windows file sharing lock refuses replacement and preserves prior payload (1822.4938ms)
+✔ recovery at a Windows volume child does not try to mkdir the existing volume (4.5851ms)
+✔ prepare reports real bounded download and verification phases (146.6818ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6651.3555

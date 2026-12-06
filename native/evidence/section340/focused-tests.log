@@ -1,0 +1,83 @@
+TAP version 13
+# Subtest: explicit open/start, authenticated student demand and stale broadcast refusal
+ok 1 - explicit open/start, authenticated student demand and stale broadcast refusal
+  ---
+  duration_ms: 18.3696
+  type: 'test'
+  ...
+# Subtest: 30+10 system idle stops only broadcast, no automatic resume
+ok 2 - 30+10 system idle stops only broadcast, no automatic resume
+  ---
+  duration_ms: 3.6408
+  type: 'test'
+  ...
+# Subtest: teacher lease ends classroom immediately, quota stops only media
+ok 3 - teacher lease ends classroom immediately, quota stops only media
+  ---
+  duration_ms: 11.0511
+  type: 'test'
+  ...
+# Subtest: automatic check is after media fence; manual check does not stop media
+ok 4 - automatic check is after media fence; manual check does not stop media
+  ---
+  duration_ms: 87.4007
+  type: 'test'
+  ...
+# Subtest: normal stop lets confirmed viewer retirement settle before controller teardown
+ok 5 - normal stop lets confirmed viewer retirement settle before controller teardown
+  ---
+  duration_ms: 116.8715
+  type: 'test'
+  ...
+# Subtest: capture fault is reported and stops the broadcast instead of disappearing as a relay EOF
+ok 6 - capture fault is reported and stops the broadcast instead of disappearing as a relay EOF
+  ---
+  duration_ms: 7.6146
+  type: 'test'
+  ...
+# Subtest: receiver copies callback memory immediately, rejects replay and fences recovery state
+ok 7 - receiver copies callback memory immediately, rejects replay and fences recovery state
+  ---
+  duration_ms: 51.3841
+  type: 'test'
+  ...
+# Subtest: bounded pipe stall is an error and cleanup still attempts every owned resource
+ok 8 - bounded pipe stall is an error and cleanup still attempts every owned resource
+  ---
+  duration_ms: 33.3185
+  type: 'test'
+  ...
+# Subtest: SDK observer copies before return; explicit discontinuity changes epoch without inventing network IDs
+ok 9 - SDK observer copies before return; explicit discontinuity changes epoch without inventing network IDs
+  ---
+  duration_ms: 49.5546
+  type: 'test'
+  ...
+# Subtest: Electron adapter enforces host role/main-frame boundary; renderer cannot inject source config
+ok 10 - Electron adapter enforces host role/main-frame boundary; renderer cannot inject source config
+  ---
+  duration_ms: 0.3913
+  type: 'test'
+  ...
+# Subtest: DXGI mapping binds both adapter device and output; missing adapter is rejected
+ok 11 - DXGI mapping binds both adapter device and output; missing adapter is rejected
+  ---
+  duration_ms: 0.2329
+  type: 'test'
+  ...
+# Subtest: automatic simultaneous cross-student transfer sends shared bytes once and tracks changed local content
+ok 12 - automatic simultaneous cross-student transfer sends shared bytes once and tracks changed local content
+  ---
+  duration_ms: 364.1952
+  type: 'test'
+  ...
+# {"sharedImageUploadBytes":68,"secondStudentDuplicateBytes":0,"changedImageUploadBytes":43,"localSaveUploadBytes":0}
+1..12
+# tests 12
+# suites 0
+# pass 12
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 549.9311

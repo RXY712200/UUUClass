@@ -22,7 +22,7 @@ function validateHtmlDocument(html) {
   if (typeof html !== "string") return validationResult("not-text", "HTML 内容必须是文本。");
   const source = html;
   const tags = [];
-  const tokenRe = /<[^>]*>/g;
+  const at = offset => { const lines=source.slice(0,offset).split("\n"); return `第 ${lines.length} 行，第 ${lines.at(-1).length+1} 列`; };
   // A small source tokenizer is enough for the required document skeleton. It
   // deliberately does not use the repaired DOM: only original tags/comments/
   // raw-text boundaries are examined, and attributes are never interpreted.
@@ -55,8 +55,8 @@ function validateHtmlDocument(html) {
       i = end + 1;
       continue;
     }
-    const close = /^<\s*\/\s*([a-zA-Z][^\s/>]*)/.exec(source.slice(lt));
-    const open = /^<\s*([a-zA-Z][^\s/>]*)/.exec(source.slice(lt));
+    const close = /^<\s*\/\s*([a-zA-Z][a-zA-Z0-9:-]*)/.exec(source.slice(lt));
+    const open = /^<\s*([a-zA-Z][a-zA-Z0-9:-]*)/.exec(source.slice(lt));
     const match = close || open;
     if (!match) { i = lt + 1; continue; }
     const name = match[1].toLowerCase();
@@ -66,10 +66,11 @@ function validateHtmlDocument(html) {
       const ch = source[j];
       if (quote) { if (ch === quote) quote = ""; j++; continue; }
       if (ch === '"' || ch === "'") { quote = ch; j++; continue; }
+      if (ch === "<") return validationResult("tag", `${at(lt)}：标签 <${close ? "/" : ""}${name}> 缺少 >。`);
       if (ch === ">") break;
       j++;
     }
-    if (j >= source.length) return validationResult("tag", `标签 <${name}> 未闭合。`);
+    if (j >= source.length) return validationResult("tag", `${at(lt)}：标签 <${name}> 未闭合。`);
     const selfClosing = /\/\s*>$/.test(source.slice(lt, j + 1));
     if (close) tags.push({ kind: "close", name, at: lt });
     else {
@@ -86,6 +87,27 @@ function validateHtmlDocument(html) {
     }
     i = j + 1;
   }
+  // Limited source structure checks; optional HTML end tags remain legal.
+  const voids=new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
+  const optional=new Set("li dt dd p rt rp optgroup option colgroup thead tbody tfoot tr td th".split(" "));
+  const ordinary=[];
+  const fail=(t,message)=>validationResult("misnested",`${at(t.at)}：${message}`);
+  for(const t of tags){
+    if(t.kind==="doctype"||voids.has(t.name))continue;
+    if(t.kind==="open"){
+      const implied={li:["p","li"],dt:["p","dt","dd"],dd:["p","dt","dd"],option:["option"],optgroup:["option","optgroup"],tr:["td","th","tr"],td:["td","th"],th:["td","th"],tbody:["td","th","tr","thead","tbody","tfoot"],thead:["td","th","tr","tbody","tfoot"],tfoot:["td","th","tr","tbody","thead"]};
+      while(implied[t.name]?.includes(ordinary.at(-1)?.name))ordinary.pop();
+      if(ordinary.at(-1)?.name==="p" && /^(address|article|aside|blockquote|div|dl|fieldset|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|ul)$/.test(t.name))ordinary.pop();
+      if(["a","button"].includes(t.name)&&ordinary.some(x=>x.name===t.name))return fail(t,`<${t.name}> 不能嵌套同类元素。`);
+      ordinary.push(t);
+    }else{
+      while(ordinary.length && ordinary.at(-1).name!==t.name && optional.has(ordinary.at(-1).name))ordinary.pop();
+      if(ordinary.at(-1)?.name!==t.name)return fail(t,`</${t.name}> 与打开的 <${ordinary.at(-1)?.name||"无"}> 不匹配。`);
+      ordinary.pop();
+    }
+  }
+  while(optional.has(ordinary.at(-1)?.name))ordinary.pop();
+  if(ordinary.length){const t=ordinary.at(-1);return fail(t,`<${t.name}> 缺少结束标签。`);}
   if (doctypeCount === 0) return validationResult("doctype", "缺少显式的 <!DOCTYPE html>：请在文档最前面写 HTML5 文档类型。");
   if (doctypeCount > 1) return validationResult("doctype", "DOCTYPE 只能出现一次。");
   const beforeDoctype = source.slice(0, firstDoctypeAt)

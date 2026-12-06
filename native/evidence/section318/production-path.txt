@@ -1,0 +1,12 @@
+{"action":"ready","version":"1.0.0","role":"teacher"}
+teacher prepare passed in 85.81 s
+{"version":"1.0.0","role":"teacher"}
+teacher apply passed in 130.41 s
+{"version":"1.0.0","role":"teacher"}
+teacher commit passed in 26.74 s
+{"action":"ready","version":"1.0.0","role":"student"}
+student prepare passed in 86.8 s
+{"version":"1.0.0","role":"student"}
+student apply passed in 140.55 s
+{"version":"1.0.0","role":"student"}
+student commit passed in 32.42 s

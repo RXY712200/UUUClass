@@ -658,12 +658,15 @@ test("HTTPS transport verifies the certificate and refuses an untrusted CA", asy
       cert: fs.readFileSync(path.join(fixture, "server.crt")),
     },
   });
+  let trusted, untrusted;
   t.after(async () => {
+    trusted?.close();
+    untrusted?.close();
     await host.close();
     authority.close();
   });
   assert.match(host.endpoint, /^https:\/\/127\.0\.0\.1:/);
-  const trusted = createClassroomTransportClient({
+  trusted = createClassroomTransportClient({
     endpoint: host.endpoint,
     credentialStore: new MemoryCredentialStore(),
     socketOptions: { ca: fs.readFileSync(path.join(fixture, "ca.crt")) },
@@ -679,7 +682,7 @@ test("HTTPS transport verifies the certificate and refuses an untrusted CA", asy
   });
   assert.equal(joined.ok, true, JSON.stringify(joined));
   trusted.close();
-  const untrusted = createClassroomTransportClient({
+  untrusted = createClassroomTransportClient({
     endpoint: host.endpoint,
     credentialStore: new MemoryCredentialStore(),
   });

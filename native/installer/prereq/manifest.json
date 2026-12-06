@@ -1,0 +1,14 @@
+{
+  "files": [
+    {
+      "publisher": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "bytes": 25635768,
+      "sha256": "cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b",
+      "name": "VC_redist.x64.exe",
+      "kind": "vcredist",
+      "version": "14.44.35211.0"
+    }
+  ],
+  "source": "official-microsoft",
+  "fetchedAt": "2026-12-02T05:06:38.5208455Z"
+}

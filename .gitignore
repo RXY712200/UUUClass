@@ -9,3 +9,24 @@ demo/
 /workbench-evidence.png
 
 /gallery-120-evidence.png
+
+# native client test scratch
+/.wpftemp/
+/.testdata-wpf-*/
+/.msi-admin-teacher/
+/native/core/app/
+/native/publish/
+/native/installer/*.files.wxs
+/native/stage-manifest.json
+
+# Official Microsoft prerequisite payloads are fetched at build time (fetch-prereqs.ps1).
+native/installer/prereq/*.exe
+
+# Local Inno Setup compiler extracted for offline builds.
+.tools/
+
+# Build smoke-test data directories.
+native/pkgtest-*/
+
+# Isolated UI self-test data directories.
+.testdata-*/

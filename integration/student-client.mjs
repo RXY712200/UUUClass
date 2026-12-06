@@ -257,7 +257,6 @@ export function createStudentTransportProxy({
       classes: retiredClasses.length ? retiredClasses : lastView?.classes || [],
       authorityRevoked:true,
       windowPolicy:{active:false,onTop:false,mode:"follow"},
-      media:{state:"stopped",mustStop:true,assignment:null,reason:"teacher-authority-expired"},
       library: [],
     };
   }
@@ -341,6 +340,9 @@ export function createStudentTransportProxy({
           admissionId: credentials.getAdmissionId(),
           studentId: lastClaims.id,
           name: lastClaims.name,
+          joinCapability: scopeBundle.joinCapability || "",
+          route: scopeBundle.route || "",
+          allowSessionChange: true,
         });
         if (!inScope()) return false;
         if (rejoined.ok) {
@@ -467,27 +469,66 @@ export function createStudentTransportProxy({
     }
     // Material bytes are a scoped retrieval result, not a replacement for the
     // classroom view. Return the full response so the caller can persist bytes.
-    if (operation === "getMaterial") return response;
+    if (["getMaterial","resourceMissing","resourcePut","resourceGet"].includes(operation)) return response;
     if(response.ok)lastAuthorityContact=performance.now();
     if (response.result) lastView = response.result;
     return lastView;
   }
-  async function grantCommand(operation, args) {
+  
+  const administratorOperations = new Map();
+
+  async function administratorCommand(operation, args) {
     requireConfigured();
-    if (!(await ensureReady())) throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
+
+    if (!(await ensureReady()))
+      throw Error(lastError ? "连接中断：" + lastError : DISCONNECTED_NOTICE);
+
     const scopeClient = client, scopeBundle = bundle, scopeEpoch = authorityEpoch;
-    const inScope = () => client === scopeClient && bundle === scopeBundle && authorityEpoch === scopeEpoch && !revoked;
-    if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作已取消");
+
+    const inScope = () =>
+      client === scopeClient &&
+      bundle === scopeBundle &&
+      authorityEpoch === scopeEpoch &&
+      !revoked;
+
+    if (!inScope())
+      throw Error("课堂加入信息已切换，本次管理员操作已取消");
+
+    const key = JSON.stringify([
+      scopeEpoch,
+      scopeClient.getState()?.session?.sessionId,
+      operation,
+      args
+    ]);
+
+    const operations = administratorOperations;
+
+    if (operations.size >= 128 && !operations.has(key))
+      operations.delete(operations.keys().next().value);
+
+    const operationId = operations.get(key) || randomUUID();
+    operations.set(key, operationId);
+
     const response = await scopeClient.command({
       operation,
       args: args && typeof args === "object" ? structuredClone(args) : {},
-      operationId: randomUUID(),
+      operationId,
     });
-    if (!inScope()) throw Error("课堂加入信息已切换，本次媒体操作结果不确定");
-    if (!response.ok) throw Error(response.error?.message || "媒体凭据操作失败");
+
+    if (!inScope())
+      throw Error("课堂加入信息已切换，本次管理员操作结果不确定");
+
+    if (response.ok || !["ACK_TIMEOUT", "COMMIT_UNCONFIRMED", "NOT_CONNECTED", "NOT_READY"].includes(response.error?.code))
+      operations.delete(key);
+
+    if (!response.ok)
+      throw Error(response.error?.message || "管理员操作失败");
+
     lastAuthorityContact = performance.now();
+
     return response.result || {};
   }
+
   function status() {
     const state = client?.getState();
     let phase = "unconfigured",
@@ -563,18 +604,19 @@ export function createStudentTransportProxy({
             ? revokedView()
             : { notice: "", challenge: null, identity: null, classes: [], library: [] };
         if (!(await ensureReady())) {
-          return { ...(lastView || revokedView()), notice };
+          return { ...(lastView || revokedView()), notice, classroomAuthenticated: false };
         }
         try {
           return await send("state", { activity: activityHint, appVersion });
         } catch (error) {
-          return { ...(lastView || revokedView()), notice: error.message };
+          return { ...(lastView || revokedView()), notice: error.message, classroomAuthenticated: false };
         }
       }
       // Ephemeral save hints are forwarded through the bounded read-only state
       // channel; they never block or delay a save.
       if (op === "activity") {
         activityHint = {
+          windowPresent: typeof args.windowPresent === "boolean" ? args.windowPresent : activityHint.windowPresent,
           pendingSave: args.pendingSave === true,
           submitting: args.submitting === true,
         };
@@ -583,9 +625,7 @@ export function createStudentTransportProxy({
       if (op === "heartbeat") return { ok: true };
       return send(op, args);
     },
-    async claimMediaGrant(binding){return (await grantCommand("mediaGrantClaim", {binding})).grant;},
-    async renewMediaGrant(id, binding, proof){return (await grantCommand("mediaGrantRenew", {id, binding, localStopped:proof?.localStopped===true})).grant;},
-    async retireMediaGrant(id, binding, proof){return await grantCommand("mediaGrantRetire", {id, binding, proof:{localStopped:proof?.localStopped===true}});},
+    administrator: (operation, args) => administratorCommand(operation, args),
     authorityAge(){return lastAuthorityContact ? performance.now()-lastAuthorityContact : 0;},
     expireTeacherAuthority(){retireView("课堂已结束：教师连接超时，未发送内容仍在本机");client?.close();lastError=notice;return revokedView();},
     info() {

@@ -1,0 +1,25 @@
+{
+  "sourceRevision": "f38b09babadfa7b978047da27753140660408a37",
+  "fixtureOnly": true,
+  "productionReady": false,
+  "desktop": "C:\\Users\\rxy71\\Desktop\\UUUClass-Online-Private-PR43-f38b09b",
+  "records": [
+    {
+      "role": "teacher",
+      "path": "C:\\Users\\rxy71\\Desktop\\UUUClass-Online-Private-PR43-f38b09b\\online-installers\\UUUCLASS-Online-teacher-x64.exe",
+      "bytes": 47498961,
+      "sha256": "58518a7b752a6b7068176e7e94b0f8b6831ab8d750fe294453df63b1232024a2"
+    },
+    {
+      "role": "student",
+      "path": "C:\\Users\\rxy71\\Desktop\\UUUClass-Online-Private-PR43-f38b09b\\online-installers\\UUUCLASS-Online-student-x64.exe",
+      "bytes": 47498944,
+      "sha256": "14abea03fa6b570387c58b2a6669994b0bab301d5e476bcebc24e52682bee2a1"
+    }
+  ],
+  "productionBlockers": [
+    "No latest AtomGit release (HTTP 400)",
+    "No authorized production public key",
+    "Anonymous attachment/CDN verification unavailable (HTTP 404)"
+  ]
+}

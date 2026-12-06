@@ -1,0 +1,19 @@
+✔ scoped chunk transport, immutable resource maps, correction/library and archive recovery (382.293ms)
+✔ relative references, CSS tokenizer, missing delimiter and ordinary optional HTML tags (1.3146ms)
+✔ a failed helper with actual confirmed local exit can retire and restart; unknown exit remains fenced (3.8916ms)
+✔ ordinary broadcast stop retains an unconfirmed grant for reconciliation before restart (21.1752ms)
+✔ native teacher image import, authored preview correction and Save As retain original source (66.9145ms)
+✔ strict authored HTML structure accepts a complete document (1.3084ms)
+✔ plain text, fragments and incomplete documents are rejected with actionable codes (0.6644ms)
+✔ comment, attribute, script and title text cannot fake required tags (0.1393ms)
+✔ the browser preview runtime contains its validator dependencies (0.142ms)
+✔ a provisioned local owner can authenticate, release the window restriction and revoke (90.1722ms)
+✔ classroom end clears the local release so policy is enforced again (44.1283ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 540.4233

@@ -1,0 +1,10 @@
+[
+  {
+    "principal": "NT AUTHORITY\\SYSTEM",
+    "rights": "FullControl"
+  },
+  {
+    "principal": "Quinn-PC\\rxy71",
+    "rights": "FullControl"
+  }
+]

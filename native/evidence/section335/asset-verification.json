@@ -1,0 +1,47 @@
+{
+  "sourceRevision": "019cb59c19f09c1130a4e33be2941ac89026d2f6",
+  "version": "1.1.1",
+  "roles": [
+    {
+      "role": "teacher",
+      "version": "1.1.1",
+      "productionSignature": true,
+      "bootstrapVerified": true,
+      "applicationContentsVerified": true,
+      "restrictedSDKInPublicAssets": false
+    },
+    {
+      "role": "student",
+      "version": "1.1.1",
+      "productionSignature": true,
+      "bootstrapVerified": true,
+      "applicationContentsVerified": true,
+      "restrictedSDKInPublicAssets": false
+    }
+  ],
+  "shared": [
+    {
+      "role": "teacher",
+      "id": "runtime",
+      "existingFilesReused": 6930,
+      "addedParserFiles": 245
+    },
+    {
+      "role": "teacher",
+      "id": "media",
+      "reusedFrom110": true
+    },
+    {
+      "role": "student",
+      "id": "runtime",
+      "existingFilesReused": 6930,
+      "addedParserFiles": 245
+    },
+    {
+      "role": "student",
+      "id": "media",
+      "reusedFrom110": true
+    }
+  ],
+  "attachmentCount": 9
+}

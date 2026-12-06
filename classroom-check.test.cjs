@@ -42,7 +42,7 @@ test("teacher classroom check records delivery, confirmation and decline", () =>
     assert.ok(after.declined["001"]);
     assert.equal(after.confirmed["001"], undefined);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -94,7 +94,7 @@ test("teacher countdown duration applies to attendance and both check triggers",
     gateway.command("teacher", 0, "attendance", {});
     assert.equal(domain.s.classes.at(-1).attendance.at(-1).until, nextStarted + 5000);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -113,7 +113,7 @@ test("diagnostics persist metadata, redact unknown fields and rotate", () => {
     log.exportTo(exportFile);
     assert.ok(fs.existsSync(exportFile));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -141,7 +141,7 @@ test("check outcomes freeze at deadline and survive disconnect", () => {
     const reloaded = new Classroom(path.join(dir, "classroom.json"), Date.now, {});
     assert.deepEqual(reloaded.current().checks.at(-1).outcomes, frozen);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });
 
@@ -198,6 +198,6 @@ test("manual check crosses the local transport with two students", { timeout: 15
     client1.close(); client2.close();
     await host.close();
     authority.close();
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
 });

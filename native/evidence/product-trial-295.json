@@ -1,0 +1,30 @@
+{
+  "schema": "uuuclass.product-trial/295",
+  "recordedAt": "2026-12-01T16:40:00+08:00",
+  "branch": "integration/native-windows-client",
+  "defectsCorrected": [
+    "receiver adopted any room publisher and any unpublish; now only the authenticated assigned publisher user identity from the private grant is adopted, unrelated publish/unpublish is ignored, and the expected stream/generation updates under the identity lock",
+    "the publisher user identity is carried from the formal slot through the viewer grant and the private IPC session",
+    "a live host replacement now retires the old broadcast scope instead of silently continuing on a host that never started it (focused positive/negative test added)",
+    "the installed teacher transport now binds the relay's declared loopback localPort; previously it used an ephemeral port while frpc proxied the fixed port, so no media host could connect",
+    "an expired uncertain grant no longer blocks a participant forever, while its unsettled allowance reservation is retained",
+    "a generation-only subscription change no longer restarts/retires an active receiver; the private binding is pinned to the issued grant",
+    "the native ingress tolerates the encoder's realistic first-frame latency (10 s read timeout instead of 2 s)",
+    "the student window gained the missing explicit watch action that issues mediaDemand",
+    "the formal ingress is reachable through a fixed-port frp stcp proxy/visitor instead of an ad hoc SSH forward"
+  ],
+  "verification": {
+    "liveMediaPath": "Previously verified end to end at the frame bridge: 417 decoded frames, 14 distinct hashes, ~15.3 fps over 27 s (native/evidence/live-rtc-delivery.json).",
+    "wpfTeacher": "The installed-layout WPF teacher created a classroom and streamed to the formal server: S5_FINAL accepted=773 wire_stop=1 protocol_failed=0 control_failed=0, controllerFinal ok.",
+    "studentIdentityPlayback": "Not re-verified end to end in this block. The identity-constrained receiver and the subscription-stability change are implemented and unit-tested at the JS boundary; the final live student run still ended in grant retirement uncertainty and must be repeated.",
+    "packaging": "Private trial installers rebuilt from this source with the LGPL runtime, the rebuilt identity-constrained receiver and the private SDK."
+  },
+  "notExercised": [
+    "continuous live playback in the installed WPF student window",
+    "ordinary classroom stop/restart and student disconnect/rejoin in the live formal path",
+    "real system-idle 30 s warning / 40 s stop",
+    "allowance hard-stop under a controlled bounded allowance",
+    "elevated install/upgrade/uninstall with data preservation (interactive UAC is an owner gate)",
+    "3-8 real PC classroom trial (owner hardware gate)"
+  ]
+}

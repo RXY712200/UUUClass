@@ -757,7 +757,6 @@ async function openServerProfileDialog() {
           id: current?.profiles.find((p) => p.name === name.value)?.id,
           name: name.value, mode: mode.value, endpoint: endpoint.value,
           port: port.value ? Number(port.value) : 0, route: route.value,
-          appIdPool: appIds.value.split(",").map((s) => s.trim()).filter(Boolean),
           trust: trust.value,
           clearProtected: clearProtected.checked
             ? ["relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath"]
@@ -2067,7 +2066,6 @@ async function update() {
   if (request < appliedRequest) return;
   appliedRequest = request;
   state = result;
-  window.mediaCompositionView?.(result);
   const previousClass = c?.id,
     previousExerciseTitle = e?.title;
   const latestClass = state.classes.at(-1);

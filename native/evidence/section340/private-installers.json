@@ -1,0 +1,16 @@
+[
+  {
+    "bytes": 176098142,
+    "privateRuntimeBundleMatches": true,
+    "role": "teacher",
+    "sha256": "447add4dabc97126173b4851eba30f374ac509e66c1f298dca392c30a069c030",
+    "assemblyVersion": "1.1.2.0"
+  },
+  {
+    "bytes": 176113305,
+    "privateRuntimeBundleMatches": true,
+    "role": "student",
+    "sha256": "c70dbd1e43eef4f3317664a30474f99dd96501542bcf9b2b3287ebbfa29a8f78",
+    "assemblyVersion": "1.1.2.0"
+  }
+]

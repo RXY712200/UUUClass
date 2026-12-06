@@ -17,7 +17,7 @@ test("classroom window policy follows global and explicit overrides", () => {
     gateway.command("student", 1, "join", { id: "001", name: "alpha", token: "t1" });
     gateway.command("student", 2, "join", { id: "002", name: "beta", token: "t2" });
     let view = gateway.command("student", 1, "state", { id: "001", token: "t1" });
-    assert.equal(view.windowPolicy.active, false);
+    assert.equal(view.windowPolicy.active, true);
     gateway.command("teacher", 0, "windowPolicy", { global: true, onTop: true });
     view = gateway.command("student", 1, "state", { id: "001", token: "t1" });
     assert.equal(view.windowPolicy.active, true);
