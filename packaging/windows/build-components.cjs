@@ -4,21 +4,20 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {digest,relative,semver}=require('./components.cjs');
 function inventory(root,prefix=''){const list=[];for(const d of fs.readdirSync(path.join(root,prefix),{withFileTypes:true})){const name=(prefix?prefix+'/':'')+d.name;if(d.isSymbolicLink())throw Error('Publish reparse entry');if(d.isDirectory())list.push(...inventory(root,name));else if(d.isFile())list.push(relative(name));else throw Error('Non-file publish member');}return list.sort();}
 function fileRecord(root,name){const data=fs.readFileSync(path.join(root,name));return {path:name,size:data.length,sha512:digest(data)};}
-function group(name){if(name.startsWith('media-runtime/'))return 'media';if(name.startsWith('core/app/node_modules/')||name==='core/node.exe'||(!name.includes('/')&&!/^UUUClass\.Native\.|^UpdateHandoff\.exe$/.test(name)))return 'runtime';return 'application';}
+function group(name){if(name.startsWith('core/app/node_modules/')||name==='core/node.exe'||(!name.includes('/')&&!/^UUUClass\.Native\.|^UpdateHandoff\.exe$/.test(name)))return 'runtime';return 'application';}
 async function build({trees,out,version,tag='v'+version,privateKey,fixtureOnly=false,privateTrial=false,bootstrapFiles}){
  semver(version);if(!/^[vV]?\d+\.\d+\.\d+$/.test(tag)||tag.replace(/^[vV]/,'')!==version)throw Error('Release tag/version mismatch');
  fs.mkdirSync(out,{recursive:true});const byRole={};
  for(const role of ['teacher','student']){
   const root=trees[role],files=inventory(root);
   if(files.some(f=>/\.(pem|key|pfx|uuuconfig|log)$/i.test(f)||/(^|\/)(owner|host|server-profiles|classroom|maintenance)\.(json|uuuconfig)$/i.test(f)))throw Error('Private configuration in publish tree');
-  if(!privateTrial&&files.some(f=>f.startsWith('media-runtime/sdk/')||f.endsWith('.uuuruntime')||(f.endsWith('/rtc-receiver.exe')&&!f.startsWith('core/runtime-assets/native/'))))throw Error('Restricted media in public payload');
-  byRole[role]={root,groups:Object.fromEntries(['runtime','media','application'].map(id=>[id,files.filter(f=>group(f)===id).map(f=>fileRecord(root,f))]))};
+  byRole[role]={root,groups:Object.fromEntries(['runtime','application'].map(id=>[id,files.filter(f=>group(f)===id).map(f=>fileRecord(root,f))]))};
  }
- const shared={};for(const id of ['runtime','media'])shared[id]=JSON.stringify(byRole.teacher.groups[id])===JSON.stringify(byRole.student.groups[id]);
+ const shared={};for(const id of ['runtime'])shared[id]=JSON.stringify(byRole.teacher.groups[id])===JSON.stringify(byRole.student.groups[id]);
  const built=new Map(),artifacts=[],manifests={};
  for(const role of ['teacher','student']){
   const components=[];
-  for(const id of ['runtime','media','application']){
+  for(const id of ['runtime','application']){
    const files=byRole[role].groups[id];if(!files.length)continue;
    const identity=(shared[id]?'shared':role)+'-'+id;let record=built.get(identity);
    // Reuse an already signed, byte-verified archive only if the clean tree's
@@ -35,7 +34,7 @@ async function build({trees,out,version,tag='v'+version,privateKey,fixtureOnly=f
    if(!record){const zip=new ZIP();for(const f of files)zip.file(f.path,fs.readFileSync(path.join(byRole[role].root,f.path)),{date:new Date('1980-01-01T00:00:00Z'),createFolders:false,unixPermissions:0o100644});
     const bytes=await zip.generateAsync({type:'nodebuffer',compression:'DEFLATE',compressionOptions:{level:6},platform:'UNIX'});
     const sha512=digest(bytes),suffix=crypto.createHash('sha256').update(bytes).digest('hex').slice(0,16),file=`UUUCLASS-x64-${identity}-${suffix}.zip`;
-    fs.writeFileSync(path.join(out,file),bytes);record={id,requires:id==='application'?['runtime',...(byRole[role].groups.media.length?['media']:[])]:[],file,size:bytes.length,sha512,files};built.set(identity,record);artifacts.push({file,bytes:bytes.length,sha512,privateTrial});
+    fs.writeFileSync(path.join(out,file),bytes);record={id,requires:id==='application'?['runtime']:[],file,size:bytes.length,sha512,files};built.set(identity,record);artifacts.push({file,bytes:bytes.length,sha512,privateTrial});
    }
    components.push(record);
   }

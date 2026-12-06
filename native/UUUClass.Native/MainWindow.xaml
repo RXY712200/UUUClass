@@ -89,34 +89,6 @@
                        Text="请先创建课堂" />
           </Border>
 
-          <Border x:Name="BroadcastEntryPanel" Visibility="Collapsed" Background="{StaticResource Surface}"
-                  BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
-            <DockPanel LastChildFill="True">
-              <StackPanel x:Name="BroadcastEntryActions" Orientation="Horizontal" DockPanel.Dock="Right" Margin="12,0,0,0" />
-              <StackPanel>
-                <TextBlock Text="直播" FontSize="14" FontWeight="SemiBold" />
-                <TextBlock x:Name="BroadcastEntryStatus" Text="等待课堂媒体状态" FontSize="12"
-                           Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
-              </StackPanel>
-            </DockPanel>
-          </Border>
-
-          <Border x:Name="MediaPanel" Visibility="Collapsed" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
-                  BorderThickness="1" CornerRadius="8" Margin="24,12,24,0" Padding="16,12">
-            <StackPanel>
-              <DockPanel LastChildFill="False">
-                <TextBlock Text="教师屏幕" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" DockPanel.Dock="Left" />
-                <TextBlock x:Name="MediaStatus" Text="屏幕广播尚未开始" FontSize="12" Foreground="{StaticResource Muted}"
-                           Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left" TextWrapping="Wrap" />
-                <StackPanel x:Name="MediaControls" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" />
-              </DockPanel>
-              <Border x:Name="ScreenFrameHost" Visibility="Collapsed" Background="#101820" CornerRadius="4"
-                      Margin="0,10,0,0" MinHeight="180" SizeChanged="ScreenFrameHost_SizeChanged">
-                <Image x:Name="ScreenFrame" Stretch="Uniform" />
-              </Border>
-            </StackPanel>
-          </Border>
-
           <Grid x:Name="AnswerPanel" Margin="24,18,24,24">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="1*" MinWidth="280" />

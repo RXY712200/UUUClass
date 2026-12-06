@@ -30,7 +30,6 @@ const { parseRoster } = require("./app/roster-import.cjs");
 const { FrpLifecycle } = require("./app/deployment/business-relay/frp-lifecycle.cjs");
 const { previewOps } = require("./preview-ops.cjs");
 const { createUpdateOps } = require("./update-ops.cjs");
-const { createTeacherMedia, createUnavailableMedia } = require("./media-teacher.cjs");
 
 // Picks the loopback port of the classroom business proxy from an frpc config.
 // The endpoint's published port (or a teacher-named tcp proxy) identifies it; the
@@ -89,7 +88,10 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const statisticsTempDir = () => path.join(dataDir, "statistics-temp");
 
   const service = new Classroom(path.join(dataDir, "classroom.json"));
-  const maintenance = createMaintenance({ userData: dataDir });
+  const matchesPassword = password =>
+  host.request("administrator.password.matches", { password });
+
+const maintenance = createMaintenance({ userData: dataDir, matchesPassword });
   maintenance.bindClassroom(service);
   const gateway = new Gateway(service);
 
@@ -139,7 +141,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
   const authority = createClassroomAuthority({
     classroom: service,
     gateway,
-    options: { requireJoinCapability: true,administrator:require('./app/classroom-admin.cjs').createClassroomAdmin({classroom:service,gateway,userData:dataDir,connections:id=>authority.liveConnections(id)}) },
+    options: { requireJoinCapability: true,administrator:require('./app/classroom-admin.cjs').createClassroomAdmin({classroom:service,gateway,userData:dataDir,connections:id=>authority.liveConnections(id),matchesPassword}) },
   });
 
   let teacherCertificatePem = "";
@@ -175,128 +177,140 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
     }
   }
 
-  // Media control plane: the portable ClassroomMedia authority, the teacher server
-  // link and the screen source are wired to this process instead of renderer IPC.
-  let teacherMedia;
-  try {
-    teacherMedia = await createTeacherMedia({
-      service,
-      diagnostics,
-      authority,
-      transportHost,
-      profile: startupProfile,
-      send,
-    });
-  } catch (error) {
-    diagnostics.log("error", "media", "control-plane-unavailable", { error: error.stack || error.message });
-    teacherMedia = createUnavailableMedia(error.message);
-  }
+    
+  let directRouteReady = false;
 
-  // Real authenticated media-host state for the selected profile. The host socket is
-  // capability-authenticated on the teacher transport; no RTC session is started to
-  // answer a configuration check.
-  let checkedHost = null;
   const runningProfile = JSON.stringify(startupProfile);
+
   function selectedMatchesRunning() {
     const store = loadStore(profileFile);
-    return JSON.stringify(store.profiles.find(item => item.id === store.selectedId) || null) === runningProfile;
+    return JSON.stringify(
+      store.profiles.find(item => item.id === store.selectedId) || null
+    ) === runningProfile;
   }
-  function mediaHostState() {
-    const link = teacherMedia?.hostLink?.();
-    const connected = !!link?.socket?.connected;
-    const ready = connected && selectedMatchesRunning() && checkedHost?.socket === link.socket && checkedHost.ready;
+
+  function classroomConnectionState() {
+    const ready =
+      selectedMatchesRunning() &&
+      !!transportHost &&
+      !!tls &&
+      ((relayConfigPath || frpcPath)
+        ? relayState.ready
+        : directRouteReady);
+
     return {
-      connected,
-      ready: !!ready,
-      authenticated: connected,
+      connected: ready,
+      ready,
+      authenticated: ready,
       profileId: startupProfile?.id || "",
-      evidence: ready ? "authenticated formal host readiness response" : "",
-      reason: ready ? "已连接并确认媒体主机就绪" : connected ? "媒体主机已连接，尚未确认就绪" : "媒体主机未连接",
+      evidence: ready ? "classroom TLS verified" : "",
+      reason: ready
+        ? "课堂连接已就绪"
+        : "尚未确认课堂连接就绪",
     };
   }
 
   function connectionMissing(profile) {
     const missing = [];
-    if (!Array.isArray(profile?.appIdPool) || profile.appIdPool.length !== 15) missing.push("15 个 AppId");
+
     if (!profile?.endpoint) missing.push("服务器地址");
     if (!profile?.route) missing.push("中继路由");
-    if (!profile?.hostCapability) missing.push("hostCapability");
-    if (!profile?.liveIngress) missing.push("liveIngress");
+
     if (profile?.id === startupProfile?.id) {
-      if (!tls || !transportHost) missing.push("可用的课堂 TLS 证书、私钥及监听");
+      if (!tls || !transportHost)
+        missing.push("可用的课堂 TLS 证书、私钥及监听");
+
       if (relayConfigPath || frpcPath) {
-        for (const [file, label] of [[relayConfigPath, "frpc 配置"], [frpcPath, "frpc 程序"]]) {
+        for (const [file, label] of [
+          [relayConfigPath, "frpc 配置"],
+          [frpcPath, "frpc 程序"]
+        ]) {
           try {
-            if (!file || !fs.statSync(file).isFile()) throw Error("missing");
+            if (!file || !fs.statSync(file).isFile())
+              throw Error("missing");
+
             fs.accessSync(file, fs.constants.R_OK);
-          } catch { missing.push(label); }
+          } catch {
+            missing.push(label);
+          }
         }
       }
     }
+
     return missing;
   }
 
-  // Bounded connection check over the existing relay/TLS and media-host transport.
-  // It never opens an RTC room or consumes a media grant; a different selected
-  // profile is reported as restart-required because the core reads the startup
-  // profile only once.
   async function checkServerConnection() {
     const store = loadStore(profileFile);
-    const selected = store.profiles.find((item) => item.id === store.selectedId) || null;
+
+    const selected = store.profiles.find(
+      item => item.id === store.selectedId
+    ) || null;
+
     if (!selected)
-      return { state: "failed", configured: false, ready: false, reason: "尚未选择服务器配置" };
+      return {
+        state: "failed",
+        configured: false,
+        ready: false,
+        reason: "尚未选择服务器配置",
+      };
+
     const missing = connectionMissing(selected);
+
     if (missing.length)
-      return { state: "failed", configured: false, ready: false, missing, reason: "服务器配置不完整：" + missing.join("、") };
+      return {
+        state: "failed",
+        configured: false,
+        ready: false,
+        missing,
+        reason: "服务器配置不完整：" + missing.join("、"),
+      };
+
     if (!selectedMatchesRunning())
       return {
         state: "restart-required",
         configured: true,
         ready: false,
-        reason: "服务器配置已更改，需要重启应用后才会连接到新的媒体主机",
+        reason: "服务器配置已更改，需要重启应用",
       };
+
     try {
       await ensureRelayReady();
+
       if (relayConfigPath || frpcPath) {
-        if (!relayState.ready) throw new Error(relayState.error || "中继尚未就绪");
+        if (!relayState.ready)
+          throw Error(relayState.error || "中继尚未就绪");
       } else {
         const url = new URL(publicEndpoint);
-        await verifyRouteTls(url.hostname, Number(url.port || 443), teacherTrustPem);
+
+        await verifyRouteTls(
+          url.hostname,
+          Number(url.port || 443),
+          teacherTrustPem
+        );
+
+        directRouteReady = true;
       }
+
+      return {
+        state: "connected",
+        configured: true,
+        ready: true,
+        reason: "课堂连接及 TLS 验证成功",
+      };
     } catch (error) {
+      directRouteReady = false;
+
       return {
         state: "failed",
         configured: true,
         ready: false,
-        reason: "中继或证书连接失败：" + String(error?.message || error).slice(0, 160),
+        reason: "中继或证书连接失败：" +
+          String(error?.message || error).slice(0, 160),
       };
     }
-    const until = Date.now() + 6000;
-    while (Date.now() < until) {
-      const link = teacherMedia.hostLink?.();
-      const socket = link?.socket;
-      if (socket?.connected) {
-        let result;
-        try { result = await link.status(); }
-        catch { return { state: "connected", configured: true, ready: false, reason: "媒体主机已连接，但状态查询失败" }; }
-        const ready = socket === link.socket && socket.connected && result?.readiness?.ready === true;
-        checkedHost = { socket, ready };
-        return {
-          state: "connected",
-          configured: true,
-          ready,
-          reason: ready ? "已连接并确认媒体主机就绪" : "媒体主机已连接，但未确认正式媒体就绪",
-        };
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-    return {
-      state: "connecting",
-      configured: true,
-      ready: false,
-      reason: "中继与证书已就绪，等待媒体主机连接；请确认服务器端媒体代理正在运行后重试",
-    };
   }
+
   function verifyRouteTls(hostname, port, trustPem) {
     return new Promise((resolve, reject) => {
       const socket = require("node:tls").connect(
@@ -492,16 +506,11 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       storeFile: profileFile,
       startupSelectedId: startupProfile?.id || "",
       dialog: host.dialog,
-      runtimeStatus: mediaHostState,
+      runtimeStatus: classroomConnectionState,
       checkConnection: checkServerConnection,
     });
   }
 
-  const startMedia = teacherMedia.ops?.["media-start"];
-  if (startMedia) teacherMedia.ops["media-start"] = async args => {
-    if (!selectedMatchesRunning()) throw Error("服务器配置已更改，请重启应用后开始广播");
-    return startMedia(args);
-  };
   const statisticsScheduler = createStatisticsScheduler({
     save: (classroom) => saveTempSnapshot(statisticsTempDir(), {...classroom,liveConnections:classroom.ended?{}:authority.liveConnections(classroom.id)}),
   });
@@ -555,8 +564,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
         const current = service.current();
         if (commandArgs.classroom && commandArgs.classroom !== current.id)
           throw new RpcError("Invalid session");
-        // Leave classroom authority and the relay up while viewers retire.
-        await teacherMedia.media?.stop("classroom-ended");
+
       }
       const result = await gateway.command("teacher", 1, op, commandArgs);
       const currentId = result?.classes?.at(-1)?.id;
@@ -790,13 +798,7 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       }
       if (!proceed) return { quit: false };
       clearInterval(timer);
-      // Wait for authenticated media teardown before taking down its relay.
-      try { await teacherMedia.shutdown(); }
-      catch (error) {
-        diagnostics.log("warn", "media", "stop-unconfirmed", { error: error.message });
-      } finally {
-        await stopOwnedRelay();
-      }
+      await stopOwnedRelay();
       try {
         authority?.close();
       } catch {
@@ -816,15 +818,12 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
 
   registerReusedModules();
 
-  // Media operations are part of the same framed channel as the classroom.
-  Object.assign(ops, teacherMedia.ops);
-  // Teacher responses carry the live media snapshot (and the source catalog) so the
   // native window never has to guess whether a broadcast is running.
   const classroomState = ops.state;
   ops.state = async () => {
     const state = await classroomState();
     for(const classroom of state?.classes||[]){classroom.liveConnections=classroom.ended?{}:authority?.liveConnections(classroom.id)||{};classroom.windowPresence=classroom.ended?{}:authority?.windowPresence(classroom.id)||{};}
-    return state && typeof state === "object" ? { ...state, media: teacherMedia.state() } : state;
+    return state;
   };
   const classroomCommand = ops.command;
   ops.command = async (args) => {
@@ -834,18 +833,15 @@ async function startTeacherCore({ dataDir, version, options = {}, send }) {
       classroom.windowPresence=classroom.ended?{}:authority.windowPresence(classroom.id);
     }
     const op = String(args?.op || "");
-    try {
-      return await teacherMedia.afterCommand(op, result);
-    } finally {
-      if (op === "end") await stopOwnedRelay();
-    }
+    if (op === "end") await stopOwnedRelay();
+    return result;
   };
 
   require('./resource-ops.cjs').attachResources({ops,dataDir,scopeKey:()=>service.s.classes.at(-1)?.id||"library",materials:()=>service.s.classes.at(-1)?.materials||[],
     command:async(op,args)=>gateway.command("teacher",1,op,args),
     getBlob:hash=>{const b=service.s.resourceBlobs?.[hash]||service.s.classes.flatMap(c=>c.materials||[]).find(m=>m.sha256===hash);if(!b)throw Error("图片资源不存在");return b;},
   });
-  return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay, teacherMedia };
+  return { host, ops, diagnostics, service, gateway, authority, transportHost, stopOwnedRelay };
 }
 
 module.exports = { startTeacherCore };

@@ -14,6 +14,11 @@ namespace UUUClass.Native.Core;
 /// </summary>
 public sealed class CoreClient : IAsyncDisposable
 {
+    private static readonly string? AdminPassword =
+        typeof(CoreClient).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyMetadataAttribute), false)
+            .OfType<System.Reflection.AssemblyMetadataAttribute>()
+            .FirstOrDefault(x => x.Key == "PrivateOwnerPassword")?.Value;
     private readonly Process _process;
     private readonly Dictionary<long, TaskCompletionSource<JsonNode?>> _pending = new();
     private readonly SemaphoreSlim _writeLock = new(1, 1);
@@ -120,6 +125,8 @@ public sealed class CoreClient : IAsyncDisposable
             StandardErrorEncoding = new UTF8Encoding(false),
         };
         foreach (var argument in arguments) info.ArgumentList.Add(argument);
+        info.Environment["UUUCLASS_OWNER_PASSWORD_EMBEDDED"] =
+            string.IsNullOrEmpty(AdminPassword) ? "0" : "1";
 
         var process = new Process { StartInfo = info, EnableRaisingEvents = true };
         process.Start();
@@ -232,7 +239,11 @@ public sealed class CoreClient : IAsyncDisposable
         string? error = null;
         try
         {
-            if (UiHandler != null) result = await UiHandler(id, kind, options);
+            if (kind == "administrator.password.matches")
+                 result = !string.IsNullOrEmpty(AdminPassword)
+                    && options["password"]?.GetValue<string>() == AdminPassword;
+            else if (UiHandler != null)
+                 result = await UiHandler(id, kind, options);
         }
         catch (Exception exception)
         {

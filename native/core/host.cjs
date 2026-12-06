@@ -180,6 +180,7 @@ function createHost({ role, dataDir, version, send }) {
     shell,
     images,
     windows,
+    request,
     answer,
     send,
     isClosed: () => closed,

@@ -115,27 +115,6 @@ function Stop-WithFailure([string]$code, [string]$detail, [int]$exitCode) {
   exit $exitCode
 }
 $cleanupSafe = $true
-$runtimeDir = Join-Path $config.installDir "resources\media-runtime"
-$runtimeBackup = Join-Path $config.attemptDir "runtime-backup"
-function Restore-OperatorRuntime() {
-  if (-not (Test-Path -LiteralPath $runtimeBackup)) { return }
-  # Resolve the backup root from its real FullName: the configured paths may use
-  # Windows 8.3 short names (for example C:\Users\RUNNER~1\...), while
-  # Get-ChildItem reports long names. Slicing by the configured string length
-  # would corrupt the relative path and the operator runtime would not be
-  # restored.
-  $runtimeBackupRoot = (Get-Item -LiteralPath $runtimeBackup).FullName.TrimEnd('\')
-  foreach ($file in Get-ChildItem -LiteralPath $runtimeBackupRoot -File -Recurse) {
-    if (-not $file.FullName.StartsWith($runtimeBackupRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
-    $relative = $file.FullName.Substring($runtimeBackupRoot.Length).TrimStart('\')
-    if (-not $relative) { continue }
-    $destination = Join-Path $runtimeDir $relative
-    if (-not (Test-Path -LiteralPath $destination)) {
-      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
-      Copy-Item -LiteralPath $file.FullName -Destination $destination
-    }
-  }
-}
 try {
   if (-not (Test-Path -LiteralPath $config.installerPath)) { throw "installer missing" }
   # Ready only after the helper can actually proceed; the app commits the
@@ -160,16 +139,7 @@ try {
     exit 12
   }
   if (Test-Path -LiteralPath $config.cancelFile) { Write-HandoffLog "cancelled-after-exit"; exit 13 }
-  # Preserve only the separately provisioned profile from runtime-layout.json.
-  # Generic package files must be replaced/retired by the installer normally.
-  foreach ($relative in @('sdk','native\rtc-receiver.exe','runtime-rtc-manifest.json','RTC-RUNTIME-NOTICE.txt')) {
-    $source = Join-Path $runtimeDir $relative
-    if (Test-Path -LiteralPath $source) {
-      $target = Join-Path $runtimeBackup $relative
-      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-      Copy-Item -LiteralPath $source -Destination $target -Recurse
-    }
-  }
+  
   # Native NSIS command line: no shell, installer path quoted by the OS, /D last
   # and unquoted so ordinary spaces and non-ASCII paths survive.
   $installer = New-Object System.Diagnostics.ProcessStartInfo
@@ -188,7 +158,6 @@ try {
     exit 20 # Child installer outcome may be unknown; retain its files, do not relaunch into replacement.
   }
   Write-HandoffLog ("installer-exit=" + $process.ExitCode)
-  Restore-OperatorRuntime
   if ($process.ExitCode -ne 0) { Stop-WithFailure "installer-exit" ([string]$process.ExitCode) 21 }
   $versionFile = Join-Path (Split-Path -Parent $config.appExe) "resources\version.txt"
   $installed = if (Test-Path -LiteralPath $versionFile) { (Get-Content -LiteralPath $versionFile -Raw -Encoding UTF8).Trim() } else { "" }
@@ -206,14 +175,10 @@ try {
 } finally {
   # Only this helper's exact attempt and downloaded artifact are owned here.
   if ($cleanupSafe -and (-not $process -or $process.HasExited)) {
-    try { Restore-OperatorRuntime } catch { $cleanupSafe = $false; Write-HandoffLog "runtime-restore-unconfirmed: backup retained" }
-  }
-  if ($cleanupSafe -and (-not $process -or $process.HasExited)) {
     $artifactName = Split-Path -Leaf $config.installerPath
     if ($artifactName -match '^uuuclass-update-[0-9a-f-]+\.exe$') { Remove-Item -LiteralPath $config.installerPath -Force -ErrorAction SilentlyContinue }
     $ownDir = Split-Path -Parent $PSCommandPath
     if ($ownDir -eq $config.attemptDir -and (Split-Path -Leaf $ownDir) -like 'uuuclass-handoff-*') {
-      if (Test-Path -LiteralPath $runtimeBackup) { Remove-Item -LiteralPath $runtimeBackup -Recurse -Force -ErrorAction SilentlyContinue }
       foreach ($name in @('handoff.ready','handoff.go','handoff.cancel','config.json','handoff.ps1')) { Remove-Item -LiteralPath (Join-Path $ownDir $name) -Force -ErrorAction SilentlyContinue }
       Remove-Item -LiteralPath $ownDir -ErrorAction SilentlyContinue
     }

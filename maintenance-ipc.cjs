@@ -16,10 +16,10 @@ function registerMaintenanceIpc({ ipcMain, roles, classroom, maintenance, diagno
       const current = classroom.s.classes.at(-1);
       return { ...maintenance.status(), audit: (current?.maintenanceAudit || []).slice(-50) };
     },
-    "maintenance-toggle"(event, password, enable) {
+    async "maintenance-toggle"(event, password, enable) {
       const current = teacher(event);
       if (!enable) return maintenance.deactivate(password);
-      const status = maintenance.activate(password, current.id);
+      const status = await maintenance.activate(password, current.id);
       diagnostics?.log("info", "maintenance", "activate", { ok: true });
       return status;
     },

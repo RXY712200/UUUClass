@@ -36,7 +36,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
   const changeListeners = new Set();
   const removalListeners = new Set();
   let transport = null;
-  let media = null;
   let closed = false;
 
   const unsubscribeDomain = classroom.subscribe((event) => {
@@ -99,7 +98,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       classroom: record.classroomId,
       token: record.domainToken,
     });
-    return media ? {...view,media:media.view(record)} : view;
+    return view;
   }
   function pruneAdmissions() {
     const now = Date.now();
@@ -175,7 +174,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
     pruneAdmissions();
   }
   function releaseSeat(record, reason) {
-    void media?.removeSession?.(record)?.catch(() => {});
     try {
       const current = currentClassroom();
       if (current.sessions[record.identityId] === record.domainToken)
@@ -194,7 +192,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
     const record = sessions.get(sessionId);
     if (!record) return false;
     record.revoked = true;
-    void media?.removeSession?.(record)?.catch(() => {});
     sessions.delete(sessionId);
     clearTimer(sessionId);
     for (const [key, entry] of admissions)
@@ -212,7 +209,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
   function supersede(existing, reason) {
     if (!existing) return;
     existing.revoked = true;
-    void media?.removeSession?.(existing)?.catch(() => {});
     sessions.delete(existing.sessionId);
     clearTimer(existing.sessionId);
     releaseSeat(existing, reason);
@@ -478,26 +474,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           return {ok:true,readOnly:operation!=='administratorCorrect',durableCommit:operation==='administratorCorrect',result,revision:revision()};
         }catch(error){return {ok:false,error:{code:error.persistence||error.retention?'COMMIT_UNCONFIRMED':'ADMIN_REFUSED',message:error.message},revision:revision()};}
       }
-      if (["mediaGrantClaim", "mediaGrantRenew", "mediaGrantRetire"].includes(operation)) {
-        if (!media)
-          return { ok: false, error: { code: "MEDIA_UNAVAILABLE", message: "Media not provisioned" }, revision: revision() };
-        try {
-          if (operation === "mediaGrantClaim") {
-            const grant = await media.grantForStudent(record);
-            // The private grant is returned only over this authenticated student
-            // transport; it is never placed in the classroom snapshot/renderer.
-            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
-          }
-          if (operation === "mediaGrantRenew") {
-            const grant = await media.grantRenew(record, {...args,operationId});
-            return { ok: true, readOnly: true, result: { grant }, revision: revision() };
-          }
-          const retirement = await media.grantRetire(record, args || {});
-          return { ok: true, readOnly: true, result: retirement, revision: revision() };
-        } catch (error) {
-          return { ok: false, error: { code: "MEDIA_REFUSED", message: error.message }, revision: revision() };
-        }
-      }
+
       if (operation === "state") {
         // Bounded, validated save hints ride the read-only poll so remote seat
         // protection matches the local A behaviour. Liveness stays distinct.
@@ -526,11 +503,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if (["mediaDemand","mediaRelease","mediaStatus"].includes(operation)) {
-        if(!media)return {ok:false,error:{code:"MEDIA_UNAVAILABLE",message:"Media not provisioned"},revision:revision()};
-        try{return {ok:true,readOnly:true,result:{...viewFor(record),media:await media.command(record,operation,args)},revision:revision()};}
-        catch(error){return {ok:false,error:{code:"MEDIA_REFUSED",message:error.message},revision:revision()};}
-      }
+
       if (!["draft", "submit", "confirm", "present", "checkAck", "checkRespond", "getMaterial", "thumbnailUpload", "resourceMissing", "resourcePut", "resourceGet"].includes(operation))
         return { ok: false, error: { code: "UNKNOWN_OPERATION", message: "operation is not permitted" }, revision: revision() };
       // Deduplication precedes the revision and version gates: a retry of an
@@ -607,7 +580,6 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
           revision: revision(),
         };
       }
-      if(media && ["checkAck","checkRespond"].includes(operation))await media.checkEvent(record,operation,args);
       const immutable = classroom.lastOutcome === "immutable-submission";
       return {
         ok: true,
@@ -705,7 +677,7 @@ export function createClassroomAuthority({ classroom, gateway, options = {} }) {
       changeListeners.clear();
       removalListeners.clear();
     },
-    setMedia(value){media=value;if(media)media.connectionState=(participantId,sessionId)=>{const r=sessions.get(sessionId);return r&&r.participantId===participantId&&!r.revoked?{online:!!(r.connected&&r.socketId),offline:!r.connected&&Date.now()-(r.disconnectedAt||Date.now())>=reconnectGraceMs}: {online:false,offline:true};};},
+    
     windowPresence(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected).map(r=>[r.identityId,r.windowPresent!==false]));},
     liveConnections(classroomId){return Object.fromEntries([...sessions.values()].filter(r=>r.classroomId===classroomId&&r.connected&&r.socketId).map(r=>[r.identityId,true]));},
     // Test/diagnostic helpers.

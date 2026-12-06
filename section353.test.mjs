@@ -10,7 +10,6 @@ import {startTeacherTransport} from './integration/teacher-host.mjs';
 import {createJoinBundle} from './integration/join-bundle.mjs';
 import {createStudentTransportProxy} from './integration/student-client.mjs';
 import {createClassroomTransportClient} from './modules/classroom-transport/src/transport.mjs';
-import {FormalPoolRuntime} from './integration/media/formal-runtime.mjs';
 const require=createRequire(import.meta.url);
 const {Classroom}=require('./domain.cjs'),{Gateway}=require('./gateway.cjs'),{createClassroomAdmin}=require('./classroom-admin.cjs');
 
@@ -48,18 +47,4 @@ test('353 actual TLS student proxy -> teacher admin authentication/view/correcti
   assert.equal((await call('administratorCorrect',{...q,payload:{...q.payload,reason:'conflict'}},'correct-once')).ok,false);
   availablePassword=null;await assert.rejects(proxy.administrator('administratorView',{}),/not authorized/);
  }finally{proxy.close();replayClient?.close();await host.close();authority.close();fs.rmSync(dir,{recursive:true,force:true});}
-});
-
-test('353 formal forwarding retains expiry through start, demand, retirement, commands and recursive grants',async()=>{
- const seen=[],now=()=>1000;
- const apps=Array.from({length:15},(_,i)=>{const slot=String(i+1).padStart(2,'0');return {slot,appId:'app-'+slot,room:'room-'+slot,publisherUserRef:'pub-'+slot,subscriberUserRef:'',tokenIssuerRef:'secret://issuer/'+slot,publisherCredentialRef:'secret://publisher/'+slot,status:'provisioned',capacity:8,budgetMinutes:300};});
- const pool={schema:'uuuclass.operator-provisioning/1',apps,allowance:{approvedAppIds:apps.map(a=>a.appId),mediaUnitConversion:'audio=1',expiryPolicy:'renew',overagePolicy:'prohibited'},server:{endpoint:'https://relay.invalid',port:443,route:'r',trustReference:'t',tokenIssuerEndpoint:'i'}};
- const runtime=new FormalPoolRuntime({pool,now,provider:{kind:'verified-volcengine-server'},allowance:{reserve(){},uncertain(){},settle(){}},agent:{handle:async q=>{seen.push(q);return {ok:true};}},approvals:{ownerApproved:true,providerContractApproved:true,accountPolicyApproved:true,assetRightsApproved:true,approvalId:'synthetic'}});
- const expiresAt=11000,body={classroom:'c',broadcast:'b',broadcastGeneration:1};
- await runtime.handle({request:'start',op:'start',body,expiresAt});
- for(const op of ['demand','retire','command'])await runtime.handle({request:op,op,body,expiresAt});
- assert.equal(seen.length,4);assert.ok(seen.every(q=>q.expiresAt===expiresAt));
- runtime.issueGrant=async()=>({id:'new'});
- assert.equal((await runtime.handle({request:'grant',op:'grantIssue',body:{},expiresAt})).id,'new');
- await assert.rejects(runtime.handle({request:'expired',op:'start',body:{},expiresAt:999}),/expired/);
 });

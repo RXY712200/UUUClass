@@ -22,7 +22,6 @@ const READ_ONLY_OPS = new Set([
   "is-remote-student",
   "state",
   "join-status",
-  "media-idle",
   "pending-archive",
   "transport",
   "transport-ready",
@@ -97,11 +96,14 @@ async function main() {
       : await require("./teacher.cjs").startTeacherCore({ dataDir, version, options, send });
 
   core.ops["provision-import"] = async () => {
-    if(role === "teacher") {
-      const state = await core.ops["classroom-status"]();
-      if(state.classroomId && !state.ended) throw Error("请先结束当前课堂，再导入部署模块");
-    }
-    const picked=await core.host.dialog.showOpenDialog({properties:["openFile"],filters:[{name:"部署配置",extensions:["uuuconfig","zip"]}]});
+    if (role !== "teacher")
+      throw Error("学生端不能导入所有者部署配置");
+
+    const state = await core.ops["classroom-status"]();
+
+    if (state.classroomId && !state.ended)
+      throw Error("请先结束当前课堂，再导入部署配置");
+    const picked=await core.host.dialog.showOpenDialog({properties:["openFile"],filters:[{name:"部署配置",extensions:["uuuconfig"]}]});
     if(picked.canceled || !picked.filePaths?.[0])return null;
     return require("./provisioning.cjs").importFile(picked.filePaths[0],{role,dataDir,importConfig:async value=>{
       const profiles=require('./app/server-profiles.cjs');
@@ -166,7 +168,7 @@ async function main() {
     // operation deadlocks the process, so answers are applied immediately.
     // Read-only snapshots bypass it too: the window keeps polling state while a
     // dialog is open, and that snapshot must not stack up behind the dialog.
-    if (["local-save-as", "local-save"].includes(message.op) || message.op === "ui.respond" || message.op === "update-check" || message.op === "media-idle" || (READ_ONLY_OPS.has(String(message.op || "")) || (message.op === "command" && ["state", "checkAck"].includes(message.args?.op)))) {
+    if (["local-save-as", "local-save"].includes(message.op) || message.op === "ui.respond" || message.op === "update-check"  || (READ_ONLY_OPS.has(String(message.op || "")) || (message.op === "command" && ["state", "checkAck"].includes(message.args?.op)))) {
       void handle(message);
       return;
     }

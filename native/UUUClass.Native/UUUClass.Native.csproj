@@ -10,14 +10,15 @@
     <RootNamespace>UUUClass.Native</RootNamespace>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
+    <PrivateOwnerPassword></PrivateOwnerPassword>
     <!-- Normal multi-file self-contained deployment: no single-file extraction. -->
     <PublishSingleFile>false</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.4.5</Version>
-    <AssemblyVersion>1.4.5.0</AssemblyVersion>
-    <FileVersion>1.4.5.0</FileVersion>
+    <Version>1.5.0</Version>
+    <AssemblyVersion>1.5.0.0</AssemblyVersion>
+    <FileVersion>1.5.0.0</FileVersion>
     <SatelliteResourceLanguages>en;zh-Hans</SatelliteResourceLanguages>
     <!-- Role identity is compiled in, so launching the installed student EXE
          directly can never start the teacher build. -->
@@ -34,8 +35,16 @@
     <AssemblyTitle>UUUCLASS 学生端</AssemblyTitle>
   </PropertyGroup>
   <PropertyGroup Condition="'$(InstallerTestMode)' == 'true'">
-    <DefineConstants>$(DefineConstants);INSTALLER_TEST_MODE</DefineConstants>
-  </PropertyGroup>
+  <DefineConstants>$(DefineConstants);INSTALLER_TEST_MODE</DefineConstants>
+</PropertyGroup>
+
+<PropertyGroup Condition="'$(PrivateOwnerPassword)' != ''">
+  <PublishSingleFile>true</PublishSingleFile>
+</PropertyGroup>
+
+<ItemGroup Condition="'$(PrivateOwnerPassword)' != ''">
+  <AssemblyMetadata Include="PrivateOwnerPassword" Value="$(PrivateOwnerPassword)" />
+</ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
     <PackageReference Include="AvalonEdit" Version="6.3.1.120" />
@@ -47,10 +56,6 @@
          and the packaged media runtime belong in a distributable payload. Tests,
          evidence, owner profiles, credentials and development data are excluded. -->
     <Content Include="..\core\*.cjs" Link="core\%(Filename)%(Extension)" Condition="Exists('..\core')">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
-    <Content Include="..\core\runtime-assets\**\*" Link="core\runtime-assets\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
@@ -70,9 +75,10 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <Content Include="..\media-runtime\**\*" Link="media-runtime\%(RecursiveDir)%(Filename)%(Extension)" Condition="Exists('..\media-runtime')">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </Content>
   </ItemGroup>
+  <ItemDefinitionGroup>
+    <Content>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+  </ItemDefinitionGroup>
 </Project>

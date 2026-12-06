@@ -14,7 +14,6 @@ const { createMaintenance } = require("./app/maintenance.cjs");
 const { registerStudentMaintenanceIpc } = require("./app/student-maintenance-ipc.cjs");
 const { previewOps } = require("./preview-ops.cjs");
 const { createUpdateOps } = require("./update-ops.cjs");
-const { createStudentMedia } = require("./media-student.cjs");
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/bmp", "image/gif"];
 const MAX_MATERIAL_BYTES = 700000;
@@ -34,10 +33,15 @@ async function startStudentCore({ dataDir, version, joinFile, send, passwordLoad
   diagnostics.log("info", "app", "startup", { phase: "core-ready" });
   const { createStudentTransportProxy } = await import("./app/integration/student-client.mjs");
   const proxy = createStudentTransportProxy({ dataDir, appVersion: version });
-  const maintenance = createMaintenance({ userData: dataDir, passwordLoader });
+  const maintenance = createMaintenance({
+  userData: dataDir,
+  passwordLoader,
+  matchesPassword: passwordLoader ? undefined : password =>
+    host.request("administrator.password.matches", { password })
+});
   let maintenanceScope='';
   function synchronizeMaintenance(view){
-    if(!view||!Array.isArray(view.classes)||view.mediaAuthenticated===false)return;
+    if(!view||!Array.isArray(view.classes)||view.classroomAuthenticated===false)return;
     const c=view.classes?.at(-1),identity=view.identity;
     const scope=c&&!c.ended&&identity?.id?`${c.id}:${identity.id}`:'';
     if(maintenanceScope&&scope!==maintenanceScope)maintenance.clearLocal();
@@ -54,25 +58,7 @@ async function startStudentCore({ dataDir, version, joinFile, send, passwordLoad
 
   // Student media receiver: the teacher authority already returns a student view
   // with each classroom response, so the receiver only has to follow that view.
-  let studentMedia;
-  try {
-    studentMedia = await createStudentMedia({ send, proxy, dataDir });
-  } catch (error) {
-    diagnostics.log("error", "media", "receiver-unavailable", { error: error.stack || error.message });
-    studentMedia = {
-      apply: async (result) =>
-        result && result.media ? { ...result, media: { ...result.media, state: "stopped", error: error.message } } : result,
-      state: () => ({ state: "stopped", mode: "no-room", reason: "媒体接收组件不可用：" + error.message, error: error.message }),
-      tick: async () => {},
-      shutdown: async () => {},
-    };
-  }
-  let latestMediaResult;
-  const runtimeAuto = require('./runtime-auto.cjs').automaticRuntime({onReady:async()=>{
-    const next=await createStudentMedia({send,proxy,dataDir});
-    await studentMedia.shutdown(); studentMedia=next;
-    if(latestMediaResult)await studentMedia.apply(latestMediaResult);
-  }});
+  
   const event = () => eventFor("student");
 
   async function retrieveMaterial(material) {
@@ -234,42 +220,24 @@ async function startStudentCore({ dataDir, version, joinFile, send, passwordLoad
       return { ok: true, path: filePath };
     },
     "diagnostics-folder": () => diagnostics.folder(),
-    "media-state": () => ({...studentMedia.state(),provisioning:runtimeAuto.state()}),
-    "runtime-retry": async()=>{void runtimeAuto.retry();return runtimeAuto.state();},
     shutdown: async () => {
       maintenance.clearLocal();
-      runtimeAuto.close();
-      clearInterval(mediaTimer);
-      try { await studentMedia.shutdown(); }
-      finally {
-        proxy.close();
-        host.close();
-      }
+      proxy.close();
+      host.close();
       return { ok: true };
     },
+
   };
 
-  let mediaTickRunning = false;
-  const mediaTimer = setInterval(async () => {
-    if (mediaTickRunning) return;
-    mediaTickRunning = true;
-    try { await studentMedia.tick(); }
-    catch (error) { diagnostics.log("warn", "media", "receiver-tick-failed", { error: error.message }); }
-    finally { mediaTickRunning = false; }
-  }, 500);
-  mediaTimer.unref();
 
-  // Every classroom response can carry a new media view; the receiver follows it.
   const classroomCommand = ops.command;
+
   ops.command = async (args) => {
-    if(args?.op==='mediaDemand')studentMedia.retry?.();
-    latestMediaResult=await classroomCommand(args);
-    synchronizeMaintenance(latestMediaResult);
-    const result=await studentMedia.apply(latestMediaResult);
-    return result && typeof result==='object'
-      ? {...result,media:{...(result.media || studentMedia.state()),provisioning:runtimeAuto.state()}}
-      : result;
+    const result = await classroomCommand(args);
+    synchronizeMaintenance(result);
+    return result;
   };
+
 
   require('./resource-ops.cjs').attachResources({ops,dataDir,scopeKey:()=>proxy.getView()?.identity?.classroom||"unjoined",materials:()=>proxy.getView()?.classes?.at(-1)?.materials||[],command:async(op,args)=>{
     const r=await proxy.command("student",1,op,args);if(r?.ok===false)throw Error(r.error?.message||"图片传输失败");return r?.result||r;
@@ -291,7 +259,7 @@ async function startStudentCore({ dataDir, version, joinFile, send, passwordLoad
   ops['student-maintenance-authenticate']=async(input)=>{
     const password=typeof input==='string'?input:input?.password;
     synchronizeMaintenance(proxy.getView());
-    maintenance.activateLocal(password,maintenanceScope);
+    await maintenance.activateLocal(password,maintenanceScope);
     maintenance.activateAuthorizedLocal(maintenanceScope);
     if(input?.remote===true)await proxy.administrator('administratorAuthenticate',{password});
     return maintenance.status();

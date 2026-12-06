@@ -6,16 +6,7 @@ const WINDOW_RELEASE_MAX_MS = 60 * 60 * 1000;
 const WINDOW_RELEASE_DEFAULT_MS = 10 * 60 * 1000;
 
 function loadOwnerPassword() {
-    try {
-        const password = require("./owner-password.cjs");
-        return typeof password === "string" && password.length > 0
-            ? password
-            : null;
-    } catch (error) {
-        if (error.code === "MODULE_NOT_FOUND" && error.message.includes("owner-password.cjs"))
-            return null;
-        throw error;
-    }
+    return process.env.UUUCLASS_OWNER_PASSWORD_EMBEDDED === "1" ? true : null;
 }
 
 function verifyPassword(expectedPassword, password) {
@@ -23,7 +14,7 @@ function verifyPassword(expectedPassword, password) {
            typeof password === "string" &&
            password === expectedPassword;
 }
-function createMaintenance({ userData, passwordLoader = loadOwnerPassword }) {
+function createMaintenance({ userData, passwordLoader = loadOwnerPassword, matchesPassword = password => verifyPassword(passwordLoader(), password) }) {
   let active = false;
   let classroomId = "";
   let localActive = false;
@@ -58,23 +49,23 @@ function createMaintenance({ userData, passwordLoader = loadOwnerPassword }) {
       windowRelease: windowReleaseStatus(),
     };
   }
-  function activateLocal(password, currentClassroomId = "") {
+  async function activateLocal(password, currentClassroomId = "") {
     const config = passwordLoader();
     if (!config) throw Error("Maintenance is not provisioned by the host owner");
     const now = Date.now();
     attempts = attempts.filter((at) => now - at < WINDOW_MS);
     if (attempts.length >= MAX_ATTEMPTS) throw Error("Too many maintenance attempts");
     attempts.push(now);
-    if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+    if (!(await matchesPassword(password))) throw Error("Maintenance authentication failed");
     localActive = true;
     localClassroomId = typeof currentClassroomId === "string" ? currentClassroomId : "";
     attempts = [];
     return status();
   }
-  function deactivateLocal(password) {
+  async function deactivateLocal(password) {
     if (!localActive) return status();
     const config = passwordLoader();
-    if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+    if (!config || !(await matchesPassword(password))) throw Error("Maintenance authentication failed");
     localActive = false;
     localClassroomId = "";
     windowReleasedUntil = 0;
@@ -118,7 +109,7 @@ function createMaintenance({ userData, passwordLoader = loadOwnerPassword }) {
     }
     if (!localActive) throw Error("Local maintenance session is not active");
   }
-  function activate(password, currentClassroomId) {
+  async function activate(password, currentClassroomId) {
     if (!currentClassroomId) throw Error("No active classroom");
     const config = passwordLoader();
     if (!config) throw Error("Maintenance is not provisioned by the host owner");
@@ -126,16 +117,16 @@ function createMaintenance({ userData, passwordLoader = loadOwnerPassword }) {
     attempts = attempts.filter((at) => now - at < WINDOW_MS);
     if (attempts.length >= MAX_ATTEMPTS) throw Error("Too many maintenance attempts");
     attempts.push(now);
-    if (!verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+    if (!(await matchesPassword(password))) throw Error("Maintenance authentication failed");
     active = true;
     classroomId = currentClassroomId;
     attempts = [];
     return status();
   }
-  function deactivate(password) {
+  async function deactivate(password) {
     if (!active) return status();
     const config = passwordLoader();
-    if (!config || !verifyPassword(config, password)) throw Error("Maintenance authentication failed");
+    if (!config || !(await matchesPassword(password))) throw Error("Maintenance authentication failed");
     active = false;
     classroomId = "";
     return status();

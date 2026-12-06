@@ -6,8 +6,7 @@
 
 param(
   [string]$Dist = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'native\dist'),
-  [string]$Version = '',
-  [switch]$AllowPrivateReceiver
+  [string]$Version = ''
 )
 $ErrorActionPreference = 'Stop'
 $failures = New-Object System.Collections.Generic.List[string]
@@ -61,7 +60,7 @@ Assert (Test-Path (Join-Path $coreApp 'node_modules\setimmediate')) 'staged seti
 Assert (Test-Path (Join-Path $coreApp 'node_modules\lazystream\node_modules\readable-stream')) 'nested readable-stream is staged'
 
 # Delivered payload checks (publish tree is exactly what Inno packages).
-foreach ($role in @('teacher','student')) {
+foreach ($role in @('teacher', 'student')) {
   $exe = Join-Path $repo "native\publish\$role\UUUClass.Native.exe"
   Assert (Test-Path $exe) "published $role executable exists"
   if (Test-Path $exe) {
@@ -71,9 +70,9 @@ foreach ($role in @('teacher','student')) {
     Assert ($info.ProductName -like ('*' + $roleName + '*')) "published $role executable carries the $roleName role"
   }
 }
-$forbiddenNames = @('server-profiles.json','owner.uuuconfig','host.uuuconfig','maintenance.json','classroom.json','id_ed25519','update-keys','owner-local-profile','owner-password.cjs','owner-verifier.cjs')
-$forbiddenExtensions = @('.uuuconfig','.pem','.key','.crt','.p12','.pfx','.env','.log','.bin')
-foreach ($role in @('teacher','student')) {
+$forbiddenNames = @('server-profiles.json', 'owner.uuuconfig', 'host.uuuconfig', 'maintenance.json', 'classroom.json', 'id_ed25519', 'update-keys', 'owner-local-profile', 'owner-password.cjs', 'owner-verifier.cjs')
+$forbiddenExtensions = @('.uuuconfig', '.pem', '.key', '.crt', '.p12', '.pfx', '.env', '.log', '.bin')
+foreach ($role in @('teacher', 'student')) {
   $dir = Join-Path $repo "native\publish\$role"
   if (-not (Test-Path $dir)) { continue }
   $violations = New-Object System.Collections.Generic.List[string]
@@ -81,7 +80,7 @@ foreach ($role in @('teacher','student')) {
     $rel = $file.FullName.Substring($dir.Length + 1)
     foreach ($name in $forbiddenNames) { if ($rel.IndexOf($name, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $violations.Add("name:$rel"); break } }
     if ($forbiddenExtensions -contains $file.Extension.ToLowerInvariant()) { $violations.Add("ext:$rel"); continue }
-    if (($file.Length -le 2MB) -and (@('.js','.cjs','.mjs','.json','.txt','.md','.html','.css','.yml','.yaml','.ps1') -contains $file.Extension.ToLowerInvariant())) {
+    if (($file.Length -le 2MB) -and (@('.js', '.cjs', '.mjs', '.json', '.txt', '.md', '.html', '.css', '.yml', '.yaml', '.ps1') -contains $file.Extension.ToLowerInvariant())) {
       $text = Get-Content $file.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
       if ($text -and ($text -match 'owner\.uuuconfig') -and ($rel -ne 'core\provisioning.cjs')) { $violations.Add("marker:$rel") }
     }
@@ -89,37 +88,6 @@ foreach ($role in @('teacher','student')) {
   Assert ($violations.Count -eq 0) ("no owner configuration or test data in $role payload" + $(if ($violations.Count) { ': ' + (($violations | Select-Object -First 3) -join ', ') } else { '' }))
 }
 
-# Optional staged media runtime: when the owner builds with -MediaRuntimeRoot the
-# publish trees must carry a valid LGPL capture runtime and no private SDK by default.
-$runtimeManifest = Join-Path $repo 'native\publish\teacher\media-runtime\runtime-manifest.json'
-if (Test-Path $runtimeManifest) {
-  $runtime = Get-Content $runtimeManifest -Raw -Encoding UTF8 | ConvertFrom-Json
-  Assert ($runtime.profile -eq 'lgpl-mf') 'staged media runtime uses the lgpl-mf profile'
-  Assert ($runtime.gpl -ne $true -and $runtime.nonfree -ne $true) 'staged media runtime has no GPL/nonfree parts'
-  Assert ($runtime.encoders -contains 'h264_mf_software') 'staged media runtime carries the allowed encoder'
-  foreach ($required in @('ffmpeg/bin/ffmpeg.exe','native/surface.exe')) {
-    Assert (Test-Path (Join-Path $repo "native\publish\teacher\media-runtime\$required")) "staged media runtime file: $required"
-    Assert (Test-Path (Join-Path $repo "native\publish\student\media-runtime\$required")) "staged student media runtime file: $required"
-  }
-  if (-not $AllowPrivateReceiver) {
-    Assert (-not (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\sdk'))) 'private SDK is not staged by default'
-    Assert (-not (Test-Path (Join-Path $repo 'native\publish\teacher\media-runtime\native\rtc-receiver.exe'))) 'vendor receiver is not staged by default'
-  } else {
-    foreach ($role in @('teacher','student')) {
-      $runtimeRoot = Join-Path $repo "native\publish\$role\media-runtime"
-      Assert (Test-Path -LiteralPath (Join-Path $runtimeRoot 'native\rtc-receiver.exe') -PathType Leaf) "$role private receiver is staged"
-      $sdkDlls = @(Get-ChildItem -LiteralPath (Join-Path $runtimeRoot 'sdk') -Recurse -File -Filter 'VolcEngineRTC.dll' -ErrorAction SilentlyContinue)
-      Assert ($sdkDlls.Count -gt 0) "$role private RTC SDK is staged"
-      $roleManifest = Get-Content -LiteralPath (Join-Path $runtimeRoot 'runtime-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-      Assert ($roleManifest.sdkIncluded -eq $true) "$role manifest records private SDK inclusion"
-      foreach ($entry in $roleManifest.files) {
-        $payload = Join-Path $runtimeRoot $entry.path
-        Assert ((Test-Path -LiteralPath $payload -PathType Leaf) -and
-          (Get-FileHash -LiteralPath $payload -Algorithm SHA256).Hash -eq $entry.sha256) "$role runtime hash: $($entry.path)"
-      }
-    }
-  }
-}
 if ($failures.Count -gt 0) {
   throw ("installer verification failed:`n - " + ($failures -join "`n - "))
 }

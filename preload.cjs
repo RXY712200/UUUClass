@@ -1,9 +1,5 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron");
 contextBridge.exposeInMainWorld("classroom", {
-  media: (op,args) => ipcRenderer.invoke("media-control",op,args),
-  onMediaState: callback => ipcRenderer.on("uuu-media-state-v1",(_,state)=>callback(state)),
-  onMediaFrame: callback => ipcRenderer.on("uuu-media-frame-v1",(_,frame)=>callback(frame)),
-  mediaFrameAck: key => ipcRenderer.invoke("media-frame-ack",key),
   act: (op, a) => ipcRenderer.invoke("command", op, a),
   uploadSubmissionThumbnail: (value) => ipcRenderer.invoke("submit-thumbnail", value),
   importRoster: (bytes) => ipcRenderer.invoke("import-roster", bytes),

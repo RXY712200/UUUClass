@@ -5,7 +5,7 @@ async function fixture(t){
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'uuu-components-'));const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
  const bootstrap=path.join(dir,'bootstrap.exe');fs.writeFileSync(bootstrap,'MZ isolated fixture; never executed');
  const sets={};for(const version of ['1.0.0','1.0.1']){
-  const trees={};for(const role of ['teacher','student']){const root=trees[role]=path.join(dir,version,role);for(const [name,bytes] of Object.entries({'core/node.exe':'MZ compatible shared runtime','shared.dll':'same .NET fixture','media-runtime/native/rtc-receiver.exe':'PRIVATE fixture receiver','UUUClass.Native.dll':role+' '+version,'core/update-defaults.json':'public fixture metadata only'})){fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});fs.writeFileSync(path.join(root,name),bytes);}}
+  const trees={};for(const role of ['teacher','student']){const root=trees[role]=path.join(dir,version,role);for(const [name,bytes] of Object.entries({'core/node.exe':'MZ compatible shared runtime','shared.dll':'same .NET fixture','UUUClass.Native.dll':role+' '+version,'core/update-defaults.json':'public fixture metadata only'})){fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});fs.writeFileSync(path.join(root,name),bytes);}}
   const out=path.join(dir,'releases','v'+version);sets[version]=await build({trees,out,version,privateKey,fixtureOnly:true,privateTrial:true,bootstrapFiles:{teacher:bootstrap,student:bootstrap}});
  }
  const requests=[];let selected='1.0.0',status=200,releaseOverride=null,hang=false;
@@ -18,12 +18,12 @@ async function fixture(t){
  return {dir,root,cache,channel,options,sets,requests,envelope,sign,select:v=>selected=v,status:v=>status=v,override:v=>releaseOverride=v,hang:v=>hang=v};
 }
 test('actual signed first install, shared reuse, same-version repair and changed-component upgrade for both roles',async t=>{
- const f=await fixture(t);assert.equal(f.sets['1.0.0'].shared.runtime,true);assert.equal(f.sets['1.0.0'].shared.media,true);
+ const f=await fixture(t);assert.equal(f.sets['1.0.0'].shared.runtime,true);
  for(const role of ['teacher','student']){
   const options={...f.options,role,root:f.root+'-'+role,cache:f.cache+'-'+role};f.select('1.0.0');
   const first=await E.prepare(options);assert.equal(first.downloadedBytes,first.manifest.components.reduce((sum,c)=>sum+c.size,0));await E.applyPrepared({...options,prepared:first.prepared});await E.verifyTree(options.root,first.manifest);
   fs.unlinkSync(path.join(options.root,'UUUClass.Native.dll'));const repaired=await E.prepare(options);assert.deepEqual(repaired.downloaded,['application']);assert.ok(repaired.reused.includes('runtime'));assert.equal(repaired.downloadedBytes,0);await E.applyPrepared({...options,prepared:repaired.prepared});
-  f.select('1.0.1');const next=await E.prepare({...options,currentVersion:'1.0.0'});assert.deepEqual(next.downloaded,['application']);assert.deepEqual(next.reused,['runtime','media']);assert.equal(next.downloadedBytes,next.manifest.components.find(c=>c.id==='application').size);assert.deepEqual(next.changed,['UUUClass.Native.dll']);assert.equal(fs.existsSync(path.join(next.stage,'shared.dll')),false);const applied=await E.applyPrepared({...options,prepared:next.prepared});assert.equal(applied.changed,1);assert.equal(fs.readFileSync(path.join(options.root,'UUUClass.Native.dll'),'utf8'),role+' 1.0.1');
+  f.select('1.0.1');const next=await E.prepare({...options,currentVersion:'1.0.0'});assert.deepEqual(next.downloaded,['application']);assert.deepEqual(next.reused,['runtime']);assert.equal(next.downloadedBytes,next.manifest.components.find(c=>c.id==='application').size);assert.deepEqual(next.changed,['UUUClass.Native.dll']);assert.equal(fs.existsSync(path.join(next.stage,'shared.dll')),false);const applied=await E.applyPrepared({...options,prepared:next.prepared});assert.equal(applied.changed,1);assert.equal(fs.readFileSync(path.join(options.root,'UUUClass.Native.dll'),'utf8'),role+' 1.0.1');
   f.select('1.0.0');assert.equal((await E.prepare(options)).action,'local-newer');
  }
  assert.ok(f.requests.every(url=>url.startsWith('/api/v5/repos/Phoenix3084/UUUClass/releases/')));
@@ -97,7 +97,7 @@ test('client cache download omits staging; installer performs the single verifie
  assert.equal(download.action,'ready');assert.equal(fs.existsSync(path.join(f.cache,'prepared')),false);
  assert.ok(fs.existsSync(path.join(f.cache,'selected.json')));assert.ok(events.some(e=>e.phase==='download'&&e.received>0));
  const prepared=await E.prepare(f.options);assert.equal(prepared.downloadedBytes,0);await E.applyPrepared({...f.options,prepared:prepared.prepared});
- f.select('1.0.1');const next=await E.downloadUpdate({...f.options,currentVersion:'1.0.0'});assert.deepEqual(next.reused,['runtime','media']);
+ f.select('1.0.1');const next=await E.downloadUpdate({...f.options,currentVersion:'1.0.0'});assert.deepEqual(next.reused,['runtime']);
  assert.equal(next.downloadedBytes,f.envelope('1.0.1').manifest.components.find(c=>c.id==='application').size);
  t.diagnostic('isolated small-fixture cache download + installer prepare/apply + next download: '+Math.round(performance.now()-started)+' ms; not production timing');
 });

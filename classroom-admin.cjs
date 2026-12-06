@@ -1,8 +1,8 @@
 'use strict';
 const {loadOwnerPassword,verifyPassword,createMaintenance}=require('./maintenance.cjs');
 
-function createClassroomAdmin({classroom,gateway,userData,connections=()=>({}),passwordLoader=loadOwnerPassword}){
- const grants=new Map(),attempts=new Map(),maintenance=createMaintenance({userData,passwordLoader});
+function createClassroomAdmin({classroom,gateway,userData,connections=()=>({}),passwordLoader=loadOwnerPassword,matchesPassword=password=>verifyPassword(passwordLoader(),password)}){
+ const grants=new Map(),attempts=new Map(),maintenance=createMaintenance({userData,passwordLoader,matchesPassword});
 
  function permitted(){return passwordLoader()!==null;}
 
@@ -13,13 +13,13 @@ function createClassroomAdmin({classroom,gateway,userData,connections=()=>({}),p
   return c;
  }
 
- function authorize(record,password){
+ async function authorize(record,password){
   current(record);
   const now=Date.now(),times=(attempts.get(record.sessionId)||[]).filter(t=>now-t<60000);
   if(times.length>=5)throw Error('Too many maintenance attempts');
   times.push(now);
   attempts.set(record.sessionId,times);
-  if(!verifyPassword(passwordLoader(),password))
+  if(!(await matchesPassword(password)))
    throw Error('Maintenance authentication failed');
   grants.set(record.sessionId,{classroom:record.classroomId,identity:record.identityId});
   attempts.delete(record.sessionId);

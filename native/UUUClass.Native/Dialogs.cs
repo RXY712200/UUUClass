@@ -460,9 +460,39 @@ internal static class ThumbnailRenderer
             await Task.Delay(150);
             using var stream = new MemoryStream();
             await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
+            
             var bytes = stream.ToArray();
-            if (bytes.Length == 0 || "data:image/png;base64,".Length + 4 * ((bytes.Length + 2) / 3) > 180 * 1024) return null;
-            return "data:image/png;base64," + Convert.ToBase64String(bytes);
+            if (bytes.Length == 0) return null;
+
+            var png = "data:image/png;base64," + Convert.ToBase64String(bytes);
+            if (png.Length <= 180 * 1024) return png;
+
+            stream.Position = 0;
+            var frame = BitmapFrame.Create(
+                stream,
+                BitmapCreateOptions.None,
+                BitmapCacheOption.OnLoad);
+
+            foreach (var quality in new[] { 75, 50, 30 })
+            {
+                var encoder = new JpegBitmapEncoder
+                {
+                    QualityLevel = quality
+                };
+
+                encoder.Frames.Add(frame);
+
+                using var compressed = new MemoryStream();
+                encoder.Save(compressed);
+
+                var jpeg = "data:image/jpeg;base64," +
+                    Convert.ToBase64String(compressed.ToArray());
+
+                if (jpeg.Length <= 180 * 1024) return jpeg;
+            }
+
+            return null;
+
         }
         catch
         {
@@ -491,11 +521,10 @@ public sealed class StudentSettingsWindow : Window
 {
     private readonly CoreClient _core;
     private readonly TextBlock _join = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Ink };
-    private readonly TextBlock _media = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 4, 0, 8) };
     private readonly TextBlock _paths = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted };
     private readonly TextBlock _status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Muted, Margin = new Thickness(0, 8, 0, 0) };
 
-    public StudentSettingsWindow(CoreClient core, JsonNode? state, JsonNode? join, JsonNode? media)
+    public StudentSettingsWindow(CoreClient core, JsonNode? state, JsonNode? join)
     {
         _core = core;
         Title = "学生端设置";
@@ -507,8 +536,7 @@ public sealed class StudentSettingsWindow : Window
 
         var root = new StackPanel { Margin = new Thickness(24, 22, 24, 18) };
         root.Children.Add(Ui.Heading("学生端设置"));
-        root.Children.Add(_join);
-        root.Children.Add(_media);
+        root.Children.Add(_join);        
         root.Children.Add(Ui.Label("本机数据"));
         root.Children.Add(_paths);
         var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -522,10 +550,10 @@ public sealed class StudentSettingsWindow : Window
         root.Children.Add(footer);
         Content = root;
 
-        Fill(state, join, media);
+        Fill(state, join);
     }
 
-    private void Fill(JsonNode? state, JsonNode? join, JsonNode? media)
+    private void Fill(JsonNode? state, JsonNode? join)
     {
         var identity = state.Get("identity");
         var phase = join.Str("phase", "idle");
@@ -533,22 +561,6 @@ public sealed class StudentSettingsWindow : Window
         _join.Text = joined
             ? $"已加入课堂：{identity.Str("studentId", identity.Str("id"))} {identity.Str("name")}（连接状态：{PhaseLabel(phase)}）"
             : $"尚未加入课堂（连接状态：{PhaseLabel(phase)}）。加入课堂需要教师发出的课堂加入文本。";
-        var mode = media.Str("mode", "no-room");
-        var mediaState = media.Str("receiverStatus") switch {
-            "playing" or "playing-synthetic" => "playing",
-            "retirement-uncertain" or "media-failed" or "error" => "media-failed",
-            "grant-pending" or "helper-starting" or "helper-ready" or "room-joined" or "stream-bound" or "stream-unbound" => "starting",
-            _ => media.Str("state", "stopped"),
-        };
-        _media.Text = "屏幕广播：" + (mediaState switch
-        {
-            "starting" => "正在连接",
-            "playing" => "正在播放",
-            "ingress-ready" => "教师正在广播，尚未播放或正在连接",
-            "stopped" => "未播放" + (media.Str("reason") is { Length: > 0 } reason ? "（" + reason + "）" : ""),
-            "media-failed" => "播放失败（" + media.Str("reason") + "）",
-            _ => mediaState,
-        }) + $" · 媒体模式：{(mode == "formal" ? "正式媒体" : "未配置正式媒体")}";
         _paths.Text = "数据目录：" + _core.DataDirectory + "\n课堂图片缓存：materials 子目录（自动下载，点击查看）";
         _status.Text = "";
     }

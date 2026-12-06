@@ -157,7 +157,6 @@ public partial class MainWindow : Window
             // reader thread must never call them directly.
             Dispatcher.InvokeAsync(() => _bridge.HandleAsync(kind, options as JsonObject ?? new JsonObject())).Task.Unwrap();
         _core.Log += line => Debug.WriteLine("[core] " + line);
-        _core.Event += OnCoreEvent;
         _core.Fatal += message => Dispatcher.InvokeAsync(() => ShowError("课堂核心异常：" + message));
         _ = InitializeWhenReadyAsync();
         async Task InitializeWhenReadyAsync()
@@ -187,7 +186,6 @@ public partial class MainWindow : Window
                 await RefreshAsync();
                 RevealAfterGate();
                 App.Trace("state loaded: " + (_state != null));
-                if (IsTeacher) await LoadMediaSourcesAsync();
                 _stateTimer.Tick += async (_, _) => await RefreshAsync();
                 _stateTimer.Start();
                 _countdownTimer.Tick += (_, _) => RefreshCountdowns();
@@ -207,7 +205,6 @@ public partial class MainWindow : Window
 
         if (IsTeacher) BuildTeacherSidebar();
         else BuildStudentBar();
-        BuildMediaControls();
         BuildDropTargets();
         BuildAnswerActions();
         // The teaching default is the shipped, indented complete HTML document; it
@@ -240,13 +237,6 @@ public partial class MainWindow : Window
             if (Environment.GetEnvironmentVariable("UUUCLASS_UPDATE_GATE_SELFTEST_EXIT") == "1") Close();
         }
 
-        var frameSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_MEDIA_FRAME_SELFTEST");
-        if (!string.IsNullOrWhiteSpace(frameSelfTest))
-        {
-            var shown = await RunMediaFrameSelfTestAsync(frameSelfTest);
-            App.Trace("media frame self-test: " + shown);
-            if (Environment.GetEnvironmentVariable("UUUCLASS_MEDIA_FRAME_SELFTEST_EXIT") == "1") Close();
-        }
 
         var windowSelfTest = Environment.GetEnvironmentVariable("UUUCLASS_WINDOW_SELFTEST");
         if (!string.IsNullOrWhiteSpace(windowSelfTest))
@@ -457,7 +447,6 @@ public partial class MainWindow : Window
         RenderEditorFromState();
         if (IsTeacher) RenderTeacherPanels();
         else RenderStudentPanels();
-        RenderMedia();
         RefreshCountdowns();
         ApplyStudentWindowPolicy();
         CollectIfClosing();
@@ -591,12 +580,6 @@ public partial class MainWindow : Window
     {
         ("Administrator identity is not authorized", "当前教师部署未启用所有者管理"),
         ("Administrator authentication required", "请重新输入管理员密码"),
-        ("Media retirement unconfirmed", "上次观看尚未完成退出确认，请稍后重新连接"),
-        ("Provider access revoked", "上次观看访问已撤销，正在完成回收，可重新连接"),
-        ("Grant refused", "当前画面授权未成功，请稍后重新连接；实际额度不足时需等待可用额度"),
-        ("Private media receiver start refused", "画面连接未成功，请重新连接"),
-        ("Media demand refused", "当前无法分配观看连接，请稍后重试"),
-        ("Media host", "媒体服务器暂未连接，请稍后重试"),
         ("Maintenance is not provisioned", "未初始化维护凭据，请重新安装或更新当前版本"),
         ("Maintenance authentication failed", "维护密码不正确，请重新输入"),
         ("Too many maintenance attempts", "尝试次数过多，请一分钟后重试"),
@@ -743,8 +726,6 @@ public partial class MainWindow : Window
 
     internal async Task ExitForUpdateAsync()
     {
-        _broadcastBorder?.Close(); _broadcastBorder=null;
-        _cursorHighlight?.Close(); _cursorHighlight=null;
         _closingCommitted = true;
         _stateTimer.Stop();
         _countdownTimer.Stop();
@@ -777,8 +758,6 @@ public partial class MainWindow : Window
         {
             _closeInProgress = false;
         }
-        _broadcastBorder?.Close(); _broadcastBorder=null;
-        _cursorHighlight?.Close(); _cursorHighlight=null;
         _closingCommitted = true;
         _stateTimer.Stop();
         _countdownTimer.Stop();

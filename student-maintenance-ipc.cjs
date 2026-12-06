@@ -11,15 +11,15 @@ function registerStudentMaintenanceIpc({ ipcMain, roles, maintenance, diagnostic
     student(event);
     classroom?.current?.();return {...maintenance.status(),initializationError:initializationError()};
   });
-  ipcMain.handle("student-maintenance-authenticate", (event, password) => {
+  ipcMain.handle("student-maintenance-authenticate", async (event, password) => {
     student(event);
-    const status = maintenance.activateLocal(password, classroom?.current?.()?.id || "");
+    const status = await maintenance.activateLocal(password, classroom?.current?.()?.id || "");
     diagnostics?.log("info", "maintenance", "local-activate", { ok: true });
     return { ok: true, scope: "local-host-owner", classroomId: null, ...status };
   });
-  ipcMain.handle("student-maintenance-revoke", (event, password) => {
+  ipcMain.handle("student-maintenance-revoke", async (event, password) => {
     student(event);
-    const status = maintenance.deactivateLocal(password);
+    const status = await maintenance.deactivateLocal(password);
     diagnostics?.log("info", "maintenance", "local-revoke", { ok: true });
     return { ok: true, ...status };
   });

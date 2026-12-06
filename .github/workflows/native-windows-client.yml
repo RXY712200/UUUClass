@@ -74,21 +74,13 @@ jobs:
         shell: pwsh
         run: ./native/installer/tests/handoff-fixture.ps1
       - name: Section 306 focused offline regressions
-        run: |
-          node --test local-source.test.cjs integration/media/tests/*.test.mjs integration/media/readiness-tests/*.test.mjs
-          python -m unittest discover -s modules/server-media/tests -p "test_s5*.py"
+        run: node --test local-source.test.cjs
       - name: Teacher/student TLS end-to-end
         run: node native/core/tests/core-e2e.mjs
       - name: Host round-trip (no dialog deadlock)
         run: node native/core/tests/host-roundtrip.mjs
-      - name: Media control plane
-        run: node native/core/tests/media-control.mjs
-      - name: Frame presentation bridge
-        run: node native/core/tests/frame-bridge.mjs
       - name: Preview document construction
         run: node native/core/tests/preview-document.mjs
-      - name: Media runtime discovery and grant port
-        run: node native/core/tests/media-runtime.test.mjs
       - name: Signed-manifest update download
         run: node native/core/tests/update-check.mjs
       - name: Upload evidence

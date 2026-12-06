@@ -52,7 +52,6 @@ for (const file of [
   "index.html",
   "desktop.css",
   "ui.js",
-  "media-ui.js",
   "preview.js",
   "css-policy.cjs",
   "diagnostics.cjs",
@@ -98,14 +97,7 @@ fs.copyFileSync(
   "deployment/business-relay/frp-lifecycle.cjs",
   path.join(application, "deployment/business-relay/frp-lifecycle.cjs"),
 );
-// Only Windows runtime JS dependencies; no SDK binaries, fixtures, cache or Linux service.
-fs.mkdirSync(path.join(application,"integration/media"),{recursive:true});
-for(const file of ["app-main.mjs","coordinator.mjs","server-link.mjs","formal-client-runtime.mjs","windows-host.mjs","embedded-surface.mjs","live-grants.mjs","live-receiver.mjs"])
-  fs.copyFileSync(path.join("integration/media",file),path.join(application,"integration/media",file));
-fs.mkdirSync(path.join(application,"modules/local-screen-media/src"),{recursive:true});
-for(const file of fs.readdirSync("modules/local-screen-media/src").filter(file=>file.endsWith(".mjs")))
-  fs.copyFileSync(path.join("modules/local-screen-media/src",file),path.join(application,"modules/local-screen-media/src",file));
-fs.writeFileSync(path.join(application,"MEDIA-RUNTIME.txt"),"Media source adapters are staged. The native media payload (owned LGPL FFmpeg + owned presenter/capturer) is staged separately by packaging/windows/stage-app.cjs under resources/media-runtime; when it is absent, teaching works and media capture/playback is unavailable. No RTC receiver, vendor SDK, server configuration or role-scoped grant is shipped. No live playback/RTC readiness is claimed here.\n");
+
 const lock = require("./package-lock.json");
 for (const [location, info] of Object.entries(lock.packages)) {
   if (

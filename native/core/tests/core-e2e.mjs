@@ -34,6 +34,7 @@ function startCore(args) {
   const waiting = new Map();
   const events = [];
   child.stdout.setEncoding("utf8");
+  child.stderr.pipe(process.stderr);
   child.stdout.on("data", (chunk) => {
     buffer += chunk;
     let index;
@@ -118,7 +119,6 @@ const relay = await startRelay({
 });
 const relayEndpoint = `https://127.0.0.1:${relay.publicPort}`;
 let teacher;
-let teacherHeartbeat;
 let student;
 let agent;
 const results = [];
@@ -139,7 +139,6 @@ try {
   ]);
   await teacher.ready;
   // Emulate the normal WPF heartbeat while collection waits five seconds.
-  teacherHeartbeat = setInterval(() => { void teacher.call("media-idle", { seconds: 0 }).catch(() => {}); }, 2000);
   const hello = await teacher.call("hello");
   assert.equal(hello.role, "teacher");
   record("teacher core owns the teacher role", { role: hello.role, version: hello.version });
@@ -372,7 +371,6 @@ try {
   );
   console.log(`\n${results.length} checks passed`);
 } finally {
-  clearInterval(teacherHeartbeat);
   if (student) await student.close();
   if (teacher) await teacher.close();
   if (agent) agent.close?.();

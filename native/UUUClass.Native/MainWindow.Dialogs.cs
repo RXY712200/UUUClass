@@ -53,8 +53,7 @@ public partial class MainWindow
     {
         if (_core == null) return;
         var join = await _core.CallAsync("join-status");
-        var media = await _core.CallAsync("media-state");
-        var dialog = new StudentSettingsWindow(_core, _state, join, media) { Owner = this };
+        var dialog = new StudentSettingsWindow(_core, _state, join) { Owner = this };
         dialog.ShowDialog();
     }
 
@@ -370,7 +369,6 @@ public sealed class ServerProfileWindow : Window
     private readonly TextBox _endpoint = new();
     private readonly TextBox _port = new();
     private readonly TextBox _route = new();
-    private readonly TextBox _appIds = new();
     private readonly TextBox _trust = new();
     private readonly TextBox _relayConfig = new();
     private readonly TextBox _frpc = new();
@@ -390,7 +388,7 @@ public sealed class ServerProfileWindow : Window
         Height = 760;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Background = Brushes.White;
-        _mode.Items.Add(new ComboBoxItem { Content = "Volcengine RTC + 自有 VPS/中继", Tag = "volcengine-vps" });
+        _mode.Items.Add(new ComboBoxItem { Content = "VPS / FRP 课堂中继", Tag = "volcengine-vps" });
         _mode.Items.Add(new ComboBoxItem { Content = "实验性自托管分发", Tag = "self-hosted-experimental" });
         _mode.SelectedIndex = 0;
         var root = new StackPanel { Margin = new Thickness(24, 20, 24, 18) };
@@ -402,7 +400,6 @@ public sealed class ServerProfileWindow : Window
         advanced.Children.Add(Labeled("服务器地址", _endpoint));
         advanced.Children.Add(Labeled("端口", _port));
         advanced.Children.Add(Labeled("中继公开路由", _route));
-        advanced.Children.Add(Labeled("AppId 列表（逗号分隔，仅标识）", _appIds));
         advanced.Children.Add(Labeled("信任/CA 引用", _trust));
         advanced.Children.Add(Labeled("本机 frpc 配置文件绝对路径（受保护）", _relayConfig));
         advanced.Children.Add(Labeled("本机 frpc 可执行文件绝对路径（受保护）", _frpc));
@@ -501,7 +498,6 @@ public sealed class ServerProfileWindow : Window
                 _port.Text = selected.Long("port") == 0 ? "" : selected.Long("port").ToString();
                 _route.Text = selected.Str("route");
                 _trust.Text = selected.Str("trust");
-                _appIds.Text = string.Join(",", selected.Get("appIdPool").Arr().Select(item => item?.GetValue<string>() ?? ""));
             }
             var selectedIndex = profiles.ToList().FindIndex(item => item.Str("id") == _loadedId);
             if (selectedIndex >= 0) _list.SelectedIndex = selectedIndex;
@@ -526,7 +522,6 @@ public sealed class ServerProfileWindow : Window
             ["endpoint"] = _endpoint.Text.Trim(),
             ["port"] = int.TryParse(_port.Text.Trim(), out var port) ? port : 0,
             ["route"] = _route.Text.Trim(),
-            ["appIdPool"] = new JsonArray(_appIds.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()),
             ["trust"] = _trust.Text.Trim(),
             ["relayConfigPath"] = _relayConfig.Text.Trim(),
             ["frpcPath"] = _frpc.Text.Trim(),
@@ -535,7 +530,7 @@ public sealed class ServerProfileWindow : Window
         };
         if (!string.IsNullOrEmpty(_loadedId)) payload["id"] = _loadedId;
         if (_clearProtected.IsChecked == true)
-            payload["clearProtected"] = new JsonArray("relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath", "hostCapability", "liveIngress");
+            payload["clearProtected"] = new JsonArray("relayConfigPath", "frpcPath", "tlsCertPath", "tlsKeyPath");
         return payload;
     }
 

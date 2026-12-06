@@ -1045,7 +1045,16 @@ public partial class MainWindow
             if (LocalEditorSnapshot() == snapshot)
             {
                 if (value.Str("cssMode") == "external") CssFilename.Text = result.Str("cssFilename", CssFilename.Text);
-                HtmlEditor.Text = result.Str("html", HtmlEditor.Text);
+                
+                    var savedHtml = result.Str("html", HtmlEditor.Text);
+
+                    if (HtmlEditor.Text != savedHtml)
+                    {
+                        var caret = HtmlEditor.CaretOffset;
+                        HtmlEditor.Text = savedHtml;
+                        HtmlEditor.CaretOffset = Math.Min(caret, HtmlEditor.Document.TextLength);
+                    }
+
                 _localBaseline = LocalEditorSnapshot();
             }
             else _localBaseline = snapshot;
